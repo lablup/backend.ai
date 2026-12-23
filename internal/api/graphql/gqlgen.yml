@@ -14,6 +14,24 @@ resolver:
   filename_template: "{name}.resolvers.go"
   resolver_template: resolver.gotpl
 models:
+  ModelDeployment:
+    fields:
+      deployment:
+        resolver: true
+      currentRevision:
+        resolver: true
+      revisions:
+        resolver: true
+  ModelRevision:
+    fields:
+      deploymentRevision:
+        resolver: true
+      image:
+        resolver: true
+      runtimeVariant:
+        resolver: true
+      revisionPreset:
+        resolver: true
   UUID:
     model: github.com/99designs/gqlgen/graphql.UUID
   DateTime:

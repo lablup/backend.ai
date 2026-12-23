@@ -21,8 +21,9 @@ type GlobalRequirement struct {
 	Op GlobalOp
 }
 
-// ScopeRequirement needs the bit in every scope. One refused scope refuses all, and no
-// scope is invalid input.
+// ScopeRequirement needs the bit in every scope: a scope passes when Op, or with Also one of
+// Also, passes it. One scope that passes none of them refuses all, and no scope is invalid
+// input.
 type ScopeRequirement struct {
 	Op     ScopeOp
 	Scopes []entity.RuntimeID
@@ -160,7 +161,7 @@ type NestedRequirement struct {
 // scope: the bit of Op for the entity type of Op in that scope. A parent in which the bit is
 // refused is not an error; its list is empty, and the lists of the other parents are read.
 // The decision is made for each parent alone, unlike ScopeRequirement, which refuses all when
-// one scope is refused.
+// one scope passes none of its operations.
 type ScopeEachRequirement struct {
 	Op ScopeOp
 	// Also is as ScopeRequirement.Also: a parent passes when Op or one of Also passes it.

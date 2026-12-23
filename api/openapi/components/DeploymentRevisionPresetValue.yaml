@@ -1,0 +1,24 @@
+DeploymentRevisionPresetValue:
+  description: The value of a runtime variant preset a revision keeps. It is copied, so it stays when the preset changes or is deleted.
+  properties:
+    key:
+      description: Name of the environment variable or argument.
+      type: string
+    preset_target:
+      $ref: '#/components/schemas/PresetTarget'
+    runtime_variant_preset_id:
+      description: 'UUID of the runtime variant preset. `null` after the preset is purged.'
+      format: uuid
+      nullable: true
+      type: string
+    value:
+      description: The value, as text.
+      type: string
+    value_type:
+      $ref: '#/components/schemas/PresetValueType'
+  required:
+  - preset_target
+  - value_type
+  - key
+  - value
+  type: object

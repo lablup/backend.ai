@@ -21,14 +21,17 @@ import (
 // revisionValues are the values of a new revision after the preset and the defaults filled
 // what the request left out.
 type revisionValues struct {
-	preset      *entity.DeploymentPresetID
-	variant     *entity.RuntimeVariantID
-	image       entity.ImageID
-	mode        deployment.ClusterMode
-	size        int32
-	opts        []byte
-	environ     []byte
-	override    []byte
+	preset   *entity.DeploymentPresetID
+	variant  *entity.RuntimeVariantID
+	image    entity.ImageID
+	mode     deployment.ClusterMode
+	size     int32
+	opts     []byte
+	environ  []byte
+	override []byte
+	// definitions are the model definitions of the preset and the request, from the lowest
+	// priority, which override merges.
+	definitions []json.RawMessage
 	startup     *string
 	bootstrap   *string
 	slots       []deployment.SlotQuantity
@@ -85,7 +88,6 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 	var image *entity.ImageID
 	slotByType := map[entity.ResourceSlotTypeID]string{}
 	values := map[entity.RuntimeVariantPresetID]string{}
-	var overrides [][]byte
 	if in.PresetID != nil {
 		p, found, err := db.Optional(s.q.GetRevisionPreset(ctx, tx, *in.PresetID))
 		switch {
@@ -100,7 +102,7 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 		v.opts, v.environ = p.ResourceOpts, p.Environ
 		v.startup, v.bootstrap = textPtr(p.StartupCommand), textPtr(p.BootstrapScript)
 		if len(p.ModelDefinition) > 0 {
-			overrides = append(overrides, p.ModelDefinition)
+			v.definitions = append(v.definitions, p.ModelDefinition)
 		}
 		v.defaults = presetDefaults{replicaCount: p.ReplicaCount, strategy: p.Strategy, strategySettings: p.StrategySettings}
 		if p.OpenToPublic.Valid {
@@ -160,9 +162,13 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 		return v, invalid("environ is a JSON object")
 	}
 	if in.HasModelDefinition() {
-		overrides = append(overrides, in.ModelDefinition)
+		v.definitions = append(v.definitions, in.ModelDefinition)
 	}
-	if v.override, err = deployment.MergeModelDefinitions(overrides...); err != nil {
+	layers := make([][]byte, len(v.definitions))
+	for i, d := range v.definitions {
+		layers[i] = d
+	}
+	if v.override, err = deployment.MergeModelDefinitions(layers...); err != nil {
 		return v, invalid("modelDefinition is a JSON object")
 	}
 	if in.StartupCommand != nil {
@@ -214,7 +220,9 @@ type presetRequest struct {
 // newRevision is a revision to write: the deployment and its resource group, the request and
 // the values after the preset and the defaults.
 type newRevision struct {
-	dep   entity.DeploymentID
+	dep entity.DeploymentID
+	// name is the name of the deployment; set for the revision of a model deployment.
+	name  string
 	group entity.ResourceGroupID
 	in    deployment.RevisionInput
 	v     revisionValues

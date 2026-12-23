@@ -7070,6 +7070,60 @@ input CreateModelCardInput {
 }
 
 """
+Added in 27.01.0. Input of the creation of a model deployment. The deployment, the model deployment, the model revision and the deployment revision are created in one transaction.
+"""
+input CreateModelDeploymentInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  Name. 1 to 256 characters, not only spaces.
+  """
+  name: String!
+  """
+  Tags.
+  """
+  tags: [String!] = null
+  """
+  Whether the deployment is open to the public.
+  """
+  openToPublic: Boolean = null
+  """
+  The port the route opens, one of the ports of the model definition. `null` chooses none.
+  """
+  routePort: Int = null
+  """
+  Number of replicas, 0 or more.
+  """
+  replicaCount: Int = null
+  """
+  Deployment strategy, a name `deploymentStrategies` returns.
+  """
+  strategy: String = null
+  """
+  Settings of the strategy, validated against the strategy.
+  """
+  strategySettings: JSON = null
+  """
+  Number of revisions to keep, 1 or more.
+  """
+  revisionHistoryLimit: Int = null
+  """
+  UUIDs of the agents to link. They have to be in the resource group.
+  """
+  agentIds: [UUID!] = null
+  """
+  The first model revision.
+  """
+  initialRevision: InitialModelRevisionInput!
+}
+
+"""
 Added in 27.01.0. Input for creating a metric chart of the caller.
 """
 input CreateMyMetricChartInput {
@@ -12347,6 +12401,60 @@ input InitialDeploymentRevisionInput {
 }
 
 """
+Added in 27.01.0. The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset and `modelDefinition`, merged in that order.
+"""
+input InitialModelRevisionInput {
+  """
+  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+  """
+  revisionPresetId: UUID = null
+  """
+  UUID of the runtime variant. Without it the preset's runtime variant is used.
+  """
+  runtimeVariantId: UUID = null
+  """
+  UUID of the image. The caller needs the read permission of the image.
+  """
+  imageId: UUID = null
+  """
+  Cluster mode.
+  """
+  clusterMode: ClusterMode = null
+  """
+  Number of nodes, 1 or more.
+  """
+  clusterSize: Int = null
+  """
+  The resources of the revision.
+  """
+  resourceSlots: [ResourceSlotQuantityInput!] = null
+  """
+  Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
+  """
+  resourceOpts: JSON = null
+  """
+  Environment variables, names and text values.
+  """
+  environ: JSON = null
+  """
+  The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.
+  """
+  presetValues: [RuntimeVariantPresetValueInput!] = null
+  """
+  The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`.
+  """
+  modelMountConfig: ModelMountConfigInput!
+  """
+  The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+  """
+  modelDefinition: JSON = null
+  """
+  The extra folders to mount.
+  """
+  mounts: [DeploymentRevisionMountInput!] = null
+}
+
+"""
 Added in 27.01.0. Filter for integer fields supporting equality and comparison operations.
 """
 input IntFilter {
@@ -14167,6 +14275,40 @@ input ModelCardScope {
 }
 
 """
+Added in 27.01.0. A model served by the deployment of the same id. It keeps the inputs of each model revision, and each model revision makes one deployment revision.
+"""
+type ModelDeployment implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the model deployment, the same as the UUID of its deployment.
+  """
+  entityId: UUID!
+  """
+  Time the model deployment was created.
+  """
+  createdAt: DateTime!
+  """
+  The deployment of the same UUID. The read permission of the model deployment reads it.
+  """
+  deployment: Deployment
+  """
+  UUID of the model revision of the current revision of the deployment. `null` until the worker has deployed one.
+  """
+  currentRevisionId: UUID
+  """
+  The model revision of the current revision of the deployment.
+  """
+  currentRevision: ModelRevision
+  """
+  The model revisions, revision number descending. With no `limit` the page has 10 model revisions.
+  """
+  revisions(limit: Int = null, offset: Int = null): ModelRevisionPage!
+}
+
+"""
 Added in 27.01.0. The model folder of a revision and where it is mounted.
 """
 type ModelMountConfig {
@@ -14220,6 +14362,114 @@ input ModelMountConfigInput {
   Path of the model definition file in the folder, at most 128 characters.
   """
   definitionPath: String = null
+}
+
+"""
+Added in 27.01.0. A numbered, unchanging record of the model inputs of a model deployment. Its values are those after the revision preset filled what the request left out.
+"""
+type ModelRevision implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the model revision.
+  """
+  fieldId: UUID!
+  """
+  UUID of the model deployment.
+  """
+  modelDeploymentId: UUID!
+  """
+  Number of the model revision in its model deployment, from 1.
+  """
+  revisionNumber: Int!
+  """
+  UUID of the deployment revision made from it. `null` after the revision history limit removed that revision.
+  """
+  deploymentRevisionId: UUID
+  """
+  UUID of the image. `null` after the image is purged.
+  """
+  imageId: UUID
+  """
+  Cluster mode.
+  """
+  clusterMode: ClusterMode!
+  """
+  Number of nodes.
+  """
+  clusterSize: Int!
+  """
+  Resource options. The only key is `shmem`.
+  """
+  resourceOpts: JSON!
+  """
+  The resources of the model revision.
+  """
+  resourceSlots: [ResourceSlotQuantity!]!
+  """
+  Environment variables of the revision preset and the request, without the values of the runtime variant presets.
+  """
+  environ: JSON!
+  """
+  UUID of the runtime variant: the one of the request, else the one of the revision preset.
+  """
+  runtimeVariantId: UUID
+  """
+  The values of the runtime variant presets: those of the revision preset with those of the request over them.
+  """
+  presetValues: [DeploymentRevisionPresetValue!]!
+  """
+  The model folder and where the request asked to mount it.
+  """
+  modelMountConfig: ModelMountConfig!
+  """
+  The extra folders.
+  """
+  mounts: [DeploymentRevisionMount!]!
+  """
+  The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
+  """
+  modelDefinitionOverride: JSON
+  """
+  UUID of the deployment revision preset the model revision started from, its source only. `null` for none, or when the preset was purged.
+  """
+  revisionPresetId: UUID
+  """
+  Time the model revision was created.
+  """
+  createdAt: DateTime!
+  """
+  The deployment revision made from it.
+  """
+  deploymentRevision: DeploymentRevision
+  """
+  The image.
+  """
+  image: Image
+  """
+  The runtime variant.
+  """
+  runtimeVariant: RuntimeVariant
+  """
+  The revision preset.
+  """
+  revisionPreset: DeploymentRevisionPreset
+}
+
+"""
+Added in 27.01.0. A page of model revisions.
+"""
+type ModelRevisionPage {
+  """
+  The model revisions of the page.
+  """
+  items: [ModelRevision!]!
+  """
+  Number of model revisions of the model deployment, not only those of the page.
+  """
+  totalCount: Int!
 }
 
 type Mutation {
@@ -32036,6 +32286,13 @@ extend type Mutation {
 
 extend type Mutation {
   """
+  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create model deployments in the project, to read the image, each folder and each linked agent. A model definition without a port or with an invalid value is a bad request.
+  """
+  createModelDeployment(input: CreateModelDeploymentInput!): ModelDeployment!
+}
+
+extend type Mutation {
+  """
   Added in 27.01.0. Create a network in a project. The request does not wait for the worker: the network is `CREATING` and becomes `READY` when the runtime has made it. The driver is the default of the server settings; without one the request is invalid. A project over the `max_network_count` of its resource policy answers a conflict, and so does a project that is not `READY`. Needs the create permission of the network in the project scope.
   """
   createNetwork(input: CreateNetworkInput!): Network!
@@ -33673,6 +33930,13 @@ extend type Query {
   Added in 27.01.0. Search the model cards of the scopes named. The caller needs the read permission of model cards in every scope named. With no `limit` the page has 10 model cards. The default order is `createdAt` descending.
   """
   scopedModelCards(scope: ModelCardScope!, filter: ScopedModelCardFilter = null, orderBy: [ModelCardOrderBy!] = null, limit: Int = null, offset: Int = null): ModelCardPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a model deployment by its UUID.
+  """
+  modelDeployment(id: UUID!): ModelDeployment
 }
 
 extend type Query {

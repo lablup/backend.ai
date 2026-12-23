@@ -180,7 +180,7 @@ type Writer[T any] interface {
 |---|---|
 | `SingleRequirement` | id 하나 |
 | `GlobalRequirement` | global |
-| `ScopeRequirement` | scope 전부. 하나라도 거부되면 전부 거절 |
+| `ScopeRequirement` | scope 전부. `Op` 나 `Also` 중 하나가 통과시키면 그 scope 는 통과. 어느 것도 통과시키지 않는 scope 가 하나라도 있으면 전부 거절 |
 | `RelationRequirement` | relation 의 양 끝 |
 | `MembershipRequirement` | 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
 | `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ |

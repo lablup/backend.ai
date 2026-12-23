@@ -120,9 +120,11 @@ WHERE g.id = @id;
 
 -- name: CreateDeployment :one
 INSERT INTO deployments (name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at)
+    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    managed_by)
 VALUES (@name, @domain_id, @project_id, @resource_group_id, @creator_id, @owner_id, @tags::varchar[], 'ready', 'pending',
-    now(), @replica_count, @open_to_public, sqlc.narg(route_port), @strategy, @strategy_settings::jsonb, @revision_history_limit, now())
+    now(), @replica_count, @open_to_public, sqlc.narg(route_port), @strategy, @strategy_settings::jsonb, @revision_history_limit, now(),
+    sqlc.narg(managed_by))
 RETURNING id;
 
 -- name: InsertSessionGroup :one
@@ -489,3 +491,64 @@ ORDER BY s.id;
 SELECT l.deployment_id, l.agent_id
 FROM agent_deployment_relations l
 WHERE l.deployment_id = ANY(@deployment_ids::uuid[]) AND l.agent_id = ANY(@agent_ids::uuid[]);
+
+-- name: GetRuntimeVariantDefinition :one
+SELECT name, default_model_definition, reads_vfolder_config_files, metrics_port, metrics_path
+FROM runtime_variants
+WHERE id = @id;
+
+-- name: InsertModelDeployment :one
+INSERT INTO model_deployments (id) VALUES (@id) RETURNING id, created_at;
+
+-- name: InsertModelRevision :one
+INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
+    resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id)
+VALUES (@model_deployment_id, @revision_number, @deployment_revision_id, @image_id, @cluster_mode, @cluster_size,
+    @resource_opts::jsonb, @environ::jsonb, @model_vfolder_id, @model_mount_destination, @model_mount_subpath,
+    @model_mount_permission, @runtime_variant_id, @model_definition_path, sqlc.narg(model_definition_override)::jsonb,
+    @revision_preset_id)
+RETURNING id;
+
+-- name: InsertModelRevisionSlot :exec
+INSERT INTO model_revision_resource_slots (model_revision_id, resource_slot_type_id, quantity)
+VALUES (@revision_id, @resource_slot_type_id, @quantity);
+
+-- name: InsertModelRevisionMount :exec
+INSERT INTO model_revision_mounts (model_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
+VALUES (@revision_id, @vfolder_id, @mount_destination, @mount_permission, @subpath);
+
+-- name: InsertModelRevisionPresetValue :exec
+INSERT INTO model_revision_preset_values (model_revision_id, runtime_variant_preset_id, preset_target, value_type, key, value)
+VALUES (@revision_id, @runtime_variant_preset_id, @preset_target, @value_type, @key, @value);
+
+-- name: GetModelDeployments :many
+-- The current revision is the model revision the current deployment revision of the primary replica group was
+-- made from.
+SELECT m.id, m.created_at, r.id AS current_revision_id
+FROM model_deployments m
+JOIN deployments d ON d.id = m.id
+LEFT JOIN replica_groups g ON g.id = d.primary_replica_group_id
+LEFT JOIN model_revisions r ON r.model_deployment_id = m.id AND r.deployment_revision_id = g.current_revision_id
+WHERE m.id = ANY(@ids::uuid[]);
+
+-- name: ModelRevisionOwners :many
+SELECT id, model_deployment_id FROM model_revisions WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListModelRevisionSlots :many
+SELECT s.model_revision_id, s.resource_slot_type_id, s.quantity::text AS quantity
+FROM model_revision_resource_slots s
+WHERE s.model_revision_id = ANY(@revision_ids::uuid[])
+ORDER BY s.model_revision_id, s.resource_slot_type_id;
+
+-- name: ListModelRevisionMounts :many
+SELECT m.model_revision_id, m.vfolder_id, m.mount_destination, m.mount_permission, m.subpath
+FROM model_revision_mounts m
+WHERE m.model_revision_id = ANY(@revision_ids::uuid[])
+ORDER BY m.model_revision_id, m.id;
+
+-- name: ListModelRevisionPresetValues :many
+SELECT v.model_revision_id, v.runtime_variant_preset_id, v.preset_target, v.value_type, v.key, v.value
+FROM model_revision_preset_values v
+WHERE v.model_revision_id = ANY(@revision_ids::uuid[])
+ORDER BY v.model_revision_id, v.id;

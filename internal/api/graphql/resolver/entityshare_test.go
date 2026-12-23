@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/appconfigapi"
 	"github.com/lablup/backend.ai/internal/api/clientipmaskingapi"
 	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/deploymentrevisionpresetapi"
 	"github.com/lablup/backend.ai/internal/api/entityshareapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
@@ -20,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/vfolderautomountapi"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
@@ -142,6 +144,15 @@ func (f presetBulkGet) BulkGet(context.Context, []entity.DeploymentPresetID) (qu
 	return query.Partial[entity.DeploymentPresetID, deploymentrevisionpreset.Preset]{Successes: f.rows}, nil
 }
 
+type modelBulkGet struct {
+	deploymentapi.Ops
+	rows []deployment.ModelDeployment
+}
+
+func (f modelBulkGet) BulkGetModel(context.Context, []modeldeployment.ModelDeploymentID) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error) {
+	return query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment]{Successes: f.rows}, nil
+}
+
 // entityNodeCases are the entity types whose node was not found under the CamelCase of the
 // type: the resolver of each is set with a read that answers a row (found) or none.
 func entityNodeCases(id uuid.UUID) []struct {
@@ -190,6 +201,13 @@ func entityNodeCases(id uuid.UUID) []struct {
 			}
 			r.UseDeploymentRevisionPresets(f)
 		}},
+		{modeldeployment.Kind{}.Type(), (*gen.ModelDeployment)(nil), func(r *Resolver, found bool) {
+			f := modelBulkGet{}
+			if found {
+				f.rows = []deployment.ModelDeployment{{ID: entity.NewID[modeldeployment.Kind](id)}}
+			}
+			r.UseDeployments(f)
+		}},
 	}
 }
 
@@ -220,10 +238,10 @@ func TestTheTargetOfAShareIsNilWhenTheReadAnswersNoRow(t *testing.T) {
 }
 
 // unmappedEntityTypes are the entity types of permission.EntityTypes that have no node: an
-// auth_provider is a login method with no GraphQL type, and a model deployment has no GraphQL
-// type yet, so a share of either has no target to read.
+// auth_provider is a login method with no GraphQL type, so a share of one has no target to
+// read.
 func unmappedEntityTypes() []entity.Type {
-	return []entity.Type{entity.AuthProviderKind{}.Type(), modeldeployment.Kind{}.Type()}
+	return []entity.Type{entity.AuthProviderKind{}.Type()}
 }
 
 func TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded(t *testing.T) {

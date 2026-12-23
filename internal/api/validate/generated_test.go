@@ -58,6 +58,7 @@ import (
 	metricchartsgen "github.com/lablup/backend.ai/internal/api/rest/metriccharts/gen"
 	metricpresetsgen "github.com/lablup/backend.ai/internal/api/rest/metricpresets/gen"
 	modelcardsgen "github.com/lablup/backend.ai/internal/api/rest/modelcards/gen"
+	modeldeploymentsgen "github.com/lablup/backend.ai/internal/api/rest/modeldeployments/gen"
 	networksgen "github.com/lablup/backend.ai/internal/api/rest/networks/gen"
 	notificationchannelsgen "github.com/lablup/backend.ai/internal/api/rest/notificationchannels/gen"
 	notificationrulesgen "github.com/lablup/backend.ai/internal/api/rest/notificationrules/gen"
@@ -144,6 +145,7 @@ func restServers() map[string]reflect.Type {
 		"metriccharts":                    reflect.TypeFor[metricchartsgen.StrictServerInterface](),
 		"metricpresets":                   reflect.TypeFor[metricpresetsgen.StrictServerInterface](),
 		"modelcards":                      reflect.TypeFor[modelcardsgen.StrictServerInterface](),
+		"modeldeployments":                reflect.TypeFor[modeldeploymentsgen.StrictServerInterface](),
 		"networks":                        reflect.TypeFor[networksgen.StrictServerInterface](),
 		"notificationchannels":            reflect.TypeFor[notificationchannelsgen.StrictServerInterface](),
 		"notificationrules":               reflect.TypeFor[notificationrulesgen.StrictServerInterface](),

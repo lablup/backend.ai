@@ -29,7 +29,8 @@ WHERE id = @id
 RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path;
 
 -- name: RuntimeVariantUsedByRevision :one
-SELECT EXISTS (SELECT 1 FROM deployment_revisions WHERE runtime_variant_id = @id);
+SELECT (EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.runtime_variant_id = @id)
+    OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.runtime_variant_id = @id))::bool AS used;
 
 -- name: DeleteRuntimeVariantPresetsOfVariant :many
 DELETE FROM runtime_variant_presets

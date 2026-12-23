@@ -1,0 +1,105 @@
+package resolver
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+)
+
+// The GraphQL type names of a model deployment and a model revision, the type names of their
+// Relay ids.
+const (
+	modelDeploymentTypeName = "ModelDeployment"
+	modelRevisionTypeName   = "ModelRevision"
+)
+
+func modelDeploymentID(id uuid.UUID) modeldeployment.ModelDeploymentID {
+	return entity.NewID[modeldeployment.Kind](id)
+}
+
+func modelRevisionID(id uuid.UUID) deployment.ModelRevisionID {
+	return entity.NewFieldID[deployment.ModelRevisionKind](id)
+}
+
+func modelDeploymentNode(m deployment.ModelDeployment) *gen.ModelDeployment {
+	out := &gen.ModelDeployment{ID: compat.EncodeID(modelDeploymentTypeName, m.ID), EntityID: m.ID.UUID(), CreatedAt: m.CreatedAt}
+	if c := m.CurrentRevisionID; c != nil {
+		u := c.UUID()
+		out.CurrentRevisionID = &u
+	}
+	return out
+}
+
+func modelRevisionNode(v deployment.ModelRevision) *gen.ModelRevision {
+	m := v.ModelMount
+	out := &gen.ModelRevision{
+		ID: compat.EncodeRelayID(modelRevisionTypeName, v.ID.UUID()), FieldID: v.ID.UUID(), ModelDeploymentID: v.ModelDeploymentID.UUID(),
+		RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(upper(deployment.ClusterModeName(v.ClusterMode))), ClusterSize: int(v.ClusterSize),
+		ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), ImageID: uuidOf(v.ImageID),
+		RuntimeVariantID: uuidOf(v.RuntimeVariantID), RevisionPresetID: uuidOf(v.RevisionPresetID),
+		ModelDefinitionOverride: jsonValue(v.ModelDefinitionOverride), CreatedAt: v.CreatedAt,
+		ModelMountConfig: &gen.ModelMountConfig{
+			VfolderID: uuidOf(m.VFolderID), MountDestination: m.Destination, Subpath: m.Subpath,
+			Permission: gen.VFolderMountPermission(upper(deployment.MountPermissionName(m.Permission))), DefinitionPath: m.DefinitionPath,
+		},
+		ResourceSlots: make([]*gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]*gen.DeploymentRevisionMount, 0, len(v.Mounts)),
+		PresetValues: make([]*gen.DeploymentRevisionPresetValue, 0, len(v.PresetValues)),
+	}
+	if d := v.DeploymentRevisionID; d != nil {
+		u := d.UUID()
+		out.DeploymentRevisionID = &u
+	}
+	for _, s := range v.Slots {
+		out.ResourceSlots = append(out.ResourceSlots, &gen.ResourceSlotQuantity{SlotName: s.SlotName, Quantity: scalar.Decimal(s.Quantity)})
+	}
+	for _, x := range v.Mounts {
+		out.Mounts = append(out.Mounts, &gen.DeploymentRevisionMount{
+			VfolderID: uuidOf(x.VFolderID), MountDestination: x.Destination,
+			MountPermission: gen.VFolderMountPermission(upper(deployment.MountPermissionName(x.Permission))), Subpath: x.Subpath,
+		})
+	}
+	for _, p := range v.PresetValues {
+		out.PresetValues = append(out.PresetValues, &gen.DeploymentRevisionPresetValue{
+			RuntimeVariantPresetID: uuidOf(p.RuntimeVariantPresetID), PresetTarget: gen.PresetTarget(upper(p.PresetTarget)),
+			ValueType: gen.PresetValueType(upper(p.ValueType)), Key: p.Key, Value: p.Value,
+		})
+	}
+	return out
+}
+
+// modelCreateInput converts the input of a create through the input of a deployment: the
+// fields they share mean the same.
+func modelCreateInput(in gen.CreateModelDeploymentInput) (deployment.CreateInput, error) {
+	out := gen.CreateDeploymentInput{
+		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, Name: in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic,
+		RoutePort: in.RoutePort, ReplicaCount: in.ReplicaCount, Strategy: in.Strategy, StrategySettings: in.StrategySettings,
+		RevisionHistoryLimit: in.RevisionHistoryLimit, AgentIds: in.AgentIds,
+	}
+	if r := in.InitialRevision; r != nil {
+		out.InitialRevision = &gen.InitialDeploymentRevisionInput{
+			RevisionPresetID: r.RevisionPresetID, RuntimeVariantID: r.RuntimeVariantID, ImageID: r.ImageID, ClusterMode: r.ClusterMode,
+			ClusterSize: r.ClusterSize, ResourceSlots: r.ResourceSlots, ResourceOpts: r.ResourceOpts, Environ: r.Environ,
+			PresetValues: r.PresetValues, ModelMountConfig: r.ModelMountConfig, ModelDefinition: r.ModelDefinition, Mounts: r.Mounts,
+		}
+	}
+	return deploymentCreateInput(out)
+}
+
+func (r *Resolver) modelDeploymentNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	return loadRows(ctx, keys, modelDeploymentID, r.Deployments.BulkGetModel,
+		func(m deployment.ModelDeployment) modeldeployment.ModelDeploymentID { return m.ID },
+		func(m deployment.ModelDeployment) gen.Node { return modelDeploymentNode(m) })
+}
+
+func (r *Resolver) modelRevisionNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	return loadRows(ctx, keys, modelRevisionID, r.Deployments.BulkGetModelRevision,
+		func(v deployment.ModelRevision) deployment.ModelRevisionID { return v.ID },
+		func(v deployment.ModelRevision) gen.Node { return modelRevisionNode(v) })
+}
