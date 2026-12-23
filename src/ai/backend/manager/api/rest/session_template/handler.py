@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
 import yaml
@@ -25,6 +26,7 @@ from ai.backend.common.api_handlers import (
 from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
+from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.dto.manager.template.request import (
     CreateSessionTemplateRequest,
@@ -94,7 +96,18 @@ class SessionTemplateHandler:
         return ProjectID(result.entity_id())
 
     @staticmethod
-    def _to_template_items(payload: object) -> list[TaskTemplateItemInput]:
+    def _parse_item_id[TID: EntityIdentifier](
+        item: Mapping[str, Any], key: str, id_class: type[TID]
+    ) -> TID | None:
+        value = item.get(key)
+        if value is None:
+            return None
+        try:
+            return id_class(UUID(str(value)))
+        except ValueError as e:
+            raise InvalidAPIParameters(f"{key} of a payload item must be a UUID") from e
+
+    def _to_template_items(self, payload: object) -> list[TaskTemplateItemInput]:
         if not isinstance(payload, list) or not all(
             isinstance(st, dict) and "template" in st for st in payload
         ):
@@ -103,8 +116,8 @@ class SessionTemplateHandler:
             TaskTemplateItemInput(
                 template=st["template"],
                 name=st.get("name"),
-                group_id=st.get("group_id"),
-                user_uuid=st.get("user_uuid"),
+                group_id=self._parse_item_id(st, "group_id", ProjectID),
+                user_uuid=self._parse_item_id(st, "user_uuid", UserID),
             )
             for st in payload
         ]

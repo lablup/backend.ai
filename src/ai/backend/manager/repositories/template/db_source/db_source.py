@@ -1,24 +1,27 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.manager.data.session_template.types import TemplateType
+from ai.backend.manager.data.session_template.types import SessionTemplateOwner, TemplateType
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.models.domain.row import domains
 from ai.backend.manager.models.keypair.row import keypairs
 from ai.backend.manager.models.project.row import groups
 from ai.backend.manager.models.session_template.creators import SessionTemplateCreator
+from ai.backend.manager.models.session_template.queriers import SessionTemplateOwnerQuerier
 from ai.backend.manager.models.session_template.row import SessionTemplateRow
+from ai.backend.manager.models.session_template.updaters import SessionTemplateUpdater
 from ai.backend.manager.models.user.row import UserRole, users
 from ai.backend.manager.models.virtual_entity.queries import (
     user_scope_membership_exists,
@@ -74,49 +77,104 @@ class TemplateDBSource:
                 owner_domain = row.domain_name
                 owner_uuid = row.user
                 owner_role = row.role
-                try:
-                    check_if_requester_is_eligible_to_act_as_target_user(
-                        requester_role,
-                        requester_domain,
-                        owner_role,
-                        owner_domain,
-                    )
-                except RuntimeError as e:
-                    raise GenericForbidden(str(e)) from e
+                self._check_delegation(requester_role, requester_domain, owner_role, owner_domain)
             else:
                 owner_domain = requester_domain
                 owner_uuid = requester_uuid
                 owner_role = requester_role
 
-            # Validate domain is active
-            query = (
-                sa
-                .select(domains.c.name)
-                .select_from(domains)
-                .where((domains.c.name == owner_domain) & domains.c.is_active)
+            await self._check_owner_in_project(
+                conn, owner_uuid, owner_role, owner_domain, requesting_domain, requesting_project_id
             )
-            qresult = await conn.execute(query)
-            if qresult.scalar() is None:
-                raise InvalidAPIParameters("Invalid domain")
-
-            # Authorize owner against the pre-resolved project
-            if owner_role == UserRole.SUPERADMIN:
-                pass  # already validated upstream by project-name resolution
-            elif owner_role == UserRole.ADMIN:
-                if requesting_domain != owner_domain:
-                    raise InvalidAPIParameters("You can only set the domain to the owner's domain.")
-            else:
-                if requesting_domain != owner_domain:
-                    raise InvalidAPIParameters("You can only set the domain to your domain.")
-                membership_query = sa.select(
-                    user_scope_membership_exists(
-                        ProjectEntityType(), requesting_project_id, owner_uuid
-                    )
-                )
-                if not await conn.scalar(membership_query):
-                    raise InvalidAPIParameters("Invalid group")
 
         return owner_uuid, requesting_project_id
+
+    async def check_item_owners(
+        self,
+        requester_uuid: UserID,
+        requester_role: UserRole,
+        requester_domain: str,
+        requesting_domain: str,
+        owners: Collection[tuple[UserID, ProjectID]],
+    ) -> None:
+        """Check each (user, project) named by a template item with the rules of
+        ``resolve_owner``, and that the project is in ``requesting_domain``."""
+        async with self._db.begin_readonly() as conn:
+            for owner_uuid, project_id in owners:
+                owner = (
+                    await conn.execute(
+                        sa.select(users.c.role, users.c.domain_name).where(
+                            users.c.uuid == owner_uuid
+                        )
+                    )
+                ).first()
+                if owner is None:
+                    raise InvalidAPIParameters("Unknown owner user")
+                if owner_uuid != requester_uuid:
+                    self._check_delegation(
+                        requester_role, requester_domain, owner.role, owner.domain_name
+                    )
+                project_domain = await conn.scalar(
+                    sa.select(groups.c.domain_name).where(groups.c.id == project_id)
+                )
+                if project_domain != requesting_domain:
+                    raise GenericForbidden("The project of a template must be in its domain.")
+                await self._check_owner_in_project(
+                    conn, owner_uuid, owner.role, owner.domain_name, requesting_domain, project_id
+                )
+
+    def _check_delegation(
+        self,
+        requester_role: UserRole,
+        requester_domain: str,
+        owner_role: UserRole,
+        owner_domain: str,
+    ) -> None:
+        try:
+            check_if_requester_is_eligible_to_act_as_target_user(
+                requester_role,
+                requester_domain,
+                owner_role,
+                owner_domain,
+            )
+        except RuntimeError as e:
+            raise GenericForbidden(str(e)) from e
+
+    async def _check_owner_in_project(
+        self,
+        conn: SAConnection,
+        owner_uuid: uuid.UUID,
+        owner_role: UserRole,
+        owner_domain: str,
+        requesting_domain: str,
+        project_id: ProjectID,
+    ) -> None:
+        """Check that the owner can own a template in the project. The caller checks that
+        the project is in ``requesting_domain``."""
+        # Validate domain is active
+        query = (
+            sa
+            .select(domains.c.name)
+            .select_from(domains)
+            .where((domains.c.name == owner_domain) & domains.c.is_active)
+        )
+        qresult = await conn.execute(query)
+        if qresult.scalar() is None:
+            raise InvalidAPIParameters("Invalid domain")
+
+        if owner_role == UserRole.SUPERADMIN:
+            return
+        if owner_role == UserRole.ADMIN:
+            if requesting_domain != owner_domain:
+                raise InvalidAPIParameters("You can only set the domain to the owner's domain.")
+            return
+        if requesting_domain != owner_domain:
+            raise InvalidAPIParameters("You can only set the domain to your domain.")
+        membership_query = sa.select(
+            user_scope_membership_exists(ProjectEntityType(), project_id, owner_uuid)
+        )
+        if not await conn.scalar(membership_query):
+            raise InvalidAPIParameters("Invalid group")
 
     # --- Task template operations ---
 
@@ -146,13 +204,11 @@ class TemplateDBSource:
     def _project_id(self, group_id: uuid.UUID | None) -> ProjectID | None:
         return ProjectID(group_id) if group_id is not None else None
 
-    def _owning_scopes(
-        self, user_uuid: uuid.UUID, group_id: uuid.UUID | None
-    ) -> list[EntityIdentifier]:
+    def _owning_scopes(self, owner: SessionTemplateOwner) -> list[EntityIdentifier]:
         """The scopes a template with this owner and project is created in."""
-        scopes: list[EntityIdentifier] = [UserID(user_uuid)]
-        if group_id is not None:
-            scopes.append(ProjectID(group_id))
+        scopes: list[EntityIdentifier] = [owner.user_id]
+        if owner.project_id is not None:
+            scopes.append(owner.project_id)
         return scopes
 
     async def list_task_templates(self, user_uuid: uuid.UUID) -> list[dict[str, Any]]:
@@ -253,36 +309,26 @@ class TemplateDBSource:
         name: str,
         template_data: Mapping[str, Any],
     ) -> int:
-        """Update a task template; a changed owner or project moves it there. Returns rowcount."""
-        async with self._db.begin() as conn:
-            previous = (
-                await conn.execute(
-                    sa.select(SessionTemplateRow.user_uuid, SessionTemplateRow.group_id).where(
-                        SessionTemplateRow.id == template_id
-                    )
+        """Update a task template, and transfer it in the same transaction when its owner or
+        project changes. Returns rowcount."""
+        entity_id = SessionTemplateID(uuid.UUID(template_id))
+        owner = SessionTemplateOwner(user_id=UserID(user_uuid), project_id=ProjectID(group_id))
+        async with self._ops.write_ops() as w:
+            previous = await w.query_data(SessionTemplateOwnerQuerier(entity_id))
+            if previous is None:
+                return 0
+            updated = await w.update_data(
+                SessionTemplateUpdater(
+                    template_id=entity_id, owner=owner, name=name, template=template_data
                 )
-            ).first()
-            q = (
-                sa
-                .update(SessionTemplateRow)
-                .values({
-                    "group_id": group_id,
-                    "user_uuid": user_uuid,
-                    "name": name,
-                    "template": template_data,
-                })
-                .where(SessionTemplateRow.id == template_id)
             )
-            result = await conn.execute(q)
-            rowcount = result.rowcount
-        if previous is None:
-            return rowcount
-        from_scopes = self._owning_scopes(previous.user_uuid, previous.group_id)
-        to_scopes = self._owning_scopes(user_uuid, group_id)
-        if set(from_scopes) != set(to_scopes):
-            async with self._ops.write_ops() as w:
-                await w.transfer(from_scopes, to_scopes, SessionTemplateID(uuid.UUID(template_id)))
-        return rowcount
+            if updated is None:
+                return 0
+            if previous != owner:
+                await w.transfer(
+                    self._owning_scopes(previous), self._owning_scopes(owner), entity_id
+                )
+        return 1
 
     # --- Cluster template operations ---
 

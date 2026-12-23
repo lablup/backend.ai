@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
 from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPolicy
@@ -62,6 +63,19 @@ class TemplateRepository:
             requesting_domain,
             requesting_project_id,
             owner_access_key,
+        )
+
+    @template_repository_resilience.apply()
+    async def check_item_owners(
+        self,
+        requester_uuid: UserID,
+        requester_role: UserRole,
+        requester_domain: str,
+        requesting_domain: str,
+        owners: Collection[tuple[UserID, ProjectID]],
+    ) -> None:
+        await self._db_source.check_item_owners(
+            requester_uuid, requester_role, requester_domain, requesting_domain, owners
         )
 
     # --- Task template ---
