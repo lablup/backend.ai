@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/runtimevariant"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
@@ -123,6 +124,25 @@ func TestSeedCommandAppliesTheRuntimeVariants(t *testing.T) {
 	if n := scan(`SELECT count(*)::text FROM virtual_entities WHERE entity_type = 'runtime_variant_preset'`); n != "57" {
 		t.Fatalf("runtime variant preset nodes = %s, want 57", n)
 	}
+	// Each of them is owned and governed by the public scope.
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[string]int{"runtime_variant": 7, "runtime_variant_preset": 57} {
+		var n int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM virtual_entities n
+			JOIN entity_memberships m ON m.member_entity_id = n.id
+			JOIN scope_bindings b ON b.virtual_entity_id = n.id AND b.scope_entity_id = m.virtual_entity_id
+			JOIN virtual_entities s ON s.id = m.virtual_entity_id
+			WHERE n.entity_type = $1 AND s.entity_type = $2 AND s.entity_id = $3`,
+			kind, string(singletons.Public.Type), singletons.Public.UUID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != want {
+			t.Fatalf("%s rows of the public scope = %d, want %d", kind, n, want)
+		}
+	}
 
 	// An operator changes a variant name and a preset value; a second run keeps them.
 	for _, q := range []string{
@@ -140,6 +160,76 @@ func TestSeedCommandAppliesTheRuntimeVariants(t *testing.T) {
 	}
 	if after := rows(); after != before {
 		t.Fatal("a second run changed the runtime variants or the presets")
+	}
+}
+
+// The rows the seed makes hold the values of the files. No file of the repository sets every
+// field of a preset, so the files are the test's own.
+func TestSeedCommandWritesTheValuesOfTheRuntimeVariantFiles(t *testing.T) {
+	pool := dbtest.New(t)
+	dir := t.TempDir()
+	copyRolePresetSeeds(t, dir)
+	writeSeedFile(t, dir, runtimeVariantSeedKind, `kind: runtime_variant
+version: 1
+items:
+- id: 9f6ef04f-2f8a-4ca8-a1b3-95911f407f92
+  name: a-variant
+  description: A variant
+  reads_vfolder_config_files: true
+  default_model_definition:
+    models:
+    - name: a-model
+      service:
+        port: 8000
+        health_check: {enable: true, path: /health, interval: 10.0, max_retries: 3}
+`)
+	writeSeedFile(t, dir, runtimeVariantPresetSeedKind, `kind: runtime_variant_preset
+version: 1
+items:
+- id: 77309dff-3a8f-4a63-ae1d-048aba37c883
+  runtime_variant_id: 9f6ef04f-2f8a-4ca8-a1b3-95911f407f92
+  name: a-preset
+  description: A preset
+  rank: 700
+  preset_target: env
+  value_type: int
+  default_value: "8"
+  key: A_KEY
+  required: true
+  added_version: "1.2.0"
+  deprecated_version: "2.3.4"
+  category: a_category
+  display_name: A Preset
+  ui_option:
+    ui_type: number_input
+    number: {min: 1, max: 16}
+`)
+	var out bytes.Buffer
+	args := []string{"apply", dir, "-postgres-url", dbtest.URL(t, pool)}
+	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &out}); code != 0 {
+		t.Fatalf("seed = %d: %s", code, out.String())
+	}
+	for _, tt := range []struct{ query, want string }{
+		{`SELECT to_jsonb(v) - '{created_at,updated_at}'::text[] AS got FROM runtime_variants v`, `{
+			"id": "9f6ef04f-2f8a-4ca8-a1b3-95911f407f92", "name": "a-variant", "description": "A variant",
+			"reads_vfolder_config_files": true, "metrics_port": null, "metrics_path": null,
+			"default_model_definition": {"models": [{"name": "a-model", "service": {"port": 8000,
+				"health_check": {"enable": true, "path": "/health", "interval": 10, "max_retries": 3}}}]}}`},
+		{`SELECT to_jsonb(p) - '{created_at,updated_at,added_version_major,added_version_minor,added_version_patch,deprecated_version_major,deprecated_version_minor,deprecated_version_patch}'::text[] AS got FROM runtime_variant_presets p`, `{
+			"id": "77309dff-3a8f-4a63-ae1d-048aba37c883", "runtime_variant_id": "9f6ef04f-2f8a-4ca8-a1b3-95911f407f92",
+			"name": "a-preset", "description": "A preset", "rank": 700, "preset_target": "env", "value_type": "int",
+			"default_value": "8", "key": "A_KEY", "required": true, "added_version": "1.2.0", "deprecated_version": "2.3.4",
+			"category": "a_category", "display_name": "A Preset",
+			"ui_option": {"ui_type": "number_input", "number": {"min": 1, "max": 16}}}`},
+	} {
+		var same bool
+		var got string
+		if err := pool.QueryRow(t.Context(), `SELECT got = $1::jsonb, got::text FROM (`+tt.query+`) AS r`, tt.want).Scan(&same, &got); err != nil {
+			t.Fatal(err)
+		}
+		if !same {
+			t.Errorf("row = %s, want %s", got, tt.want)
+		}
 	}
 }
 

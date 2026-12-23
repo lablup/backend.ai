@@ -5,6 +5,11 @@
 //   - Create is a row.Create spec: the row and the permission graph node created in the
 //     public scope. The gate is the global CREATE. A preset gets the largest rank of its
 //     runtime variant plus 100.
+//   - Seed of each store makes the row of a seed file with the id of the file (and, for a
+//     preset, its rank) and its node in the public scope, and leaves a row of the id or the
+//     name as it is. It runs as the worker (pipeline.WriteAsWorker), so it needs no acting user
+//     and writes no audit entry, and a second run with the same input changes nothing.
+//     MissingVariants returns the ids no runtime variant has, for the check before a seed.
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with the rows of the table.
 //   - PublicSearch reads the whole table after the READ decision on the public scope.
