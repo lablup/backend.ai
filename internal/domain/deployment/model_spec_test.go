@@ -203,6 +203,7 @@ func TestServeModelRefusesABadDefinition(t *testing.T) {
 		{"bad mode", deployment.ModelSources{Definitions: definitions(service(`{"port":1,"pre_start_actions":[{"action":"write_file","args":{"filename":"f","body":[],"mode":"u+x"}}]}`))}, "args.mode"},
 		{"template in the command", deployment.ModelSources{Definitions: definitions(service(`{"port":1,"start_command":["serve","${{ secrets.A }}"]}`))}, "start_command"},
 		{"template in an action", deployment.ModelSources{Definitions: definitions(service(`{"port":1,"pre_start_actions":[{"action":"log","args":{"message":"${{ a }}"}}]}`))}, "args.message"},
+		{"relative mount destination", deployment.ModelSources{Destination: new("data")}, "mountDestination"},
 		{"path a shell reads in a text command", deployment.ModelSources{Definitions: definitions(`{"models":[{"model_path":"/a'b","service":{"port":1,"start_command":"serve {model_path}"}}]}`)}, "start_command"},
 		{"NUL", deployment.ModelSources{Definitions: definitions(service(`{"port":1,"pre_start_actions":[{"action":"log","args":{"message":"\u0000"}}]}`))}, "NUL"},
 		{"long script", deployment.ModelSources{Definitions: definitions(service(`{"port":1,"pre_start_actions":[{"action":"log","args":{"message":"` + strings.Repeat("a", deployment.MaxBootstrapLength) + `"}}]}`))}, "characters"},
@@ -286,5 +287,42 @@ func TestStoredDefinitionGivesTheSameServing(t *testing.T) {
 	got := serve(t, deployment.ModelSources{Definitions: []json.RawMessage{stored}})
 	if *got.Startup != *want.Startup || got.Destination != want.Destination {
 		t.Errorf("startup = %q, want %q", *got.Startup, *want.Startup)
+	}
+}
+
+func TestServeModelPutsThePathIntoATextCommand(t *testing.T) {
+	cases := []struct {
+		path, command, want string
+	}{
+		{"/data/my model", `vllm serve '{model_path}'`, `vllm serve '/data/my model'`},
+		{"/models/\ud55c\uae00", `serve "{model_path}"`, "serve '/models/\ud55c\uae00'"},
+		{"/models", `serve '{model_path}' {model_path}/a`, `serve /models /models/a`},
+		{"/models", "serve \\", "serve "},
+		{"/models", "serve \\\n", "serve "},
+	}
+	for _, c := range cases {
+		definition, err := json.Marshal(map[string]any{"models": []any{map[string]any{"model_path": c.path, "service": map[string]any{"port": 8000, "start_command": c.command}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := serve(t, deployment.ModelSources{Definitions: definitions(string(definition))})
+		var environ map[string]string
+		if err := json.Unmarshal(got.Environ, &environ); err != nil {
+			t.Fatal(err)
+		}
+		quoted := c.path
+		if c.path != "/models" {
+			quoted = "'" + c.path + "'"
+		}
+		if want := "cd " + quoted + " && {\n" + c.want + "\n}"; *got.Startup != want || got.Destination != c.path || environ["BACKEND_MODEL_PATH"] != c.path {
+			t.Errorf("%q: startup = %q, want %q; destination %q", c.command, *got.Startup, want, got.Destination)
+		}
+	}
+}
+
+func TestServeModelTakesAnEmptyMountDestinationAsTheDefault(t *testing.T) {
+	got := serve(t, deployment.ModelSources{Destination: new(""), Definitions: definitions(`{"models":[{"service":{"port":8000,"start_command":"serve"}}]}`)})
+	if got.Destination != deployment.DefaultModelMountDestination || *got.Startup != inFolder("serve") || !strings.Contains(string(got.Environ), `"BACKEND_MODEL_PATH":"/models"`) {
+		t.Errorf("destination = %q, startup = %q, environ = %s", got.Destination, *got.Startup, got.Environ)
 	}
 }

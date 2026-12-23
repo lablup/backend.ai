@@ -243,3 +243,20 @@ func TestCreateModelKeepsTheValuesOfThePreset(t *testing.T) {
 		t.Fatalf("values = %+v, definition = %s", m.PresetValues, m.ModelDefinitionOverride)
 	}
 }
+
+// The mount, the command and the environment take one path of the model folder.
+func TestCreateModelMountsAnEmptyDestinationAtTheDefault(t *testing.T) {
+	e := newEnv(t)
+	in := e.modelInput(t)
+	in.Revision.ModelMount.Destination = new("")
+	got, err := e.store.CreateModel(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var path string
+	const sql = `SELECT concat_ws(' ', r.environ::jsonb->>'BACKEND_MODEL_PATH', m.model_mount_destination)
+		FROM deployment_revisions r JOIN model_revisions m ON m.deployment_revision_id = r.id WHERE r.deployment_id = $1`
+	if err := e.pool.QueryRow(t.Context(), sql, got.ID.UUID()).Scan(&path); err != nil || path != "/models /models" {
+		t.Fatalf("paths = %q, %v", path, err)
+	}
+}
