@@ -31,7 +31,7 @@ func (r modelFileRead) References() []rbac.Requirement { return r.create.Referen
 func (modelFileRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r modelFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelFileRequest, error) {
-	return r.create.base.s.modelFileOf(ctx, tx, r.create.base.in.Revision)
+	return r.create.base.s.modelFileOf(ctx, tx, errcode.Create, r.create.base.in.Revision)
 }
 
 // ModelRevisionFileRequest is ModelFileRequest for AddModelRevision.
@@ -51,7 +51,7 @@ func (r modelRevisionFileRead) References() []rbac.Requirement { return r.add.Re
 func (modelRevisionFileRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r modelRevisionFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelFileRequest, error) {
-	return r.add.s.modelFileOf(ctx, tx, r.add.in.Revision)
+	return r.add.s.modelFileOf(ctx, tx, errcode.Update, r.add.in.Revision)
 }
 
 // RevisionFileRequest is ModelFileRequest for AddRevision. Only a revision of a deployment a
@@ -81,14 +81,15 @@ func (r revisionFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 	case !found || !cur.ManagedBy.Valid || in.Revision.ValidateModelRevision(errcode.Update) != nil:
 		return none, nil
 	}
-	return s.modelFileOf(ctx, tx, in.Revision)
+	return s.modelFileOf(ctx, tx, errcode.Update, in.Revision)
 }
 
-// modelFileOf is the model definition file a revision of the request reads. A preset, a runtime
+// modelFileOf is the model definition file a revision of the request reads, with the operation
+// of the request for its errors. A preset, a runtime
 // variant or a folder that cannot be used needs no file here: the write refuses the request.
-func (s *Store) modelFileOf(ctx context.Context, tx pgx.Tx, in deployment.RevisionInput) (deployment.ModelFileRequest, error) {
+func (s *Store) modelFileOf(ctx context.Context, tx pgx.Tx, op errcode.Operation, in deployment.RevisionInput) (deployment.ModelFileRequest, error) {
 	var none deployment.ModelFileRequest
-	typ, op := deployment.Type(), errcode.Create
+	typ := deployment.Type()
 	variantID, mount := in.RuntimeVariantID, in.ModelMount
 	if variantID == nil && in.PresetID != nil {
 		preset, found, err := db.Optional(s.q.GetRevisionPreset(ctx, tx, *in.PresetID))

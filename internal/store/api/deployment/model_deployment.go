@@ -266,6 +266,24 @@ func (r modelRows) Read(ctx context.Context, tx pgx.Tx, id modeldeployment.Model
 	return toModelDeployment(rows[0]), nil
 }
 
+// ReadMany is Read of several rows in one statement, the read of BulkGet.
+func (r modelRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []modeldeployment.ModelDeploymentID, op errcode.Operation) (map[modeldeployment.ModelDeploymentID]deployment.ModelDeployment, error) {
+	list := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		list[i] = id.UUID()
+	}
+	rows, err := r.s.q.GetModelDeployments(ctx, tx, list)
+	if err != nil {
+		return nil, db.TranslateError(err, r.Type(), op)
+	}
+	out := make(map[modeldeployment.ModelDeploymentID]deployment.ModelDeployment, len(rows))
+	for _, row := range rows {
+		m := toModelDeployment(row)
+		out[m.ID] = m
+	}
+	return out, nil
+}
+
 func toModelDeployment(r sqlgen.GetModelDeploymentsRow) deployment.ModelDeployment {
 	out := deployment.ModelDeployment{ID: r.ID, CreatedAt: r.CreatedAt.Time, DesiredState: deployment.DesiredState(r.DesiredState)}
 	if c := r.CurrentRevisionID; c.Valid {
