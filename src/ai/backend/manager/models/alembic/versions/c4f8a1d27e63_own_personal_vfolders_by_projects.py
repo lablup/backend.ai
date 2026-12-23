@@ -10,7 +10,6 @@ Create Date: 2026-12-23
 
 """
 
-import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
@@ -21,37 +20,25 @@ branch_labels = None
 depends_on = None
 
 
-def own_by_personal_projects(conn: sa.Connection) -> None:
-    conn.execute(
-        sa.text("""
-            UPDATE vfolders v
-            SET ownership_type = 'group'
-            FROM groups g
-            WHERE g.id = v."group"
-              AND g.type = 'personal'
-              AND v.ownership_type = 'user'
-        """)
-    )
-
-
-def own_by_users(conn: sa.Connection) -> None:
-    # A vfolder created as a project folder in a personal project has no user.
-    conn.execute(
-        sa.text("""
-            UPDATE vfolders v
-            SET ownership_type = 'user'
-            FROM groups g
-            WHERE g.id = v."group"
-              AND g.type = 'personal'
-              AND v.ownership_type = 'group'
-              AND v."user" IS NOT NULL
-        """)
-    )
-
-
 def upgrade() -> None:
-    own_by_personal_projects(op.get_bind())
+    op.execute("""
+        UPDATE vfolders v
+        SET ownership_type = 'group'
+        FROM groups g
+        WHERE g.id = v."group"
+          AND g.type = 'personal'
+          AND v.ownership_type = 'user'
+    """)
 
 
 def downgrade() -> None:
-    own_by_users(op.get_bind())
+    # A vfolder created as a project folder in a personal project has no user.
+    op.execute("""
+        UPDATE vfolders v
+        SET ownership_type = 'user'
+        FROM groups g
+        WHERE g.id = v."group"
+          AND g.type = 'personal'
+          AND v.ownership_type = 'group'
+          AND v."user" IS NOT NULL
+    """)

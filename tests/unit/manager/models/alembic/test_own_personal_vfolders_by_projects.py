@@ -4,17 +4,19 @@ database. Static analysis does not reach its SQL."""
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 
 import pytest
 import sqlalchemy as sa
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 
 from ai.backend.common.types import QuotaScopeID, ResourceSlot, VFolderHostPermissionMap
 from ai.backend.manager.data.vfolder.types import VFolderOperationStatus, VFolderOwnershipType
 from ai.backend.manager.models.alembic.versions.c4f8a1d27e63_own_personal_vfolders_by_projects import (
-    own_by_personal_projects,
-    own_by_users,
+    downgrade,
+    upgrade,
 )
 from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.keypair.row import KeyPairRow
@@ -137,6 +139,15 @@ async def _read(db: ExtendedAsyncSAEngine, vfolder_id: uuid.UUID) -> tuple[_Owne
     return _Owned(row.ownership_type, row.user, row.group), str(row.quota_scope_id)
 
 
+async def _migrate(db: ExtendedAsyncSAEngine, step: Callable[[], None]) -> None:
+    def run(conn: sa.Connection) -> None:
+        with Operations.context(MigrationContext.configure(conn)):
+            step()
+
+    async with db.begin() as conn:
+        await conn.run_sync(run)
+
+
 class TestOwnPersonalVFoldersByProjects:
     async def test_a_personal_folder_is_owned_by_its_project_and_the_downgrade_undoes_it(
         self, db: ExtendedAsyncSAEngine, seeded: _Seeded
@@ -146,13 +157,11 @@ class TestOwnPersonalVFoldersByProjects:
         _, quota_scope = await _read(db, vfolder_id)
 
         for _ in range(2):  # safe to apply again
-            async with db.begin() as conn:
-                await conn.run_sync(own_by_personal_projects)
+            await _migrate(db, upgrade)
         after = _Owned(GROUP, seeded.owner_id, seeded.personal_project_id)
         assert await _read(db, vfolder_id) == (after, quota_scope)
 
-        async with db.begin() as conn:
-            await conn.run_sync(own_by_users)
+        await _migrate(db, downgrade)
         assert await _read(db, vfolder_id) == (before, quota_scope)
 
     async def test_other_folders_are_left_alone(
@@ -165,7 +174,6 @@ class TestOwnPersonalVFoldersByProjects:
         ]
         ids = [await _add(db, owned) for owned in others]
 
-        for migration in (own_by_personal_projects, own_by_users):
-            async with db.begin() as conn:
-                await conn.run_sync(migration)
+        for step in (upgrade, downgrade):
+            await _migrate(db, step)
             assert [(await _read(db, vfolder_id))[0] for vfolder_id in ids] == others
