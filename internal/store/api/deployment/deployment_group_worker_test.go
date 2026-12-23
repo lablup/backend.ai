@@ -793,3 +793,33 @@ func TestDeploymentGroupCreationErrorIsNotARefusal(t *testing.T) {
 	}
 	w.check(t, w.components(t, lost), "lost:waiting", "components")
 }
+
+// One batch moves, records and cleans up its due groups only.
+func TestDeploymentGroupBatchChangesTheDueGroupsOnly(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker(t)
+	var ids []deploymentgroup.DeploymentGroupID
+	for _, name := range []string{"one", "two", "kept"} {
+		id := e.createGroup(t, e.groupOf(t, name, e.plainComponent(t, name, nil)), nil).ID
+		w.pass(t)
+		w.serve(t, id, name, "")
+		w.pass(t)
+		w.check(t, w.groupState(t, id), "ready", "group")
+		ids = append(ids, id)
+	}
+	for _, id := range ids[:2] {
+		if _, err := e.store.TerminateDeploymentGroup(e.admin, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q := deployment.GroupQuery{Phase: deployment.PhaseBeginTerminating, From: deployment.DeploymentGroupReady}
+	moved, err := w.store.MoveGroups(w.ctx, q, deployment.DeploymentGroupTerminating, ids)
+	if err != nil || len(moved) != 2 || slices.Contains(moved, ids[2]) {
+		t.Fatalf("moved = %v, %v, want %v", moved, err, ids[:2])
+	}
+	ended, err := w.store.EndComponents(w.ctx, deployment.DeploymentGroupTerminating, ids)
+	if err != nil || len(ended) != 2 || slices.Contains(ended, ids[2]) {
+		t.Fatalf("ended = %v, %v, want %v", ended, err, ids[:2])
+	}
+	w.check(t, w.groupState(t, ids[2]), "ready", "group")
+}
