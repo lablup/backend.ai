@@ -765,7 +765,6 @@ class TestVFolderOwnershipTransferRBACCleanup:
     async def _create_project_vfolder(
         self, db: ExtendedAsyncSAEngine, domain_name: str, project_id: uuid.UUID, creator: str
     ) -> uuid.UUID:
-        """A folder made in the project, as ``createVFolderInProject`` writes it: no user on it."""
         vfolder_id = uuid.uuid4()
         async with db.begin_session() as db_sess:
             db_sess.add(

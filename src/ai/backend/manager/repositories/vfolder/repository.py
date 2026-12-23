@@ -2217,8 +2217,8 @@ class VfolderRepository:
                 user_uuid=user_info.uuid,
             )
 
-        # Step 2: Check vfolder host is accessible by new owner and get old owner.
-        # A project folder of a personal project names no user, so its owner is the project's.
+        # Step 2: Check vfolder host is accessible by new owner and get old owner,
+        # who is the personal project's when the vfolder names no user
         async with self._db.begin_readonly_session() as session:
             conn = await session.connection()
             db_query = (
