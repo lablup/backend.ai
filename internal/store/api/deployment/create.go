@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -32,15 +33,31 @@ const (
 // READ of the image and of each folder the revision names and of each agent linked. The
 // acting user is the creator and the owner. After the commit it wakes the worker, which
 // deploys the target revision.
-func (s *Store) Create(ctx context.Context, in deployment.CreateInput) (deployment.Deployment, error) {
-	if err := in.Validate(); err != nil {
+//
+// A request that names a model makes a model deployment with the deployment of the same id, as
+// CreateModel does and with its gate, and returns the deployment. file is what the read of
+// ModelFileRequest gave; a request with no model takes none.
+func (s *Store) Create(ctx context.Context, in deployment.CreateInput, file deployment.ModelFile) (deployment.Deployment, error) {
+	model := in.Revision.NamesModel()
+	validate := in.Validate
+	if model {
+		validate = in.ValidateModel
+	}
+	if err := validate(); err != nil {
 		return deployment.Deployment{}, err
 	}
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok {
 		return deployment.Deployment{}, errcode.NewEntity(deployment.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	d, err := pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in, user: actor.ID})
+	base := createWrite{s: s, in: in, user: actor.ID}
+	var d deployment.Deployment
+	var err error
+	if model {
+		d, err = pipeline.Write(ctx, s.std.Pipeline, createServingWrite{model: createModelWrite{base: base, file: file}})
+	} else {
+		d, err = pipeline.Write(ctx, s.std.Pipeline, base)
+	}
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
@@ -74,6 +91,26 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 
 func (createWrite) AuditTargets(d deployment.Deployment) []entity.RuntimeID {
 	return []entity.RuntimeID{d.ID.Runtime()}
+}
+
+// createServingWrite is the write of Create for a request that names a model: createModelWrite
+// that returns the deployment.
+type createServingWrite struct {
+	model createModelWrite
+}
+
+func (w createServingWrite) Requirement() rbac.Requirement { return w.model.Requirement() }
+
+func (w createServingWrite) References() []rbac.Requirement { return w.model.References() }
+
+func (w createServingWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.Deployment, error) {
+	made, err := w.model.create(ctx, tx)
+	return made.deployment, err
+}
+
+// AuditTargets names the model deployment, whose id is the one of the deployment.
+func (createServingWrite) AuditTargets(d deployment.Deployment) []entity.RuntimeID {
+	return []entity.RuntimeID{entity.NewID[modeldeployment.Kind](d.ID.UUID()).Runtime()}
 }
 
 // createSpec is the row.EntityCreator of a deployment. Record writes the first state and the
@@ -175,7 +212,7 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 		return none, err
 	}
 	if c.owned == nil {
-		first := deployment.RevisionPorts{Ports: in.Revision.Ports, NamesModel: rv.variant != nil}
+		first := deployment.RevisionPorts{Ports: in.Revision.Ports}
 		route := deployment.RouteSettings{OpenToPublic: p.OpenToPublic, Port: in.RoutePort}
 		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{first}); err != nil {
 			return none, err

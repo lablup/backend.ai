@@ -74,7 +74,7 @@ type AddDeploymentRevisionInput struct {
 	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
+	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mountDestination`.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
 	// The ports the containers take.
 	Ports []*DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
@@ -5726,9 +5726,9 @@ type DeploymentRevision struct {
 	Environ any `json:"environ"`
 	// The values of the runtime variant presets.
 	PresetValues []*DeploymentRevisionPresetValue `json:"presetValues"`
-	// The model folder. `null` for a revision that names no model.
+	// The model folder. `null` for a revision that names no model. In a revision written from a model revision, `mountDestination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted. A revision written before its deployment was moved to a model deployment, and one of a deployment not moved yet, mounts the folder at `mountDestination`, and its `mounts` does not hold it.
 	ModelMountConfig *ModelMountConfig `json:"modelMountConfig,omitempty"`
-	// The merged model definition. `null` until the worker has read the model folder.
+	// The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders.
 	Mounts []*DeploymentRevisionMount `json:"mounts"`
@@ -7431,7 +7431,7 @@ type InitialDeploymentRevisionInput struct {
 	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
+	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mountDestination`.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
 	// The ports the containers take.
 	Ports []*DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`

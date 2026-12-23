@@ -241,19 +241,16 @@ func (q *Queries) CreateDeployment(ctx context.Context, db DBTX, arg CreateDeplo
 
 const createRevision = `-- name: CreateRevision :one
 INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, resource_group_id, cluster_mode, cluster_size,
-    resource_opts, runtime_variant_id, environ, model_vfolder_id, model_mount_destination, model_mount_subpath,
-    model_mount_permission, model_definition_path, model_definition, model_definition_override, startup_command,
-    bootstrap_script, callback_url, termination_grace_period, revision_preset_id, health_check_port, health_check_path,
+    resource_opts, environ, startup_command,
+    bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
     health_check_expected_status_code, metrics_port, metrics_path)
 VALUES ($1, $2, $3, $4, $5, $6,
-    $7::jsonb, $8, $9::jsonb, $10, $11,
-    $12, $13, $14, $15::jsonb,
-    $16::jsonb, $17, $18, $19,
-    $20, $21, $22, $23,
-    $24, $25, $26,
-    $27, $28, $29,
-    $30)
+    $7::jsonb, $8::jsonb, $9, $10, $11,
+    $12, $13, $14,
+    $15, $16, $17,
+    $18, $19, $20,
+    $21)
 RETURNING id
 `
 
@@ -265,20 +262,11 @@ type CreateRevisionParams struct {
 	ClusterMode                   string
 	ClusterSize                   int32
 	ResourceOpts                  []byte
-	RuntimeVariantID              *entity.RuntimeVariantID
 	Environ                       []byte
-	ModelVfolderID                *entity.VFolderID
-	ModelMountDestination         string
-	ModelMountSubpath             pgtype.Text
-	ModelMountPermission          string
-	ModelDefinitionPath           pgtype.Text
-	ModelDefinition               []byte
-	ModelDefinitionOverride       []byte
 	StartupCommand                pgtype.Text
 	BootstrapScript               pgtype.Text
 	CallbackUrl                   pgtype.Text
 	TerminationGracePeriod        float64
-	RevisionPresetID              *entity.DeploymentPresetID
 	HealthCheckPort               pgtype.Int4
 	HealthCheckPath               pgtype.Text
 	HealthCheckInterval           pgtype.Float8
@@ -299,20 +287,11 @@ func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisio
 		arg.ClusterMode,
 		arg.ClusterSize,
 		arg.ResourceOpts,
-		arg.RuntimeVariantID,
 		arg.Environ,
-		arg.ModelVfolderID,
-		arg.ModelMountDestination,
-		arg.ModelMountSubpath,
-		arg.ModelMountPermission,
-		arg.ModelDefinitionPath,
-		arg.ModelDefinition,
-		arg.ModelDefinitionOverride,
 		arg.StartupCommand,
 		arg.BootstrapScript,
 		arg.CallbackUrl,
 		arg.TerminationGracePeriod,
-		arg.RevisionPresetID,
 		arg.HealthCheckPort,
 		arg.HealthCheckPath,
 		arg.HealthCheckInterval,
@@ -1583,32 +1562,6 @@ func (q *Queries) InsertRevisionPort(ctx context.Context, db DBTX, arg InsertRev
 	return err
 }
 
-const insertRevisionPresetValues = `-- name: InsertRevisionPresetValues :exec
-INSERT INTO deployment_revision_runtime_variant_preset_values (deployment_revision_id, runtime_variant_preset_id, preset_target, key, value, value_type)
-VALUES ($1, $2, $3, $4, $5, $6)
-`
-
-type InsertRevisionPresetValuesParams struct {
-	RevisionID             uuid.UUID
-	RuntimeVariantPresetID *entity.RuntimeVariantPresetID
-	PresetTarget           string
-	Key                    string
-	Value                  string
-	ValueType              string
-}
-
-func (q *Queries) InsertRevisionPresetValues(ctx context.Context, db DBTX, arg InsertRevisionPresetValuesParams) error {
-	_, err := db.Exec(ctx, insertRevisionPresetValues,
-		arg.RevisionID,
-		arg.RuntimeVariantPresetID,
-		arg.PresetTarget,
-		arg.Key,
-		arg.Value,
-		arg.ValueType,
-	)
-	return err
-}
-
 const insertRevisionSlots = `-- name: InsertRevisionSlots :exec
 INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
 VALUES ($1, $2, $3::numeric)
@@ -2017,6 +1970,60 @@ func (q *Queries) ListResourceSlotTypesByName(ctx context.Context, db DBTX, name
 	for rows.Next() {
 		var i ListResourceSlotTypesByNameRow
 		if err := rows.Scan(&i.ID, &i.SlotName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRevisionModelValues = `-- name: ListRevisionModelValues :many
+SELECT m.id, m.deployment_revision_id::uuid AS deployment_revision_id, m.runtime_variant_id, m.model_vfolder_id,
+    m.model_mount_destination, m.model_mount_subpath, m.model_mount_permission, m.model_definition_path,
+    m.model_definition_override, m.revision_preset_id
+FROM model_revisions m
+WHERE m.deployment_revision_id = ANY($1::uuid[])
+`
+
+type ListRevisionModelValuesRow struct {
+	ID                      uuid.UUID
+	DeploymentRevisionID    uuid.UUID
+	RuntimeVariantID        *entity.RuntimeVariantID
+	ModelVfolderID          *entity.VFolderID
+	ModelMountDestination   string
+	ModelMountSubpath       pgtype.Text
+	ModelMountPermission    string
+	ModelDefinitionPath     pgtype.Text
+	ModelDefinitionOverride []byte
+	RevisionPresetID        *entity.DeploymentPresetID
+}
+
+// The model revision each deployment revision of a model deployment was made from, with the
+// values the deployment API answers for it.
+func (q *Queries) ListRevisionModelValues(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListRevisionModelValuesRow, error) {
+	rows, err := db.Query(ctx, listRevisionModelValues, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRevisionModelValuesRow{}
+	for rows.Next() {
+		var i ListRevisionModelValuesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DeploymentRevisionID,
+			&i.RuntimeVariantID,
+			&i.ModelVfolderID,
+			&i.ModelMountDestination,
+			&i.ModelMountSubpath,
+			&i.ModelMountPermission,
+			&i.ModelDefinitionPath,
+			&i.ModelDefinitionOverride,
+			&i.RevisionPresetID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

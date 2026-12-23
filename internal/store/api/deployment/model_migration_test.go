@@ -35,16 +35,15 @@ func (e *env) unmigratedModel(t *testing.T) unmigratedModel {
 	t.Helper()
 	in := e.modelInput(t)
 	in.Name = "unmigrated-" + suffix()
-	in.Revision.PresetValues = []deployment.PresetValueInput{{RuntimeVariantPresetID: e.preset(t, "env", "MODE"), Value: "fast"}}
-	in.Revision.Environ = []byte(`{"A":"1"}`)
-	got, err := e.store.Create(e.admin, in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	folder := in.Revision.ModelMount.VFolderID
+	in.Revision = deployment.RevisionInput{ImageID: in.Revision.ImageID, Environ: []byte(`{"A":"1"}`)}
+	got := e.oldModel(t, in, folder)
 	var first deployment.RevisionID
 	if got.TargetRevisionID != nil {
 		first = entity.NewFieldID[deployment.RevisionKind](*got.TargetRevisionID)
 	}
+	e.exec(t, `INSERT INTO deployment_revision_runtime_variant_preset_values (deployment_revision_id, runtime_variant_preset_id, preset_target, key, value, value_type)
+		VALUES ($1, $2, 'env', 'MODE', 'fast', 'str')`, first.UUID(), e.preset(t, "env", "MODE").UUID())
 	slot := e.scan(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count')
 		ON CONFLICT (slot_name) DO UPDATE SET slot_name = excluded.slot_name RETURNING id`)
 	e.exec(t, `INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
@@ -53,6 +52,19 @@ func (e *env) unmigratedModel(t *testing.T) unmigratedModel {
 	third := entity.NewFieldID[deployment.RevisionKind](e.revision(t, got.ID, 3))
 	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = $2 WHERE id = $1`, third.UUID(), e.variant)
 	return unmigratedModel{dep: got.ID, id: entity.NewID[modeldeployment.Kind](got.ID.UUID()), first: first, second: second, third: third}
+}
+
+// oldModel creates the deployment of in, which names no model, and gives its revision the model
+// columns a model deployment that is not migrated has.
+func (e *env) oldModel(t *testing.T, in deployment.CreateInput, folder entity.VFolderID) deployment.Deployment {
+	t.Helper()
+	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = $2, model_vfolder_id = $3 WHERE deployment_id = $1`,
+		got.ID.UUID(), e.variant, folder.UUID())
+	return got
 }
 
 func (e *env) wantMigrated(t *testing.T, id entity.DeploymentID, want bool) {

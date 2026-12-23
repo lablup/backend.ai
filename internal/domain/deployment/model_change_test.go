@@ -2,6 +2,8 @@ package deployment_test
 
 import (
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -86,5 +88,22 @@ func wantError(t *testing.T, err error, kind errcode.Kind) {
 	t.Helper()
 	if got, ok := errcode.KindOf(err); !ok || got != kind {
 		t.Fatalf("err = %v, want %v", err, kind)
+	}
+}
+
+func TestAHealthCheckOrAMetricsEndpointWithAModelAsksForTheModelDefinition(t *testing.T) {
+	for name, revision := range map[string]deployment.RevisionInput{
+		"health check":     {ModelMount: &deployment.ModelMountInput{}, HealthCheck: &deployment.HealthCheckInput{Port: 1}},
+		"metrics endpoint": {ModelMount: &deployment.ModelMountInput{}, MetricsEndpoint: &deployment.MetricsEndpoint{Port: 1, Path: "/metrics"}},
+	} {
+		for path, err := range map[string]error{
+			"create":             deployment.CreateInput{Revision: revision}.ValidateModel(),
+			"add revision":       deployment.AddRevisionInput{Revision: revision}.Validate(),
+			"add model revision": deployment.AddModelRevisionInput{Revision: revision}.Validate(),
+		} {
+			if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "model definition") {
+				t.Errorf("%s, %s = %v, want InvalidInput that names the model definition", name, path, err)
+			}
+		}
 	}
 }

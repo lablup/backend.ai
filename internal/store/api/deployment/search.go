@@ -74,7 +74,7 @@ func filterCond(f deployment.Filter) search.Cond {
 		cs = append(cs, search.Labels(deployment.Type(), *f.Labels))
 	}
 	if f.Revisions != nil {
-		cs = append(cs, deploymentRelation(revisionCond, schema.DeploymentRevisionsDeploymentID, nil).Cond(*f.Revisions))
+		cs = append(cs, deploymentRelation(revisionCond, schema.DeploymentRevisionsDeploymentID, schema.DeploymentRevisionsID).Cond(*f.Revisions))
 	}
 	if f.Replicas != nil {
 		cs = append(cs, deploymentRelation(replicaCond, schema.ReplicasDeploymentID, schema.ReplicasID).Cond(*f.Replicas))
