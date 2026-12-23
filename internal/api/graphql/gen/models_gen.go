@@ -849,6 +849,38 @@ type AdminModelCardFilter struct {
 	Not []*AdminModelCardFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the top-level search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+type AdminModelDeploymentFilter struct {
+	EntityID *UUIDFilter `json:"entityId,omitempty"`
+	// Name of the deployment.
+	Name                *StringFilter                     `json:"name,omitempty"`
+	DomainID            *UUIDFilter                       `json:"domainId,omitempty"`
+	ProjectID           *UUIDFilter                       `json:"projectId,omitempty"`
+	ResourceGroupID     *UUIDFilter                       `json:"resourceGroupId,omitempty"`
+	CreatorID           *UUIDFilter                       `json:"creatorId,omitempty"`
+	OwnerID             *UUIDFilter                       `json:"ownerId,omitempty"`
+	DesiredState        *DeploymentDesiredStateEnumFilter `json:"desiredState,omitempty"`
+	State               *DeploymentStateEnumFilter        `json:"state,omitempty"`
+	Strategy            *StringFilter                     `json:"strategy,omitempty"`
+	ReplicaCount        *IntFilter                        `json:"replicaCount,omitempty"`
+	DesiredReplicaCount *IntFilter                        `json:"desiredReplicaCount,omitempty"`
+	OpenToPublic        *bool                             `json:"openToPublic,omitempty"`
+	URL                 *StringFilter                     `json:"url,omitempty"`
+	// Matches the model deployments whose deployment has a tag satisfying the condition.
+	Tags         *StringFilter   `json:"tags,omitempty"`
+	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`
+	UpdatedAt    *DateTimeFilter `json:"updatedAt,omitempty"`
+	TerminatedAt *DateTimeFilter `json:"terminatedAt,omitempty"`
+	// The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+	CurrentRevision *ModelRevisionRelationFilter `json:"currentRevision,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminModelDeploymentFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminModelDeploymentFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminModelDeploymentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the top-level search of a network: the fields of `NetworkFilter`, the relations, and `AND`, `OR`, `NOT`.
 type AdminNetworkFilter struct {
 	EntityID  *UUIDFilter   `json:"entityId,omitempty"`
@@ -8346,6 +8378,123 @@ func (ModelDeployment) IsNode() {}
 // The Globally Unique ID of this object
 func (this ModelDeployment) GetID() string { return this.ID }
 
+// Added in 27.01.0. The answer of the model deployments aggregate.
+type ModelDeploymentAggregate struct {
+	// The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+	Total *ModelDeploymentAggregateValues `json:"total"`
+	// The groups, in the order requested. Empty with no `groupBy`.
+	Groups []*ModelDeploymentAggregateGroup `json:"groups"`
+}
+
+// Added in 27.01.0. A group of the model deployments aggregate: its key and the values of its rows.
+type ModelDeploymentAggregateGroup struct {
+	Key *ModelDeploymentGroupKey `json:"key"`
+	// Number of model deployments of the group.
+	Count int `json:"count"`
+}
+
+// Added in 27.01.0. Order of the groups of the model deployments aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `strategy`, `createdAt` order by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of rows of a group.
+type ModelDeploymentAggregateOrderBy struct {
+	State        *OrderDirection `json:"state,omitempty" validate:"required_without_all=DesiredState Strategy CreatedAt Count,excluded_with=DesiredState Strategy CreatedAt Count"`
+	DesiredState *OrderDirection `json:"desiredState,omitempty" validate:"required_without_all=State Strategy CreatedAt Count,excluded_with=State Strategy CreatedAt Count"`
+	Strategy     *OrderDirection `json:"strategy,omitempty" validate:"required_without_all=State DesiredState CreatedAt Count,excluded_with=State DesiredState CreatedAt Count"`
+	CreatedAt    *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=State DesiredState Strategy Count,excluded_with=State DesiredState Strategy Count"`
+	Count        *OrderDirection `json:"count,omitempty" validate:"required_without_all=State DesiredState Strategy CreatedAt,excluded_with=State DesiredState Strategy CreatedAt"`
+}
+
+// Added in 27.01.0. The scope an answer of a scoped aggregate is for. Exactly one field is set.
+type ModelDeploymentAggregateScope struct {
+	// UUID of a domain.
+	DomainID *uuid.UUID `json:"domainId,omitempty"`
+	// UUID of a project.
+	ProjectID *uuid.UUID `json:"projectId,omitempty"`
+	// UUID of a user.
+	UserID *uuid.UUID `json:"userId,omitempty"`
+}
+
+// Added in 27.01.0. One scope of a scoped aggregate. Set exactly one field.
+type ModelDeploymentAggregateScopeInput struct {
+	// UUID of a domain.
+	DomainID *uuid.UUID `json:"domainId,omitempty" validate:"required_without_all=ProjectID UserID,excluded_with=ProjectID UserID"`
+	// UUID of a project.
+	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without_all=DomainID UserID,excluded_with=DomainID UserID"`
+	// UUID of a user.
+	UserID *uuid.UUID `json:"userId,omitempty" validate:"required_without_all=DomainID ProjectID,excluded_with=DomainID ProjectID"`
+}
+
+// Added in 27.01.0. The values of the model deployments of the whole result.
+type ModelDeploymentAggregateValues struct {
+	// Number of model deployments. It equals the `totalCount` of the search with the same filter.
+	Count int `json:"count"`
+}
+
+// Added in 27.01.0. Filter on the fields of a model deployment and of its deployment. The conditions that are set apply together. `entityId` and `createdAt` are those of the model deployment; the others are those of its deployment.
+type ModelDeploymentFilter struct {
+	EntityID *UUIDFilter `json:"entityId,omitempty"`
+	// Name of the deployment.
+	Name                *StringFilter                     `json:"name,omitempty"`
+	DomainID            *UUIDFilter                       `json:"domainId,omitempty"`
+	ProjectID           *UUIDFilter                       `json:"projectId,omitempty"`
+	ResourceGroupID     *UUIDFilter                       `json:"resourceGroupId,omitempty"`
+	CreatorID           *UUIDFilter                       `json:"creatorId,omitempty"`
+	OwnerID             *UUIDFilter                       `json:"ownerId,omitempty"`
+	DesiredState        *DeploymentDesiredStateEnumFilter `json:"desiredState,omitempty"`
+	State               *DeploymentStateEnumFilter        `json:"state,omitempty"`
+	Strategy            *StringFilter                     `json:"strategy,omitempty"`
+	ReplicaCount        *IntFilter                        `json:"replicaCount,omitempty"`
+	DesiredReplicaCount *IntFilter                        `json:"desiredReplicaCount,omitempty"`
+	OpenToPublic        *bool                             `json:"openToPublic,omitempty"`
+	URL                 *StringFilter                     `json:"url,omitempty"`
+	// Matches the model deployments whose deployment has a tag satisfying the condition.
+	Tags         *StringFilter   `json:"tags,omitempty"`
+	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`
+	UpdatedAt    *DateTimeFilter `json:"updatedAt,omitempty"`
+	TerminatedAt *DateTimeFilter `json:"terminatedAt,omitempty"`
+}
+
+// Added in 27.01.0. The fields the model deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`. `createdAt` is that of the model deployment; the others are those of its deployment.
+type ModelDeploymentGroupBy struct {
+	State        *EnumGroup     `json:"state,omitempty"`
+	DesiredState *EnumGroup     `json:"desiredState,omitempty"`
+	Strategy     *StringGroup   `json:"strategy,omitempty"`
+	CreatedAt    *DateTimeGroup `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A date key is the UTC instant at which the bucket starts in the requested time zone.
+type ModelDeploymentGroupKey struct {
+	State        *DeploymentState        `json:"state,omitempty"`
+	DesiredState *DeploymentDesiredState `json:"desiredState,omitempty"`
+	Strategy     *string                 `json:"strategy,omitempty"`
+	CreatedAt    *time.Time              `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the model deployment search. Set exactly one field. In a list of these, the list order is the priority. `createdAt` is that of the model deployment; the others are those of its deployment.
+type ModelDeploymentOrderBy struct {
+	Name         *OrderDirection `json:"name,omitempty" validate:"required_without_all=State CreatedAt UpdatedAt TerminatedAt,excluded_with=State CreatedAt UpdatedAt TerminatedAt"`
+	State        *OrderDirection `json:"state,omitempty" validate:"required_without_all=Name CreatedAt UpdatedAt TerminatedAt,excluded_with=Name CreatedAt UpdatedAt TerminatedAt"`
+	CreatedAt    *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name State UpdatedAt TerminatedAt,excluded_with=Name State UpdatedAt TerminatedAt"`
+	UpdatedAt    *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=Name State CreatedAt TerminatedAt,excluded_with=Name State CreatedAt TerminatedAt"`
+	TerminatedAt *OrderDirection `json:"terminatedAt,omitempty" validate:"required_without_all=Name State CreatedAt UpdatedAt,excluded_with=Name State CreatedAt UpdatedAt"`
+}
+
+// Added in 27.01.0. One page of model deployments.
+type ModelDeploymentPage struct {
+	// The model deployments of the page.
+	Items []*ModelDeployment `json:"items"`
+	// Number of model deployments that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. The scopes whose model deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+type ModelDeploymentScope struct {
+	// UUIDs of domains. At least one and at most 100, and a domain at most once.
+	DomainIds []uuid.UUID `json:"domainIds,omitempty" validate:"required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique"`
+	// UUIDs of projects. At least one and at most 100, and a project at most once.
+	ProjectIds []uuid.UUID `json:"projectIds,omitempty" validate:"required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique"`
+	// UUIDs of users. At least one and at most 100, and a user at most once.
+	UserIds []uuid.UUID `json:"userIds,omitempty" validate:"required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique"`
+}
+
 // Added in 27.01.0. The model folder of a revision and where it is mounted.
 type ModelMountConfig struct {
 	// UUID of the folder. `null` after the folder is purged.
@@ -8429,12 +8578,32 @@ func (ModelRevision) IsNode() {}
 // The Globally Unique ID of this object
 func (this ModelRevision) GetID() string { return this.ID }
 
+// Added in 27.01.0. Filter on a model revision. The conditions that are set apply together.
+type ModelRevisionFilter struct {
+	// UUID of the model folder.
+	ModelVfolderID *UUIDFilter `json:"modelVfolderId,omitempty"`
+	// UUID of the runtime variant.
+	RuntimeVariantID *UUIDFilter `json:"runtimeVariantId,omitempty"`
+}
+
 // Added in 27.01.0. A page of model revisions.
 type ModelRevisionPage struct {
 	// The model revisions of the page.
 	Items []*ModelRevision `json:"items"`
 	// Number of model revisions of the model deployment, not only those of the page.
 	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. Condition on the current model revision of a model deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input. A model deployment has at most one current model revision, and none until the worker has deployed one.
+type ModelRevisionRelationFilter struct {
+	// The current model revision matches.
+	Some *ModelRevisionFilter `json:"some,omitempty"`
+	// The current model revision, if any, matches. A model deployment with none satisfies it; use `exists` to ask for one.
+	Every *ModelRevisionFilter `json:"every,omitempty"`
+	// No current model revision matches.
+	None *ModelRevisionFilter `json:"none,omitempty"`
+	// `true` for a model deployment with a current model revision, `false` for one with none.
+	Exists *bool `json:"exists,omitempty"`
 }
 
 type Mutation struct {
@@ -13967,6 +14136,50 @@ type ScopedModelCardFilter struct {
 	Or []*ScopedModelCardFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
 	// None of these conditions applies. At least one condition.
 	Not []*ScopedModelCardFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// Added in 27.01.0. The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed.
+type ScopedModelDeploymentAggregate struct {
+	// The scope.
+	Scope *ModelDeploymentAggregateScope `json:"scope"`
+	// Reason the scope could not be answered. `null` when it was.
+	Error *string `json:"error,omitempty"`
+	// The values of every row of the scope that matches the filter. `null` when `error` is set.
+	Total *ModelDeploymentAggregateValues `json:"total,omitempty"`
+	// The groups, in the order requested. Empty with no `groupBy` or an `error`.
+	Groups []*ModelDeploymentAggregateGroup `json:"groups"`
+}
+
+// Added in 27.01.0. Filter for the scoped search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+type ScopedModelDeploymentFilter struct {
+	EntityID *UUIDFilter `json:"entityId,omitempty"`
+	// Name of the deployment.
+	Name                *StringFilter                     `json:"name,omitempty"`
+	DomainID            *UUIDFilter                       `json:"domainId,omitempty"`
+	ProjectID           *UUIDFilter                       `json:"projectId,omitempty"`
+	ResourceGroupID     *UUIDFilter                       `json:"resourceGroupId,omitempty"`
+	CreatorID           *UUIDFilter                       `json:"creatorId,omitempty"`
+	OwnerID             *UUIDFilter                       `json:"ownerId,omitempty"`
+	DesiredState        *DeploymentDesiredStateEnumFilter `json:"desiredState,omitempty"`
+	State               *DeploymentStateEnumFilter        `json:"state,omitempty"`
+	Strategy            *StringFilter                     `json:"strategy,omitempty"`
+	ReplicaCount        *IntFilter                        `json:"replicaCount,omitempty"`
+	DesiredReplicaCount *IntFilter                        `json:"desiredReplicaCount,omitempty"`
+	OpenToPublic        *bool                             `json:"openToPublic,omitempty"`
+	URL                 *StringFilter                     `json:"url,omitempty"`
+	// Matches the model deployments whose deployment has a tag satisfying the condition.
+	Tags         *StringFilter   `json:"tags,omitempty"`
+	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`
+	UpdatedAt    *DateTimeFilter `json:"updatedAt,omitempty"`
+	TerminatedAt *DateTimeFilter `json:"terminatedAt,omitempty"`
+	// The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+	CurrentRevision *ModelRevisionRelationFilter `json:"currentRevision,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*ScopedModelDeploymentFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*ScopedModelDeploymentFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*ScopedModelDeploymentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // Added in 27.01.0. Filter for the scoped search of a network: the fields of `NetworkFilter`, the relations, and `AND`, `OR`, `NOT`.
