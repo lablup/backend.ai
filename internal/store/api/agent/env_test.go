@@ -49,15 +49,9 @@ func userCtx(role rbac.SystemRole) context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
-// newEnv builds the store on a test database with a default resource group and the slot types
-// cpu and mem; the test is skipped under -short.
-func newEnv(t *testing.T) *env {
+// buildStore builds the store on the pool; a nil pool is a store that only declares.
+func buildStore(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singletons) *agentstore.Store {
 	t.Helper()
-	pool := dbtest.New(t)
-	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
-	if err != nil {
-		t.Fatal(err)
-	}
 	store, err := agentstore.New(agentstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
@@ -70,6 +64,19 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return store
+}
+
+// newEnv builds the store on a test database with a default resource group and the slot types
+// cpu and mem; the test is skipped under -short.
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := buildStore(t, pool, singletons)
 	reporter, err := workeragent.New(pool)
 	if err != nil {
 		t.Fatal(err)

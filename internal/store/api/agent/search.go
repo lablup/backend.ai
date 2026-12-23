@@ -243,56 +243,49 @@ func searchColumns() []schema.AnyCol {
 func filterCond(f agent.Filter) search.Cond { return filterCondOf(f, readable{}) }
 
 // filterCondOf is filterCond with the sessions that the relations of the filter may read.
-func filterCondOf(f agent.Filter, r readable) search.Cond {
-	var cs []search.Cond
-	if f.EntityID != nil {
-		cs = append(cs, idCond(schema.AgentsID, *f.EntityID))
-	}
-	if f.Name != nil {
-		cs = append(cs, search.Match(schema.AgentsName, *f.Name))
-	}
-	if f.Status != nil {
-		cs = append(cs, statusCond(*f.Status))
-	}
-	if f.Schedulable != nil {
-		cs = append(cs, search.Eq(schema.AgentsSchedulable, *f.Schedulable))
-	}
-	if f.ResourceGroupID != nil {
-		cs = append(cs, idCond(schema.AgentsResourceGroupID, *f.ResourceGroupID))
-	}
-	if f.Architecture != nil {
-		cs = append(cs, search.Match(schema.AgentsArchitecture, *f.Architecture))
-	}
-	if f.Region != nil {
-		cs = append(cs, search.MatchNullable(schema.AgentsRegion, *f.Region))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(agent.Type(), *f.Labels))
-	}
-	if f.Sessions != nil {
-		cs = append(cs, sessionRelation(r).Cond(*f.Sessions))
-	}
-	if f.Kernels != nil {
-		cs = append(cs, kernelRelationCond(*f.Kernels, r))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And, r)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or, r)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not, r)...)))
-	}
-	return search.And(cs...)
-}
+func filterCondOf(f agent.Filter, r readable) search.Cond { return newFilters(r).Cond(f) }
 
-func filterConds(fs []agent.Filter, r readable) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = filterCondOf(f, r)
+// newFilters declares the filter of the agents. r limits the rows the relation filters see, so
+// a request builds its own declaration.
+func newFilters(r readable) search.FilterSpec[agent.Filter] {
+	type F = agent.Filter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(schema.AgentsID, func(f F) *query.UUIDFilter { return f.EntityID }),
+			search.StringField(schema.AgentsName, func(f F) *query.StringFilter { return f.Name }),
+			func(f F) search.Cond {
+				if f.Status == nil {
+					return search.Cond{}
+				}
+				return statusCond(*f.Status)
+			},
+			func(f F) search.Cond {
+				if f.Schedulable == nil {
+					return search.Cond{}
+				}
+				return search.Eq(schema.AgentsSchedulable, *f.Schedulable)
+			},
+			search.UUIDField(schema.AgentsResourceGroupID, func(f F) *query.UUIDFilter { return f.ResourceGroupID }),
+			search.StringField(schema.AgentsArchitecture, func(f F) *query.StringFilter { return f.Architecture }),
+			search.NullableStringField(schema.AgentsRegion, func(f F) *query.StringFilter { return f.Region }),
+			search.LabelsField(agent.Type(), func(f F) *query.EntityLabelRelationFilter { return f.Labels }),
+			func(f F) search.Cond {
+				if f.Sessions == nil {
+					return search.Cond{}
+				}
+				return sessionRelation(r).Cond(*f.Sessions)
+			},
+			func(f F) search.Cond {
+				if f.Kernels == nil {
+					return search.Cond{}
+				}
+				return kernelRelationCond(*f.Kernels, r)
+			},
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
 	}
-	return out
 }
 
 // hasState is the condition that the agent has the runtime object in the state.
