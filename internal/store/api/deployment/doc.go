@@ -3,10 +3,10 @@
 // decides, the body reads, calls the rule functions of internal/domain/deployment and writes,
 // and the audit record of the operation commits with it (a read has none).
 //
-//   - Get, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
+//   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with deploymentRows, the row interfaces of the table.
-//   - BulkGet reads its rows and their current revisions in a number of statements that does
-//     not grow with the ids.
+//   - deploymentRows implements standard.BulkRows, so BulkGet reads its rows and their current
+//     revisions in one statement.
 //   - deploymentRows implements standard.Filler, which sets the current revision of each
 //     deployment of a search page.
 //   - currentRevisionId is the current_revision_id of the primary replica group.

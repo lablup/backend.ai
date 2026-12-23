@@ -257,8 +257,10 @@ func modelCond(f deployment.ModelFilter) search.Cond {
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.ModelDeploymentsCreatedAt, *f.CreatedAt))
 	}
-	if f.HasDeployment() {
-		cs = append(cs, ownedDeployment(filterCond(f.Deployment)))
+	// A condition that holds for every row is not wrapped, so an empty condition of an OR or a
+	// NOT is rejected as in the deployment search.
+	if cond := filterCond(f.Deployment); !cond.IsZero() {
+		cs = append(cs, ownedDeployment(cond))
 	}
 	if f.CurrentRevision != nil {
 		cs = append(cs, currentRevision().Cond(*f.CurrentRevision))

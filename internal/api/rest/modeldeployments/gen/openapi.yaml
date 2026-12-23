@@ -744,7 +744,7 @@ components:
             $ref: '#/components/schemas/ModelDeployment'
           type: array
         total_count:
-          description: Number of model model deployments that match the filter, not only those of the page.
+          description: Number of model deployments that match the filter, not only those of the page.
           type: integer
       required:
         - items

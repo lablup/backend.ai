@@ -17,9 +17,9 @@ func (s *Store) Get(ctx context.Context, id entity.DeploymentID) (deployment.Dep
 
 // BulkGet reads each deployment of ids. A deployment the acting user cannot read or that does
 // not exist is in Failed and does not undo the others. It reads from the primary and records
-// no audit entry. The ids are read in one batch, not one statement each.
+// no audit entry.
 func (s *Store) BulkGet(ctx context.Context, ids []entity.DeploymentID) (query.Partial[entity.DeploymentID, deployment.Deployment], error) {
-	return s.bulkGetDeployments(ctx, ids)
+	return standard.BulkGet(ctx, s.std, s.rows, ids)
 }
 
 // Update changes the fields a user edits: a field left out stays. A deployment whose

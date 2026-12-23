@@ -1,8 +1,6 @@
 package deployment
 
 import (
-	"reflect"
-
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -30,9 +28,6 @@ type ModelRevisionFilter struct {
 	ModelVFolderID   *query.UUIDFilter
 	RuntimeVariantID *query.UUIDFilter
 }
-
-// HasDeployment reports whether the filter has a condition on the deployment.
-func (f ModelFilter) HasDeployment() bool { return !reflect.ValueOf(f.Deployment).IsZero() }
 
 // ModelSearchInput is the input of a search of model deployments. The order fields are those of
 // the deployment search; the name, the state and the update and termination times are those of

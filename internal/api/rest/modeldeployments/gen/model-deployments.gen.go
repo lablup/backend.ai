@@ -763,7 +763,7 @@ type ModelDeploymentPage struct {
 	// Items The model deployments of the page.
 	Items []ModelDeployment `json:"items"`
 
-	// TotalCount Number of model model deployments that match the filter, not only those of the page.
+	// TotalCount Number of model deployments that match the filter, not only those of the page.
 	TotalCount int `json:"total_count"`
 }
 

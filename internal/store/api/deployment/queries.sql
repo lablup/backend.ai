@@ -31,6 +31,39 @@ FROM deployments d
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = @id;
 
+-- name: GetDeployments :many
+SELECT d.id,
+       d.name,
+       d.domain_id,
+       d.project_id,
+       d.resource_group_id,
+       d.creator_id,
+       d.owner_id,
+       d.tags,
+       d.desired_state,
+       d.state,
+       d.target_revision_id,
+       d.primary_replica_group_id,
+       d.target_replica_group_id,
+       d.replica_count,
+       d.desired_replica_count,
+       d.open_to_public,
+       d.route_port,
+       d.url,
+       d.strategy,
+       d.strategy_settings,
+       d.revision_history_limit,
+       d.deploying_timeout_seconds,
+       d.agent_selection_policy,
+       d.managed_by,
+       d.created_at,
+       d.updated_at,
+       d.terminated_at,
+       rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = ANY(@ids::uuid[]);
+
 -- name: LockDeployment :one
 SELECT d.id,
        d.name,

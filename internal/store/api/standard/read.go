@@ -34,12 +34,13 @@ func (r getRead[I, T]) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 }
 
 // BulkGet reads each row of ids. A row the acting user cannot read or that does not exist
-// is in Failed. It reads from the primary (BEP-1094: `nodes` reads the primary).
+// is in Failed. It reads from the primary (BEP-1094: `nodes` reads the primary). Rows that
+// implement BulkRows are read with one ReadMany for the request, not one Read for each id.
 func BulkGet[I pipeline.ID, T any](ctx context.Context, env Env, rows Rows[I, T], list []I) (query.Partial[I, T], error) {
 	if err := rows.ValidateIDs(errcode.Read, list); err != nil {
 		return query.Partial[I, T]{}, err
 	}
-	return pipeline.ReadBulk(ctx, env.Pipeline, bulkGet[I, T]{ids: list, rows: rows})
+	return pipeline.ReadBulk(ctx, env.Pipeline, &bulkGet[I, T]{ids: list, rows: rows})
 }
 
 // ids is the items of a bulk request on entities: each item is one row.
@@ -52,15 +53,35 @@ func (ids[I]) Targets(id I) []entity.RuntimeID { return []entity.RuntimeID{id.Ru
 type bulkGet[I pipeline.ID, T any] struct {
 	ids[I]
 	rows Rows[I, T]
+	// got holds what ReadMany read; it is nil until it read without an error.
+	got map[I]T
 }
 
-func (r bulkGet[I, T]) Requirement() rbac.BulkRequirement {
+func (r *bulkGet[I, T]) Requirement() rbac.BulkRequirement {
 	return rbac.BulkRequirement{Op: r.rows.Ops().BulkGet, Kind: rbac.BulkEntities}
 }
 
-func (bulkGet[I, T]) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+func (*bulkGet[I, T]) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (r bulkGet[I, T]) Read(ctx context.Context, tx pgx.Tx, id I) (T, error) {
+func (r *bulkGet[I, T]) Read(ctx context.Context, tx pgx.Tx, id I) (T, error) {
+	many, ok := r.rows.(BulkRows[I, T])
+	if !ok {
+		return r.rows.Read(ctx, tx, id, errcode.Read)
+	}
+	// Read inside the savepoint of an item: a failure fails that item and the next one reads
+	// again.
+	if r.got == nil {
+		got, err := many.ReadMany(ctx, tx, r.ids, errcode.Read)
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		r.got = got
+	}
+	if v, ok := r.got[id]; ok {
+		return v, nil
+	}
+	// Read answers an id with no row, so its error is that of a single read.
 	return r.rows.Read(ctx, tx, id, errcode.Read)
 }
 

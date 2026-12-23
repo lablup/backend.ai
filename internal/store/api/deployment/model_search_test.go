@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -201,6 +202,101 @@ func TestMySearchModelsHasTheDeploymentsTheUserOwns(t *testing.T) {
 	if err != nil || res.Total != 1 || !slices.Equal(e.modelNames(t, res.Items), []string{"mine"}) {
 		t.Fatalf("my = %+v, %v", res, err)
 	}
+}
+
+// An empty condition under OR and NOT is rejected, as in the deployment search, and not read
+// as one that holds for every row.
+func TestSearchModelsRejectsAnEmptyConditionUnderOrAndNot(t *testing.T) {
+	e := newEnv(t)
+	name := query.StringFilter{Equals: new("a")}
+	empty := deployment.Filter{DomainID: &query.UUIDFilter{}}
+	for label, f := range map[string]deployment.ModelFilter{
+		"not": {Not: []deployment.ModelFilter{{Deployment: empty}}},
+		"or":  {Or: []deployment.ModelFilter{{Deployment: empty}, {Deployment: deployment.Filter{Name: &name}}}},
+	} {
+		_, err := e.store.ScopedSearchModels(e.admin, e.projectScope(), deployment.ModelSearchInput{Filter: f})
+		if err == nil {
+			t.Fatalf("%s: the search passed", label)
+		}
+		wantKind(t, err, errcode.InvalidInput)
+		_, err = e.store.GlobalAggregateModels(e.admin, deployment.ModelAggregateInput{Filter: f})
+		wantKind(t, err, errcode.InvalidInput)
+	}
+}
+
+func TestSearchModelsOrdersByColumnsWithTiesAndNulls(t *testing.T) {
+	e := newEnv(t)
+	ids, _ := e.models(t, "a", "b", "c", "d")
+	// c and d terminated, at times in the order d, c; a and b have no time.
+	e.exec(t, `UPDATE deployments SET state = 'terminated', terminated_at = now() - interval '1 hour' WHERE id = $1`, ids[2].UUID())
+	e.exec(t, `UPDATE deployments SET state = 'terminated', terminated_at = now() - interval '2 hour' WHERE id = $1`, ids[3].UUID())
+	read := func(field deployment.OrderField, dir query.Direction, limit, offset int) []string {
+		t.Helper()
+		res, err := e.store.ScopedSearchModels(e.admin, e.projectScope(), deployment.ModelSearchInput{
+			Order: []query.Order[deployment.OrderField]{{Field: field, Direction: dir}}, Page: query.Page{Limit: &limit, Offset: &offset},
+		})
+		if err != nil || res.Total != 4 {
+			t.Fatalf("search = %+v, %v", res, err)
+		}
+		return e.modelNames(t, res.Items)
+	}
+	// The NULL rows are last in both directions, and the id in the direction of the order
+	// breaks a tie.
+	for _, c := range []struct {
+		field deployment.OrderField
+		dir   query.Direction
+		want  []string
+	}{
+		{deployment.OrderTerminatedAt, query.Asc, []string{"d", "c", "a", "b"}},
+		{deployment.OrderTerminatedAt, query.Desc, []string{"c", "d", "b", "a"}},
+		{deployment.OrderState, query.Asc, []string{"a", "b", "c", "d"}},
+		{deployment.OrderState, query.Desc, []string{"d", "c", "b", "a"}},
+	} {
+		got := append(read(c.field, c.dir, 3, 0), read(c.field, c.dir, 3, 3)...)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("order by %v direction %v = %v, want %v", c.field, c.dir, got, c.want)
+		}
+	}
+
+	day, tz := query.Day, "UTC"
+	agg, err := e.store.GlobalAggregateModels(e.admin, deployment.ModelAggregateInput{GroupBy: []query.Group[deployment.GroupField]{
+		{Field: deployment.GroupByCreatedAt, Interval: &day, Timezone: &tz}, {Field: deployment.GroupByState},
+	}})
+	if err != nil || agg.Total.Count != 4 || len(agg.Groups) != 2 || agg.Groups[0].Values.Count != 2 || agg.Groups[1].Values.Count != 2 {
+		t.Fatalf("aggregate = %+v, %v", agg, err)
+	}
+	for _, g := range agg.Groups {
+		if g.Keys[0].Time == nil || g.Keys[1].Text == nil {
+			t.Fatalf("keys = %+v", g.Keys)
+		}
+	}
+}
+
+func TestSearchModelsByEveryAndNoneOfTheCurrentRevision(t *testing.T) {
+	e := newEnv(t)
+	ids, folders := e.models(t, "a", "b", "c")
+	e.exec(t, `UPDATE replica_groups SET current_revision_id = NULL WHERE deployment_id = $1`, ids[2].UUID())
+	of := &deployment.ModelRevisionFilter{ModelVFolderID: &query.UUIDFilter{Equals: new(folders[0].UUID())}}
+	for _, c := range []struct {
+		name     string
+		relation query.Relation[deployment.ModelRevisionFilter]
+		want     []string
+	}{
+		// A model deployment with no current revision satisfies every and none.
+		{"every", query.Relation[deployment.ModelRevisionFilter]{Every: of}, []string{"c", "a"}},
+		{"none", query.Relation[deployment.ModelRevisionFilter]{None: of}, []string{"c", "b"}},
+	} {
+		got := e.searchModels(t, e.admin, deployment.ModelSearchInput{Filter: deployment.ModelFilter{CurrentRevision: &c.relation}})
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: names = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestModelSearchOrdersHaveAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := deploymentstore.ModelSpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
 // statements counts the queries of a pool, without the savepoint a bulk read opens and releases
