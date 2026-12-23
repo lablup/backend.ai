@@ -540,9 +540,19 @@ created_id=
 
 # smoke_cleanup ends what a failed run left: it switches the network isolation on again, terminates
 # the deployments and the sessions, leaves the joined projects, purges the networks, then deletes and
-# purges the vfolders. Errors are ignored.
+# purges the vfolders. Errors are ignored. With no Manager it only prints what is left: every request
+# and wait would fail.
 smoke_cleanup() {
-	local id
+	local id ids left
+	left="isolation-off:$smoke_isolation_off deployments:$smoke_deployments sessions:$smoke_sessions"
+	left="$left projects:$smoke_joined_projects networks:$smoke_networks vfolders:$smoke_vfolders"
+	ids="$smoke_isolation_off$smoke_deployments$smoke_sessions$smoke_joined_projects$smoke_networks$smoke_vfolders"
+	[ -n "${ids// /}" ] || return 0
+	if ! pid_running manager; then
+		echo "smoke: the manager is not running, nothing is cleaned up; left: $left" >&2
+		return 0
+	fi
+	echo "smoke: cleaning up: $left" >&2
 	if [ -n "$smoke_isolation_off" ]; then
 		curl_api "$token" PATCH "/execution-environments/$smoke_isolation_off" '{"network_isolation":true}' >/dev/null || true
 	fi
