@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/modelmigration"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -41,6 +42,7 @@ type Store struct {
 	rows     deploymentRows
 	q        *sqlgen.Queries
 	history  *history.Writer
+	migrator *modelmigration.Migrator
 	spec     *search.Spec
 	searcher *search.Searcher[deployment.Deployment]
 	orders   search.OrderMap[deployment.OrderField]
@@ -113,6 +115,7 @@ func New(d Deps) (*Store, error) {
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
+		migrator: modelmigration.New(d.Graph),
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		q:        sqlgen.New(),
 		history:  d.History,

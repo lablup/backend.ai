@@ -15,11 +15,13 @@ import (
 	notificationservice "github.com/lablup/backend.ai/internal/service/notification"
 	workerfairshare "github.com/lablup/backend.ai/internal/store/worker/fairshare"
 	workeridentityrecheck "github.com/lablup/backend.ai/internal/store/worker/identityrecheck"
+	workermodelmigration "github.com/lablup/backend.ai/internal/store/worker/modelmigration"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 	workerretention "github.com/lablup/backend.ai/internal/store/worker/retention"
 	workerrevisionports "github.com/lablup/backend.ai/internal/store/worker/revisionports"
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
+	modelmigrationjob "github.com/lablup/backend.ai/internal/worker/modelmigration"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
@@ -31,6 +33,8 @@ type jobDeps struct {
 	secrets      *secret.Pool
 	retention    retentionjob.Options
 	notification notificationjob.Options
+	// modelMigration tunes the migration of the model deployments.
+	modelMigration modelmigrationjob.Options
 	// revisionPorts tunes the fill of the ports of the revisions.
 	revisionPorts revisionportsjob.Options
 	// modelFiles reads the model definition files; nil when no Storage Proxy is configured.
@@ -73,6 +77,9 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 	if err := w.RegisterRoutine(notificationjob.Name, notification); err != nil {
 		return err
 	}
+	if err := registerModelMigration(w, d, clock); err != nil {
+		return err
+	}
 	if err := registerRevisionPorts(w, d, clock); err != nil {
 		return err
 	}
@@ -80,6 +87,19 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 		return err
 	}
 	return registerIdentityRecheck(w, d, clock)
+}
+
+// registerModelMigration registers the migration of the model deployments.
+func registerModelMigration(w *reconcile.Worker, d jobDeps, clock reconcile.Clock) error {
+	store, err := workermodelmigration.New(d.pool)
+	if err != nil {
+		return err
+	}
+	job, err := modelmigrationjob.New(store, d.modelMigration, clock)
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(modelmigrationjob.Name, job)
 }
 
 // registerRevisionPorts registers the fill of the ports of the model revisions that have none.
