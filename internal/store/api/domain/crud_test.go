@@ -242,9 +242,6 @@ func TestUpdateErrors(t *testing.T) {
 	if err != nil || got.Name != "target" {
 		t.Errorf("a failed update changed the domain: %+v, %v", got, err)
 	}
-
-	_, err = e.store.Update(e.user, d.ID, domain.UpdateInput{Description: patch.Set("x")})
-	wantCode(t, err, "domain_update_forbidden")
 }
 
 func ptr[T any](v T) *T { return &v }

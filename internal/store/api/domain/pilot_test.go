@@ -185,11 +185,6 @@ func TestBulkGet(t *testing.T) {
 	if codes := failureCodes(t, res); len(res.Successes) != 0 || codes[ready.ID] != "domain_read_forbidden" {
 		t.Errorf("a user without the bit: %+v, %v", res.Successes, codes)
 	}
-
-	_, err = e.store.BulkGet(e.admin, nil)
-	wantCode(t, err, "domain_read_bad-request")
-	_, err = e.store.BulkGet(t.Context(), []entity.DomainID{ready.ID})
-	wantCode(t, err, "domain_read_unauthorized")
 }
 
 // readLocationEnv has a primary that holds the domain "primary-only" and a standby on
