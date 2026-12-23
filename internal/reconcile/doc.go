@@ -160,6 +160,9 @@
 //     lease is acquired, renewed and released the same way, and a return or a panic of the job
 //     while the lease is held starts it again at the next check. The name differs from the
 //     other routine names and from the entity types of the Machines. Call it before Run.
+//   - RegisterTypeRoutine(t, job) adds a routine to the lease of the entity type t, whose Machine
+//     is registered: it starts with the Machine when the server takes the lease and its context
+//     ends with it. It returns when its context ends. Call it after Register of t and before Run.
 //   - RegisterLeasedSet(LeasedSet) adds a set of jobs whose leases are not known when the Worker
 //     is built, such as one lease for each registered execution environment. Every Interval it
 //     calls Names, and for each name it holds or tries to hold that lease as RegisterRoutine does.

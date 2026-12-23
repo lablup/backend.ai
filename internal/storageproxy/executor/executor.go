@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"sort"
 	"strings"
@@ -527,7 +528,7 @@ func clean(s string) string {
 func (e *Executor) dispatch(ctx context.Context, req storageproxy.Request) (string, error) {
 	switch req.Operation {
 	case storageproxy.OperationRefreshUsage:
-		return "", e.backend.RefreshUsage(ctx)
+		return "", e.refreshUsage(ctx)
 	case storageproxy.OperationPurgeFolder:
 		return "", e.backend.PurgeFolder(ctx, volume.Purge{VFolder: req.VFolderID, Path: req.Path})
 	case storageproxy.OperationCreateFolder, storageproxy.OperationCloneFolder, storageproxy.OperationCreateUserDirectory:
@@ -554,6 +555,29 @@ func (e *Executor) dispatchScoped(ctx context.Context, req storageproxy.Request,
 	case storageproxy.OperationPurgeFolder, storageproxy.OperationRefreshUsage:
 	}
 	return "", fmt.Errorf("operation %q", req.Operation)
+}
+
+// refreshUsage computes the usage of the volume and writes the signed usage file. An entry of a
+// scope directory whose name is not a quota scope id is left out.
+func (e *Executor) refreshUsage(ctx context.Context) error {
+	usage, err := e.backend.RefreshUsage(ctx)
+	if err != nil {
+		return err
+	}
+	usage.Volume, usage.StorageProxyID = e.vol.Name, e.id
+	maps.DeleteFunc(usage.Scopes, func(scope string, _ int64) bool {
+		_, err := storageproxy.ParseQuotaScopeID(scope)
+		return err != nil
+	})
+	signed, err := storageproxy.SignUsage(e.signKey, usage)
+	if err != nil {
+		return volume.Fail(storageproxy.CodeInternal, "sign the usage", err)
+	}
+	data, err := signed.Encode()
+	if err != nil {
+		return volume.Fail(storageproxy.CodeInternal, "encode the usage", err)
+	}
+	return volume.WriteUsage(e.vol.Root, data)
 }
 
 // SweepUploads deletes the abandoned uploads of the volume and logs what it did: one line for the

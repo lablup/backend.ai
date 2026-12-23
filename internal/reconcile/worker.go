@@ -25,10 +25,12 @@ type Worker struct {
 	started atomic.Bool
 }
 
-// typeRunners are the runners of the Steps of the Machine of one entity type.
+// typeRunners are the runners of the Steps of the Machine of one entity type, and the routines
+// registered under the lease of the type.
 type typeRunners struct {
 	t       entity.Type
 	runners []runner
+	jobs    []routine.Routine
 }
 
 // leasedJob is a routine registered with RegisterRoutine under the lease name.
@@ -84,6 +86,26 @@ func (w *Worker) RegisterRoutine(name string, job routine.Routine) error {
 	return nil
 }
 
+// RegisterTypeRoutine adds job to the lease of the entity type t: it runs with the Machine of
+// t on the server that holds that lease, and returns when its context ends. Use it for periodic
+// work that belongs to the entity type. Call it after Register of t and before Run. It returns an
+// error when Run has started, when t has no Machine or the job is nil.
+func (w *Worker) RegisterTypeRoutine(t entity.Type, job routine.Routine) error {
+	switch {
+	case w.started.Load():
+		return fmt.Errorf("register type routine %q: the worker is running", t)
+	case job == nil:
+		return fmt.Errorf("register type routine %q: the job is nil", t)
+	}
+	for i := range w.types {
+		if w.types[i].t == t {
+			w.types[i].jobs = append(w.types[i].jobs, job)
+			return nil
+		}
+	}
+	return fmt.Errorf("register type routine %q: no Machine of the type is registered", t)
+}
+
 // Types returns the entity types whose Machine is registered, in the order of Register.
 func (w *Worker) Types() []entity.Type {
 	out := make([]entity.Type, 0, len(w.types))
@@ -118,7 +140,7 @@ func (w *Worker) Run(ctx context.Context) error {
 			ts.all = append(ts.all, newStepSession(r, ts, w.deps))
 		}
 		sessions[tr.t] = ts
-		g.Go(&leasedRoutine{claim: w.claim(string(tr.t)), job: typeJob{t: tr.t, sessions: ts}})
+		g.Go(&leasedRoutine{claim: w.claim(string(tr.t)), job: typeJob{t: tr.t, sessions: ts, jobs: tr.jobs}})
 	}
 	for _, j := range w.jobs {
 		g.Go(&leasedRoutine{claim: w.claim(j.name), job: j.job})
@@ -138,10 +160,11 @@ func (w *Worker) claim(name string) *leaseClaim {
 }
 
 // typeJob runs the Steps of one entity type: a scan routine and Options.Workers work
-// routines for each. It is the job of the lease of the type.
+// routines for each, and the routines of the type. It is the job of the lease of the type.
 type typeJob struct {
 	t        entity.Type
 	sessions *typeSessions
+	jobs     []routine.Routine
 }
 
 func (j typeJob) Name() string { return "machine " + string(j.t) }
@@ -156,6 +179,9 @@ func (j typeJob) Run(ctx context.Context) error {
 		for range s.opts.Workers {
 			g.Go(workLoop{t: s})
 		}
+	}
+	for _, job := range j.jobs {
+		g.Go(job)
 	}
 	return g.Wait()
 }

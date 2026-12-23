@@ -1053,9 +1053,14 @@ func (c *Client) call(ctx context.Context, t *target, path string, body []byte) 
 	if err != nil {
 		return response{}, fmt.Errorf("build the request to the Storage Proxy %s: %w", t.cfg.Name, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+t.cfg.Token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, application/problem+json")
+	return c.send(t, req)
+}
+
+// send sends req with the component token and reads the response, at most MaxResponseBytes of it.
+func (c *Client) send(t *target, req *http.Request) (response, error) {
+	req.Header.Set("Authorization", "Bearer "+t.cfg.Token)
 	resp, err := c.opts.HTTPClient.Do(req)
 	if err != nil {
 		// os.IsTimeout does not unwrap, so it is asked of the error as it comes.

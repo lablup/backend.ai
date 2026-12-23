@@ -15,6 +15,8 @@
 // requests, kept in the database too, and injects; with none configured
 // it uses the fake. The user directory Machine (`vfolder_user_directories`, a field of the vfolder)
 // runs beside it on the same client.
+// With a Storage Proxy configured, the computation of the usage of the volumes
+// (`worker/volumeusage`, `-volume-usage-interval`) runs under the lease of the vfolder.
 // `worker storage-proxy-key put --proxy <id> --version <n> --key-file <path>`
 // stores a worker key (the key in base64) encrypted with the same key encryption file, and
 // `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).

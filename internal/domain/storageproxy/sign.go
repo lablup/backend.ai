@@ -28,6 +28,7 @@ const (
 	// The contexts start the signed bytes, so a request signature is not a state signature.
 	macContext      = "bai-storage-proxy-request-v1\n"
 	stateMacContext = "bai-storage-proxy-state-v1\n"
+	usageMacContext = "bai-storage-proxy-usage-v1\n"
 
 	defaultMaxFileSize   = 64 << 10
 	minMaxFileSize       = 1 << 10

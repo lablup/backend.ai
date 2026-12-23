@@ -63,13 +63,6 @@ type UploadSweepResult struct {
 	FirstError error
 }
 
-// Usage is the usage file of a volume: the bytes of each quota scope, by its id.
-type Usage struct {
-	Volume    string           `json:"volume"`
-	UpdatedAt time.Time        `json:"updated_at"`
-	Scopes    map[string]int64 `json:"scopes"`
-}
-
 // Backend runs the operations of a volume. Every operation is idempotent: running it again on its
 // result succeeds, so the Storage Proxy worker can run a new attempt of an operation whose
 // earlier attempt ended midway.
@@ -83,8 +76,10 @@ type Backend interface {
 	// CreateUserDirectory makes the directory of a user, or checks and fixes the mode of one
 	// that exists. A directory of another owner is a Failure with CodeOwnerMismatch.
 	CreateUserDirectory(ctx context.Context, in UserDirectory) error
-	// RefreshUsage computes the usage of each quota scope and writes the usage file.
-	RefreshUsage(ctx context.Context) error
+	// RefreshUsage computes the usage of each quota scope. It returns the usage with no Storage
+	// Proxy id and no key version: the Storage Proxy worker sets them, signs it and writes the
+	// usage file (WriteUsage).
+	RefreshUsage(ctx context.Context) (storageproxy.Usage, error)
 	// SweepUploads deletes the abandoned uploads of the staging directories. It returns an error
 	// only when ctx ends; what it could not sweep is counted in the result.
 	SweepUploads(ctx context.Context, in UploadSweep) (UploadSweepResult, error)

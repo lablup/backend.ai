@@ -2,7 +2,7 @@
 // Machine uses as its StorageProxy. The app builds it from the Storage Proxies of the worker config
 // and injects it; the Machine keeps the interface and the fake.
 //
-// Requests. CreateFolder, CloneFolder, PurgeFolder and CreateUserDirectory sign the request with
+// Requests. CreateFolder, CloneFolder, PurgeFolder, CreateUserDirectory and RefreshUsage sign the request with
 // the highest version of the worker keys of the Storage Proxy (`domain/storageproxy`) and send it
 // with the component token. A volume no configured Storage Proxy serves is an error. The api
 // answers 202 with the operation id, the attempt and the heartbeat of the Storage Proxy worker, and
@@ -15,6 +15,9 @@
 // Proxy that cannot be reached, refuses the token or does not serve the volume is the error; a
 // call that times out, a file that is missing, refused or too large, and any other failed answer,
 // is the state of the content.
+//
+// Usage. RefreshUsage requests the computation of the usage of a volume, as the other requests do,
+// and ReadUsage reads the usage file and verifies it with VerifyUsage (BEP-1100).
 //
 // States. ListOperations reads the states through listOperations and verifies each with
 // VerifyState: the operation asked, this Storage Proxy and the volume of its query, signed with a
