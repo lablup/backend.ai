@@ -528,11 +528,34 @@ smoke_sessions=
 smoke_vfolders=
 # The deployments of a smoke run that are not terminated yet.
 smoke_deployments=
+# The projects a smoke run joined the user of the stack to and has not left yet.
+smoke_joined_projects=
+# The networks of a smoke run that are not purged yet.
+smoke_networks=
+# The execution environment of a smoke run whose network isolation is switched off.
+smoke_isolation_off=
+# The id the last isolation_session or isolation_network made. They set it instead of printing it:
+# a command substitution would drop what they add to the lists above.
+created_id=
 
-# smoke_cleanup ends what a failed run left: it terminates the sessions, then deletes and purges
-# the vfolders. Errors are ignored.
+# smoke_cleanup ends what a failed run left: it switches the network isolation on again, terminates
+# the deployments and the sessions, leaves the joined projects, purges the networks, then deletes and
+# purges the vfolders. Errors are ignored. With no Manager it only prints what is left: every request
+# and wait would fail.
 smoke_cleanup() {
-	local id
+	local id ids left
+	left="isolation-off:$smoke_isolation_off deployments:$smoke_deployments sessions:$smoke_sessions"
+	left="$left projects:$smoke_joined_projects networks:$smoke_networks vfolders:$smoke_vfolders"
+	ids="$smoke_isolation_off$smoke_deployments$smoke_sessions$smoke_joined_projects$smoke_networks$smoke_vfolders"
+	[ -n "${ids// /}" ] || return 0
+	if ! pid_running manager; then
+		echo "smoke: the manager is not running, nothing is cleaned up; left: $left" >&2
+		return 0
+	fi
+	echo "smoke: cleaning up: $left" >&2
+	if [ -n "$smoke_isolation_off" ]; then
+		curl_api "$token" PATCH "/execution-environments/$smoke_isolation_off" '{"network_isolation":true}' >/dev/null || true
+	fi
 	for id in $smoke_deployments; do
 		curl_api "$token" POST "/deployments/$id/terminate" '{}' >/dev/null || true
 	done
@@ -544,6 +567,15 @@ smoke_cleanup() {
 	done
 	for id in $smoke_sessions; do
 		poll_quiet 60 state_is "/sessions/$id" terminated || true
+	done
+	for id in $smoke_joined_projects; do
+		project_membership "$id" leave >/dev/null || true
+	done
+	for id in $smoke_networks; do
+		curl_api "$token" POST "/networks/$id/purge" >/dev/null || true
+	done
+	for id in $smoke_networks; do
+		poll_quiet 90 network_gone "$id" || true
 	done
 	for id in $smoke_vfolders; do
 		curl_api "$token" POST "/vfolders/$id/delete" >/dev/null || true
@@ -788,25 +820,32 @@ pod_ip() {
 	kc get pod "$1" -n "$namespace" -o jsonpath='{.status.podIP}'
 }
 
+# project_membership adds the user of the stack to the project ($1) or removes it ($2: join or
+# leave).
+project_membership() {
+	call_api "$token" POST "/projects/$1/users/$2" 200 "$(jq -n --arg u "$BAI_LOCAL_USER_ID" '{user_ids: [$u]}')"
+}
+
 # isolation_session creates a session of one kernel, on the network ($2, none when empty) and in the
-# project ($3, the project of the stack when empty), waits for it to run and prints its id.
+# project ($3, the project of the stack when empty), waits for it to run and sets created_id.
 isolation_session() {
 	local name=$1 net=${2:-} project=${3:-$BAI_LOCAL_PROJECT_ID} body id
 	body=$(session_body "$name" "" | jq --arg n "$net" --arg p "$project" '(.project_id = $p) | if $n == "" then . else . + {network_id: $n} end')
 	id=$(call_api "$token" POST /sessions 201 "$body" | id_of) || smoke_fail "create the session $name"
 	smoke_sessions="$smoke_sessions $id"
 	poll_until "the session $name to be running" 90 state_is "/sessions/$id" running
-	echo "$id"
+	created_id=$id
 }
 
 # isolation_network creates a network (the scope $2 is left out when empty), waits for it to be ready
-# and prints its id.
+# and sets created_id.
 isolation_network() {
 	local name=$1 scope=${2:-} id
 	id=$(call_api "$token" POST /networks 202 "$(jq -n --arg n "$name" --arg p "$BAI_LOCAL_PROJECT_ID" --arg s "$scope" \
 		'{project_id: $p, name: $n} + (if $s == "" then {} else {allowed_scope: $s} end)')" | id_of) || smoke_fail "create the network $name"
+	smoke_networks="$smoke_networks $id"
 	poll_until "the network $name to be ready" 60 state_is "/networks/$id" ready
-	echo "$id"
+	created_id=$id
 }
 
 # smoke_isolation checks the isolation of the kernel Pods: a session without a network accepts no
@@ -818,6 +857,10 @@ smoke_isolation() {
 	local sfx=$1 domain other env_id net_i net_p a1 a2 b1 b2 c1 x pa1 pb1 pc1 got id cs cp1 cp2 cip
 	domain=$(sql -c "SELECT domain_id FROM projects WHERE id = '$BAI_LOCAL_PROJECT_ID'")
 	other=$(call_api "$token" POST /projects 201 "$(jq -n --arg d "$domain" --arg n "iso-$sfx" '{domain_id: $d, name: $n}')" | id_of) || smoke_fail "create the other project"
+	# Join before the link: after the link the join of a user of the resource group changes nothing.
+	got=$(project_membership "$other" join | jq -r '.changed_user_ids | length') || smoke_fail "join the other project"
+	[ "$got" = 1 ] || smoke_fail "the join of the other project changed $got users, want 1"
+	smoke_joined_projects="$smoke_joined_projects $other"
 	call_api "$token" POST /project-resource-groups/link 200 "$(jq -n --arg p "$other" --arg g "$BAI_LOCAL_RESOURCE_GROUP_ID" '{project_id: $p, resource_group_id: $g}')" >/dev/null || smoke_fail "link the other project"
 
 	got=$(kc get networkpolicy -n "$namespace" -o jsonpath='{.items[*].metadata.name}')
@@ -826,8 +869,10 @@ smoke_isolation() {
 	done
 
 	# Two sessions without a network.
-	a1=$(isolation_session "iso-a1-$sfx")
-	a2=$(isolation_session "iso-a2-$sfx")
+	isolation_session "iso-a1-$sfx"
+	a1=$created_id
+	isolation_session "iso-a2-$sfx"
+	a2=$created_id
 	net_listen "$(kernel_pod "$a1")"
 	pa1=$(pod_ip "$(kernel_pod "$a1")")
 	poll_until "the listener of $a1" 30 net_reach "$(kernel_pod "$a1")" 127.0.0.1
@@ -836,10 +881,13 @@ smoke_isolation() {
 	echo "isolation: a session without a network accepts no connection of another session"
 
 	# An isolated network.
-	net_i=$(isolation_network "iso-i-$sfx")
+	isolation_network "iso-i-$sfx"
+	net_i=$created_id
 	[ "$(jq -r .allowed_scope "$stack_dir/last.json")" = isolated ] || smoke_fail "the network $net_i has the scope '$(jq -r .allowed_scope "$stack_dir/last.json")', want isolated"
-	b1=$(isolation_session "iso-b1-$sfx" "$net_i")
-	b2=$(isolation_session "iso-b2-$sfx" "$net_i")
+	isolation_session "iso-b1-$sfx" "$net_i"
+	b1=$created_id
+	isolation_session "iso-b2-$sfx" "$net_i"
+	b2=$created_id
 	net_listen "$(kernel_pod "$b1")"
 	pb1=$(pod_ip "$(kernel_pod "$b1")")
 	poll_until "the connection inside the isolated network" 30 net_reach "$(kernel_pod "$b2")" "$pb1"
@@ -849,10 +897,13 @@ smoke_isolation() {
 	echo "isolation: the members of the isolated network $net_i reach each other, a session outside it does not"
 
 	# A network of the scope project, and a session of another project.
-	net_p=$(isolation_network "iso-p-$sfx" project)
+	isolation_network "iso-p-$sfx" project
+	net_p=$created_id
 	[ "$(jq -r .allowed_scope "$stack_dir/last.json")" = project ] || smoke_fail "the network $net_p has the scope '$(jq -r .allowed_scope "$stack_dir/last.json")', want project"
-	c1=$(isolation_session "iso-c1-$sfx" "$net_p")
-	x=$(isolation_session "iso-x-$sfx" "" "$other")
+	isolation_session "iso-c1-$sfx" "$net_p"
+	c1=$created_id
+	isolation_session "iso-x-$sfx" "" "$other"
+	x=$created_id
 	net_listen "$(kernel_pod "$c1")"
 	pc1=$(pod_ip "$(kernel_pod "$c1")")
 	poll_until "the connection of a kernel of the same project" 30 net_reach "$(kernel_pod "$a2")" "$pc1"
@@ -888,11 +939,13 @@ smoke_isolation() {
 	env_id=$(sql -c "SELECT id FROM execution_environments WHERE name = 'local'")
 	[ "$(call_api "$token" GET "/execution-environments/$env_id" 200 | jq -r .network_isolation)" = true ] || smoke_fail "the execution environment has no network isolation by default"
 	call_api "$token" PATCH "/execution-environments/$env_id" 400 '{"gateway_namespace":"Bad.Namespace"}' >/dev/null || smoke_fail "the api accepted a gateway namespace that is not a namespace name"
+	smoke_isolation_off=$env_id
 	call_api "$token" PATCH "/execution-environments/$env_id" 200 '{"network_isolation":false}' >/dev/null || smoke_fail "switch the isolation off"
 	poll_until "the NetworkPolicies to be deleted" 90 policies_gone
 	poll_until "the connection of a session without a network with the isolation off" 60 net_reach "$(kernel_pod "$a2")" "$pa1"
 	echo "isolation: with the isolation off the NetworkPolicies are deleted and the sessions reach each other"
 	call_api "$token" PATCH "/execution-environments/$env_id" 200 '{"network_isolation":true}' >/dev/null || smoke_fail "switch the isolation on"
+	smoke_isolation_off=
 	poll_until "the NetworkPolicies to be made again" 90 policy_count_is 6
 	poll_until "the session policy of $cs to be made again" 60 kc get networkpolicy "ss-$cs" -n "$namespace"
 	poll_until "the kernels of the session of two kernels to connect after the isolation is on again" 30 net_reach "$cp2" "$cip"
@@ -906,9 +959,12 @@ smoke_isolation() {
 		poll_until "the session $id to be terminated" 90 state_is "/sessions/$id" terminated
 		smoke_sessions=${smoke_sessions/ $id/}
 	done
+	project_membership "$other" leave >/dev/null || smoke_fail "leave the other project"
+	smoke_joined_projects=${smoke_joined_projects/ $other/}
 	for id in $net_i $net_p; do
 		call_api "$token" POST "/networks/$id/purge" 202 >/dev/null || smoke_fail "purge the network $id"
 		poll_until "the network $id and its objects to be gone" 90 network_gone "$id"
+		smoke_networks=${smoke_networks/ $id/}
 	done
 	echo "isolation: the sessions are terminated and the networks purged with their NetworkPolicies"
 }
