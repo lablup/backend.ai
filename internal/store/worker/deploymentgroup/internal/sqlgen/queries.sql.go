@@ -190,6 +190,14 @@ FROM (
     WHERE g.state <> 'terminated' AND g.state = $7::text
         AND ($8::uuid[] IS NULL OR g.id = ANY($8::uuid[]))
         AND NOT g.id = ANY($9::uuid[])
+        -- A ready or failed group has work only while a component waits, was not ready yet or is
+        -- removed, or its termination is requested; the others are not read further.
+        AND (g.desired_state = 'terminated' OR g.state NOT IN ('ready', 'failed')
+            OR EXISTS (
+                SELECT 1 FROM deployment_group_components w
+                WHERE w.deployment_group_id = g.id
+                    AND (w.state = 'terminating' OR (g.state = 'ready' AND w.state IN ('waiting', 'created') AND w.ready_at IS NULL))
+            ))
     -- The components of a group are read once, not for each use of them below.
     OFFSET 0
 ) g
@@ -209,8 +217,8 @@ WHERE CASE
                     WHERE t.live AND t.depends_on @> to_jsonb(w.id))))
     WHEN g.desired_state <> 'ready' THEN false
     WHEN $10::text = 'finish_creating' THEN NOT EXISTS (
-        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, ready boolean)
-        WHERE w.state NOT IN ('terminating', 'terminated') AND NOT w.ready)
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, ready boolean, was_ready boolean)
+        WHERE w.state NOT IN ('terminating', 'terminated') AND NOT w.ready AND NOT (w.state = 'created' AND w.was_ready))
     WHEN $10::text = 'create_components' THEN EXISTS (
         SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, depends_on jsonb)
         WHERE w.state = 'waiting' AND NOT EXISTS (
