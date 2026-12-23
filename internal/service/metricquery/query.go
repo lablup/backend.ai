@@ -1,4 +1,4 @@
-package sessionmetricservice
+package metricqueryservice
 
 import (
 	"fmt"
@@ -10,8 +10,8 @@ import (
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/promql/parser"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/metric"
-	"github.com/lablup/backend.ai/internal/domain/sessionmetric"
 )
 
 const (
@@ -35,33 +35,35 @@ const (
 	funcAbsentOverTime = "absent_over_time"
 )
 
-func (s *Service) checkTime(in sessionmetric.Input) error {
+func (e *Engine) checkTime(kind entity.Type, in metric.Input) error {
 	r := in.Range
 	if r == nil {
 		return nil
 	}
 	if in.Time != nil {
-		return sessionmetric.Invalid("give a time or a time range, not both")
+		return metric.Invalid(kind, "give a time or a time range, not both")
 	}
 	if r.End.Before(r.Start) {
-		return sessionmetric.Invalid("the end of the time range is before its start")
+		return metric.Invalid(kind, "the end of the time range is before its start")
 	}
 	step, err := model.ParseDuration(r.Step)
 	if err != nil || step <= 0 {
-		return sessionmetric.Invalid("the step is not a Prometheus duration longer than zero, such as 60s")
+		return metric.Invalid(kind, "the step is not a Prometheus duration longer than zero, such as 60s")
 	}
 	span := r.End.Sub(r.Start)
-	if span > s.options.MaxTimeRange {
-		return sessionmetric.Invalid(fmt.Sprintf("the time range is longer than %s", model.Duration(s.options.MaxTimeRange)))
+	if span > e.options.MaxTimeRange {
+		return metric.Invalid(kind, fmt.Sprintf("the time range is longer than %s", model.Duration(e.options.MaxTimeRange)))
 	}
 	if span/time.Duration(step) > maxPoints {
-		return sessionmetric.Invalid(fmt.Sprintf("the time range holds over %d steps: use a longer step", maxPoints))
+		return metric.Invalid(kind, fmt.Sprintf("the time range holds over %d steps: use a longer step", maxPoints))
 	}
 	return nil
 }
 
 // parsed is a query that passed the checks no scope changes.
 type parsed struct {
+	// kind is the entity whose metrics are queried, which the errors name.
+	kind      entity.Type
 	tree      parser.Expr
 	selectors []*parser.VectorSelector
 	// paths are the nodes above each selector of selectors.
@@ -72,24 +74,24 @@ type parsed struct {
 
 // parse parses the query with no experimental feature and checks what writes labels and what it
 // costs.
-func (s *Service) parse(in sessionmetric.Input) (parsed, error) {
+func (e *Engine) parse(kind entity.Type, in metric.Input) (parsed, error) {
 	var none parsed
-	if in.Query == "" || len(in.Query) > s.options.MaxQueryBytes {
-		return none, sessionmetric.Invalid(fmt.Sprintf("the query has 1 to %d bytes", s.options.MaxQueryBytes))
+	if in.Query == "" || len(in.Query) > e.options.MaxQueryBytes {
+		return none, metric.Invalid(kind, fmt.Sprintf("the query has 1 to %d bytes", e.options.MaxQueryBytes))
 	}
 	tree, err := parser.NewParser(parser.Options{}).ParseExpr(in.Query)
 	if err != nil {
-		return none, sessionmetric.Invalid("the query is not valid PromQL: " + err.Error())
+		return none, metric.Invalid(kind, "the query is not valid PromQL: "+err.Error())
 	}
 	step, span := defaultSubqueryStep, time.Duration(0)
 	if r := in.Range; r != nil {
 		d, err := model.ParseDuration(r.Step)
 		if err != nil {
-			return none, sessionmetric.Invalid("the step is not a Prometheus duration")
+			return none, metric.Invalid(kind, "the step is not a Prometheus duration")
 		}
 		step, span = min(time.Duration(d), defaultSubqueryStep), r.End.Sub(r.Start)
 	}
-	out := parsed{tree: tree, absent: map[*parser.VectorSelector]bool{}}
+	out := parsed{kind: kind, tree: tree, absent: map[*parser.VectorSelector]bool{}}
 	parser.Inspect(tree, func(n parser.Node, path []parser.Node) error {
 		if err != nil {
 			return err
@@ -102,12 +104,12 @@ func (s *Service) parse(in sessionmetric.Input) (parsed, error) {
 			err = out.checkCall(node)
 		case *parser.AggregateExpr:
 			if node.Op == parser.COUNT_VALUES {
-				err = checkWritten(node.Param)
+				err = checkWritten(kind, node.Param)
 			}
 		case *parser.MatrixSelector:
-			err = s.checkLookback(lookback{path: path, window: node.Range, step: step, span: span})
+			err = e.checkLookback(lookback{kind: kind, path: path, window: node.Range, step: step, span: span})
 		case *parser.SubqueryExpr:
-			err = s.checkLookback(lookback{path: path, window: node.Range, step: step, span: span, subquery: node})
+			err = e.checkLookback(lookback{kind: kind, path: path, window: node.Range, step: step, span: span, subquery: node})
 		}
 		return err
 	})
@@ -121,7 +123,7 @@ func (p *parsed) checkCall(c *parser.Call) error {
 	switch c.Func.Name {
 	case funcLabelReplace, funcLabelJoin:
 		if len(c.Args) > 1 {
-			return checkWritten(c.Args[1])
+			return checkWritten(p.kind, c.Args[1])
 		}
 	case funcAbsent, funcAbsentOverTime:
 		if len(c.Args) == 0 {
@@ -140,13 +142,13 @@ func (p *parsed) checkCall(c *parser.Call) error {
 }
 
 // checkWritten refuses a label argument that is not a literal or names a label of the server.
-func checkWritten(arg parser.Expr) error {
+func checkWritten(kind entity.Type, arg parser.Expr) error {
 	name, ok := unparen(arg).(*parser.StringLiteral)
 	if !ok {
-		return sessionmetric.Invalid("the label a query writes is a string")
+		return metric.Invalid(kind, "the label a query writes is a string")
 	}
 	if strings.HasPrefix(name.Val, metric.LabelPrefix) {
-		return sessionmetric.Invalid("a query does not write the label " + name.Val)
+		return metric.Invalid(kind, "a query does not write the label "+name.Val)
 	}
 	return nil
 }
@@ -163,6 +165,7 @@ func unparen(e parser.Expr) parser.Expr {
 
 // lookback is a range selector or a subquery under the nodes of path, in a query of span.
 type lookback struct {
+	kind     entity.Type
 	path     []parser.Node
 	window   time.Duration
 	step     time.Duration
@@ -172,7 +175,7 @@ type lookback struct {
 
 // checkLookback adds up the ranges of a node and of the subqueries around it, and counts the
 // points of each subquery over the span of the query and the ranges down to it.
-func (s *Service) checkLookback(l lookback) error {
+func (e *Engine) checkLookback(l lookback) error {
 	total := l.window
 	var subqueries []*parser.SubqueryExpr
 	for _, n := range l.path {
@@ -184,8 +187,8 @@ func (s *Service) checkLookback(l lookback) error {
 	if l.subquery != nil {
 		subqueries = append(subqueries, l.subquery)
 	}
-	if total > s.options.MaxLookback || total < 0 {
-		return sessionmetric.Invalid(fmt.Sprintf("the ranges of the query are longer than %s", model.Duration(s.options.MaxLookback)))
+	if total > e.options.MaxLookback || total < 0 {
+		return metric.Invalid(l.kind, fmt.Sprintf("the ranges of the query are longer than %s", model.Duration(e.options.MaxLookback)))
 	}
 	covered := l.span
 	for _, sub := range subqueries {
@@ -195,7 +198,7 @@ func (s *Service) checkLookback(l lookback) error {
 			step = l.step
 		}
 		if covered/step > maxPoints {
-			return sessionmetric.Invalid(fmt.Sprintf("a subquery holds over %d points: use a longer step", maxPoints))
+			return metric.Invalid(l.kind, fmt.Sprintf("a subquery holds over %d points: use a longer step", maxPoints))
 		}
 	}
 	return nil
@@ -266,11 +269,11 @@ func (p parsed) restrict(conditions []metric.Condition, maxBytes int) (string, e
 	for i, c := range conditions {
 		m, err := labels.NewMatcher(matchType(c.Operator), c.Label, c.Value)
 		if err != nil {
-			return "", sessionmetric.Invalid("the label " + c.Label + " is not a condition")
+			return "", metric.Invalid(p.kind, "the label "+c.Label+" is not a condition")
 		}
 		added[i] = m
 	}
-	tooLong := sessionmetric.Invalid(fmt.Sprintf(
+	tooLong := metric.Invalid(p.kind, fmt.Sprintf(
 		"the query with the conditions of the scope is over %d bytes: query a smaller scope or fewer series selectors", maxBytes))
 	length := 0
 	for i, selector := range p.selectors {
@@ -289,21 +292,19 @@ func (p parsed) restrict(conditions []metric.Condition, maxBytes int) (string, e
 			}
 			switch {
 			case fixed && !same:
-				return "", sessionmetric.Invalid("the condition on " + have.Name + " is not the one of the scope")
+				return "", metric.Invalid(p.kind, "the condition on "+have.Name+" is not the one of the scope")
 			case p.absent[p.selectors[i]] && have.Type == labels.MatchEqual && (!set || !same):
-				return "", sessionmetric.Invalid("absent does not take a value of " + have.Name)
+				return "", metric.Invalid(p.kind, "absent does not take a value of "+have.Name)
 			}
 		}
-		for _, c := range added {
-			text := c.String()
-			if slices.ContainsFunc(selector.LabelMatchers, func(have *labels.Matcher) bool { return have.String() == text }) {
-				continue
-			}
-			selector.LabelMatchers = append(selector.LabelMatchers, c)
-			// The text is not printed once the added conditions alone are over the limit.
-			if length += len(text); length > maxBytes {
-				return "", tooLong
-			}
+		had := len(selector.LabelMatchers)
+		selector.LabelMatchers = metric.Attach(selector.LabelMatchers, added)
+		// The text is not printed once the added conditions alone are over the limit.
+		for _, c := range selector.LabelMatchers[had:] {
+			length += len(c.String())
+		}
+		if length > maxBytes {
+			return "", tooLong
 		}
 	}
 	out := p.tree.String()

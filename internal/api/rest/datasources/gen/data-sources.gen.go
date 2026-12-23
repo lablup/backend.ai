@@ -423,6 +423,61 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// PublicDataSource A data source as any signed-in user reads it, to choose the data source of a query.
+type PublicDataSource struct {
+	// Id UUID of the data source.
+	Id openapi_types.UUID `json:"id"`
+
+	// IsDefault Whether it is the default data source of its signal.
+	IsDefault bool `json:"is_default"`
+
+	// Name Name of the data source.
+	Name string `json:"name"`
+
+	// Signal What a data source stores: metric or log.
+	Signal DataSourceSignal `json:"signal"`
+}
+
+// PublicDataSourceFilter Filter of the data sources any signed-in user reads. The conditions that are set apply together.
+type PublicDataSourceFilter struct {
+	// Id Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	Id        *UUIDFilter `json:"id,omitempty"`
+	IsDefault *bool       `json:"is_default,omitempty"`
+
+	// Name Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Name *StringFilter `json:"name,omitempty"`
+
+	// Signal Filter for DataSourceSignal: equals, in, not_equals and not_in. The operators that are set apply together.
+	Signal *DataSourceSignalEnumFilter `json:"signal,omitempty"`
+}
+
+// PublicDataSourcePage One page of the data sources any signed-in user reads.
+type PublicDataSourcePage struct {
+	// Items The rows of the page.
+	Items []PublicDataSource `json:"items"`
+
+	// TotalCount Number of rows that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
+// PublicSearchDataSourcesInput The filter and the page of the data source search.
+type PublicSearchDataSourcesInput struct {
+	// Filter Filter of the data sources any signed-in user reads. The conditions that are set apply together.
+	Filter *PublicDataSourceFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+}
+
 // StringFilter Comprehensive string field filter supporting multiple match operations.
 //
 // Provides flexible string matching with four operation types (equals, contains,
@@ -552,6 +607,9 @@ type AdminSearchDataSourceAgentsJSONRequestBody = AdminSearchDataSourceAgentsInp
 // UnlinkDataSourceAgentJSONRequestBody defines body for UnlinkDataSourceAgent for application/json ContentType.
 type UnlinkDataSourceAgentJSONRequestBody = DataSourceAgentPairInput
 
+// PublicSearchDataSourcesJSONRequestBody defines body for PublicSearchDataSources for application/json ContentType.
+type PublicSearchDataSourcesJSONRequestBody = PublicSearchDataSourcesInput
+
 // AdminSearchDataSourcesJSONRequestBody defines body for AdminSearchDataSources for application/json ContentType.
 type AdminSearchDataSourcesJSONRequestBody = AdminSearchDataSourcesInput
 
@@ -578,6 +636,9 @@ type ServerInterface interface {
 	// UnlinkDataSourceAgent Unlink an agent from a data source.
 	// (POST /v2/data-sources/agents/unlink)
 	UnlinkDataSourceAgent(w http.ResponseWriter, r *http.Request)
+	// PublicSearchDataSources Search the data sources (any signed-in user), the id, name, signal and default only. With no limit the page has 10 rows.
+	// (POST /v2/data-sources/public/search)
+	PublicSearchDataSources(w http.ResponseWriter, r *http.Request)
 	// AdminSearchDataSources Search the data sources (a superadmin or a monitor). With no limit the page has 10 rows.
 	// (POST /v2/data-sources/search)
 	AdminSearchDataSources(w http.ResponseWriter, r *http.Request)
@@ -676,6 +737,20 @@ func (siw *ServerInterfaceWrapper) UnlinkDataSourceAgent(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UnlinkDataSourceAgent(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PublicSearchDataSources operation middleware
+func (siw *ServerInterfaceWrapper) PublicSearchDataSources(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublicSearchDataSources(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -906,6 +981,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/data-sources/agents/partial-bulk-unlink", wrapper.PartialBulkUnlinkDataSourceAgent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/data-sources/agents/search", wrapper.AdminSearchDataSourceAgents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/data-sources/agents/unlink", wrapper.UnlinkDataSourceAgent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/data-sources/public/search", wrapper.PublicSearchDataSources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/data-sources/search", wrapper.AdminSearchDataSources)
 
 	return m
@@ -1225,6 +1301,42 @@ func (response UnlinkDataSourceAgent404ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type PublicSearchDataSourcesRequestObject struct {
+	Body *PublicSearchDataSourcesJSONRequestBody
+}
+
+type PublicSearchDataSourcesResponseObject interface {
+	VisitPublicSearchDataSourcesResponse(w http.ResponseWriter) error
+}
+
+type PublicSearchDataSources200JSONResponse PublicDataSourcePage
+
+func (response PublicSearchDataSources200JSONResponse) VisitPublicSearchDataSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicSearchDataSources400ApplicationProblemPlusJSONResponse Problem
+
+func (response PublicSearchDataSources400ApplicationProblemPlusJSONResponse) VisitPublicSearchDataSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdminSearchDataSourcesRequestObject struct {
 	Body *AdminSearchDataSourcesJSONRequestBody
 }
@@ -1488,6 +1600,9 @@ type StrictServerInterface interface {
 	// UnlinkDataSourceAgent Unlink an agent from a data source.
 	// (POST /v2/data-sources/agents/unlink)
 	UnlinkDataSourceAgent(ctx context.Context, request UnlinkDataSourceAgentRequestObject) (UnlinkDataSourceAgentResponseObject, error)
+	// PublicSearchDataSources Search the data sources (any signed-in user), the id, name, signal and default only. With no limit the page has 10 rows.
+	// (POST /v2/data-sources/public/search)
+	PublicSearchDataSources(ctx context.Context, request PublicSearchDataSourcesRequestObject) (PublicSearchDataSourcesResponseObject, error)
 	// AdminSearchDataSources Search the data sources (a superadmin or a monitor). With no limit the page has 10 rows.
 	// (POST /v2/data-sources/search)
 	AdminSearchDataSources(ctx context.Context, request AdminSearchDataSourcesRequestObject) (AdminSearchDataSourcesResponseObject, error)
@@ -1723,6 +1838,37 @@ func (sh *strictHandler) UnlinkDataSourceAgent(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnlinkDataSourceAgentResponseObject); ok {
 		if err := validResponse.VisitUnlinkDataSourceAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublicSearchDataSources operation middleware
+func (sh *strictHandler) PublicSearchDataSources(w http.ResponseWriter, r *http.Request) {
+	var request PublicSearchDataSourcesRequestObject
+
+	var body PublicSearchDataSourcesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PublicSearchDataSources(ctx, request.(PublicSearchDataSourcesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublicSearchDataSources")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublicSearchDataSourcesResponseObject); ok {
+		if err := validResponse.VisitPublicSearchDataSourcesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

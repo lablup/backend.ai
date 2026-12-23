@@ -61,16 +61,11 @@ func (s Scope) label() string {
 	return ""
 }
 
-// Input is the input of a query. With Range it is a range query, and without it a query at
-// Time, or now when Time is nil.
-type Input struct {
-	Query string
-	Time  *time.Time
-	Range *metric.TimeRange
-	// DataSource is the data source to query. The scopes whose nodes choose one take only that
-	// one.
-	DataSource *datasourceentity.DataSourceID
-}
+// Input is the input of a query.
+type Input = metric.Input
+
+// Labels are the labels whose values a scope lists (BEP-1097). No `backendai_` label is one.
+func Labels() []string { return []string{"container_metric_name", "value_type"} }
 
 // Request is what the store decides.
 type Request struct {
@@ -123,29 +118,11 @@ func Conditions(s Scope, g Grant) []metric.Condition {
 	return out
 }
 
-const metricField = "metric"
-
 // Invalid is the error of a query that cannot run (400).
-func Invalid(msg string) error {
-	return errcode.NewField(entity.SessionKind{}.Type(), metricField, errcode.Read, errcode.InvalidInput).WithMsg(msg)
-}
-
-// Busy is the error of a user that runs as many queries as it may at once (429).
-func Busy() error {
-	return errcode.NewField(entity.SessionKind{}.Type(), metricField, errcode.Read, errcode.TooManyRequests).
-		WithMsg("too many metric queries are running")
-}
+func Invalid(msg string) error { return metric.Invalid(entity.SessionKind{}.Type(), msg) }
 
 // Forbidden is the error of a scope only an acting user that reads every session may query.
-func Forbidden() error {
-	return errcode.NewField(entity.SessionKind{}.Type(), metricField, errcode.Read, errcode.Forbidden)
-}
-
-// DataSourceNotFound is the error of a data source that does not exist.
-func DataSourceNotFound() error {
-	return errcode.NewField(entity.SessionKind{}.Type(), metricField, errcode.Read, errcode.NotFound).
-		WithMsg("the data source does not exist")
-}
+func Forbidden() error { return metric.Forbidden(entity.SessionKind{}.Type()) }
 
 // NewReadOperation is the READ of the sessions of kind for a query of their metrics. kind is
 // session or deployment.

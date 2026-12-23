@@ -1,4 +1,4 @@
-package sessionmetricstore_test
+package metricquerystore_test
 
 import (
 	"context"
@@ -18,9 +18,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/sessionmetric"
+	metricquerystore "github.com/lablup/backend.ai/internal/store/api/metricquery"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	sessionmetricstore "github.com/lablup/backend.ai/internal/store/api/sessionmetric"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -31,7 +31,7 @@ type env struct {
 		Begin(context.Context) (pgx.Tx, error)
 		QueryRow(context.Context, string, ...any) pgx.Row
 	}
-	store                          *sessionmetricstore.Store
+	store                          *metricquerystore.Store
 	env                            pipeline.Env
 	domain, project, group         uuid.UUID
 	owner, member, outsider, admin uuid.UUID
@@ -137,7 +137,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	pipe := pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons)}
-	store, err := sessionmetricstore.New(sessionmetricstore.Deps{
+	store, err := metricquerystore.New(metricquerystore.Deps{
 		Pipeline: pipe,
 	})
 	if err != nil {
@@ -167,7 +167,7 @@ func (e *env) authorize(ctx context.Context, req sessionmetric.Request) (session
 	if req.MaxSessions == 0 {
 		req.MaxSessions, req.MaxScanned = 200, 10000
 	}
-	return e.store.Authorize(ctx, req)
+	return e.store.AuthorizeSessions(ctx, req)
 }
 
 func (e *env) projectScope() sessionmetric.Scope {
@@ -408,7 +408,7 @@ func TestAuthorizeDeploymentAndUserScopes(t *testing.T) {
 // one order, with none left out or read twice.
 func TestSessionPagesCoverEveryState(t *testing.T) {
 	e := newEnv(t)
-	paged, err := sessionmetricstore.New(sessionmetricstore.Deps{Pipeline: e.env, CandidatePage: 2})
+	paged, err := metricquerystore.New(metricquerystore.Deps{Pipeline: e.env, CandidatePage: 2})
 	if err != nil {
 		t.Fatal(err)
 	}

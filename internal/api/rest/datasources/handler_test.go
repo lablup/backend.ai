@@ -83,6 +83,12 @@ func TestTheRESTDataSourceOperations(t *testing.T) {
 		t.Errorf("search = %v", found)
 	}
 
+	// Any signed-in user reads the id, the name, the signal and the default, and no setting.
+	public := do(e.User, http.MethodPost, "/public/search", `{"filter":{"signal":{"equals":"metric"}}}`, http.StatusOK)
+	items, _ := public["items"].([]any)
+	if len(items) != 1 || len(items[0].(map[string]any)) != 4 || items[0].(map[string]any)["name"] != "renamed" {
+		t.Errorf("public search = %v", public)
+	}
 	do(e.User, http.MethodPost, "", create, http.StatusForbidden)
 	do(e.User, http.MethodGet, "/"+id, "", http.StatusForbidden)
 	do(e.User, http.MethodPatch, "/"+id, `{"name":"x"}`, http.StatusForbidden)

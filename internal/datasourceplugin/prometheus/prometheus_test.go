@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -274,4 +275,120 @@ func TestPrometheusQueryErrors(t *testing.T) {
 	over := serve(t, http.StatusOK, strings.Repeat(" ", 200), nil)
 	_, err := over.Query(t.Context(), metric.Query{Expr: `up`, MaxResponseBytes: 100})
 	wantKind(t, err, errcode.InvalidInput)
+}
+
+func TestPrometheusLabelValuesSendsTheConditionsAsTheMatch(t *testing.T) {
+	var seen http.Request
+	src := serve(t, http.StatusOK, `{"status":"success","data":["a","b","c"]}`, &seen)
+	at := time.Unix(100, 0)
+	got, err := src.LabelValues(t.Context(), metric.ValuesQuery{
+		Label: metric.NameLabel, Start: at, End: at.Add(time.Minute), Limit: 2,
+		Conditions: []metric.Condition{{Label: metric.LabelAgent, Operator: metric.Equal, Value: "x"}, {Label: metric.LabelSession, Operator: metric.Equal}},
+	})
+	if err != nil || !slices.Equal(got, []string{"a", "b"}) {
+		t.Fatalf("values = %v, %v", got, err)
+	}
+	if seen.Method != http.MethodGet || seen.URL.Path != "/api/v1/label/__name__/values" {
+		t.Fatalf("request = %s %s", seen.Method, seen.URL.Path)
+	}
+	q := seen.URL.Query()
+	if want := `{backendai_agent_id="x",backendai_session_id=""}`; q.Get("match[]") != want || q.Get("start") != "100.000" || q.Get("end") != "160.000" || q.Get("limit") != "2" {
+		t.Errorf("query = %v", q)
+	}
+	failing := serve(t, http.StatusInternalServerError, `{"status":"error","error":"at http://inner"}`, &seen)
+	_, err = failing.LabelValues(t.Context(), metric.ValuesQuery{Label: "gpu", Start: at, End: at, Limit: 1})
+	wantKind(t, err, errcode.BadGateway)
+	if e, ok := errors.AsType[*errcode.Error](err); !ok || strings.Contains(e.Msg, "inner") {
+		t.Errorf("the message holds the text of the store: %v", err)
+	}
+}
+
+// The query of the address, where a store takes restrictions, stays on a GET and comes first.
+func TestPrometheusLabelValuesKeepsTheQueryOfTheAddress(t *testing.T) {
+	var seen http.Request
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = *r
+		_, _ = w.Write([]byte(`{"status":"success","data":["a"]}`))
+	}))
+	t.Cleanup(srv.Close)
+	at := time.Unix(100, 0)
+	ask := metric.ValuesQuery{
+		Label: "gpu", Start: at, End: at, Limit: 5, Timeout: time.Minute,
+		Conditions: []metric.Condition{{Label: metric.LabelAgent, Operator: metric.Equal, Value: "x"}},
+	}
+	src := configure(t, prometheus.Options{}, srv.URL+"/?extra_label=tenant%3Da&extra_filters%5B%5D=%7Bb%3D%22c%22%7D&timeout=1s")
+	if _, err := src.LabelValues(t.Context(), ask); err != nil {
+		t.Fatal(err)
+	}
+	got := seen.URL.Query()
+	if got.Get("extra_label") != "tenant=a" || got.Get("extra_filters[]") != `{b="c"}` || got.Get("timeout") != "1s" || !slices.Equal(got["match[]"], []string{`{backendai_agent_id="x"}`}) {
+		t.Errorf("query = %v", got)
+	}
+	for _, query := range []string{"/?match%5B%5D=up", "/?match=up"} {
+		seen = http.Request{}
+		widened := configure(t, prometheus.Options{}, srv.URL+query)
+		_, err := widened.LabelValues(t.Context(), ask)
+		wantKind(t, err, errcode.BadGateway)
+		if seen.URL != nil {
+			t.Errorf("%s: the store was asked: %v", query, seen.URL)
+		}
+	}
+}
+
+// A store ORs several extra_filters[], so a query adds none to those of the address.
+func TestPrometheusQueryAddsNoExtraFiltersToThoseOfTheAddress(t *testing.T) {
+	tests := []struct {
+		address string
+		body    bool
+	}{
+		{"", true},
+		{"/?extra_label=tenant%3Da", true},
+		{"/?extra_filters%5B%5D=%7Bb%3D%22c%22%7D", false},
+		{"/?extra_filters=%7Bb%3D%22c%22%7D", false},
+	}
+	for _, tt := range tests {
+		var seen http.Request
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = r.ParseForm()
+			seen = *r
+			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`))
+		}))
+		t.Cleanup(srv.Close)
+		_, err := configure(t, prometheus.Options{}, srv.URL+tt.address).Query(t.Context(), metric.Query{
+			Expr: "up", At: time.Unix(1, 0),
+			Conditions: []metric.Condition{{Label: metric.LabelAgent, Operator: metric.Equal, Value: "x"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := seen.PostForm.Has("extra_filters[]"); got != tt.body {
+			t.Errorf("%q: extra_filters[] in the body = %v, want %v", tt.address, got, tt.body)
+		}
+	}
+}
+
+// A pair that does not parse would be dropped from a GET, so the address is rejected, and the
+// error does not show the query.
+func TestAnAddressWhoseQueryDoesNotParseIsRejected(t *testing.T) {
+	registry := datasourceplugin.NewRegistry()
+	if err := datasourceplugin.Register(registry, newProvider(t, prometheus.Options{})); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{"?extra_label=team=a;token=s3cret", "?extra_label=s3cret%zz"} {
+		address := "http://prometheus:9090/" + query
+		config := []byte(`{"query_url":"` + address + `"}`)
+		if _, err := registry.Validate(errcode.Create, entityext.Name(prometheus.Name), config, nil); err == nil || strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("Validate(%q) err = %v", query, err)
+		}
+		stored, err := entityext.EncodeSettings(prometheus.Settings{QueryURL: address})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := newProvider(t, prometheus.Options{}).Configure(datasourceplugin.Config{Settings: stored}); err == nil || strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("Configure(%q) err = %v", query, err)
+		}
+		if _, err := prometheus.Bootstrap(address); err == nil || strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("Bootstrap(%q) err = %v", query, err)
+		}
+	}
 }
