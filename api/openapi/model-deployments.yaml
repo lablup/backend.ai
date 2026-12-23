@@ -1162,7 +1162,7 @@ components:
         model_definition_override:
           allOf:
           - $ref: '#/components/schemas/JSON'
-          description: 'The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.'
+          description: 'The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none. A revision made by the migration holds the value moved, which may be the definition merged with the files of the model folder.'
           nullable: true
         model_deployment_id:
           description: 'UUID of the model deployment.'
