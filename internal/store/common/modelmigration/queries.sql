@@ -74,15 +74,8 @@ WHERE r.model_deployment_id = @id::uuid;
 -- name: SetManagedByModelDeployment :exec
 UPDATE deployments SET managed_by = 'model_deployment' WHERE id = @id::uuid;
 
--- name: CopyShares :many
--- The offers that can still give access, addressed to the model deployment. The shares of the
--- deployment stay.
-INSERT INTO entity_shares (sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
-    target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at)
-SELECT s.sharer_user_id, s.recipient_entity_type, s.recipient_entity_id, s.recipient_email,
-    'model_deployment', s.target_entity_id, s.permission_cap, s.expires_at, s.status, s.created_at, s.updated_at
-FROM entity_shares s
-WHERE s.target_entity_type = 'deployment' AND s.target_entity_id = @id::uuid
-    AND s.status IN ('pending', 'accepted')
-ORDER BY s.id
-RETURNING id;
+-- name: MoveShares :exec
+-- Every share of the deployment, whatever its status, is addressed to the model deployment from
+-- now on. It keeps its id.
+UPDATE entity_shares SET target_entity_type = 'model_deployment'
+WHERE target_entity_type = 'deployment' AND target_entity_id = @id::uuid;

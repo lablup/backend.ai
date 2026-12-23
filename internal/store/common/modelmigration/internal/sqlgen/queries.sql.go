@@ -9,42 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 )
-
-const copyShares = `-- name: CopyShares :many
-INSERT INTO entity_shares (sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
-    target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at)
-SELECT s.sharer_user_id, s.recipient_entity_type, s.recipient_entity_id, s.recipient_email,
-    'model_deployment', s.target_entity_id, s.permission_cap, s.expires_at, s.status, s.created_at, s.updated_at
-FROM entity_shares s
-WHERE s.target_entity_type = 'deployment' AND s.target_entity_id = $1::uuid
-    AND s.status IN ('pending', 'accepted')
-ORDER BY s.id
-RETURNING id
-`
-
-// The offers that can still give access, addressed to the model deployment. The shares of the
-// deployment stay.
-func (q *Queries) CopyShares(ctx context.Context, db DBTX, id uuid.UUID) ([]entity.EntityShareID, error) {
-	rows, err := db.Query(ctx, copyShares, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.EntityShareID{}
-	for rows.Next() {
-		var id entity.EntityShareID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
 
 const insertModelDeployment = `-- name: InsertModelDeployment :exec
 INSERT INTO model_deployments (id, created_at)
@@ -202,6 +167,18 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const moveShares = `-- name: MoveShares :exec
+UPDATE entity_shares SET target_entity_type = 'model_deployment'
+WHERE target_entity_type = 'deployment' AND target_entity_id = $1::uuid
+`
+
+// Every share of the deployment, whatever its status, is addressed to the model deployment from
+// now on. It keeps its id.
+func (q *Queries) MoveShares(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, moveShares, id)
+	return err
 }
 
 const setManagedByModelDeployment = `-- name: SetManagedByModelDeployment :exec

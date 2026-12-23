@@ -166,6 +166,19 @@ JOIN virtual_entities AS governor ON governor.id = sb.scope_entity_id
 WHERE governor.entity_type = @scope_type AND governor.entity_id = @scope_id
   AND member.entity_type = @member_type AND member.entity_id = ANY(@member_ids::uuid[]);
 
+-- name: MoveGraphShareMemberships :exec
+UPDATE entity_memberships SET virtual_entity_id = @to_node_id::uuid
+WHERE virtual_entity_id = @from_node_id::uuid AND member_entity_id IN (
+    SELECT id FROM virtual_entities WHERE entity_type = @share_type);
+
+-- name: MoveGraphShareBindings :exec
+UPDATE scope_bindings SET scope_entity_id = @to_node_id::uuid
+WHERE scope_entity_id = @from_node_id::uuid AND virtual_entity_id IN (
+    SELECT id FROM virtual_entities WHERE entity_type = @share_type);
+
+-- name: DeleteGraphLends :exec
+DELETE FROM entity_memberships WHERE member_entity_id = @node_id::uuid AND capped;
+
 -- name: MirrorGraphMemberships :exec
 INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped, source_auth_provider_id)
 SELECT m.virtual_entity_id, @to_node_id::uuid, m.capped, m.source_auth_provider_id

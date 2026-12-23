@@ -80,6 +80,15 @@ func (q *Queries) DeleteGraphLabels(ctx context.Context, db DBTX, arg DeleteGrap
 	return err
 }
 
+const deleteGraphLends = `-- name: DeleteGraphLends :exec
+DELETE FROM entity_memberships WHERE member_entity_id = $1::uuid AND capped
+`
+
+func (q *Queries) DeleteGraphLends(ctx context.Context, db DBTX, nodeID uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteGraphLends, nodeID)
+	return err
+}
+
 const deleteGraphMembership = `-- name: DeleteGraphMembership :exec
 DELETE FROM entity_memberships
 WHERE virtual_entity_id = $1 AND member_entity_id = $2
@@ -431,6 +440,40 @@ type MirrorGraphMembershipsParams struct {
 
 func (q *Queries) MirrorGraphMemberships(ctx context.Context, db DBTX, arg MirrorGraphMembershipsParams) error {
 	_, err := db.Exec(ctx, mirrorGraphMemberships, arg.ToNodeID, arg.FromNodeID)
+	return err
+}
+
+const moveGraphShareBindings = `-- name: MoveGraphShareBindings :exec
+UPDATE scope_bindings SET scope_entity_id = $1::uuid
+WHERE scope_entity_id = $2::uuid AND virtual_entity_id IN (
+    SELECT id FROM virtual_entities WHERE entity_type = $3)
+`
+
+type MoveGraphShareBindingsParams struct {
+	ToNodeID   uuid.UUID
+	FromNodeID uuid.UUID
+	ShareType  string
+}
+
+func (q *Queries) MoveGraphShareBindings(ctx context.Context, db DBTX, arg MoveGraphShareBindingsParams) error {
+	_, err := db.Exec(ctx, moveGraphShareBindings, arg.ToNodeID, arg.FromNodeID, arg.ShareType)
+	return err
+}
+
+const moveGraphShareMemberships = `-- name: MoveGraphShareMemberships :exec
+UPDATE entity_memberships SET virtual_entity_id = $1::uuid
+WHERE virtual_entity_id = $2::uuid AND member_entity_id IN (
+    SELECT id FROM virtual_entities WHERE entity_type = $3)
+`
+
+type MoveGraphShareMembershipsParams struct {
+	ToNodeID   uuid.UUID
+	FromNodeID uuid.UUID
+	ShareType  string
+}
+
+func (q *Queries) MoveGraphShareMemberships(ctx context.Context, db DBTX, arg MoveGraphShareMembershipsParams) error {
+	_, err := db.Exec(ctx, moveGraphShareMemberships, arg.ToNodeID, arg.FromNodeID, arg.ShareType)
 	return err
 }
 

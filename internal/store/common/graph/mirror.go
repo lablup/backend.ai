@@ -37,3 +37,24 @@ func (w *Writer) Mirror(ctx context.Context, tx pgx.Tx, from, to entity.RuntimeI
 	}
 	return nil
 }
+
+// MoveShares moves what the shares of from give to to, which Mirror has made: the nodes of the
+// shares are owned and governed by to, and from loses every lend of it. Both need a node. It
+// marks no change, as Mirror does not.
+func (w *Writer) MoveShares(ctx context.Context, tx pgx.Tx, from, to entity.RuntimeID) error {
+	nodes, err := w.nodeIDs(ctx, tx, []entity.RuntimeID{from, to})
+	if err != nil {
+		return err
+	}
+	source, target := nodes[from], nodes[to]
+	shareType := string(entity.EntityShareKind{}.Type())
+	err = w.q.MoveGraphShareMemberships(ctx, tx, sqlgen.MoveGraphShareMembershipsParams{FromNodeID: source, ToNodeID: target, ShareType: shareType})
+	if err != nil {
+		return translate(err, to, errcode.Update, "move the shares")
+	}
+	err = w.q.MoveGraphShareBindings(ctx, tx, sqlgen.MoveGraphShareBindingsParams{FromNodeID: source, ToNodeID: target, ShareType: shareType})
+	if err != nil {
+		return translate(err, to, errcode.Update, "move the governance of the shares")
+	}
+	return translate(w.q.DeleteGraphLends(ctx, tx, source), from, errcode.Update, "drop the lends")
+}

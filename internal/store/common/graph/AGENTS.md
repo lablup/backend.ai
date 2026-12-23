@@ -11,6 +11,7 @@ The graph rows have the shape the Python write ops write (`graph_write.py`, `ent
 | `Writer.Teardown(ctx, tx, id)` | `_teardown` | the node (relations go by foreign key), the labels, and the nodes of the roles and shares the cascade takes. No-op without a node |
 | `Writer.TeardownAll(ctx, tx, ids)` | `_teardown` for each | `Teardown` for each id, without duplicates |
 | `Writer.Mirror(ctx, tx, from, to)` | none (v2) | `ProvisionGlobal(to)`, then `to` gets the own and share rows of `from` with their caps and cap fields, and the govern rows of `from`, its self rows left out. `from` keeps its rows. For the migration of a model deployment |
+| `Writer.MoveShares(ctx, tx, from, to)` | none (v2) | The nodes of the shares `from` owns and governs move to `to`, and `from` loses its capped rows. Runs after `Mirror` |
 
 The relation and share functions (`relation.go`) are the scope-edge primitives of `row`:
 

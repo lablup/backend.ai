@@ -15,7 +15,7 @@ import (
 // Graph writes the permission graph rows of a migration; *graph.Writer implements it.
 type Graph interface {
 	Mirror(ctx context.Context, tx pgx.Tx, from, to entity.RuntimeID) error
-	ProvisionIn(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, createdIn []entity.RuntimeID) error
+	MoveShares(ctx context.Context, tx pgx.Tx, from, to entity.RuntimeID) error
 }
 
 // Migrator migrates model deployments. Build it with New.
@@ -89,16 +89,10 @@ func (m *Migrator) write(ctx context.Context, tx pgx.Tx, model entity.RuntimeID)
 	if err := m.graph.Mirror(ctx, tx, dep, model); err != nil {
 		return err
 	}
-	shares, err := m.q.CopyShares(ctx, tx, id)
-	if err != nil {
+	if err := m.q.MoveShares(ctx, tx, id); err != nil {
 		return failed(err, model)
 	}
-	for _, share := range shares {
-		if err := m.graph.ProvisionIn(ctx, tx, share.Runtime(), []entity.RuntimeID{model}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return m.graph.MoveShares(ctx, tx, dep, model)
 }
 
 func failed(err error, model entity.RuntimeID) error {

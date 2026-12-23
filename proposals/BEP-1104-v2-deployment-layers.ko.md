@@ -110,7 +110,7 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 | deprecated 기간의 조회 | model deployment 단계부터 모델 칸 삭제 단계까지 deployment API 의 모델 칸은 deprecated 이고 model revision 의 값을 돌려줌. 아직 이관되지 않은 deployment 는 옛 칼럼의 값을 돌려줌 |
 | deprecated 기간의 쓰기 | 모델 칸을 준 deployment 생성과 revision 추가는 409 대신 같은 id 의 model deployment 생성과 model revision 추가로 처리하며, 추가는 입력의 `activate` 를 따름. owned deployment 의 revision 활성화도 deployment API 로 받아 model deployment 의 활성화로 처리. deployment API 로 요청한 owned deployment 의 종료와 purge 는 model deployment 의 종료와 purge 로 처리(권한은 `model_deployment` 의 SOFT_DELETE, HARD_DELETE). 아직 이관되지 않은 기존 모델 deployment 에 쓰기 요청(모델 칸을 준 revision 추가, 활성화, 종료, purge)이 오면 같은 transaction 에서 먼저 model deployment 로 이관한 후 처리. 이 이관은 DB 의 옛 칼럼만 읽고, 파일을 읽어 채우는 포트와 health check 는 worker 의 이관 작업이 담당. 일반 deployment 에 모델 칸을 준 revision 추가는 409. 모델 칸(runtime variant, 모델 vfolder, model definition)이 있는 revision 이 하나라도 있는 deployment 는 아직 이관되지 않은 기존 모델 deployment 로 봄. 나머지 수정은 위의 owned deployment 수정 표를 따름 |
 | 포트, health check | override 와 runtime variant 의 기본값으로 채움. 파일만 있는 revision 은 worker 의 이관 작업이 storage proxy 로 읽어 채움. 채우기 전에는 기존 route 와 replica 를 유지하고, 그 revision 의 활성화(rollback)를 허용 |
-| 권한 | `deployment` 의 권한 row, 역할 프리셋, entity share 를 같은 id 의 `model_deployment` 로 복사 |
+| 권한 | `deployment` 의 권한 row 와 역할 프리셋을 같은 id 의 `model_deployment` 로 복사. entity share 는 회수할 record 가 하나가 되도록 대상을 `model_deployment` 로 옮김 |
 | API 이름 | main 의 `ModelDeployment`, `ModelRevision` 과 같은 이름의 v2 타입은 새 모양. `apischema compat` 의 보고에 나옴 |
 
 기각한 대안: model deployment 와 group 을 deployment 의 field 와 relation 으로 둠(entity 종류 `deployment` 하나). model deployment 를 따로 공유하거나 역할을 줄 수 없습니다.
