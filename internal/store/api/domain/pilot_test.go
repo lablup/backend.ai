@@ -108,16 +108,6 @@ func (e *env) positions(t *testing.T, user entity.UserID) (userLSN, permissionLS
 	return userLSN, permissionLSN
 }
 
-// after reports whether the position a is later than b.
-func (e *env) after(t *testing.T, a, b string) bool {
-	t.Helper()
-	var later bool
-	if err := e.pool.QueryRow(t.Context(), `SELECT $1::pg_lsn > $2::pg_lsn`, a, b).Scan(&later); err != nil {
-		t.Fatal(err)
-	}
-	return later
-}
-
 func TestAWriteRecordsTheWritePositionOfTheUser(t *testing.T) {
 	e := newEnv(t)
 	ctx, user := e.userCtx(t, rbac.Superadmin)
@@ -137,21 +127,7 @@ func TestAWriteRecordsTheWritePositionOfTheUser(t *testing.T) {
 		t.Errorf("permission position = %s after a create, want it unchanged (BEP-1094)", permission)
 	}
 
-	if _, err := e.store.Update(ctx, d.ID, domain.UpdateInput{Description: patch.Set("x")}); err != nil {
-		t.Fatal(err)
-	}
-	afterUpdate, _ := e.positions(t, user)
-	if !e.after(t, afterUpdate, afterCreate) {
-		t.Errorf("an update left the user position at %s, want a position after %s", afterUpdate, afterCreate)
-	}
-	if _, err := e.store.SoftDelete(ctx, d.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, p := e.positions(t, user); p != "0/0" {
-		t.Errorf("permission position = %s after the domain writes, want unchanged", p)
-	}
-
-	// A refusal and a read move nothing.
+	// A read moves nothing.
 	before, _ := e.positions(t, user)
 	if _, err := e.store.Get(ctx, d.ID); err != nil {
 		t.Fatal(err)

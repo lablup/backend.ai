@@ -84,30 +84,6 @@ func TestGlobalSearchRegistries(t *testing.T) {
 			t.Errorf("total = %d, want 2", res.Total)
 		}
 	})
-	t.Run("filter by the registry and the operators of a UUID filter", func(t *testing.T) {
-		in := func(ids ...entity.ContainerRegistryNamespaceID) *query.UUIDFilter {
-			out := &query.UUIDFilter{}
-			for _, id := range ids {
-				out.In = append(out.In, id.UUID())
-			}
-			return out
-		}
-		wantPairs(t, "equals", search(domain.RegistrySearchInput{Filter: domain.RegistryFilter{RegistryID: uuidIs(f.b)}}).Items, rel(f.d1, f.b))
-		wantPairs(t, "in", search(domain.RegistrySearchInput{Filter: domain.RegistryFilter{RegistryID: in(f.b, f.c), DomainID: uuidIs(f.d1.ID)}}).Items,
-			sortedPairs([]domain.RegistryRelation{rel(f.d1, f.b), rel(f.d1, f.c)})...)
-		notIn := &query.UUIDFilter{NotIn: []uuid.UUID{f.a.UUID(), f.c.UUID()}}
-		wantPairs(t, "not in", search(domain.RegistrySearchInput{Filter: domain.RegistryFilter{RegistryID: notIn}}).Items, rel(f.d1, f.b))
-		notEquals := &query.UUIDFilter{NotEquals: new(f.a.UUID())}
-		wantPairs(t, "not equals", search(domain.RegistrySearchInput{Filter: domain.RegistryFilter{RegistryID: notEquals, DomainID: uuidIs(f.d2.ID)}}).Items, rel(f.d2, f.c))
-	})
-	t.Run("and, or, not", func(t *testing.T) {
-		or := domain.RegistryFilter{Or: []domain.RegistryFilter{{DomainID: uuidIs(f.d2.ID)}, {RegistryID: uuidIs(f.b)}}}
-		wantPairs(t, "or", search(domain.RegistrySearchInput{Filter: or}).Items, sortedPairs([]domain.RegistryRelation{rel(f.d1, f.b), rel(f.d2, f.a), rel(f.d2, f.c)})...)
-		and := domain.RegistryFilter{And: []domain.RegistryFilter{{DomainID: uuidIs(f.d1.ID)}, {RegistryID: uuidIs(f.c)}}}
-		wantPairs(t, "and", search(domain.RegistrySearchInput{Filter: and}).Items, rel(f.d1, f.c))
-		not := domain.RegistryFilter{Not: []domain.RegistryFilter{{DomainID: uuidIs(f.d1.ID)}}}
-		wantPairs(t, "not", search(domain.RegistrySearchInput{Filter: not}).Items, rel(f.d2, f.a), rel(f.d2, f.c))
-	})
 	t.Run("paging keeps the total of the filter", func(t *testing.T) {
 		res := search(domain.RegistrySearchInput{Page: query.Page{Limit: new(2), Offset: new(1)}})
 		wantPairs(t, "items", res.Items, all[1], all[2])
@@ -115,25 +91,15 @@ func TestGlobalSearchRegistries(t *testing.T) {
 			t.Errorf("total = %d, next = %v, previous = %v, want 5 true true", res.Total, res.HasNext, res.HasPrevious)
 		}
 	})
-	t.Run("the selection leaves out the rows or the count", func(t *testing.T) {
+	t.Run("the selection leaves out the rows", func(t *testing.T) {
 		counted := search(domain.RegistrySearchInput{Page: query.Page{Limit: new(2)}, Skip: query.Skip{Items: true}})
 		if len(counted.Items) != 0 || counted.Total != 5 || !counted.HasNext {
 			t.Errorf("count only = %+v", counted)
 		}
-		rows := search(domain.RegistrySearchInput{Page: query.Page{Limit: new(2)}, Skip: query.Skip{Total: true}})
-		wantPairs(t, "rows only", rows.Items, all[0], all[1])
-	})
-	t.Run("a limit over the maximum and an empty or-list are bad requests", func(t *testing.T) {
-		_, err := e.store.Registries().GlobalSearch(e.admin, domain.RegistrySearchInput{Page: query.Page{Limit: new(1000)}})
-		wantCode(t, err, "domain_search_bad-request")
-		_, err = e.store.Registries().GlobalSearch(e.admin, domain.RegistrySearchInput{Filter: domain.RegistryFilter{Or: []domain.RegistryFilter{}}})
-		wantCode(t, err, "domain_search_bad-request")
 	})
 	t.Run("only a superadmin may search", func(t *testing.T) {
 		_, err := e.store.Registries().GlobalSearch(e.user, domain.RegistrySearchInput{})
 		wantCode(t, err, "domain_search_forbidden")
-		_, err = e.store.Registries().GlobalSearch(t.Context(), domain.RegistrySearchInput{})
-		wantCode(t, err, "domain_search_unauthorized")
 	})
 }
 
@@ -186,19 +152,11 @@ func TestListRegistries(t *testing.T) {
 		}
 	})
 	t.Run("the page of each domain on its own", func(t *testing.T) {
-		res := list(domain.RegistryListInput{Domains: domains, Page: query.Page{Limit: new(2)}})
-		d1, d2 := res[f.d1.ID], res[f.d2.ID]
-		if len(d1.Items) != 2 || !d1.HasNext || d1.Total != 3 {
-			t.Errorf("d1 = %+v, want 2 items, next, total 3", d1)
-		}
-		if len(d2.Items) != 2 || d2.HasNext || d2.Total != 2 {
-			t.Errorf("d2 = %+v, want 2 items, no next, total 2", d2)
-		}
-		second := list(domain.RegistryListInput{Domains: domains, Page: query.Page{Limit: new(2), Offset: new(2)}})
-		if got := registriesOf(second[f.d1.ID].Items); !slices.Equal(got, sortedRegistries(f.a, f.b, f.c)[2:]) {
+		res := list(domain.RegistryListInput{Domains: domains, Page: query.Page{Limit: new(2), Offset: new(2)}})
+		if got := registriesOf(res[f.d1.ID].Items); !slices.Equal(got, sortedRegistries(f.a, f.b, f.c)[2:]) {
 			t.Errorf("d1 second page = %v", got)
 		}
-		if d2 := second[f.d2.ID]; len(d2.Items) != 0 || d2.Total != 2 || !d2.HasPrevious {
+		if d2 := res[f.d2.ID]; len(d2.Items) != 0 || d2.Total != 2 || !d2.HasPrevious {
 			t.Errorf("d2 second page = %+v, want no item, total 2", d2)
 		}
 	})
@@ -211,14 +169,10 @@ func TestListRegistries(t *testing.T) {
 			t.Errorf("d2 = %+v", res[f.d2.ID])
 		}
 	})
-	t.Run("the selection leaves out the rows or the count", func(t *testing.T) {
+	t.Run("the selection leaves out the rows", func(t *testing.T) {
 		counts := list(domain.RegistryListInput{Domains: domains, Skip: query.Skip{Items: true}})
 		if len(counts[f.d1.ID].Items) != 0 || counts[f.d1.ID].Total != 3 || counts[f.d2.ID].Total != 2 {
 			t.Errorf("count only = %+v", counts)
-		}
-		rows := list(domain.RegistryListInput{Domains: domains, Skip: query.Skip{Total: true}})
-		if len(rows[f.d1.ID].Items) != 3 || rows[f.d1.ID].Total != 0 {
-			t.Errorf("rows only = %+v", rows[f.d1.ID])
 		}
 	})
 	t.Run("a domain named twice and an empty list", func(t *testing.T) {

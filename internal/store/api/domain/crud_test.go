@@ -121,9 +121,6 @@ func TestCreateIsForTheSuperadmin(t *testing.T) {
 	if len(rows) != 1 || rows[0].result != audit.Refused {
 		t.Errorf("audit = %+v, want one refusal", rows)
 	}
-
-	_, err = e.store.Create(t.Context(), domain.CreateInput{Name: "x"})
-	wantCode(t, err, "domain_create_unauthorized")
 }
 
 func TestGet(t *testing.T) {

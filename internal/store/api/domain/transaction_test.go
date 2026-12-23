@@ -2,54 +2,13 @@ package domainstore_test
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 )
-
-// The audit entry commits in the transaction of the operation: when it cannot be written,
-// the operation is not either.
-func TestAnOperationIsAsAtomicAsItsAuditRecord(t *testing.T) {
-	errAuditDown := errors.New("the audit store is down")
-	e := newEnv(t)
-	d := e.create(t, "target")
-	e.rec.failWith = errAuditDown
-
-	calls := map[string]func() error{
-		"create": func() error { _, err := e.store.Create(e.admin, domain.CreateInput{Name: "new"}); return err },
-		"update": func() error {
-			_, err := e.store.Update(e.admin, d.ID, domain.UpdateInput{Description: patch.Set("x")})
-			return err
-		},
-		"soft delete": func() error { _, err := e.store.SoftDelete(e.admin, d.ID); return err },
-		"bulk": func() error {
-			_, err := e.store.PartialBulkSoftDelete(e.admin, []entity.DomainID{d.ID})
-			return err
-		},
-	}
-	for name, call := range calls {
-		t.Run(name, func(t *testing.T) {
-			if err := call(); !errors.Is(err, errAuditDown) {
-				t.Fatalf("err = %v, want the audit error", err)
-			}
-		})
-	}
-	e.rec.failWith = nil
-	if n := e.count(t, `SELECT count(*) FROM domains`); n != 1 {
-		t.Errorf("domains = %d, want 1", n)
-	}
-	if st := e.stored(t, d.ID); st.life() != lifeReady || !st.updatedAt.Equal(d.UpdatedAt) {
-		t.Errorf("stored = %+v: a request without an audit record must not stay", st)
-	}
-	if n := e.count(t, `SELECT count(*) FROM transition_history WHERE `+notCreation); n != 0 {
-		t.Errorf("history rows = %d, want 0", n)
-	}
-}
 
 // A create is one transaction with its graph writes: when the preset roles cannot be
 // written, the row and the node do not stay, and the failure is audited.

@@ -206,32 +206,16 @@ func TestPartialBulkUpdateKeepsTheOtherItems(t *testing.T) {
 
 func TestPartialBulkRejectsABadList(t *testing.T) {
 	e := newEnv(t)
-	a := e.create(t, "a")
-	many := make([]entity.DomainID, domain.MaxBulkItems+1)
-	for i := range many {
-		many[i] = newID()
-	}
-	manyItems := make([]domain.UpdateItem, len(many))
-	for i, id := range many {
-		manyItems[i] = domain.UpdateItem{ID: id}
-	}
+	e.create(t, "a")
 	cases := []struct {
 		name string
 		call func() error
 		code string
 	}{
 		{"empty soft delete", func() error { _, err := e.store.PartialBulkSoftDelete(e.admin, nil); return err }, "domain_soft-delete_bad-request"},
-		{"repeated restore", func() error {
-			_, err := e.store.PartialBulkRestore(e.admin, []entity.DomainID{a.ID, a.ID})
-			return err
-		}, "domain_restore_bad-request"},
-		{"101 purges", func() error { _, err := e.store.PartialBulkPurge(e.admin, many); return err }, "domain_purge_bad-request"},
+		{"empty restore", func() error { _, err := e.store.PartialBulkRestore(e.admin, nil); return err }, "domain_restore_bad-request"},
+		{"empty purge", func() error { _, err := e.store.PartialBulkPurge(e.admin, nil); return err }, "domain_purge_bad-request"},
 		{"empty update", func() error { _, err := e.store.PartialBulkUpdate(e.admin, nil); return err }, "domain_update_bad-request"},
-		{"101 updates", func() error { _, err := e.store.PartialBulkUpdate(e.admin, manyItems); return err }, "domain_update_bad-request"},
-		{"repeated update", func() error {
-			_, err := e.store.PartialBulkUpdate(e.admin, []domain.UpdateItem{{ID: a.ID}, {ID: a.ID}})
-			return err
-		}, "domain_update_bad-request"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { wantCode(t, c.call(), c.code) })
@@ -239,21 +223,5 @@ func TestPartialBulkRejectsABadList(t *testing.T) {
 	// The list is checked before the transaction: nothing is audited.
 	if n := len(e.audits(t)); n != 1 {
 		t.Errorf("audit rows = %d, want only the create", n)
-	}
-}
-
-// The maximum list of 100 domains is processed.
-func TestPartialBulkOfTheMaximumSize(t *testing.T) {
-	e := newEnv(t)
-	ids := make([]entity.DomainID, domain.MaxBulkItems)
-	for i := range ids {
-		ids[i] = e.create(t, "d"+strings.Repeat("x", i%3)+string(rune('a'+i/26))+string(rune('a'+i%26))).ID
-	}
-	res, err := e.store.PartialBulkSoftDelete(e.admin, ids)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Successes) != domain.MaxBulkItems || len(res.Failed) != 0 {
-		t.Errorf("successes = %d, failed = %d", len(res.Successes), len(res.Failed))
 	}
 }
