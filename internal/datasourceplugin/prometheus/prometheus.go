@@ -231,6 +231,11 @@ func (p *source) LabelValues(ctx context.Context, q metric.ValuesQuery) ([]strin
 	if q.Timeout > 0 {
 		form.Set("timeout", strconv.FormatInt(q.Timeout.Milliseconds(), 10)+"ms")
 	}
+	// The store answers the union of its match[] values, so one of the address beside the one of
+	// the conditions would widen both.
+	if form.Has("match[]") && p.base.Query().Has("match[]") {
+		return nil, metric.Failed(errors.New("the address of the data source holds match[]"))
+	}
 	limit := p.max
 	if q.MaxResponseBytes > 0 && q.MaxResponseBytes < limit {
 		limit = q.MaxResponseBytes
@@ -353,7 +358,8 @@ func (p *source) send(ctx context.Context, path string, form url.Values, limit i
 	return p.do(ctx, request{method: http.MethodPost, path: path, form: form, limit: limit})
 }
 
-// request is one call of the API: a POST sends form as the body, a GET as the query.
+// request is one call of the API: a POST sends form as the body, a GET adds it to the query of
+// the address. A name in both keeps the value of the address first, which the store reads.
 type request struct {
 	method, path string
 	form         url.Values
@@ -365,7 +371,11 @@ func (p *source) do(ctx context.Context, r request) (response, *sendError) {
 	target := p.base.JoinPath(r.path)
 	var body io.Reader
 	if r.method == http.MethodGet {
-		target.RawQuery = r.form.Encode()
+		query := target.Query()
+		for name, values := range r.form {
+			query[name] = append(query[name], values...)
+		}
+		target.RawQuery = query.Encode()
 	} else {
 		body = strings.NewReader(r.form.Encode())
 	}

@@ -73,10 +73,10 @@ type Options struct {
 	MetricStoreURL string
 	// SessionMetricMaxSessions is the most session ids a metric query of a user that reads only
 	// some sessions of a scope holds; a scope with more is rejected with 400. Zero means
-	// sessionmetricservice.DefaultMaxSessions.
+	// metricqueryservice.DefaultMaxSessions.
 	SessionMetricMaxSessions int
 	// SessionMetricMaxRewrittenBytes is the longest metric query sent to the metric store, with
-	// the conditions of the server. Zero means sessionmetricservice.DefaultMaxRewrittenBytes. Each
+	// the conditions of the server. Zero means metricqueryservice.DefaultMaxRewrittenBytes. Each
 	// series selector of a query by session ids holds about 37 bytes per session, so it has to
 	// hold SessionMetricMaxSessions of them per selector, and the metric store has to take a
 	// query of this length (-search.maxQueryLen of VictoriaMetrics).
