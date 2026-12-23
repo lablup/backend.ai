@@ -32,17 +32,18 @@ func NewReader(files Files) (*Reader, error) {
 	return &Reader{files: files}, nil
 }
 
-// Read reads the first model definition file of the folder (deployment.ModelFolder.Candidates).
-// Its failure is in the result: invalid input for a file that is missing though named, refused,
+// Read reads the first model definition file of the folder (deployment.ModelFolder.Candidates)
+// for a new revision of the request operation op, which its errors name. Its failure is in the result: invalid input for a file that is missing though named, refused,
 // too large or not valid, and unavailable for a Storage Proxy that cannot serve the read. Call it
 // with no transaction open.
-func (r *Reader) Read(ctx context.Context, folder deployment.ModelFolder) deployment.ModelFile {
+func (r *Reader) Read(ctx context.Context, op errcode.Operation, folder deployment.ModelFolder) deployment.ModelFile {
 	out := deployment.ModelFile{Asked: true}
+	fail := fileError{op: op}
 	named := folder.DefinitionPath != ""
 	// An unmanaged folder and one on a deleted volume have no file a Storage Proxy serves.
 	if folder.VolumeName == "" {
 		if named {
-			out.Err = badFile("the model definition file of the model folder cannot be read")
+			out.Err = fail.invalid("the model definition file of the model folder cannot be read")
 		}
 		return out
 	}
@@ -54,14 +55,14 @@ func (r *Reader) Read(ctx context.Context, folder deployment.ModelFolder) deploy
 	for _, path := range folder.Candidates() {
 		content, err := r.files.ReadFile(ctx, at, path)
 		if err != nil {
-			out.Err = unavailable(ctx, err.Error())
+			out.Err = fail.unavailable(ctx, err.Error())
 			return out
 		}
 		switch content.State {
 		case vfolder.FileRead:
 			definition, ok, err := Parse(path, content.Data)
 			if err != nil {
-				out.Err = badFile("the model definition file " + path + ": " + short(err.Error()))
+				out.Err = fail.invalid("the model definition file " + path + ": " + short(err.Error()))
 				return out
 			}
 			if ok {
@@ -72,15 +73,15 @@ func (r *Reader) Read(ctx context.Context, folder deployment.ModelFolder) deploy
 		case vfolder.FileRefused, vfolder.FileTooLarge:
 			refused = "the model definition file " + path + ": " + content.Reason
 		case vfolder.FileUnavailable, vfolder.FileTimedOut:
-			out.Err = unavailable(ctx, content.Reason)
+			out.Err = fail.unavailable(ctx, content.Reason)
 			return out
 		}
 	}
 	switch {
 	case refused != "":
-		out.Err = badFile(refused)
+		out.Err = fail.invalid(refused)
 	case named:
-		out.Err = badFile("the model definition file " + folder.Candidates()[0] + " does not exist or is empty")
+		out.Err = fail.invalid("the model definition file " + folder.Candidates()[0] + " does not exist or is empty")
 	}
 	return out
 }
@@ -92,12 +93,15 @@ func short(reason string) string {
 	return strings.ToValidUTF8(reason[:maxReason], "") + "..."
 }
 
-func badFile(msg string) error {
-	return errcode.NewEntity(deployment.Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg)
+// fileError makes the errors of one read.
+type fileError struct{ op errcode.Operation }
+
+func (e fileError) invalid(msg string) error {
+	return errcode.NewEntity(deployment.Type(), e.op, errcode.InvalidInput).WithMsg(msg)
 }
 
-func unavailable(ctx context.Context, reason string) error {
+func (e fileError) unavailable(ctx context.Context, reason string) error {
 	slog.WarnContext(ctx, "a model definition file could not be read from the Storage Proxy", "reason", reason)
-	return errcode.NewEntity(deployment.Type(), errcode.Create, errcode.Unavailable).
+	return errcode.NewEntity(deployment.Type(), e.op, errcode.Unavailable).
 		WithMsg("the model definition file cannot be read now")
 }

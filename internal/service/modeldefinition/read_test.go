@@ -38,7 +38,7 @@ func readFile(t *testing.T, f *files, folder deployment.ModelFolder) deployment.
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r.Read(t.Context(), folder)
+	return r.Read(t.Context(), errcode.Create, folder)
 }
 
 func TestReadTakesTheNamedFileOrTheDefaultNames(t *testing.T) {

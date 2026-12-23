@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // Store is what the Creator asks the database. The store of the deployment implements it.
@@ -39,7 +40,7 @@ func (c *Creator) CreateModel(ctx context.Context, in deployment.CreateInput) (d
 	// A request that cannot be read asks for no file: the write decides again, answers why and
 	// records it.
 	if req, err := c.store.ModelFileRequest(ctx, in); err == nil && req.Needed {
-		file = c.reader.Read(ctx, req.Folder)
+		file = c.reader.Read(ctx, errcode.Create, req.Folder)
 	}
 	return c.store.CreateModel(ctx, in, file)
 }
