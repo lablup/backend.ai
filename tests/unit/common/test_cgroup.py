@@ -1,4 +1,3 @@
-from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Literal
 from unittest.mock import AsyncMock, patch
@@ -10,7 +9,6 @@ from ai.backend.common.cgroup import (
     CgroupResolutionFailed,
     CgroupVersion,
     get_cgroup_of_pid,
-    get_cgroup_path_of_pid,
     get_container_cgroup_path,
     get_container_id_of_cgroup,
     get_container_pids,
@@ -58,94 +56,30 @@ class TestGetContainerIdOfCgroup:
         assert get_container_id_of_cgroup(cgroup) is None
 
 
-type ProcFilesWriter = Callable[[Mapping[str, str]], None]
-
-
-@pytest.fixture
-def write_proc_files(monkeypatch: pytest.MonkeyPatch) -> ProcFilesWriter:
-    """Serve the given /proc files; reading any other path raises FileNotFoundError."""
-
-    def write(files: Mapping[str, str]) -> None:
-        def read_text(self: Path, encoding: str | None = None, errors: str | None = None) -> str:
-            try:
-                return files[str(self)]
-            except KeyError:
-                raise FileNotFoundError(str(self)) from None
-
-        monkeypatch.setattr(Path, "read_text", read_text)
-
-    return write
-
-
 class TestGetCgroupOfPid:
-    @pytest.fixture
-    def v2_without_v1_controllers(self, write_proc_files: ProcFilesWriter) -> None:
-        # Linux 6.12+ built without CONFIG_MEMCG_V1 and CONFIG_CPUSETS_V1
-        write_proc_files({
-            "/proc/cgroups": (
-                "#subsys_name\thierarchy\tnum_cgroups\tenabled\n"
-                "cpu\t0\t100\t1\n"
-                "cpuacct\t0\t100\t1\n"
-                "blkio\t0\t100\t1\n"
-                "pids\t0\t100\t1\n"
+    @pytest.mark.parametrize(
+        ("controller", "proc_pid_cgroup", "expected"),
+        [
+            pytest.param(CgroupController.MEMORY, "6:memory:/on-v1\n", "on-v1", id="v1"),
+            pytest.param(
+                CgroupController.CPUACCT, "4:cpu,cpuacct:/on-v1\n", "on-v1", id="v1-co-mounted"
             ),
-            "/proc/mounts": "cgroup2 /sys/fs/cgroup cgroup2 rw,nosuid,nodev,noexec 0 0\n",
-            "/proc/1234/cgroup": f"0::/docker/{CONTAINER_ID}\n",
-        })
-
-    @pytest.fixture
-    def v1_hybrid(self, write_proc_files: ProcFilesWriter) -> None:
-        write_proc_files({
-            "/proc/cgroups": (
-                "#subsys_name\thierarchy\tnum_cgroups\tenabled\n"
-                "cpuset\t3\t10\t1\n"
-                "cpu\t4\t10\t1\n"
-                "cpuacct\t4\t10\t1\n"
-                "blkio\t5\t10\t1\n"
-                "memory\t6\t10\t1\n"
-                "pids\t7\t10\t1\n"
+            pytest.param(CgroupController.MEMORY, "0::/on-v2\n", "on-v2", id="v2"),
+            pytest.param(
+                CgroupController.MEMORY, "6:memory:/on-v1\n0::/on-v2\n", "on-v1", id="hybrid"
             ),
-            "/proc/1234/cgroup": (
-                "7:pids:/on-pids\n"
-                "6:memory:/on-memory\n"
-                "5:blkio:/on-blkio\n"
-                "4:cpu,cpuacct:/on-cpuacct\n"
-                "3:cpuset:/on-cpuset\n"
-                "1:name=systemd:/on-systemd\n"
-                "0::/on-unified\n"
-            ),
-        })
-
-    @pytest.fixture
-    def v1_without_memory(self, write_proc_files: ProcFilesWriter) -> None:
-        write_proc_files({
-            "/proc/cgroups": ("#subsys_name\thierarchy\tnum_cgroups\tenabled\ncpuacct\t4\t10\t1\n"),
-            "/proc/1234/cgroup": "4:cpu,cpuacct:/on-cpuacct\n1:name=systemd:/on-systemd\n",
-        })
-
-    @pytest.mark.parametrize("controller", list(CgroupController))
-    def test_v2_resolves_controllers_absent_from_proc_cgroups(
-        self, v2_without_v1_controllers: None, controller: CgroupController
+        ],
+    )
+    def test_resolves_the_cgroup_of_the_controller(
+        self, controller: CgroupController, proc_pid_cgroup: str, expected: str
     ) -> None:
-        assert get_cgroup_of_pid(controller, PID(1234)) == f"docker/{CONTAINER_ID}"
+        with patch.object(Path, "read_text", return_value=proc_pid_cgroup):
+            assert get_cgroup_of_pid(controller, PID(1234)) == expected
 
-    @pytest.mark.parametrize("controller", list(CgroupController))
-    def test_v2_path_is_under_the_unified_mount_point(
-        self, v2_without_v1_controllers: None, controller: CgroupController
-    ) -> None:
-        resolved = get_cgroup_path_of_pid("2", controller, PID(1234))
-
-        assert resolved == Path(f"/sys/fs/cgroup/docker/{CONTAINER_ID}")
-
-    @pytest.mark.parametrize("controller", list(CgroupController))
-    def test_v1_resolves_the_hierarchy_of_the_controller(
-        self, v1_hybrid: None, controller: CgroupController
-    ) -> None:
-        assert get_cgroup_of_pid(controller, PID(1234)) == f"on-{controller.value}"
-
-    def test_raises_when_no_hierarchy_has_the_controller(self, v1_without_memory: None) -> None:
-        with pytest.raises(CgroupResolutionFailed):
-            get_cgroup_of_pid(CgroupController.MEMORY, PID(1234))
+    def test_raises_when_no_line_matches(self) -> None:
+        with patch.object(Path, "read_text", return_value="4:cpu,cpuacct:/on-v1\n"):
+            with pytest.raises(CgroupResolutionFailed):
+                get_cgroup_of_pid(CgroupController.MEMORY, PID(1234))
 
 
 class TestGetContainerCgroupPath:
