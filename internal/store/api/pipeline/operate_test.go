@@ -66,20 +66,17 @@ func (g *grants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q
 }
 
 // recorder keeps the entries it is given and passes them to the audit store. failWith
-// makes it fail before the store. actionIDs holds the action id of every entry passed to
-// the store, the ones the store rejects too.
+// makes it fail before the store.
 type recorder struct {
-	inner     audit.Recorder
-	entries   []audit.Entry
-	actionIDs []uuid.UUID
-	failWith  error
+	inner    audit.Recorder
+	entries  []audit.Entry
+	failWith error
 }
 
 func (r *recorder) Record(ctx context.Context, tx pgx.Tx, e audit.Entry) error {
 	if r.failWith != nil {
 		return r.failWith
 	}
-	r.actionIDs = append(r.actionIDs, e.ActionID)
 	if err := r.inner.Record(ctx, tx, e); err != nil {
 		return err
 	}
@@ -88,6 +85,8 @@ func (r *recorder) Record(ctx context.Context, tx pgx.Tx, e audit.Entry) error {
 }
 
 // testDB is the migrated database the subtests of one test share.
+// The subtests run one at a time, so no t.Parallel: a harness takes every audit_logs row
+// written after it was made as its own, and permission_write_position is one row.
 type testDB struct{ pool *pgxpool.Pool }
 
 func newTestDB(t *testing.T) testDB {
@@ -104,6 +103,8 @@ type harness struct {
 	grants *grants
 	global entity.RuntimeID
 	env    pipeline.Env
+	// earlierLogs are the ids of the audit_logs rows written before the harness was made.
+	earlierLogs []uuid.UUID
 }
 
 // newHarness is a harness on a database no other harness uses.
@@ -128,11 +129,15 @@ func (d testDB) harness(t *testing.T) *harness {
 	if _, err := pool.Exec(t.Context(), `CREATE TABLE probe (v text PRIMARY KEY)`); err != nil {
 		t.Fatal(err)
 	}
+	var earlierLogs []uuid.UUID
+	if err := pool.QueryRow(t.Context(), `SELECT COALESCE(array_agg(id), '{}') FROM audit_logs`).Scan(&earlierLogs); err != nil {
+		t.Fatal(err)
+	}
 	rec := &recorder{inner: audit.New()}
 	g := &grants{owned: map[entity.RuntimeID]rbac.Permission{}, governed: map[entity.RuntimeID]rbac.Permission{}}
 	global := entity.RuntimeID{Type: rbacstore.GlobalType, UUID: uuid.Must(uuid.NewV7())}
 	return &harness{
-		pool: pool, rec: rec, grants: g, global: global,
+		pool: pool, rec: rec, grants: g, global: global, earlierLogs: earlierLogs,
 		env: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(g, rbacstore.Singletons{Global: global}), Audit: rec, Positions: writepos.New()},
 	}
 }

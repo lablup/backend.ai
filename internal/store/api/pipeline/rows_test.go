@@ -26,7 +26,7 @@ type logRow struct {
 	Scopes      []string
 }
 
-// logs returns the rows of audit_logs of the runs of the harness, ordered by entity id so a test can compare them.
+// logs returns the rows of audit_logs written after the harness was made, ordered by entity id so a test can compare them.
 func (h *harness) logs(t *testing.T) []logRow {
 	t.Helper()
 	rows, err := h.pool.Query(t.Context(), `
@@ -34,7 +34,7 @@ func (h *harness) logs(t *testing.T) []logRow {
 		       l.description, l.request_id, host(l.client_ip), l.acted_as, l.triggered_by,
 		       COALESCE((SELECT array_agg(s.scope_type || ':' || s.scope_id ORDER BY s.scope_type, s.scope_id)
 		                 FROM audit_log_scopes s WHERE s.audit_log_id = l.id), '{}')
-		FROM audit_logs l WHERE l.action_id = ANY($1) ORDER BY l.entity_id NULLS FIRST, l.id`, h.rec.actionIDs)
+		FROM audit_logs l WHERE l.id <> ALL($1) ORDER BY l.entity_id NULLS FIRST, l.id`, h.earlierLogs)
 	if err != nil {
 		t.Fatal(err)
 	}
