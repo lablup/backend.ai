@@ -14,7 +14,8 @@ import (
 
 // The SignedIn functions make no permission decision: every signed-in user reads every row. Use
 // them only for a catalog open to everyone, whose rows have no owner, no scope and no
-// permission type (metric presets and their categories). The rows of any other entity are read
+// permission type (metric presets and their categories, the
+// names of data sources). The rows of any other entity are read
 // with Get, BulkGet and GlobalSearch.
 
 // PublicSearchable is the Searchable of a catalog open to every signed-in user.

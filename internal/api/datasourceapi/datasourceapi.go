@@ -20,6 +20,7 @@ import (
 type Ops interface {
 	capability.Getter[datasourceentity.DataSourceID, datasource.DataSource]
 	capability.GlobalOffsetSearcher[datasource.SearchInput, datasource.DataSource]
+	PublicSearch(ctx context.Context, in datasource.PublicSearchInput) (query.Result[datasource.PublicDataSource], error)
 	Create(ctx context.Context, in datasource.CreateInput) (datasource.DataSource, error)
 	Update(ctx context.Context, id datasourceentity.DataSourceID, in datasource.UpdateInput) (datasource.DataSource, error)
 	Purge(ctx context.Context, id datasourceentity.DataSourceID) (datasource.DataSource, error)

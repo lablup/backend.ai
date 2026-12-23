@@ -266,3 +266,34 @@ type AgentListInput struct {
 	Page        query.Page
 	Skip        query.Skip
 }
+
+// PublicDataSource is a data source as any signed-in user reads it, to choose one of a query. It
+// is a type of its own so that a field added to DataSource does not reach them: it holds no
+// kind, config, secret or agent.
+type PublicDataSource struct {
+	ID        datasourceentity.DataSourceID
+	Name      string
+	Signal    Signal
+	IsDefault bool
+}
+
+// PublicFilter is the filter of the search of every signed-in user. The conditions that are set
+// apply together.
+type PublicFilter struct {
+	EntityID  *query.UUIDFilter
+	Name      *query.StringFilter
+	Signal    *query.EnumFilter[Signal]
+	IsDefault *bool
+}
+
+// PublicSearchInput is the input of the search of every signed-in user. The order is the newest
+// data source first.
+type PublicSearchInput struct {
+	Filter PublicFilter
+	Page   query.Page
+	// Skip leaves out the parts of the answer the caller does not read.
+	Skip query.Skip
+}
+
+// OffsetPage returns Page.
+func (in PublicSearchInput) OffsetPage() query.Page { return in.Page }

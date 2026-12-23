@@ -171,6 +171,27 @@ type ComplexityRoot struct {
 		Status          func(childComplexity int) int
 	}
 
+	AgentMetricLabel struct {
+		Key   func(childComplexity int) int
+		Value func(childComplexity int) int
+	}
+
+	AgentMetricResult struct {
+		Result     func(childComplexity int) int
+		ResultType func(childComplexity int) int
+		Status     func(childComplexity int) int
+	}
+
+	AgentMetricSeries struct {
+		Metric func(childComplexity int) int
+		Values func(childComplexity int) int
+	}
+
+	AgentMetricValue struct {
+		Timestamp func(childComplexity int) int
+		Value     func(childComplexity int) int
+	}
+
 	AgentPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
@@ -3240,8 +3261,23 @@ type ComplexityRoot struct {
 		TotalCount func(childComplexity int) int
 	}
 
+	PublicDataSource struct {
+		EntityID  func(childComplexity int) int
+		IsDefault func(childComplexity int) int
+		Name      func(childComplexity int) int
+		Signal    func(childComplexity int) int
+	}
+
+	PublicDataSourcePage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	Query struct {
 		AdminAgentAggregate                      func(childComplexity int, filter *AdminAgentFilter, groupBy *AgentGroupBy, orderBy []*AgentAggregateOrderBy, limit *int) int
+		AdminAgentMetric                         func(childComplexity int, input AgentMetricQueryInput) int
+		AdminAgentMetricLabelValues              func(childComplexity int, input AgentMetricLabelValuesInput) int
+		AdminAgentMetricNames                    func(childComplexity int, input AgentMetricNamesInput) int
 		AdminAgentResourceAggregate              func(childComplexity int, filter *AdminAgentResourceFilter, groupBy *AgentResourceGroupBy, orderBy []*AgentResourceAggregateOrderBy, limit *int) int
 		AdminAgentResources                      func(childComplexity int, filter *AdminAgentResourceFilter, orderBy []*AgentResourceOrderBy, limit *int, offset *int) int
 		AdminAgents                              func(childComplexity int, filter *AdminAgentFilter, orderBy []*AgentOrderBy, limit *int, offset *int) int
@@ -3329,6 +3365,8 @@ type ComplexityRoot struct {
 		AdminSessionAggregate                    func(childComplexity int, filter *AdminSessionFilter, groupBy *SessionGroupBy, orderBy []*SessionAggregateOrderBy, limit *int) int
 		AdminSessionGroups                       func(childComplexity int, filter *AdminSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) int
 		AdminSessionMetric                       func(childComplexity int, input SessionMetricQueryInput) int
+		AdminSessionMetricLabelValues            func(childComplexity int, input SessionMetricLabelValuesInput) int
+		AdminSessionMetricNames                  func(childComplexity int, input SessionMetricNamesInput) int
 		AdminSessionProfileAggregate             func(childComplexity int, filter *AdminSessionProfileFilter) int
 		AdminSessionProfiles                     func(childComplexity int, filter *AdminSessionProfileFilter, orderBy []*SessionProfileOrderBy, limit *int, offset *int) int
 		AdminSessionTemplates                    func(childComplexity int, filter *AdminSessionTemplateFilter, orderBy []*SessionTemplateOrderBy, limit *int, offset *int) int
@@ -3429,6 +3467,7 @@ type ComplexityRoot struct {
 		PermissionMatrix                         func(childComplexity int) int
 		Project                                  func(childComplexity int, id uuid.UUID) int
 		PublicAppConfigs                         func(childComplexity int, input GetAppConfigsInput) int
+		PublicDataSources                        func(childComplexity int, filter *PublicDataSourceFilter, limit *int, offset *int) int
 		PublicDeploymentRevisionPresets          func(childComplexity int, filter *DeploymentRevisionPresetFilter, orderBy []*DeploymentRevisionPresetOrderBy, limit *int, offset *int) int
 		PublicImages                             func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
 		PublicLoginClientTypes                   func(childComplexity int, filter *LoginClientTypeFilter, orderBy []*LoginClientTypeOrderBy, limit *int, offset *int) int
@@ -3457,6 +3496,9 @@ type ComplexityRoot struct {
 		SSHKey                                   func(childComplexity int, id uuid.UUID) int
 		Schedulers                               func(childComplexity int) int
 		SchedulingProfile                        func(childComplexity int, id uuid.UUID) int
+		ScopedAgentMetric                        func(childComplexity int, scope AgentMetricScope, input AgentMetricQueryInput) int
+		ScopedAgentMetricLabelValues             func(childComplexity int, scope AgentMetricScope, input AgentMetricLabelValuesInput) int
+		ScopedAgentMetricNames                   func(childComplexity int, scope AgentMetricScope, input AgentMetricNamesInput) int
 		ScopedAgentResourceAggregates            func(childComplexity int, scope []*AgentResourceAggregateScope, filter *ScopedAgentResourceFilter, groupBy *AgentResourceGroupBy, orderBy []*AgentResourceAggregateOrderBy, limit *int) int
 		ScopedAgentResources                     func(childComplexity int, scope AgentResourceScope, filter *ScopedAgentResourceFilter, orderBy []*AgentResourceOrderBy, limit *int, offset *int) int
 		ScopedAgents                             func(childComplexity int, scope AgentScope, filter *ScopedAgentFilter, orderBy []*AgentOrderBy, limit *int, offset *int) int
@@ -3495,6 +3537,8 @@ type ComplexityRoot struct {
 		ScopedSessionAggregates                  func(childComplexity int, scope []*SessionAggregateScope, filter *ScopedSessionFilter, groupBy *SessionGroupBy, orderBy []*SessionAggregateOrderBy, limit *int) int
 		ScopedSessionGroups                      func(childComplexity int, scope SessionGroupScope, filter *ScopedSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) int
 		ScopedSessionMetric                      func(childComplexity int, scope SessionMetricScope, input SessionMetricQueryInput) int
+		ScopedSessionMetricLabelValues           func(childComplexity int, scope SessionMetricScope, input SessionMetricLabelValuesInput) int
+		ScopedSessionMetricNames                 func(childComplexity int, scope SessionMetricScope, input SessionMetricNamesInput) int
 		ScopedSessionProfiles                    func(childComplexity int, scope SessionProfileScope, filter *ScopedSessionProfileFilter, orderBy []*SessionProfileOrderBy, limit *int, offset *int) int
 		ScopedSessionTemplates                   func(childComplexity int, scope SessionTemplateScope, filter *ScopedSessionTemplateFilter, orderBy []*SessionTemplateOrderBy, limit *int, offset *int) int
 		ScopedSessions                           func(childComplexity int, scope SessionScope, filter *ScopedSessionFilter, orderBy []*SessionOrderBy, limit *int, offset *int) int
@@ -5332,6 +5376,64 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AgentGroupKey.Status(childComplexity), true
+
+	case "AgentMetricLabel.key":
+		if e.ComplexityRoot.AgentMetricLabel.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentMetricLabel.Key(childComplexity), true
+	case "AgentMetricLabel.value":
+		if e.ComplexityRoot.AgentMetricLabel.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentMetricLabel.Value(childComplexity), true
+
+	case "AgentMetricResult.result":
+		if e.ComplexityRoot.AgentMetricResult.Result == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentMetricResult.Result(childComplexity), true
+	case "AgentMetricResult.resultType":
+		if e.ComplexityRoot.AgentMetricResult.ResultType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentMetricResult.ResultType(childComplexity), true
+	case "AgentMetricResult.status":
+		if e.ComplexityRoot.AgentMetricResult.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentMetricResult.Status(childComplexity), true
+
+	case "AgentMetricSeries.metric":
+		if e.ComplexityRoot.AgentMetricSeries.Metric == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentMetricSeries.Metric(childComplexity), true
+	case "AgentMetricSeries.values":
+		if e.ComplexityRoot.AgentMetricSeries.Values == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentMetricSeries.Values(childComplexity), true
+
+	case "AgentMetricValue.timestamp":
+		if e.ComplexityRoot.AgentMetricValue.Timestamp == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentMetricValue.Timestamp(childComplexity), true
+	case "AgentMetricValue.value":
+		if e.ComplexityRoot.AgentMetricValue.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentMetricValue.Value(childComplexity), true
 
 	case "AgentPage.items":
 		if e.ComplexityRoot.AgentPage.Items == nil {
@@ -20262,6 +20364,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ProjectUsageBucketPage.TotalCount(childComplexity), true
 
+	case "PublicDataSource.entityId":
+		if e.ComplexityRoot.PublicDataSource.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSource.EntityID(childComplexity), true
+	case "PublicDataSource.isDefault":
+		if e.ComplexityRoot.PublicDataSource.IsDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSource.IsDefault(childComplexity), true
+	case "PublicDataSource.name":
+		if e.ComplexityRoot.PublicDataSource.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSource.Name(childComplexity), true
+	case "PublicDataSource.signal":
+		if e.ComplexityRoot.PublicDataSource.Signal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSource.Signal(childComplexity), true
+
+	case "PublicDataSourcePage.items":
+		if e.ComplexityRoot.PublicDataSourcePage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSourcePage.Items(childComplexity), true
+	case "PublicDataSourcePage.totalCount":
+		if e.ComplexityRoot.PublicDataSourcePage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSourcePage.TotalCount(childComplexity), true
+
 	case "Query.adminAgentAggregate":
 		if e.ComplexityRoot.Query.AdminAgentAggregate == nil {
 			break
@@ -20273,6 +20413,39 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminAgentAggregate(childComplexity, args["filter"].(*AdminAgentFilter), args["groupBy"].(*AgentGroupBy), args["orderBy"].([]*AgentAggregateOrderBy), args["limit"].(*int)), true
+	case "Query.adminAgentMetric":
+		if e.ComplexityRoot.Query.AdminAgentMetric == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminAgentMetric_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminAgentMetric(childComplexity, args["input"].(AgentMetricQueryInput)), true
+	case "Query.adminAgentMetricLabelValues":
+		if e.ComplexityRoot.Query.AdminAgentMetricLabelValues == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminAgentMetricLabelValues_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminAgentMetricLabelValues(childComplexity, args["input"].(AgentMetricLabelValuesInput)), true
+	case "Query.adminAgentMetricNames":
+		if e.ComplexityRoot.Query.AdminAgentMetricNames == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminAgentMetricNames_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminAgentMetricNames(childComplexity, args["input"].(AgentMetricNamesInput)), true
 	case "Query.adminAgentResourceAggregate":
 		if e.ComplexityRoot.Query.AdminAgentResourceAggregate == nil {
 			break
@@ -21230,6 +21403,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminSessionMetric(childComplexity, args["input"].(SessionMetricQueryInput)), true
+	case "Query.adminSessionMetricLabelValues":
+		if e.ComplexityRoot.Query.AdminSessionMetricLabelValues == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminSessionMetricLabelValues_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminSessionMetricLabelValues(childComplexity, args["input"].(SessionMetricLabelValuesInput)), true
+	case "Query.adminSessionMetricNames":
+		if e.ComplexityRoot.Query.AdminSessionMetricNames == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminSessionMetricNames_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminSessionMetricNames(childComplexity, args["input"].(SessionMetricNamesInput)), true
 	case "Query.adminSessionProfileAggregate":
 		if e.ComplexityRoot.Query.AdminSessionProfileAggregate == nil {
 			break
@@ -22256,6 +22451,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.PublicAppConfigs(childComplexity, args["input"].(GetAppConfigsInput)), true
+	case "Query.publicDataSources":
+		if e.ComplexityRoot.Query.PublicDataSources == nil {
+			break
+		}
+
+		args, err := ec.field_Query_publicDataSources_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PublicDataSources(childComplexity, args["filter"].(*PublicDataSourceFilter), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.publicDeploymentRevisionPresets":
 		if e.ComplexityRoot.Query.PublicDeploymentRevisionPresets == nil {
 			break
@@ -22549,6 +22755,39 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.SchedulingProfile(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.scopedAgentMetric":
+		if e.ComplexityRoot.Query.ScopedAgentMetric == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedAgentMetric_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedAgentMetric(childComplexity, args["scope"].(AgentMetricScope), args["input"].(AgentMetricQueryInput)), true
+	case "Query.scopedAgentMetricLabelValues":
+		if e.ComplexityRoot.Query.ScopedAgentMetricLabelValues == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedAgentMetricLabelValues_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedAgentMetricLabelValues(childComplexity, args["scope"].(AgentMetricScope), args["input"].(AgentMetricLabelValuesInput)), true
+	case "Query.scopedAgentMetricNames":
+		if e.ComplexityRoot.Query.ScopedAgentMetricNames == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedAgentMetricNames_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedAgentMetricNames(childComplexity, args["scope"].(AgentMetricScope), args["input"].(AgentMetricNamesInput)), true
 	case "Query.scopedAgentResourceAggregates":
 		if e.ComplexityRoot.Query.ScopedAgentResourceAggregates == nil {
 			break
@@ -22967,6 +23206,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ScopedSessionMetric(childComplexity, args["scope"].(SessionMetricScope), args["input"].(SessionMetricQueryInput)), true
+	case "Query.scopedSessionMetricLabelValues":
+		if e.ComplexityRoot.Query.ScopedSessionMetricLabelValues == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedSessionMetricLabelValues_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedSessionMetricLabelValues(childComplexity, args["scope"].(SessionMetricScope), args["input"].(SessionMetricLabelValuesInput)), true
+	case "Query.scopedSessionMetricNames":
+		if e.ComplexityRoot.Query.ScopedSessionMetricNames == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedSessionMetricNames_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedSessionMetricNames(childComplexity, args["scope"].(SessionMetricScope), args["input"].(SessionMetricNamesInput)), true
 	case "Query.scopedSessionProfiles":
 		if e.ComplexityRoot.Query.ScopedSessionProfiles == nil {
 			break
@@ -29647,6 +29908,11 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AgentAggregateOrderBy", ec.unmarshalInputAgentAggregateOrderBy),
 			graphql.NewInputUnmarshaler("AgentFilter", ec.unmarshalInputAgentFilter),
 			graphql.NewInputUnmarshaler("AgentGroupBy", ec.unmarshalInputAgentGroupBy),
+			graphql.NewInputUnmarshaler("AgentMetricLabelValuesInput", ec.unmarshalInputAgentMetricLabelValuesInput),
+			graphql.NewInputUnmarshaler("AgentMetricNamesInput", ec.unmarshalInputAgentMetricNamesInput),
+			graphql.NewInputUnmarshaler("AgentMetricQueryInput", ec.unmarshalInputAgentMetricQueryInput),
+			graphql.NewInputUnmarshaler("AgentMetricScope", ec.unmarshalInputAgentMetricScope),
+			graphql.NewInputUnmarshaler("AgentMetricTimeRangeInput", ec.unmarshalInputAgentMetricTimeRangeInput),
 			graphql.NewInputUnmarshaler("AgentOrderBy", ec.unmarshalInputAgentOrderBy),
 			graphql.NewInputUnmarshaler("AgentResourceAggregateOrderBy", ec.unmarshalInputAgentResourceAggregateOrderBy),
 			graphql.NewInputUnmarshaler("AgentResourceAggregateScope", ec.unmarshalInputAgentResourceAggregateScope),
@@ -30191,6 +30457,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ProjectUsageBucketGroupBy", ec.unmarshalInputProjectUsageBucketGroupBy),
 			graphql.NewInputUnmarshaler("ProjectUsageBucketOrderBy", ec.unmarshalInputProjectUsageBucketOrderBy),
 			graphql.NewInputUnmarshaler("ProjectUsageBucketScope", ec.unmarshalInputProjectUsageBucketScope),
+			graphql.NewInputUnmarshaler("PublicDataSourceFilter", ec.unmarshalInputPublicDataSourceFilter),
 			graphql.NewInputUnmarshaler("PurgeAgentImagesInput", ec.unmarshalInputPurgeAgentImagesInput),
 			graphql.NewInputUnmarshaler("PurgeVFolderInput", ec.unmarshalInputPurgeVFolderInput),
 			graphql.NewInputUnmarshaler("ReplaceResourceGroupAssignmentsInput", ec.unmarshalInputReplaceResourceGroupAssignmentsInput),
@@ -30337,6 +30604,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("SessionGroupPlacementEnforcementEnumFilter", ec.unmarshalInputSessionGroupPlacementEnforcementEnumFilter),
 			graphql.NewInputUnmarshaler("SessionGroupScope", ec.unmarshalInputSessionGroupScope),
 			graphql.NewInputUnmarshaler("SessionIdleCheckTargetInput", ec.unmarshalInputSessionIdleCheckTargetInput),
+			graphql.NewInputUnmarshaler("SessionMetricLabelValuesInput", ec.unmarshalInputSessionMetricLabelValuesInput),
+			graphql.NewInputUnmarshaler("SessionMetricNamesInput", ec.unmarshalInputSessionMetricNamesInput),
 			graphql.NewInputUnmarshaler("SessionMetricQueryInput", ec.unmarshalInputSessionMetricQueryInput),
 			graphql.NewInputUnmarshaler("SessionMetricScope", ec.unmarshalInputSessionMetricScope),
 			graphql.NewInputUnmarshaler("SessionMetricTimeRangeInput", ec.unmarshalInputSessionMetricTimeRangeInput),
@@ -30581,6 +30850,187 @@ func newExecutionContext(
 }
 
 var sources = []*ast.Source{
+	{Name: "../../../../api/graphql/agent-metric.graphqls", Input: `"""
+Added in 27.01.0. The time range of a range query.
+"""
+input AgentMetricTimeRangeInput {
+  """
+  Start of the range.
+  """
+  start: DateTime!
+  """
+  End of the range.
+  """
+  end: DateTime!
+  """
+  Resolution of the query, in the Prometheus duration format, such as ` + "`" + `60s` + "`" + `.
+  """
+  step: String! @goTag(key: "validate", value: "min=1,max=32")
+}
+
+"""
+Added in 27.01.0. A PromQL query of node metrics. With ` + "`" + `timeRange` + "`" + ` it is a range query, and without it a query at ` + "`" + `time` + "`" + `, or now.
+"""
+input AgentMetricQueryInput {
+  """
+  The PromQL query.
+  """
+  query: String! @goTag(key: "validate", value: "min=1")
+  """
+  The time of a query at one time.
+  """
+  time: DateTime = null
+  """
+  The time range.
+  """
+  timeRange: AgentMetricTimeRangeInput = null
+  """
+  The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
+  """
+  dataSourceId: UUID = null
+}
+
+"""
+Added in 27.01.0. The scope a query of node metrics reads. Set exactly one field: the id of the agent or resource group.
+"""
+input AgentMetricScope @oneOf {
+  """
+  UUID of an agent.
+  """
+  agentId: UUID = null @goTag(key: "validate", value: "required_without_all=ResourceGroupID,excluded_with=ResourceGroupID")
+  """
+  UUID of a resource group.
+  """
+  resourceGroupId: UUID = null @goTag(key: "validate", value: "required_without_all=AgentID,excluded_with=AgentID")
+}
+
+"""
+Added in 27.01.0. A label of a series.
+"""
+type AgentMetricLabel {
+  """
+  Name of the label.
+  """
+  key: String!
+  """
+  Value of the label.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One point of a series.
+"""
+type AgentMetricValue {
+  """
+  Unix time of the point.
+  """
+  timestamp: Float!
+  """
+  The value, as text to keep the precision.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One series of a result.
+"""
+type AgentMetricSeries {
+  """
+  The labels of the series.
+  """
+  metric: [AgentMetricLabel!]!
+  """
+  The points of the series.
+  """
+  values: [AgentMetricValue!]!
+}
+
+"""
+Added in 27.01.0. The result of a query.
+"""
+type AgentMetricResult {
+  """
+  Status of the query.
+  """
+  status: String!
+  """
+  Type of the result.
+  """
+  resultType: String!
+  """
+  The series.
+  """
+  result: [AgentMetricSeries!]!
+}
+
+"""
+Added in 27.01.0. The time and the data source of a list of the metric names of node metrics.
+"""
+input AgentMetricNamesInput {
+  """
+  Start of the time the series are read in. One hour before ` + "`" + `end` + "`" + ` when left out.
+  """
+  start: DateTime = null
+  """
+  End of the time the series are read in. Now when left out.
+  """
+  end: DateTime = null
+  """
+  The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
+  """
+  dataSourceId: UUID = null
+}
+
+"""
+Added in 27.01.0. A list of the values of one label of node metrics.
+"""
+input AgentMetricLabelValuesInput {
+  """
+  The label: ` + "`" + `gpu` + "`" + `, ` + "`" + `UUID` + "`" + `, ` + "`" + `modelName` + "`" + `, ` + "`" + `device` + "`" + ` or ` + "`" + `mountpoint` + "`" + `.
+  """
+  label: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Start of the time the series are read in. One hour before ` + "`" + `end` + "`" + ` when left out.
+  """
+  start: DateTime = null
+  """
+  End of the time the series are read in. Now when left out.
+  """
+  end: DateTime = null
+  """
+  The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
+  """
+  dataSourceId: UUID = null
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Query node metrics with PromQL in one scope. The server adds the labels of the scope to every series selector, and no series of a session or a project is read. An agent needs its read permission, a resource group the read permission of agents in it.
+  """
+  scopedAgentMetric(scope: AgentMetricScope!, input: AgentMetricQueryInput!): AgentMetricResult!
+  """
+  Added in 27.01.0. Query node metrics with PromQL over the whole system (a superadmin or a monitor).
+  """
+  adminAgentMetric(input: AgentMetricQueryInput!): AgentMetricResult!
+  """
+  Added in 27.01.0. The metric names of the series of node metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedAgentMetric` + "`" + `. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  scopedAgentMetricNames(scope: AgentMetricScope!, input: AgentMetricNamesInput!): [String!]!
+  """
+  Added in 27.01.0. The metric names of the series of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  adminAgentMetricNames(input: AgentMetricNamesInput!): [String!]!
+  """
+  Added in 27.01.0. The values of one label of the series of node metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedAgentMetric` + "`" + `. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  scopedAgentMetricLabelValues(scope: AgentMetricScope!, input: AgentMetricLabelValuesInput!): [String!]!
+  """
+  Added in 27.01.0. The values of one label of the series of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  adminAgentMetricLabelValues(input: AgentMetricLabelValuesInput!): [String!]!
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/agent-resource.graphqls", Input: `"""
 Added in 27.01.0. The capacity and the occupied quantity of one resource slot of an agent.
 """
@@ -37227,6 +37677,40 @@ input DataSourceFilter {
 }
 
 """
+Added in 27.01.0. A data source as any signed-in user reads it, to choose the data source of a query.
+"""
+type PublicDataSource {
+  """UUID of the data source."""
+  entityId: UUID!
+  """Name of the data source."""
+  name: String!
+  """What the data source stores."""
+  signal: DataSourceSignal!
+  """Whether it is the default data source of its signal."""
+  isDefault: Boolean!
+}
+
+"""
+Added in 27.01.0. One page of the data sources any signed-in user reads.
+"""
+type PublicDataSourcePage {
+  """The data sources of the page."""
+  items: [PublicDataSource!]!
+  """Number of data sources that match the filter, not only those of the page."""
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter of the data sources any signed-in user reads. The conditions that are set apply together.
+"""
+input PublicDataSourceFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  signal: DataSourceSignalEnumFilter = null
+  isDefault: Boolean = null
+}
+
+"""
 Added in 27.01.0. Filter for the top-level data source search: the fields of ` + "`" + `DataSourceFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
 """
 input AdminDataSourceFilter {
@@ -37445,6 +37929,10 @@ extend type Query {
   Added in 27.01.0. Get a data source by its UUID (a superadmin or a monitor).
   """
   dataSource(id: UUID!): DataSource
+  """
+  Added in 27.01.0. Search the data sources (any signed-in user): the id, the name, the signal and whether it is the default. With no ` + "`" + `limit` + "`" + ` the page has 10 rows. The order is the newest first.
+  """
+  publicDataSources(filter: PublicDataSourceFilter = null, limit: Int = null, offset: Int = null): PublicDataSourcePage!
   """
   Added in 27.01.0. Search the data sources (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
@@ -57676,6 +58164,46 @@ type SessionMetricResult {
   result: [SessionMetricSeries!]!
 }
 
+"""
+Added in 27.01.0. The time and the data source of a list of the metric names of session metrics.
+"""
+input SessionMetricNamesInput {
+  """
+  Start of the time the series are read in. One hour before ` + "`" + `end` + "`" + ` when left out.
+  """
+  start: DateTime = null
+  """
+  End of the time the series are read in. Now when left out.
+  """
+  end: DateTime = null
+  """
+  The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+  """
+  dataSourceId: UUID = null
+}
+
+"""
+Added in 27.01.0. A list of the values of one label of session metrics.
+"""
+input SessionMetricLabelValuesInput {
+  """
+  The label: ` + "`" + `container_metric_name` + "`" + ` or ` + "`" + `value_type` + "`" + `.
+  """
+  label: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Start of the time the series are read in. One hour before ` + "`" + `end` + "`" + ` when left out.
+  """
+  start: DateTime = null
+  """
+  End of the time the series are read in. Now when left out.
+  """
+  end: DateTime = null
+  """
+  The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+  """
+  dataSourceId: UUID = null
+}
+
 extend type Query {
   """
   Added in 27.01.0. Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. A user, project or domain none of whose sessions the caller may read reads no series. An agent or a resource group is for a superadmin and a monitor.
@@ -57685,6 +58213,22 @@ extend type Query {
   Added in 27.01.0. Query session metrics with PromQL over the whole system (a superadmin or a monitor).
   """
   adminSessionMetric(input: SessionMetricQueryInput!): SessionMetricResult!
+  """
+  Added in 27.01.0. The metric names of the series of session metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedSessionMetric` + "`" + `. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  scopedSessionMetricNames(scope: SessionMetricScope!, input: SessionMetricNamesInput!): [String!]!
+  """
+  Added in 27.01.0. The metric names of the series of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  adminSessionMetricNames(input: SessionMetricNamesInput!): [String!]!
+  """
+  Added in 27.01.0. The values of one label of the series of session metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedSessionMetric` + "`" + `. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  scopedSessionMetricLabelValues(scope: SessionMetricScope!, input: SessionMetricLabelValuesInput!): [String!]!
+  """
+  Added in 27.01.0. The values of one label of the series of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  adminSessionMetricLabelValues(input: SessionMetricLabelValuesInput!): [String!]!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/session-profile.graphqls", Input: `"""
@@ -65403,6 +65947,48 @@ func (ec *executionContext) childFields_AgentGroupKey(ctx context.Context, field
 	return nil, fmt.Errorf("no field named %q was found under type AgentGroupKey", field.Name)
 }
 
+func (ec *executionContext) childFields_AgentMetricLabel(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "key":
+		return ec.fieldContext_AgentMetricLabel_key(ctx, field)
+	case "value":
+		return ec.fieldContext_AgentMetricLabel_value(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AgentMetricLabel", field.Name)
+}
+
+func (ec *executionContext) childFields_AgentMetricResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "status":
+		return ec.fieldContext_AgentMetricResult_status(ctx, field)
+	case "resultType":
+		return ec.fieldContext_AgentMetricResult_resultType(ctx, field)
+	case "result":
+		return ec.fieldContext_AgentMetricResult_result(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AgentMetricResult", field.Name)
+}
+
+func (ec *executionContext) childFields_AgentMetricSeries(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "metric":
+		return ec.fieldContext_AgentMetricSeries_metric(ctx, field)
+	case "values":
+		return ec.fieldContext_AgentMetricSeries_values(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AgentMetricSeries", field.Name)
+}
+
+func (ec *executionContext) childFields_AgentMetricValue(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "timestamp":
+		return ec.fieldContext_AgentMetricValue_timestamp(ctx, field)
+	case "value":
+		return ec.fieldContext_AgentMetricValue_value(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AgentMetricValue", field.Name)
+}
+
 func (ec *executionContext) childFields_AgentPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "items":
@@ -70623,6 +71209,30 @@ func (ec *executionContext) childFields_ProjectUsageBucketPage(ctx context.Conte
 		return ec.fieldContext_ProjectUsageBucketPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ProjectUsageBucketPage", field.Name)
+}
+
+func (ec *executionContext) childFields_PublicDataSource(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "entityId":
+		return ec.fieldContext_PublicDataSource_entityId(ctx, field)
+	case "name":
+		return ec.fieldContext_PublicDataSource_name(ctx, field)
+	case "signal":
+		return ec.fieldContext_PublicDataSource_signal(ctx, field)
+	case "isDefault":
+		return ec.fieldContext_PublicDataSource_isDefault(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PublicDataSource", field.Name)
+}
+
+func (ec *executionContext) childFields_PublicDataSourcePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_PublicDataSourcePage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_PublicDataSourcePage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PublicDataSourcePage", field.Name)
 }
 
 func (ec *executionContext) childFields_RemovedImageAlias(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

@@ -147,6 +147,40 @@ input DataSourceFilter {
 }
 
 """
+Added in 27.01.0. A data source as any signed-in user reads it, to choose the data source of a query.
+"""
+type PublicDataSource {
+  """UUID of the data source."""
+  entityId: UUID!
+  """Name of the data source."""
+  name: String!
+  """What the data source stores."""
+  signal: DataSourceSignal!
+  """Whether it is the default data source of its signal."""
+  isDefault: Boolean!
+}
+
+"""
+Added in 27.01.0. One page of the data sources any signed-in user reads.
+"""
+type PublicDataSourcePage {
+  """The data sources of the page."""
+  items: [PublicDataSource!]!
+  """Number of data sources that match the filter, not only those of the page."""
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter of the data sources any signed-in user reads. The conditions that are set apply together.
+"""
+input PublicDataSourceFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  signal: DataSourceSignalEnumFilter = null
+  isDefault: Boolean = null
+}
+
+"""
 Added in 27.01.0. Filter for the top-level data source search: the fields of `DataSourceFilter` and `AND`, `OR`, `NOT`.
 """
 input AdminDataSourceFilter {
@@ -365,6 +399,10 @@ extend type Query {
   Added in 27.01.0. Get a data source by its UUID (a superadmin or a monitor).
   """
   dataSource(id: UUID!): DataSource
+  """
+  Added in 27.01.0. Search the data sources (any signed-in user): the id, the name, the signal and whether it is the default. With no `limit` the page has 10 rows. The order is the newest first.
+  """
+  publicDataSources(filter: PublicDataSourceFilter = null, limit: Int = null, offset: Int = null): PublicDataSourcePage!
   """
   Added in 27.01.0. Search the data sources (a superadmin or a monitor). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
   """

@@ -61,6 +61,9 @@ type MetricSource interface {
 	Range(ctx context.Context, expr string, r metric.TimeRange) (metric.Result, error)
 	// Query runs q under its limits. Its errors are those of domain/metric.
 	Query(ctx context.Context, q metric.Query) (metric.Result, error)
+	// LabelValues returns the values of a label under the conditions and limits of q. Its errors
+	// are those of domain/metric.
+	LabelValues(ctx context.Context, q metric.ValuesQuery) ([]string, error)
 }
 
 // Spec is what core reads of an entity extension: the Provider.
