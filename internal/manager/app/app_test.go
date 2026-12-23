@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -229,23 +230,77 @@ func TestServerStartListenError(t *testing.T) {
 	}
 }
 
-// TestMainReturnsOnContextCancel runs until the deadline of the context ends and
-// checks that Run returns with exit code 0.
-func TestMainReturnsOnContextCancel(t *testing.T) {
-	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", databaseURL(t)}
-	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
-	defer cancel()
-	var stderr bytes.Buffer
-	done := make(chan int, 1)
-	go func() { done <- app.Run(ctx, args, func(string) string { return "" }, &stderr) }()
+// logBuffer is a log writer a test reads while run writes to it. started is closed once
+// it holds the start log of run.
+type logBuffer struct {
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	started chan struct{}
+	closed  bool
+}
 
+func newLogBuffer() *logBuffer { return &logBuffer{started: make(chan struct{})} }
+
+func (b *logBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n, err := b.buf.Write(p)
+	if !b.closed && bytes.Contains(b.buf.Bytes(), []byte(`msg="manager started"`)) {
+		b.closed = true
+		close(b.started)
+	}
+	return n, err
+}
+
+func (b *logBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// runUntilStarted calls run, ends its context once logs shows that the server started,
+// and returns the exit code.
+func runUntilStarted(t *testing.T, logs *logBuffer, run func(context.Context) int) int {
+	t.Helper()
+	done := cancelOnStart(t, logs, run)
 	select {
 	case code := <-done:
-		if code != 0 {
-			t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
-		}
+		return code
 	case <-time.After(10 * time.Second):
-		t.Fatal("Run did not return after the context ended")
+		t.Fatalf("run did not return after the context ended:\n%s", logs)
+		return 0
+	}
+}
+
+// cancelOnStart calls run in a goroutine and ends its context when it returns, which is
+// once the server started. It fails the test when run returns before that.
+func cancelOnStart(t *testing.T, logs *logBuffer, run func(context.Context) int) <-chan int {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan int, 1)
+	go func() { done <- run(ctx) }()
+
+	select {
+	case <-logs.started:
+	case code := <-done:
+		t.Fatalf("run returned %d before the server started:\n%s", code, logs)
+	case <-time.After(time.Minute):
+		t.Fatalf("the server did not start within a minute:\n%s", logs)
+	}
+	return done
+}
+
+// TestMainReturnsOnContextCancel ends the context of a started server and checks that
+// Run returns with exit code 0.
+func TestMainReturnsOnContextCancel(t *testing.T) {
+	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", databaseURL(t)}
+	stderr := newLogBuffer()
+	code := runUntilStarted(t, stderr, func(ctx context.Context) int {
+		return app.Run(ctx, args, func(string) string { return "" }, stderr)
+	})
+	if code != 0 {
+		t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr)
 	}
 }
 
@@ -254,11 +309,12 @@ func TestMainReadsEnvironment(t *testing.T) {
 		"BACKEND_AI_MANAGER_LISTEN_ADDR": "127.0.0.1:0",
 		"BACKEND_AI_POSTGRES_URL":        databaseURL(t),
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
-	defer cancel()
-	var stderr bytes.Buffer
-	if code := app.Run(ctx, nil, func(k string) string { return env[k] }, &stderr); code != 0 {
-		t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
+	stderr := newLogBuffer()
+	code := runUntilStarted(t, stderr, func(ctx context.Context) int {
+		return app.Run(ctx, nil, func(k string) string { return env[k] }, stderr)
+	})
+	if code != 0 {
+		t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr)
 	}
 }
 

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/lablup/backend.ai/internal/api/frametest"
 	"github.com/lablup/backend.ai/internal/manager/app"
@@ -16,12 +15,12 @@ import (
 
 // captureLogs makes the logger of the process (what Main sets up) write to the returned
 // buffer until the test ends.
-func captureLogs(t *testing.T) (*bytes.Buffer, *slog.Logger) {
+func captureLogs(t *testing.T) (*logBuffer, *slog.Logger) {
 	t.Helper()
-	var logs bytes.Buffer
+	logs := newLogBuffer()
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
-	return &logs, app.SetupLogger(&logs)
+	return logs, app.SetupLogger(logs)
 }
 
 // TestLogsGoToTheProcessLogger checks that the start log of run, the request log of the
@@ -30,10 +29,11 @@ func TestLogsGoToTheProcessLogger(t *testing.T) {
 	logs, log := captureLogs(t)
 
 	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", databaseURL(t)}
-	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
-	defer cancel()
 	var stderr bytes.Buffer
-	if code := app.RunWithLogger(ctx, args, &stderr, log); code != 0 {
+	code := runUntilStarted(t, logs, func(ctx context.Context) int {
+		return app.RunWithLogger(ctx, args, &stderr, log)
+	})
+	if code != 0 {
 		t.Fatalf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
 	}
 	h := frameAPIWith(failingCreate{frametest.NewMemory()})
