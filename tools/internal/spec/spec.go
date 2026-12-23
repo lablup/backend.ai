@@ -64,6 +64,7 @@ type Spec struct {
 	Knowledge *Knowledge `yaml:"knowledge,omitempty" spec:"part"`
 	Pairs     *Pairs     `yaml:"pairs,omitempty" spec:"part"`
 	Words     *Words     `yaml:"words,omitempty" spec:"part"`
+	Guides    *Guides    `yaml:"guides,omitempty" spec:"part"`
 
 	// Dir is the directory of the spec file, the base of the file paths in it.
 	Dir string `yaml:"-" spec:"optional"`
@@ -81,6 +82,14 @@ type Documents struct {
 type Agents struct {
 	Path     Pattern `yaml:"path"`
 	MaxLines int     `yaml:"max_lines"`
+}
+
+// Guides is the character limits of the guide documents. A missing limit is not checked, and
+// at least one is needed.
+type Guides struct {
+	Paths        []Pattern `yaml:"paths"`
+	MaxLineChars *int      `yaml:"max_line_chars,omitempty" spec:"optional"`
+	MaxFileChars *int      `yaml:"max_file_chars,omitempty" spec:"optional"`
 }
 
 // BEP is the length limits of the proposals.
@@ -317,8 +326,26 @@ func (s *Spec) validate() error {
 			return err
 		}
 	}
+	if s.Guides != nil {
+		if err := s.Guides.validate(); err != nil {
+			return err
+		}
+	}
 	if s.Knowledge != nil {
 		return s.Knowledge.validate()
+	}
+	return nil
+}
+
+func (g *Guides) validate() error {
+	if g.MaxLineChars == nil && g.MaxFileChars == nil {
+		return fmt.Errorf("guides needs max_line_chars or max_file_chars")
+	}
+	if g.MaxLineChars != nil && *g.MaxLineChars <= 0 {
+		return fmt.Errorf("guides.max_line_chars must be above 0")
+	}
+	if g.MaxFileChars != nil && *g.MaxFileChars <= 0 {
+		return fmt.Errorf("guides.max_file_chars must be above 0")
 	}
 	return nil
 }
