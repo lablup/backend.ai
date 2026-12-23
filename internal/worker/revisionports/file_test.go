@@ -21,8 +21,10 @@ type fakeFiles struct {
 	// hung holds the keys whose read times out.
 	hung map[string]bool
 	// gone holds the keys whose folder cannot be opened.
-	gone  map[string]bool
-	reads []string
+	gone map[string]bool
+	// states holds the keys the Storage Proxy answers with no content.
+	states map[string]vfolder.FileState
+	reads  []string
 }
 
 func (f *fakeFiles) Serves(volume string) bool { return volume != "unknown" }
@@ -38,6 +40,9 @@ func (f *fakeFiles) ReadFile(_ context.Context, folder vfolder.Folder, path stri
 	}
 	if f.gone[key] {
 		return vfolder.FileContent{State: vfolder.FileUnavailable}, nil
+	}
+	if state, ok := f.states[key]; ok {
+		return vfolder.FileContent{State: state}, nil
 	}
 	data, ok := f.files[key]
 	if !ok {
@@ -211,5 +216,92 @@ func TestOnceReadsASlowRevisionAmongGoneFolders(t *testing.T) {
 	}
 	if hung < 2 {
 		t.Errorf("read %v, want the hung one again", reads)
+	}
+}
+
+// A revision whose files are all missing is filled from the database: the default of the runtime
+// variant under the override.
+func TestOnceFillsWithoutAFile(t *testing.T) {
+	const (
+		def      = `{"models": [{"service": {"port": 8080}}]}`
+		override = `{"models": [{"service": {"port": 9001, "health_check": {"enable": true, "path": "/health"}}}]}`
+	)
+	for name, c := range map[string]struct {
+		def, override, path string
+		files               map[string]string
+		port                int32
+		check               bool
+	}{
+		"override":               {override: override, port: 9001, check: true},
+		"default":                {def: def, port: 8080},
+		"override over default":  {def: def, override: override, port: 9001, check: true},
+		"named file is missing":  {def: def, path: "conf/m.yaml", port: 8080},
+		"file with no document":  {def: def, files: map[string]string{"a/model-definition.yaml": ""}, port: 8080},
+		"file over the default":  {def: def, files: map[string]string{"a/model-definition.yml": yamlPort}, port: 8000},
+		"override over the file": {override: override, files: map[string]string{"a/model-definition.yaml": yamlPort}, port: 9001, check: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := fileRevision(1, "a", "a", c.path)
+			r.Default, r.Override = []byte(c.def), []byte(c.override)
+			store := &fakeStore{filled: map[deployment.RevisionID]deployment.Serving{}, rows: []deployment.PortlessRevision{r}}
+			j, err := New(store, &fakeFiles{files: c.files}, Options{}, &stoppedClock{now: time.Unix(1000, 0)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := j.Once(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			got := store.filled[r.ID]
+			if len(got.Ports) != 1 || got.Ports[0].Port != c.port || (got.HealthCheck != nil) != c.check {
+				t.Errorf("filled = %+v, want port %d, health check %t", got, c.port, c.check)
+			}
+		})
+	}
+}
+
+// A revision whose file may be there but was not read, and one no source gives a port, stays empty
+// and is read again.
+func TestOnceLeavesARevisionToReadAgain(t *testing.T) {
+	const (
+		first  = "a/model-definition.yaml"
+		second = "a/model-definition.yml"
+		def    = `{"models": [{"service": {"port": 8080}}]}`
+	)
+	state := func(key string, s vfolder.FileState) *fakeFiles {
+		return &fakeFiles{states: map[string]vfolder.FileState{key: s}}
+	}
+	for name, c := range map[string]struct {
+		def   string
+		files *fakeFiles
+	}{
+		"refused":           {def: def, files: state(first, vfolder.FileRefused)},
+		"too large":         {def: def, files: state(second, vfolder.FileTooLarge)},
+		"not valid":         {def: def, files: &fakeFiles{files: map[string]string{first: "models: ["}}},
+		"timed out":         {def: def, files: state(second, vfolder.FileTimedOut)},
+		"unavailable":       {def: def, files: state(first, vfolder.FileUnavailable)},
+		"no answer":         {def: def, files: &fakeFiles{down: map[string]bool{"a": true}}},
+		"no port":           {files: &fakeFiles{}},
+		"no port in a file": {files: &fakeFiles{files: map[string]string{first: "models: [{}]"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := fileRevision(1, "a", "a", "")
+			r.Default = []byte(c.def)
+			store := &fakeStore{filled: map[deployment.RevisionID]deployment.Serving{}, rows: []deployment.PortlessRevision{r}}
+			clock := &stoppedClock{now: time.Unix(1000, 0)}
+			j, err := New(store, c.files, Options{}, clock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				c.files.reads = nil
+				if err := j.Once(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if len(store.filled) != 0 || len(c.files.reads) == 0 {
+					t.Fatalf("filled = %v, read %v", store.filled, c.files.reads)
+				}
+				clock.now = clock.now.Add(maxInterval)
+			}
+		})
 	}
 }

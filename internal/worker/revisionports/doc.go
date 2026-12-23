@@ -13,12 +13,14 @@
 // A revision whose definition can be in the model folder only (deployment.PortlessRevision.NeedsFile)
 // is filled from its file, read through Files with no transaction open: the path the revision
 // names, or `model-definition.yaml` and then `model-definition.yml`. The layers are the default of
-// the runtime variant, the file and the override.
+// the runtime variant, the file and the override. When every one of those files is missing or holds
+// no definition, the revision is filled from the other two layers. A file that may be there but was
+// not read leaves the revision empty, whatever the database holds.
 //
 //   - One pass reads at most Options.FileReads files. A pass that uses them up starts the next one
 //     after the last revision it read, so every revision has its turn.
-//   - A revision whose file is missing, refused, too large or not valid, or names no port, stays
-//     empty and is read again after Interval, doubled each time, at most a day. The pass logs how
+//   - A revision whose file is refused, too large or not valid, or whose layers name no port,
+//     stays empty and is read again after Interval, doubled each time, at most a day. The pass logs how
 //     many failed for the first time, and each at debug. This is kept in memory: a restart reads
 //     them again.
 //   - A vfolder that is not ready, a volume no Storage Proxy serves and a Storage Proxy that cannot
