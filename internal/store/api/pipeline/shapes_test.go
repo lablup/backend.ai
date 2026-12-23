@@ -23,8 +23,9 @@ func scopeRun(ctx context.Context, h *harness, scopes []entity.RuntimeID, target
 }
 
 func TestScope(t *testing.T) {
+	tdb := newTestDB(t)
 	t.Run("a row for each affected entity, each with every scope", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		s1, s2 := newID().Runtime(), newID().Runtime()
 		e1, e2 := domainRuntime(newV7String()), domainRuntime(newV7String())
 		if _, err := scopeRun(ctxOf(rbac.Superadmin), h, []entity.RuntimeID{s1, s2}, e1, e2); err != nil {
@@ -38,7 +39,7 @@ func TestScope(t *testing.T) {
 		}
 	})
 	t.Run("no affected entity is one row of the entity type of the operation", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		s := newID().Runtime()
 		if _, err := scopeRun(ctxOf(rbac.Superadmin), h, []entity.RuntimeID{s}); err != nil {
 			t.Fatal(err)
@@ -49,7 +50,7 @@ func TestScope(t *testing.T) {
 		wantScopeRows(t, row, scopeText("domain", s.UUID))
 	})
 	t.Run("one scope without the bit refuses all", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		s1, s2 := newID().Runtime(), newID().Runtime()
 		h.grants.governed[s1] = rbac.PermissionUpdate
 		_, err := scopeRun(ctxOf(rbac.User), h, []entity.RuntimeID{s1, s2})
@@ -61,14 +62,14 @@ func TestScope(t *testing.T) {
 		wantScopeRows(t, row, scopeText("domain", s1.UUID), scopeText("domain", s2.UUID))
 	})
 	t.Run("no scope is an input error with no entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := scopeRun(ctxOf(rbac.Superadmin), h, nil)
 		wantCode(t, err, "domain_update_bad-request")
 		wantWrites(t, h)
 		wantLogCount(t, h, 0)
 	})
 	t.Run("a failed run names no entity", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		s := newID().Runtime()
 		_, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, targetedWriter[string]{
 			testWriter: testWriter[string]{req: rbac.ScopeRequirement{Op: rbac.ScopeOp{Operation: op()}, Scopes: []entity.RuntimeID{s}}, body: write("v", true)},
@@ -84,6 +85,7 @@ func TestScope(t *testing.T) {
 }
 
 func TestRelation(t *testing.T) {
+	tdb := newTestDB(t)
 	run := func(h *harness, ctx context.Context, from, to entity.RuntimeID) (string, error) {
 		return pipeline.Write(ctx, h.env, testWriter[string]{
 			req:  rbac.RelationRequirement{Op: rbac.RelationOp{Operation: op()}, Ends: []entity.RuntimeID{from, to}},
@@ -91,7 +93,7 @@ func TestRelation(t *testing.T) {
 		})
 	}
 	t.Run("one row that names no entity and no type, with both ends as scopes", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		from, to := newID().Runtime(), newID().Runtime()
 		if _, err := run(h, ctxOf(rbac.Superadmin), from, to); err != nil {
 			t.Fatal(err)
@@ -102,7 +104,7 @@ func TestRelation(t *testing.T) {
 		wantScopeRows(t, row, scopeText("domain", from.UUID), scopeText("domain", to.UUID))
 	})
 	t.Run("the same end twice is one scope row", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		end := newID().Runtime()
 		if _, err := run(h, ctxOf(rbac.Superadmin), end, end); err != nil {
 			t.Fatal(err)
@@ -110,7 +112,7 @@ func TestRelation(t *testing.T) {
 		wantScopeRows(t, wantLogCount(t, h, 1)[0], scopeText("domain", end.UUID))
 	})
 	t.Run("every end of three is a scope row, a repeated one once", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		a, b, c := newID().Runtime(), newID().Runtime(), newID().Runtime()
 		_, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, testWriter[string]{
 			req:  rbac.RelationRequirement{Op: rbac.RelationOp{Operation: op()}, Ends: []entity.RuntimeID{a, b, c, b}},
@@ -122,7 +124,7 @@ func TestRelation(t *testing.T) {
 		wantScopeRows(t, wantLogCount(t, h, 1)[0], scopeText("domain", a.UUID), scopeText("domain", b.UUID), scopeText("domain", c.UUID))
 	})
 	t.Run("one end without the bit refuses all", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		a, b, c := newID().Runtime(), newID().Runtime(), newID().Runtime()
 		h.grants.owned[a] = rbac.PermissionUpdate
 		h.grants.owned[b] = rbac.PermissionUpdate
@@ -135,7 +137,7 @@ func TestRelation(t *testing.T) {
 		wantRow(t, wantLogCount(t, h, 1)[0], "relation", "denied")
 	})
 	t.Run("no end is invalid input and leaves no row", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, testWriter[string]{
 			req:  rbac.RelationRequirement{Op: rbac.RelationOp{Operation: op()}},
 			body: write("v", false),
@@ -145,7 +147,7 @@ func TestRelation(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("both ends need the bit", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		from, to := newID().Runtime(), newID().Runtime()
 		h.grants.owned[from] = rbac.PermissionUpdate
 		_, err := run(h, ctxOf(rbac.User), from, to)
@@ -198,12 +200,13 @@ func (h *harness) newUser(t *testing.T, name string) entity.UserID {
 }
 
 func TestWritePositions(t *testing.T) {
+	tdb := newTestDB(t)
 	changesGraph := func(ctx context.Context, tx pgx.Tx) (string, error) {
 		link := graph.Link{Scope: newID().Runtime(), Entity: newID().Runtime()}
 		return "", graph.New().Ungovern(ctx, tx, link)
 	}
 	t.Run("a write records the user position", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		user := h.newUser(t, "alice")
 		_, before := h.positions(t, user)
 		_, err := pipeline.Write(ctxOfUser(rbac.Superadmin, user), h.env, testWriter[string]{
@@ -221,7 +224,7 @@ func TestWritePositions(t *testing.T) {
 		}
 	})
 	t.Run("a write that changes the permission graph records the permission position", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		user := h.newUser(t, "bob")
 		_, before := h.positions(t, user)
 		_, err := pipeline.Write(ctxOfUser(rbac.Superadmin, user), h.env, testWriter[string]{
@@ -235,7 +238,7 @@ func TestWritePositions(t *testing.T) {
 		}
 	})
 	t.Run("a graph change of a failed body does not count", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		user := h.newUser(t, "carol")
 		_, before := h.positions(t, user)
 		_, err := pipeline.Write(ctxOfUser(rbac.Superadmin, user), h.env, testWriter[string]{
@@ -255,7 +258,7 @@ func TestWritePositions(t *testing.T) {
 		}
 	})
 	t.Run("a failed audit write records nothing", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		user := h.newUser(t, "dave")
 		h.rec.failWith = ErrAudit
 		_, err := pipeline.Write(ctxOfUser(rbac.Superadmin, user), h.env, testWriter[string]{
@@ -271,7 +274,8 @@ func TestWritePositions(t *testing.T) {
 }
 
 func TestTheEntriesOfARunShareTheActionIDAndTheActor(t *testing.T) {
-	h := newHarness(t)
+	tdb := newTestDB(t)
+	h := tdb.harness(t)
 	ids := []entity.DomainID{newID(), newID()}
 	if _, err := bulkRun(ctxOf(rbac.Superadmin), h, ids); err != nil {
 		t.Fatal(err)
@@ -286,7 +290,7 @@ func TestTheEntriesOfARunShareTheActionIDAndTheActor(t *testing.T) {
 	if first.Requester != second.Requester || first.ActedAs != second.ActedAs || first.RequestID != testRequestID || first.Result != audit.Succeeded {
 		t.Fatalf("entries = %+v, %+v", first, second)
 	}
-	other := newHarness(t)
+	other := tdb.harness(t)
 	if _, err := bulkRun(ctxOf(rbac.Superadmin), other, ids); err != nil {
 		t.Fatal(err)
 	}

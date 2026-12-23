@@ -34,8 +34,9 @@ func (w loginProbe) Record(string) pipeline.LoginRecord { return w.rec }
 func loginCtx() context.Context { return requestOnly() }
 
 func TestWriteAsLogin(t *testing.T) {
+	tdb := newTestDB(t)
 	t.Run("the actor is the worker and a write with no audit records no entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		var actor requestctx.Actor
 		v := newV7String()
 		got, err := pipeline.WriteAsLogin(loginCtx(), h.env, loginProbe{v: v, actor: &actor})
@@ -49,7 +50,7 @@ func TestWriteAsLogin(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("an audit entry is written in the transaction of the write, as the user of the record", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		var actor requestctx.Actor
 		v := newV7String()
 		u := entity.NewID[entity.UserKind](newID().UUID())
@@ -67,7 +68,7 @@ func TestWriteAsLogin(t *testing.T) {
 		wantDescription(t, wantLogCount(t, h, 1)[0], "Success (first login)")
 	})
 	t.Run("an error of the body rolls the write back and records nothing", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		var actor requestctx.Actor
 		rec := pipeline.LoginRecord{User: entity.NewID[entity.UserKind](newID().UUID()), Audits: []pipeline.LoginAudit{{Operation: op(), Kind: audit.KindScope}}}
 		_, err := pipeline.WriteAsLogin(loginCtx(), h.env, loginProbe{v: newV7String(), fail: true, actor: &actor, rec: rec})
@@ -78,7 +79,7 @@ func TestWriteAsLogin(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("an audit entry without a request id fails the write", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		var actor requestctx.Actor
 		rec := pipeline.LoginRecord{User: entity.NewID[entity.UserKind](newID().UUID()), Audits: []pipeline.LoginAudit{{Operation: op(), Kind: audit.KindScope}}}
 		_, err := pipeline.WriteAsLogin(context.Background(), h.env, loginProbe{v: newV7String(), actor: &actor, rec: rec})

@@ -71,8 +71,9 @@ func idStrings(ids ...entity.DomainID) []string {
 }
 
 func TestBulk(t *testing.T) {
+	tdb := newTestDB(t)
 	t.Run("success keeps the request order", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		ids := []entity.DomainID{newID(), newID(), newID()}
 		res, err := bulkRun(ctxOf(rbac.Superadmin), h, ids)
 		if err != nil || !slices.Equal(res.Successes, ids) || len(res.Failed) != 0 {
@@ -92,7 +93,7 @@ func TestBulk(t *testing.T) {
 		}
 	})
 	t.Run("a failed item is undone and the others stay", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		ids := []entity.DomainID{newID(), newID(), newID()}
 		res, err := bulkRun(ctxOf(rbac.Superadmin), h, ids, ids[1])
 		if err != nil {
@@ -113,7 +114,7 @@ func TestBulk(t *testing.T) {
 		}
 	})
 	t.Run("some denied: the others run and the denied one is a refusal", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		ids := []entity.DomainID{newID(), newID(), newID()}
 		h.grants.owned[ids[0].Runtime()] = rbac.PermissionUpdate
 		h.grants.owned[ids[2].Runtime()] = rbac.PermissionUpdate
@@ -130,7 +131,7 @@ func TestBulk(t *testing.T) {
 		wantLogCount(t, h, 3)
 	})
 	t.Run("all denied: no body runs and every item is a refusal", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		ids := []entity.DomainID{newID(), newID()}
 		res, err := bulkRun(ctxOf(rbac.User), h, ids)
 		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 2 {
@@ -149,7 +150,7 @@ func TestBulk(t *testing.T) {
 		}
 	})
 	t.Run("no id is an empty result with no entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		res, err := bulkRun(ctxOf(rbac.Superadmin), h, nil)
 		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 0 {
 			t.Fatalf("got %+v, %v", res, err)
@@ -157,7 +158,7 @@ func TestBulk(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("an id named twice is an input error with no entry and no write", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		id := newID()
 		_, err := bulkRun(ctxOf(rbac.Superadmin), h, []entity.DomainID{id, newID(), id})
 		wantCode(t, err, "domain_update_bad-request")
@@ -165,7 +166,7 @@ func TestBulk(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("no actor fails the whole call with no entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		res, err := bulkRun(requestOnly(), h, []entity.DomainID{newID()})
 		wantCode(t, err, "domain_update_unauthorized")
 		if len(res.Successes) != 0 || len(res.Failed) != 0 {
@@ -175,7 +176,7 @@ func TestBulk(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("the decision fails: the whole call fails", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		h.grants.failWith = ErrBody
 		_, err := bulkRun(ctxOf(rbac.User), h, []entity.DomainID{newID()})
 		if !errors.Is(err, ErrBody) {
@@ -185,7 +186,7 @@ func TestBulk(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("audit write fails", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		h.rec.failWith = ErrAudit
 		_, err := bulkRun(ctxOf(rbac.Superadmin), h, []entity.DomainID{newID()})
 		if !errors.Is(err, ErrAudit) {
@@ -229,8 +230,9 @@ func pairStrings(pairs ...endsPair) []string {
 }
 
 func TestRelationBulk(t *testing.T) {
+	tdb := newTestDB(t)
 	t.Run("success keeps the request order and writes one relation row per pair with both ends as scopes", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		pairs := []endsPair{newPair(), newPair(), newPair()}
 		res, err := relationBulkRun(ctxOf(rbac.Superadmin), h, pairs)
 		if err != nil || !slices.Equal(res.Successes, pairs) || len(res.Failed) != 0 {
@@ -251,7 +253,7 @@ func TestRelationBulk(t *testing.T) {
 		}
 	})
 	t.Run("a failed pair is undone and the others stay", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		pairs := []endsPair{newPair(), newPair(), newPair()}
 		res, err := relationBulkRun(ctxOf(rbac.Superadmin), h, pairs, pairs[1])
 		if err != nil {
@@ -264,7 +266,7 @@ func TestRelationBulk(t *testing.T) {
 		wantResults(t, h, audit.Succeeded, audit.Failed, audit.Succeeded)
 	})
 	t.Run("a pair with one denied end is a refusal and the others run", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		pairs := []endsPair{newPair(), newPair(), newPair()}
 		for _, i := range []int{0, 2} {
 			h.grants.owned[pairs[i].from.Runtime()] = rbac.PermissionUpdate
@@ -284,7 +286,7 @@ func TestRelationBulk(t *testing.T) {
 		wantLogCount(t, h, 3)
 	})
 	t.Run("a pair named twice is an input error with no entry and no write", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		p := newPair()
 		_, err := relationBulkRun(ctxOf(rbac.Superadmin), h, []endsPair{p, newPair(), p})
 		wantCode(t, err, "domain_update_bad-request")
@@ -292,7 +294,7 @@ func TestRelationBulk(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("no pair is an empty result with no entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		res, err := relationBulkRun(ctxOf(rbac.Superadmin), h, nil)
 		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 0 {
 			t.Fatalf("got %+v, %v", res, err)
@@ -302,6 +304,7 @@ func TestRelationBulk(t *testing.T) {
 }
 
 func TestBulkItemEndsFitTheKind(t *testing.T) {
+	tdb := newTestDB(t)
 	run := func(h *harness, kind rbac.BulkKind, ends []entity.RuntimeID) error {
 		_, err := pipeline.WriteBulk(ctxOf(rbac.User), h.env, testBulk[entity.DomainID, entity.DomainID]{
 			req:     bulkReq(kind),
@@ -321,7 +324,7 @@ func TestBulkItemEndsFitTheKind(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			h := newHarness(t)
+			h := tdb.harness(t)
 			wantCode(t, run(h, c.kind, c.ends), "domain_update_bad-request")
 			wantWrites(t, h)
 			wantLogCount(t, h, 0)

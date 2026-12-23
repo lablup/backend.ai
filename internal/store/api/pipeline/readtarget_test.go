@@ -21,9 +21,9 @@ const standbyName = "standby-test"
 // standbyHarness is a harness whose Pools has a standby: a second pool on the same
 // database that names itself in application_name. The replay record says the standby
 // replayed the position 100.
-func standbyHarness(t *testing.T) *harness {
+func (d testDB) standbyHarness(t *testing.T) *harness {
 	t.Helper()
-	h := newHarness(t)
+	h := d.harness(t)
 	standby := standbyPool(t, h)
 	replay := db.NewReplay(time.Hour, nil)
 	replay.Observe(100, 0)
@@ -98,6 +98,7 @@ func readRunners() []readRunner {
 }
 
 func TestReadRunsOnThePoolOfItsTarget(t *testing.T) {
+	tdb := newTestDB(t)
 	cases := []struct {
 		name        string
 		target      db.ReadTarget
@@ -116,7 +117,7 @@ func TestReadRunsOnThePoolOfItsTarget(t *testing.T) {
 	for _, rr := range readRunners() {
 		for _, c := range cases {
 			t.Run(rr.name+"/"+c.name, func(t *testing.T) {
-				h := standbyHarness(t)
+				h := tdb.standbyHarness(t)
 				got, err := rr.run(h, c.ctx(ctxOf(rbac.Superadmin)), c.target)
 				if err != nil {
 					t.Fatal(err)
@@ -147,7 +148,7 @@ func TestReadUsesThePrimaryWhenTheStandbyIsNotUsable(t *testing.T) {
 }
 
 func TestAWriteRunsOnThePrimary(t *testing.T) {
-	h := standbyHarness(t)
+	h := newTestDB(t).standbyHarness(t)
 	got, err := pipeline.Write(withPositions(ctxOf(rbac.Superadmin), 0, 0), h.env, testWriter[where]{
 		req: singleReq(newID()), body: whereAmI,
 	})
@@ -160,6 +161,7 @@ func TestAWriteRunsOnThePrimary(t *testing.T) {
 }
 
 func TestReadBulk(t *testing.T) {
+	tdb := newTestDB(t)
 	read := func(h *harness, ctx context.Context, ids []entity.DomainID) (res string, err error) {
 		out, err := pipeline.ReadBulk(ctx, h.env, testBulk[entity.DomainID, entity.DomainID]{
 			req:     bulkReq(rbac.BulkEntities),
@@ -178,7 +180,7 @@ func TestReadBulk(t *testing.T) {
 		return string(rune('0'+len(out.Successes))) + "/" + string(rune('0'+len(out.Failed))), nil
 	}
 	t.Run("a denied id and a failed read are failures and the others are read", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		a, b, c := newID(), newID(), newID()
 		h.grants.owned[a.Runtime()] = rbac.PermissionUpdate
 		h.grants.owned[c.Runtime()] = rbac.PermissionUpdate
@@ -189,18 +191,18 @@ func TestReadBulk(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("no id is invalid", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := read(h, ctxOf(rbac.Superadmin), nil)
 		wantCode(t, err, "domain_update_bad-request")
 	})
 	t.Run("an id named twice is invalid", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		a := newID()
 		_, err := read(h, ctxOf(rbac.Superadmin), []entity.DomainID{a, a})
 		wantCode(t, err, "domain_update_bad-request")
 	})
 	t.Run("no actor is unauthorized", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := read(h, requestOnly(), []entity.DomainID{newID()})
 		wantCode(t, err, "domain_update_unauthorized")
 	})

@@ -84,26 +84,27 @@ func fieldOwnerReq() rbac.FieldOwnerRequirement {
 func missingRow() error { return errcode.NewEntity("domain", errcode.Update, errcode.NotFound) }
 
 func TestAnyOfRequirement(t *testing.T) {
+	tdb := newTestDB(t)
 	read := func(h *harness, ctx context.Context, options ...rbac.Requirement) (string, error) {
 		req := rbac.AnyOfRequirement{Op: readOp(), Options: options}
 		return pipeline.Read(ctx, h.env, testReader[string]{req: req, body: ok})
 	}
 	t.Run("the target READ passes", func(t *testing.T) {
-		h, id := newHarness(t), newID()
+		h, id := tdb.harness(t), newID()
 		h.grants.owned[id.Runtime()] = rbac.PermissionRead
 		if got, err := read(h, ctxOf(rbac.User), singleRead(id), globalRead()); err != nil || got != "v" {
 			t.Fatalf("got %q, %v", got, err)
 		}
 	})
 	t.Run("the global READ passes when the target READ is refused", func(t *testing.T) {
-		h, id := newHarness(t), newID()
+		h, id := tdb.harness(t), newID()
 		h.grants.governed[h.global] = rbac.PermissionRead
 		if got, err := read(h, ctxOf(rbac.User), singleRead(id), globalRead()); err != nil || got != "v" {
 			t.Fatalf("got %q, %v", got, err)
 		}
 	})
 	t.Run("one of the candidates passes", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		a, b, c := newID(), newID(), newID()
 		h.grants.owned[c.Runtime()] = rbac.PermissionRead
 		if got, err := read(h, ctxOf(rbac.User), singleRead(a), singleRead(b), singleRead(c)); err != nil || got != "v" {
@@ -111,7 +112,7 @@ func TestAnyOfRequirement(t *testing.T) {
 		}
 	})
 	t.Run("every option refused is the refusal of the first", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		called := false
 		req := rbac.AnyOfRequirement{Op: readOp(), Options: []rbac.Requirement{singleRead(newID()), superadminOnly()}}
 		_, err := pipeline.Read(ctxOf(rbac.User), h.env, testReader[string]{req: req, body: func(context.Context, pgx.Tx) (string, error) { called = true; return "", nil }})
@@ -121,7 +122,7 @@ func TestAnyOfRequirement(t *testing.T) {
 		}
 	})
 	t.Run("an error that is not a refusal stops at the option", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		h.grants.failWith = ErrBody
 		_, err := read(h, ctxOf(rbac.User), singleRead(newID()), globalRead())
 		if !errors.Is(err, ErrBody) {
@@ -129,30 +130,30 @@ func TestAnyOfRequirement(t *testing.T) {
 		}
 	})
 	t.Run("a superadmin option passes the superadmin", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		if _, err := read(h, ctxOf(rbac.Superadmin), superadminOnly()); err != nil {
 			t.Fatal(err)
 		}
 	})
 	t.Run("no option is invalid input", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := read(h, ctxOf(rbac.User))
 		wantCode(t, err, "domain_read_bad-request")
 	})
 	t.Run("an option with no scope is invalid input", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := read(h, ctxOf(rbac.User), rbac.ScopeRequirement{Op: rbac.ScopeOp{Operation: readOp()}})
 		wantCode(t, err, "domain_read_bad-request")
 	})
 	t.Run("a field option is rejected", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := read(h, ctxOf(rbac.Superadmin), rbac.FieldRequirement{Owners: []rbac.SingleRequirement{singleRead(newID())}, Global: rbac.GlobalOp{Operation: readOp()}})
 		if err == nil {
 			t.Fatal("a field option ran")
 		}
 	})
 	t.Run("a write is audited with the shape and targets of the option that passed", func(t *testing.T) {
-		h, id := newHarness(t), newID()
+		h, id := tdb.harness(t), newID()
 		req := rbac.AnyOfRequirement{Op: op(), Options: []rbac.Requirement{singleReq(id), globalReq()}}
 		h.grants.governed[h.global] = rbac.PermissionUpdate
 		v := newV7String()
@@ -175,7 +176,7 @@ func TestAnyOfRequirement(t *testing.T) {
 		wantTargets(t, h.rec.entries[1], id.Runtime())
 	})
 	t.Run("a write refused by every option leaves a refusal and no write", func(t *testing.T) {
-		h, id := newHarness(t), newID()
+		h, id := tdb.harness(t), newID()
 		req := rbac.AnyOfRequirement{Op: op(), Options: []rbac.Requirement{singleReq(id), globalReq()}}
 		_, err := pipeline.Write(ctxOf(rbac.User), h.env, testWriter[string]{req: req, body: write("x", false)})
 		wantCode(t, err, "domain_update_forbidden")
@@ -189,8 +190,9 @@ func TestAnyOfRequirement(t *testing.T) {
 }
 
 func TestReferences(t *testing.T) {
+	tdb := newTestDB(t)
 	t.Run("a read passes when the main requirement and every reference pass", func(t *testing.T) {
-		h, main, ref := newHarness(t), newID(), newID()
+		h, main, ref := tdb.harness(t), newID(), newID()
 		h.grants.owned[main.Runtime()] = rbac.PermissionUpdate
 		h.grants.owned[ref.Runtime()] = rbac.PermissionRead
 		r := refReader{testReader: testReader[string]{req: singleReq(main), body: ok}, refs: []rbac.Requirement{singleRead(ref)}}
@@ -199,7 +201,7 @@ func TestReferences(t *testing.T) {
 		}
 	})
 	t.Run("a refused reference refuses the read with its own error", func(t *testing.T) {
-		h, main, ref := newHarness(t), newID(), newID()
+		h, main, ref := tdb.harness(t), newID(), newID()
 		h.grants.owned[main.Runtime()] = rbac.PermissionUpdate
 		called := false
 		r := refReader{
@@ -213,13 +215,13 @@ func TestReferences(t *testing.T) {
 		}
 	})
 	t.Run("a refused main requirement does not read the references", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		r := refReader{testReader: testReader[string]{req: singleReq(newID()), body: ok}, refs: []rbac.Requirement{singleRead(newID())}}
 		_, err := pipeline.Read(ctxOf(rbac.User), h.env, r)
 		wantCode(t, err, "domain_update_forbidden")
 	})
 	t.Run("the references of a write are audited as a refusal and leave no write", func(t *testing.T) {
-		h, main, ref := newHarness(t), newID(), newID()
+		h, main, ref := tdb.harness(t), newID(), newID()
 		h.grants.owned[main.Runtime()] = rbac.PermissionUpdate
 		w := refWriter{testWriter: testWriter[string]{req: singleReq(main), body: write("x", false)}, refs: []rbac.Requirement{singleRead(ref)}}
 		_, err := pipeline.Write(ctxOf(rbac.User), h.env, w)
@@ -237,7 +239,7 @@ func TestReferences(t *testing.T) {
 		wantResults(t, h, audit.Refused, audit.Succeeded)
 	})
 	t.Run("an AnyOf reference that passes leaves the audit targets of the main requirement", func(t *testing.T) {
-		h, main, ref := newHarness(t), newID(), newID()
+		h, main, ref := tdb.harness(t), newID(), newID()
 		h.grants.owned[main.Runtime()] = rbac.PermissionUpdate
 		h.grants.owned[ref.Runtime()] = rbac.PermissionRead
 		h.grants.governed[h.global] = rbac.PermissionFull()
@@ -257,7 +259,7 @@ func TestReferences(t *testing.T) {
 			wantErr bool
 		}{{rbac.Superadmin, false}, {rbac.Monitor, true}, {rbac.User, true}} {
 			role, wantErr := tc.role, tc.wantErr
-			h, main := newHarness(t), newID()
+			h, main := tdb.harness(t), newID()
 			h.grants.owned[main.Runtime()] = rbac.PermissionUpdate
 			h.grants.governed[h.global] = rbac.PermissionFull()
 			w := refWriter{testWriter: testWriter[string]{req: singleReq(main), body: write(newV7String(), false)}, refs: []rbac.Requirement{superadminOnly()}}
@@ -271,7 +273,7 @@ func TestReferences(t *testing.T) {
 		}
 	})
 	t.Run("a superadmin requirement of a write leaves a detail in the entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		if _, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, testWriter[string]{req: superadminOnly(), body: write(newV7String(), false)}); err != nil {
 			t.Fatal(err)
 		}
@@ -280,7 +282,7 @@ func TestReferences(t *testing.T) {
 		}
 	})
 	t.Run("no reference is the main requirement alone", func(t *testing.T) {
-		h, main := newHarness(t), newID()
+		h, main := tdb.harness(t), newID()
 		h.grants.owned[main.Runtime()] = rbac.PermissionUpdate
 		r := refReader{testReader: testReader[string]{req: singleReq(main), body: ok}}
 		if _, err := pipeline.Read(ctxOf(rbac.User), h.env, r); err != nil {
@@ -288,7 +290,7 @@ func TestReferences(t *testing.T) {
 		}
 	})
 	t.Run("a field reference is rejected before the transaction", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		field := rbac.FieldRequirement{Owners: []rbac.SingleRequirement{singleRead(newID())}, Global: rbac.GlobalOp{Operation: readOp()}}
 		r := refReader{testReader: testReader[string]{req: globalReq(), body: ok}, refs: []rbac.Requirement{field}}
 		if _, err := pipeline.Read(ctxOf(rbac.Superadmin), h.env, r); err == nil {
@@ -298,18 +300,19 @@ func TestReferences(t *testing.T) {
 }
 
 func TestFieldOwnerRequirement(t *testing.T) {
+	tdb := newTestDB(t)
 	read := func(h *harness, ctx context.Context, owners []entity.RuntimeID, err error) (string, error) {
 		return pipeline.Read(ctx, h.env, ownerReader{testReader: testReader[string]{req: fieldOwnerReq(), body: ok}, owners: owners, err: err})
 	}
 	t.Run("an owner the user holds the bit on passes", func(t *testing.T) {
-		h, owner := newHarness(t), newID()
+		h, owner := tdb.harness(t), newID()
 		h.grants.owned[owner.Runtime()] = rbac.PermissionUpdate
 		if got, err := read(h, ctxOf(rbac.User), []entity.RuntimeID{owner.Runtime()}, nil); err != nil || got != "v" {
 			t.Fatalf("got %q, %v", got, err)
 		}
 	})
 	t.Run("every owner of several rows is needed", func(t *testing.T) {
-		h, a, b := newHarness(t), newID(), newID()
+		h, a, b := tdb.harness(t), newID(), newID()
 		h.grants.owned[a.Runtime()] = rbac.PermissionUpdate
 		_, err := read(h, ctxOf(rbac.User), []entity.RuntimeID{a.Runtime(), b.Runtime()}, nil)
 		wantCode(t, err, "domain_update_bad-request")
@@ -319,7 +322,7 @@ func TestFieldOwnerRequirement(t *testing.T) {
 		}
 	})
 	t.Run("a refused owner and a row that does not exist are the same error", func(t *testing.T) {
-		h, owner := newHarness(t), newID()
+		h, owner := tdb.harness(t), newID()
 		called := false
 		r := ownerReader{testReader: testReader[string]{req: fieldOwnerReq(), body: func(context.Context, pgx.Tx) (string, error) { called = true; return "", nil }}}
 		r.owners = []entity.RuntimeID{owner.Runtime()}
@@ -336,7 +339,7 @@ func TestFieldOwnerRequirement(t *testing.T) {
 		}
 	})
 	t.Run("a superadmin passes without a grant and gets the miss as it is", func(t *testing.T) {
-		h, owner := newHarness(t), newID()
+		h, owner := tdb.harness(t), newID()
 		if _, err := read(h, ctxOf(rbac.Superadmin), []entity.RuntimeID{owner.Runtime()}, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -344,26 +347,26 @@ func TestFieldOwnerRequirement(t *testing.T) {
 		wantCode(t, err, "domain_update_not-found")
 	})
 	t.Run("an error of the resolver that is not a miss is returned as it is", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := read(h, ctxOf(rbac.User), nil, ErrBody)
 		if !errors.Is(err, ErrBody) {
 			t.Fatalf("got %v", err)
 		}
 	})
 	t.Run("no row named is invalid input", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := read(h, ctxOf(rbac.User), nil, nil)
 		wantCode(t, err, "domain_update_bad-request")
 	})
 	t.Run("a reader that does not resolve owners is an error", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := pipeline.Read(ctxOf(rbac.Superadmin), h.env, testReader[string]{req: fieldOwnerReq(), body: ok})
 		if err == nil {
 			t.Fatal("a requirement with no resolver ran")
 		}
 	})
 	t.Run("a write names the owners in its entry", func(t *testing.T) {
-		h, owner := newHarness(t), newID()
+		h, owner := tdb.harness(t), newID()
 		h.grants.owned[owner.Runtime()] = rbac.PermissionUpdate
 		w := ownerWriter{testWriter: testWriter[string]{req: fieldOwnerReq(), body: write("w", false)}, owners: []entity.RuntimeID{owner.Runtime()}}
 		if _, err := pipeline.Write(ctxOf(rbac.User), h.env, w); err != nil {
@@ -374,7 +377,7 @@ func TestFieldOwnerRequirement(t *testing.T) {
 		wantTargets(t, h.rec.entries[0], owner.Runtime())
 	})
 	t.Run("a refused write is a refusal entry and no write", func(t *testing.T) {
-		h, owner := newHarness(t), newID()
+		h, owner := tdb.harness(t), newID()
 		w := ownerWriter{testWriter: testWriter[string]{req: fieldOwnerReq(), body: write("w", false)}, owners: []entity.RuntimeID{owner.Runtime()}}
 		_, err := pipeline.Write(ctxOf(rbac.User), h.env, w)
 		wantCode(t, err, "domain_update_bad-request")
@@ -383,7 +386,7 @@ func TestFieldOwnerRequirement(t *testing.T) {
 		wantTargets(t, h.rec.entries[0], owner.Runtime())
 	})
 	t.Run("a missing row of a write is a failure entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		w := missingOwnerWriter{testWriter: testWriter[string]{req: fieldOwnerReq(), body: write("w", false)}}
 		_, err := pipeline.Write(ctxOf(rbac.User), h.env, w)
 		wantCode(t, err, "domain_update_bad-request")
@@ -398,18 +401,19 @@ func candidatesReq() rbac.FieldOwnerCandidatesRequirement {
 func missingRead() error { return errcode.NewEntity("domain", errcode.Read, errcode.NotFound) }
 
 func TestFieldOwnerCandidatesRequirement(t *testing.T) {
+	tdb := newTestDB(t)
 	read := func(h *harness, ctx context.Context, candidates []entity.RuntimeID, err error) (string, error) {
 		return pipeline.Read(ctx, h.env, ownerReader{testReader: testReader[string]{req: candidatesReq(), body: ok}, owners: candidates, err: err})
 	}
 	t.Run("the bit on one of several candidates passes", func(t *testing.T) {
-		h, a, b, c := newHarness(t), newID(), newID(), newID()
+		h, a, b, c := tdb.harness(t), newID(), newID(), newID()
 		h.grants.owned[b.Runtime()] = rbac.PermissionRead
 		if got, err := read(h, ctxOf(rbac.User), []entity.RuntimeID{a.Runtime(), b.Runtime(), c.Runtime()}, nil); err != nil || got != "v" {
 			t.Fatalf("got %q, %v", got, err)
 		}
 	})
 	t.Run("no candidate with the bit is refused as invalid input", func(t *testing.T) {
-		h, a, b := newHarness(t), newID(), newID()
+		h, a, b := tdb.harness(t), newID(), newID()
 		called := false
 		r := ownerReader{testReader: testReader[string]{req: candidatesReq(), body: func(context.Context, pgx.Tx) (string, error) { called = true; return "", nil }}}
 		r.owners = []entity.RuntimeID{a.Runtime(), b.Runtime()}
@@ -420,14 +424,14 @@ func TestFieldOwnerCandidatesRequirement(t *testing.T) {
 		}
 	})
 	t.Run("the global READ alone passes", func(t *testing.T) {
-		h, a := newHarness(t), newID()
+		h, a := tdb.harness(t), newID()
 		h.grants.governed[h.global] = rbac.PermissionRead
 		if got, err := read(h, ctxOf(rbac.User), []entity.RuntimeID{a.Runtime()}, nil); err != nil || got != "v" {
 			t.Fatalf("got %q, %v", got, err)
 		}
 	})
 	t.Run("a row with no candidate passes through the global READ only", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := read(h, ctxOf(rbac.User), nil, nil)
 		wantCode(t, err, "domain_read_bad-request")
 		h.grants.governed[h.global] = rbac.PermissionRead
@@ -436,7 +440,7 @@ func TestFieldOwnerCandidatesRequirement(t *testing.T) {
 		}
 	})
 	t.Run("a refusal and a missing row are the same error", func(t *testing.T) {
-		h, a := newHarness(t), newID()
+		h, a := tdb.harness(t), newID()
 		_, refused := read(h, ctxOf(rbac.User), []entity.RuntimeID{a.Runtime()}, nil)
 		_, missing := read(h, ctxOf(rbac.User), nil, missingRead())
 		wantCode(t, refused, "domain_read_bad-request")
@@ -446,7 +450,7 @@ func TestFieldOwnerCandidatesRequirement(t *testing.T) {
 		}
 	})
 	t.Run("a caller that passes the global READ gets the miss as it is", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		h.grants.governed[h.global] = rbac.PermissionRead
 		_, err := read(h, ctxOf(rbac.User), nil, missingRead())
 		wantCode(t, err, "domain_read_not-found")
@@ -454,7 +458,7 @@ func TestFieldOwnerCandidatesRequirement(t *testing.T) {
 		wantCode(t, err, "domain_read_not-found")
 	})
 	t.Run("a superadmin and a monitor pass without a grant", func(t *testing.T) {
-		h, a := newHarness(t), newID()
+		h, a := tdb.harness(t), newID()
 		for _, role := range []rbac.SystemRole{rbac.Superadmin, rbac.Monitor} {
 			if _, err := read(h, ctxOf(role), []entity.RuntimeID{a.Runtime()}, nil); err != nil {
 				t.Fatal(err)
@@ -462,7 +466,7 @@ func TestFieldOwnerCandidatesRequirement(t *testing.T) {
 		}
 	})
 	t.Run("an error of the resolver that is not a miss is returned as it is", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		h.grants.governed[h.global] = rbac.PermissionRead
 		_, err := read(h, ctxOf(rbac.User), nil, ErrBody)
 		if !errors.Is(err, ErrBody) {
@@ -470,14 +474,14 @@ func TestFieldOwnerCandidatesRequirement(t *testing.T) {
 		}
 	})
 	t.Run("a reader that does not resolve candidates is an error", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		_, err := pipeline.Read(ctxOf(rbac.Superadmin), h.env, testReader[string]{req: candidatesReq(), body: ok})
 		if err == nil {
 			t.Fatal("a requirement with no resolver ran")
 		}
 	})
 	t.Run("it is not an option of an any-of requirement", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		req := rbac.AnyOfRequirement{Op: readOp(), Options: []rbac.Requirement{candidatesReq()}}
 		if _, err := pipeline.Read(ctxOf(rbac.Superadmin), h.env, testReader[string]{req: req, body: ok}); err == nil {
 			t.Fatal("a field requirement ran as an option")
@@ -523,6 +527,7 @@ func newOwnerBulk(items []string, owners map[string]entity.RuntimeID) ownerBulk 
 }
 
 func TestBulkFieldOwners(t *testing.T) {
+	tdb := newTestDB(t)
 	// setup grants the user the bit on the owner of "a" only; "gone" has no owner.
 	setup := func(h *harness) (ownerBulk, entity.DomainID) {
 		a, b := newID(), newID()
@@ -530,7 +535,7 @@ func TestBulkFieldOwners(t *testing.T) {
 		return newOwnerBulk([]string{"a", "b", "gone"}, map[string]entity.RuntimeID{"a": a.Runtime(), "b": b.Runtime()}), a
 	}
 	t.Run("a write fails the refused and the missing items alone", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		bulk, a := setup(h)
 		res, err := pipeline.WriteBulk(ctxOf(rbac.User), h.env, bulk)
 		if err != nil {
@@ -549,7 +554,7 @@ func TestBulkFieldOwners(t *testing.T) {
 		}
 	})
 	t.Run("a superadmin runs every body and gets the miss from it", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		bulk, _ := setup(h)
 		res, err := pipeline.WriteBulk(ctxOf(rbac.Superadmin), h.env, bulk)
 		if err != nil || len(res.Successes) != 3 || len(res.Failed) != 0 {
@@ -557,7 +562,7 @@ func TestBulkFieldOwners(t *testing.T) {
 		}
 	})
 	t.Run("a read fails the refused and the missing items alone", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		bulk, _ := setup(h)
 		bulk.apply = func(_ context.Context, _ pgx.Tx, item string) (string, error) { return item, nil }
 		res, err := pipeline.ReadBulk(ctxOf(rbac.User), h.env, ownerBulkReader{bulk})
@@ -570,7 +575,7 @@ func TestBulkFieldOwners(t *testing.T) {
 		wantCode(t, res.Failed[1].Err, "domain_update_forbidden")
 	})
 	t.Run("a missing row is denied before the gate even when the reader would grant it", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		bulk, _ := setup(h)
 		h.grants.owned[entity.RuntimeID{}] = rbac.PermissionFull()
 		res, err := pipeline.WriteBulk(ctxOf(rbac.User), h.env, bulk)
@@ -580,7 +585,7 @@ func TestBulkFieldOwners(t *testing.T) {
 		wantWrites(t, h, "a")
 	})
 	t.Run("a bulk with no resolver is an error", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		plain := testBulk[string, string]{req: bulkReq(rbac.BulkFieldOwners), items: []string{"a"}, apply: func(context.Context, pgx.Tx, string) (string, error) { return "", nil }}
 		if _, err := pipeline.WriteBulk(ctxOf(rbac.Superadmin), h.env, plain); err == nil {
 			t.Fatal("a bulk with no resolver ran")
@@ -601,9 +606,10 @@ func (b detailedBulk) AuditDetail() string                       { return b.run 
 func (b detailedBulk) AuditItemDetail(id entity.DomainID) string { return "item " + id.String() }
 
 func TestBulkAuditDetail(t *testing.T) {
+	tdb := newTestDB(t)
 	for name, run := range map[string]string{"run and item": "kind/name", "item only": ""} {
 		t.Run(name, func(t *testing.T) {
-			h := newHarness(t)
+			h := tdb.harness(t)
 			ids := []entity.DomainID{newID(), newID(), newID()}
 			h.grants.owned[ids[0].Runtime()] = rbac.PermissionUpdate
 			h.grants.owned[ids[2].Runtime()] = rbac.PermissionUpdate
@@ -637,7 +643,7 @@ func TestBulkAuditDetail(t *testing.T) {
 		})
 	}
 	t.Run("a bulk with no detail keeps the plain description", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		ids := []entity.DomainID{newID()}
 		if _, err := bulkRun(ctxOf(rbac.Superadmin), h, ids); err != nil {
 			t.Fatal(err)
@@ -663,13 +669,14 @@ func (p publicProbe) Read(ctx context.Context, tx pgx.Tx, public pipeline.Public
 }
 
 func TestReadPublic(t *testing.T) {
+	tdb := newTestDB(t)
 	type world struct {
 		h      *harness
 		public entity.RuntimeID
 		env    pipeline.Env
 	}
 	setup := func(t *testing.T) world {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		if _, err := h.pool.Exec(t.Context(), `CREATE TABLE scoped_probe (scope uuid NOT NULL, v text NOT NULL)`); err != nil {
 			t.Fatal(err)
 		}
@@ -761,8 +768,9 @@ func TestReadPublic(t *testing.T) {
 // after the read returns, such as the send of a test message: it records nothing, and a user
 // without the bit is refused before the work.
 func TestReadGateOfAnExternalCall(t *testing.T) {
+	tdb := newTestDB(t)
 	t.Run("the holder of the write bit gets the data to call with", func(t *testing.T) {
-		h, id := newHarness(t), newID()
+		h, id := tdb.harness(t), newID()
 		h.grants.owned[id.Runtime()] = rbac.PermissionUpdate
 		got, err := pipeline.Read(ctxOf(rbac.User), h.env, testReader[string]{req: singleReq(id), body: ok})
 		if err != nil || got != "v" {
@@ -771,7 +779,7 @@ func TestReadGateOfAnExternalCall(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("a user with the READ bit only is refused", func(t *testing.T) {
-		h, id := newHarness(t), newID()
+		h, id := tdb.harness(t), newID()
 		h.grants.owned[id.Runtime()] = rbac.PermissionRead
 		called := false
 		_, err := pipeline.Read(ctxOf(rbac.User), h.env, testReader[string]{req: singleReq(id), body: func(context.Context, pgx.Tx) (string, error) { called = true; return "", nil }})
@@ -782,7 +790,7 @@ func TestReadGateOfAnExternalCall(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("the references of the call are read in the same transaction", func(t *testing.T) {
-		h, rule, channel := newHarness(t), newID(), newID()
+		h, rule, channel := tdb.harness(t), newID(), newID()
 		h.grants.owned[rule.Runtime()] = rbac.PermissionUpdate
 		r := refReader{testReader: testReader[string]{req: singleReq(rule), body: ok}, refs: []rbac.Requirement{singleRead(channel)}}
 		_, err := pipeline.Read(ctxOf(rbac.User), h.env, r)

@@ -99,9 +99,10 @@ func (c *collect) Write(item string) error {
 }
 
 func TestReadStream(t *testing.T) {
+	tdb := newTestDB(t)
 	items := streamReader{req: globalReq(), stream: sliceStream{items: []string{"a", "b", "c"}}}
 	t.Run("a granted export writes every row and one audit entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		var sink collect
 		if err := pipeline.ReadStream(ctxOf(rbac.Superadmin), h.env, items, &sink); err != nil {
 			t.Fatal(err)
@@ -113,7 +114,7 @@ func TestReadStream(t *testing.T) {
 		wantLogCount(t, h, 1)
 	})
 	t.Run("a limit cuts the rows and the entry counts the rows sent", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		r := items
 		r.limit = 2
 		var sink collect
@@ -126,7 +127,7 @@ func TestReadStream(t *testing.T) {
 		wantLogCount(t, h, 1)
 	})
 	t.Run("a refused user gets no stream and no entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		opened := false
 		r := items
 		r.opened = &opened
@@ -139,7 +140,7 @@ func TestReadStream(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("a scope the user cannot read is refused and leaves no entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		scope := newID().Runtime()
 		opened := false
 		r := items
@@ -154,7 +155,7 @@ func TestReadStream(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("a scope the user reads is exported with one entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		scope := newID()
 		h.grants.governed[scope.Runtime()] = rbac.PermissionUpdate
 		r := items
@@ -169,7 +170,7 @@ func TestReadStream(t *testing.T) {
 		wantLogCount(t, h, 1)
 	})
 	t.Run("a refusal of Begin leaves no entry and no row", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		sink := collect{beginFail: ErrBody}
 		err := pipeline.ReadStream(ctxOf(rbac.Superadmin), h.env, items, &sink)
 		if !errors.Is(err, ErrBody) {
@@ -181,7 +182,7 @@ func TestReadStream(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("a failed last flush leaves no entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		sink := collect{endFail: ErrBody}
 		err := pipeline.ReadStream(ctxOf(rbac.Superadmin), h.env, items, &sink)
 		if !errors.Is(err, ErrBody) {
@@ -190,7 +191,7 @@ func TestReadStream(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("a cancelled request stops before the stream and leaves no entry", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		ctx := cancelled{ctxOf(rbac.Superadmin)}
 		opened := false
 		r := items
@@ -205,14 +206,14 @@ func TestReadStream(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("a request with no actor is refused", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		var sink collect
 		err := pipeline.ReadStream(requestOnly(), h.env, items, &sink)
 		wantCode(t, err, "domain_update_unauthorized")
 		wantLogCount(t, h, 0)
 	})
 	t.Run("a failure to record is returned", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		h.rec.failWith = ErrAudit
 		var sink collect
 		err := pipeline.ReadStream(ctxOf(rbac.Superadmin), h.env, items, &sink)
