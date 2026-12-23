@@ -7,12 +7,28 @@ package sqlgen
 import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 type AgentDeploymentRelation struct {
 	DeploymentID entity.DeploymentID
 	AgentID      entity.AgentID
+}
+
+type DeploymentGroup struct {
+	ID                       deploymentgroup.DeploymentGroupID
+	ProjectID                entity.ProjectID
+	OwnerID                  entity.UserID
+	CreatorID                *entity.UserID
+	Name                     string
+	State                    string
+	DesiredState             string
+	DependencyTimeoutSeconds int32
+	StateChangedAt           pgtype.Timestamptz
+	CreatedAt                pgtype.Timestamptz
+	UpdatedAt                pgtype.Timestamptz
+	TerminatedAt             pgtype.Timestamptz
 }
 
 type ModelDeployment struct {

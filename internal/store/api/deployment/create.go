@@ -88,43 +88,11 @@ type createSpec struct {
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployment, error) {
 	s, in, typ, op := c.s, c.in, deployment.Type(), errcode.Create
-	proj, found, err := db.Optional(s.q.LockProjectForDeployment(ctx, tx, in.ProjectID))
-	switch {
-	case err != nil:
-		return deployment.Deployment{}, db.TranslateError(err, typ, op)
-	case !found:
-		return deployment.Deployment{}, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("the project does not exist")
-	case proj.State != projectStateReady:
-		return deployment.Deployment{}, errcode.NewEntity(typ, op, errcode.Conflict).WithMsg("the project is not ready")
-	}
-	active, found, err := db.Optional(s.q.ResourceGroupIsActive(ctx, tx, in.ResourceGroupID))
-	switch {
-	case err != nil:
-		return deployment.Deployment{}, db.TranslateError(err, typ, op)
-	case !found:
-		return deployment.Deployment{}, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("the resource group does not exist")
-	case !active:
-		return deployment.Deployment{}, errcode.NewEntity(typ, op, errcode.Conflict).WithMsg("the resource group is not active")
-	}
-	if err := s.checkAgentsInGroup(ctx, tx, agentGroup{group: in.ResourceGroupID, agents: in.AgentIDs}); err != nil {
-		return deployment.Deployment{}, err
-	}
-	rv, err := s.resolveRevision(ctx, tx, op, in.Revision)
+	st, err := c.settle(ctx, tx)
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
-	p, err := c.params(proj.DomainID, rv)
-	if err != nil {
-		return deployment.Deployment{}, err
-	}
-	route := deployment.RouteSettings{OpenToPublic: p.OpenToPublic, Port: in.RoutePort}
-	if c.owned == nil {
-		first := deployment.RevisionPorts{Ports: in.Revision.Ports, NamesModel: rv.variant != nil}
-		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{first}); err != nil {
-			return deployment.Deployment{}, err
-		}
-	}
-	id, err := s.q.CreateDeployment(ctx, tx, p)
+	id, err := s.q.CreateDeployment(ctx, tx, st.params)
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
 	}
@@ -136,23 +104,16 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
 	}
-	first := newRevision{dep: id, name: in.Name, group: in.ResourceGroupID, in: in.Revision, v: rv}
-	if c.owned != nil {
-		// The served model name is the id of the deployment, so the revision is made here.
-		first.file = c.owned.file
-		if first, err = s.serveModel(ctx, tx, op, first); err != nil {
-			return deployment.Deployment{}, err
-		}
-		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{{Ports: first.in.Ports}}); err != nil {
-			return deployment.Deployment{}, err
-		}
+	first, err := c.firstRevision(ctx, tx, id, st)
+	if err != nil {
+		return deployment.Deployment{}, err
 	}
 	rev, err := s.insertRevision(ctx, tx, op, first)
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
 	if c.owned != nil {
-		c.owned.values, c.owned.deploymentRevision = rv, rev
+		c.owned.values, c.owned.deploymentRevision = st.values, rev
 	}
 	err = s.q.SetDeploymentGroupAndRevision(ctx, tx, sqlgen.SetDeploymentGroupAndRevisionParams{
 		ID: id, PrimaryReplicaGroupID: uuid.NullUUID{UUID: primary, Valid: true}, TargetRevisionID: uuid.NullUUID{UUID: rev, Valid: true},
@@ -170,6 +131,77 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
 	}
 	return toDeployment(got), nil
+}
+
+// settledCreate is a creation after its checks: the deployment row and the values of its first
+// revision.
+type settledCreate struct {
+	params sqlgen.CreateDeploymentParams
+	values revisionValues
+}
+
+// settle runs the checks of a creation and returns what its rows hold. It writes nothing and
+// holds the lock of the project.
+func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error) {
+	s, in, typ, op := c.s, c.in, deployment.Type(), errcode.Create
+	var none settledCreate
+	proj, found, err := db.Optional(s.q.LockProjectForDeployment(ctx, tx, in.ProjectID))
+	switch {
+	case err != nil:
+		return none, db.TranslateError(err, typ, op)
+	case !found:
+		return none, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("the project does not exist")
+	case proj.State != projectStateReady:
+		return none, errcode.NewEntity(typ, op, errcode.Conflict).WithMsg("the project is not ready")
+	}
+	active, found, err := db.Optional(s.q.ResourceGroupIsActive(ctx, tx, in.ResourceGroupID))
+	switch {
+	case err != nil:
+		return none, db.TranslateError(err, typ, op)
+	case !found:
+		return none, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("the resource group does not exist")
+	case !active:
+		return none, errcode.NewEntity(typ, op, errcode.Conflict).WithMsg("the resource group is not active")
+	}
+	if err := s.checkAgentsInGroup(ctx, tx, agentGroup{group: in.ResourceGroupID, agents: in.AgentIDs}); err != nil {
+		return none, err
+	}
+	rv, err := s.resolveRevision(ctx, tx, op, in.Revision)
+	if err != nil {
+		return none, err
+	}
+	p, err := c.params(proj.DomainID, rv)
+	if err != nil {
+		return none, err
+	}
+	if c.owned == nil {
+		first := deployment.RevisionPorts{Ports: in.Revision.Ports, NamesModel: rv.variant != nil}
+		route := deployment.RouteSettings{OpenToPublic: p.OpenToPublic, Port: in.RoutePort}
+		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{first}); err != nil {
+			return none, err
+		}
+	}
+	return settledCreate{params: p, values: rv}, nil
+}
+
+// firstRevision is the first revision of the deployment dep. For the deployment of a model
+// deployment it is the one that serves the model, under the id of the deployment.
+func (c createSpec) firstRevision(ctx context.Context, tx pgx.Tx, dep entity.DeploymentID, st settledCreate) (newRevision, error) {
+	s, in, op := c.s, c.in, errcode.Create
+	first := newRevision{dep: dep, name: in.Name, group: in.ResourceGroupID, in: in.Revision, v: st.values}
+	if c.owned == nil {
+		return first, nil
+	}
+	first.file = c.owned.file
+	first, err := s.serveModel(ctx, tx, op, first)
+	if err != nil {
+		return newRevision{}, err
+	}
+	route := deployment.RouteSettings{OpenToPublic: st.params.OpenToPublic, Port: in.RoutePort}
+	if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{{Ports: first.in.Ports}}); err != nil {
+		return newRevision{}, err
+	}
+	return first, nil
 }
 
 // params builds the deployment row from the request, the preset and the defaults, in that

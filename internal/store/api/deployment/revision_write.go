@@ -314,19 +314,11 @@ func (s *Store) resolvePresetValues(ctx context.Context, tx pgx.Tx, op errcode.O
 	return out, nil
 }
 
-// insertRevision writes the revision row with its slots, mounts and preset values. The caller
-// holds the lock of the deployment, which gives the revision number.
-func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operation, nr newRevision) (uuid.UUID, error) {
-	typ, dep, group, in, v := deployment.Type(), nr.dep, nr.group, nr.in, nr.v
-	num, err := s.q.NextRevisionNumber(ctx, tx, dep)
-	if err != nil {
-		return uuid.Nil, db.TranslateError(err, typ, op)
-	}
-	if err := s.checkFolders(ctx, tx, op, in); err != nil {
-		return uuid.Nil, err
-	}
+// revisionParams is the row of a revision, without its number.
+func revisionParams(nr newRevision) sqlgen.CreateRevisionParams {
+	in, v := nr.in, nr.v
 	params := sqlgen.CreateRevisionParams{
-		DeploymentID: dep, RevisionNumber: num, ImageID: &v.image, ResourceGroupID: &group,
+		DeploymentID: nr.dep, ImageID: &v.image, ResourceGroupID: &nr.group,
 		ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts, RuntimeVariantID: v.variant,
 		Environ: v.environ, ModelMountDestination: deployment.DefaultModelMountDestination, ModelMountPermission: deployment.MountReadOnly,
 		ModelDefinitionOverride: v.override, StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap),
@@ -352,6 +344,22 @@ func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operat
 	if m := in.MetricsEndpoint; m != nil {
 		params.MetricsPort, params.MetricsPath = int4(m.Port), text(&m.Path)
 	}
+	return params
+}
+
+// insertRevision writes the revision row with its slots, mounts and preset values. The caller
+// holds the lock of the deployment, which gives the revision number.
+func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operation, nr newRevision) (uuid.UUID, error) {
+	typ, in, v := deployment.Type(), nr.in, nr.v
+	num, err := s.q.NextRevisionNumber(ctx, tx, nr.dep)
+	if err != nil {
+		return uuid.Nil, db.TranslateError(err, typ, op)
+	}
+	if err := s.checkFolders(ctx, tx, op, in); err != nil {
+		return uuid.Nil, err
+	}
+	params := revisionParams(nr)
+	params.RevisionNumber = num
 	id, err := s.q.CreateRevision(ctx, tx, params)
 	if err != nil {
 		return uuid.Nil, db.TranslateError(err, typ, op)
@@ -364,22 +372,18 @@ func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operat
 		}
 	}
 	for _, sl := range v.slots {
-		var q pgtype.Numeric
-		if err := q.Scan(sl.Quantity); err != nil {
-			return uuid.Nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("a slot quantity is a number")
+		q, err := slotNumeric(typ, op, sl.Quantity)
+		if err != nil {
+			return uuid.Nil, err
 		}
 		if err := s.q.InsertRevisionSlots(ctx, tx, sqlgen.InsertRevisionSlotsParams{RevisionID: id, ResourceSlotTypeID: sl.TypeID, Quantity: q}); err != nil {
 			return uuid.Nil, db.TranslateError(err, typ, op)
 		}
 	}
 	for _, m := range in.Mounts {
-		mp := deployment.MountReadOnly
-		if m.Permission != nil {
-			mp = *m.Permission
-		}
 		f := m.VFolderID
 		if err := s.q.InsertRevisionMounts(ctx, tx, sqlgen.InsertRevisionMountsParams{
-			RevisionID: id, VfolderID: &f, MountDestination: text(m.Destination), MountPermission: mp, Subpath: text(m.Subpath),
+			RevisionID: id, VfolderID: &f, MountDestination: text(m.Destination), MountPermission: mountPermission(m.Permission), Subpath: text(m.Subpath),
 		}); err != nil {
 			return uuid.Nil, db.TranslateError(err, typ, op)
 		}
@@ -393,6 +397,14 @@ func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operat
 		}
 	}
 	return id, nil
+}
+
+// mountPermission is the permission of a mount that names none: read only.
+func mountPermission(p *string) string {
+	if p != nil {
+		return *p
+	}
+	return deployment.MountReadOnly
 }
 
 // checkFolders checks that each folder the request mounts exists and is ready.

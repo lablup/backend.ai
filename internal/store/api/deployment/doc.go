@@ -83,6 +83,24 @@
 //     and one with a row for the READ of model deployments in the scope. A global search and
 //     aggregate check the global READ of deployments only and return both.
 //   - An access token is "<row id>.<secret>"; the SHA-256 of the secret is the only value stored.
+//   - A deployment group holds components, each with the id its deployment will have and the
+//     settled values of its rows (deployment.DeploymentGroupSpec). CreateDeploymentGroup and
+//     AddDeploymentGroupComponent run the checks of Create or CreateModel for each component and
+//     write no deployment: the worker does. A component of the kind deployment names no model.
+//     DeploymentGroupFileRequests and
+//     DeploymentGroupComponentFileRequest are ModelFileRequest for them. No read returns a spec
+//     or a token.
+//   - TerminateDeploymentGroup writes the desired_state of the group only; the worker ends the
+//     components in order. It and RemoveDeploymentGroupComponent need a permission on the
+//     components, so they read them before the write and are a conflict when they changed under
+//     the lock of the group. PartialBulkTerminateDeploymentGroup runs one transaction per group,
+//     as a bulk write takes no references.
+//   - The dependencies of a group stay inside the group: the database does not check it. The
+//     foreign key of a dependency is checked at the commit, so a removal reads the dependents.
+//   - The lock order is the group row, then the project row.
+//   - While a group is not terminated, a termination of the deployment of a component and a
+//     purge of its model deployment are a conflict. A purge of an access token a group issued is
+//     a conflict.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package deploymentstore
