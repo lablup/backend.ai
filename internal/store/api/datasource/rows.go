@@ -36,11 +36,16 @@ func newSourceRows(s *Store) (sourceRows, error) {
 	if err != nil {
 		return sourceRows{}, err
 	}
-	return sourceRows{s: s, spec: spec, searcher: search.New(spec, sourceScanner{}), orders: search.OrderMap[datasource.OrderField]{
+	return sourceRows{s: s, spec: spec, searcher: search.New(spec, sourceScanner{}), orders: sourceOrders()}, nil
+}
+
+// sourceOrders are the order keys of data_sources.
+func sourceOrders() search.OrderMap[datasource.OrderField] {
+	return search.OrderMap[datasource.OrderField]{
 		datasource.OrderCreatedAt: search.Col(schema.DataSourcesCreatedAt),
 		datasource.OrderUpdatedAt: search.Col(schema.DataSourcesUpdatedAt),
 		datasource.OrderName:      search.Col(schema.DataSourcesName),
-	}}, nil
+	}
 }
 
 // sourceColumns are the columns sourceScanner reads, in order. The secret is not one of them.

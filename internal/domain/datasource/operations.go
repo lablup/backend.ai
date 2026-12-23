@@ -28,6 +28,11 @@ func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_data_sources", errcode.Search)}
 }
 
+// PublicSearchOperation is the search of every signed-in user.
+func PublicSearchOperation() rbac.Operation {
+	return operation(rbac.PermissionRead, "public_search_data_sources", errcode.Search)
+}
+
 // UpdateOperation is the update of one data source.
 func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_data_source", errcode.Update)}

@@ -40,14 +40,7 @@ func Mount(mux *http.ServeMux, baseURL string, runner sessionmetricapi.Runner, v
 // ScopedQuerySessionMetric runs a query over one scope.
 func (h *Handler) ScopedQuerySessionMetric(ctx context.Context, req gen.ScopedQuerySessionMetricRequestObject) (gen.ScopedQuerySessionMetricResponseObject, error) {
 	b := req.Body
-	var ids sessionmetricapi.ScopeIDs
-	if s := b.Scope; s != nil {
-		ids = sessionmetricapi.ScopeIDs{
-			Session: s.SessionId, Deployment: s.DeploymentId, User: s.UserId, Project: s.ProjectId,
-			Domain: s.DomainId, Agent: s.AgentId, ResourceGroup: s.ResourceGroupId,
-		}
-	}
-	scope, err := ids.Scope()
+	scope, err := scopeOf(b.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +61,18 @@ func (h *Handler) AdminQuerySessionMetric(ctx context.Context, req gen.AdminQuer
 	return gen.AdminQuerySessionMetric200JSONResponse(response(res)), nil
 }
 
+// scopeOf reads the scope of a body, which the validator requires.
+func scopeOf(s *gen.SessionMetricScope) (sessionmetric.Scope, error) {
+	var ids sessionmetricapi.ScopeIDs
+	if s != nil {
+		ids = sessionmetricapi.ScopeIDs{
+			Session: s.SessionId, Deployment: s.DeploymentId, User: s.UserId, Project: s.ProjectId,
+			Domain: s.DomainId, Agent: s.AgentId, ResourceGroup: s.ResourceGroupId,
+		}
+	}
+	return ids.Scope()
+}
+
 // queryBody are the fields both bodies share.
 type queryBody struct {
 	query      string
@@ -81,10 +86,7 @@ func input(b queryBody) sessionmetric.Input {
 	if r := b.timeRange; r != nil {
 		out.Range = &metric.TimeRange{Start: r.Start, End: r.End, Step: r.Step}
 	}
-	if b.dataSource != nil {
-		id := entity.NewID[datasourceentity.Kind](*b.dataSource)
-		out.DataSource = &id
-	}
+	out.DataSource = sourceID(b.dataSource)
 	return out
 }
 
@@ -101,4 +103,70 @@ func response(r metric.Result) gen.SessionMetricResult {
 		out.Result[i] = series
 	}
 	return out
+}
+
+// AdminListSessionMetricNames lists the metric names of the whole system.
+func (h *Handler) AdminListSessionMetricNames(ctx context.Context, req gen.AdminListSessionMetricNamesRequestObject) (gen.AdminListSessionMetricNamesResponseObject, error) {
+	b := req.Body
+	names, err := h.runner.AdminNames(ctx, valuesInput(valuesBody{b.Start, b.End, b.DataSourceId}))
+	if err != nil {
+		return nil, err
+	}
+	return gen.AdminListSessionMetricNames200JSONResponse{Names: names}, nil
+}
+
+// ScopedListSessionMetricNames lists the metric names of one scope.
+func (h *Handler) ScopedListSessionMetricNames(ctx context.Context, req gen.ScopedListSessionMetricNamesRequestObject) (gen.ScopedListSessionMetricNamesResponseObject, error) {
+	b := req.Body
+	scope, err := scopeOf(b.Scope)
+	if err != nil {
+		return nil, err
+	}
+	names, err := h.runner.ScopedNames(ctx, scope, valuesInput(valuesBody{b.Start, b.End, b.DataSourceId}))
+	if err != nil {
+		return nil, err
+	}
+	return gen.ScopedListSessionMetricNames200JSONResponse{Names: names}, nil
+}
+
+// AdminListSessionMetricLabelValues lists the values of a label over the whole system.
+func (h *Handler) AdminListSessionMetricLabelValues(ctx context.Context, req gen.AdminListSessionMetricLabelValuesRequestObject) (gen.AdminListSessionMetricLabelValuesResponseObject, error) {
+	b := req.Body
+	values, err := h.runner.AdminLabelValues(ctx, b.Label, valuesInput(valuesBody{b.Start, b.End, b.DataSourceId}))
+	if err != nil {
+		return nil, err
+	}
+	return gen.AdminListSessionMetricLabelValues200JSONResponse{Values: values}, nil
+}
+
+// ScopedListSessionMetricLabelValues lists the values of a label in one scope.
+func (h *Handler) ScopedListSessionMetricLabelValues(ctx context.Context, req gen.ScopedListSessionMetricLabelValuesRequestObject) (gen.ScopedListSessionMetricLabelValuesResponseObject, error) {
+	b := req.Body
+	scope, err := scopeOf(b.Scope)
+	if err != nil {
+		return nil, err
+	}
+	values, err := h.runner.ScopedLabelValues(ctx, scope, b.Label, valuesInput(valuesBody{b.Start, b.End, b.DataSourceId}))
+	if err != nil {
+		return nil, err
+	}
+	return gen.ScopedListSessionMetricLabelValues200JSONResponse{Values: values}, nil
+}
+
+// valuesBody are the fields the bodies of the lists share.
+type valuesBody struct {
+	start, end *time.Time
+	dataSource *openapi_types.UUID
+}
+
+func valuesInput(b valuesBody) metric.ValuesInput {
+	return metric.ValuesInput{Start: b.start, End: b.end, DataSource: sourceID(b.dataSource)}
+}
+
+func sourceID(id *openapi_types.UUID) *datasourceentity.DataSourceID {
+	if id == nil {
+		return nil
+	}
+	out := entity.NewID[datasourceentity.Kind](*id)
+	return &out
 }

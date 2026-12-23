@@ -132,6 +132,23 @@ func (r *queryResolver) DataSource(ctx context.Context, id uuid.UUID) (*gen.Data
 	return dataSourceNode(v), nil
 }
 
+// PublicDataSources is the resolver for the publicDataSources field.
+func (r *queryResolver) PublicDataSources(ctx context.Context, filter *gen.PublicDataSourceFilter, limit *int, offset *int) (*gen.PublicDataSourcePage, error) {
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := datasource.PublicSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = dataSourcePublicFilter(*filter)
+	}
+	res, err := r.DataSources.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return publicDataSourcePage(res), nil
+}
+
 // AdminDataSources is the resolver for the adminDataSources field.
 func (r *queryResolver) AdminDataSources(ctx context.Context, filter *gen.AdminDataSourceFilter, orderBy []*gen.DataSourceOrderBy, limit *int, offset *int) (*gen.DataSourcePage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()

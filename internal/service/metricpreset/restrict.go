@@ -1,11 +1,10 @@
 package metricpresetservice
 
 import (
-	"slices"
-
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/promql/parser"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
 
@@ -31,11 +30,7 @@ func Restrict(expr string, matchers []metricpreset.Matcher) (string, error) {
 		if !ok {
 			return nil
 		}
-		for _, c := range conditions {
-			if !slices.ContainsFunc(selector.LabelMatchers, func(have *labels.Matcher) bool { return have.String() == c.String() }) {
-				selector.LabelMatchers = append(selector.LabelMatchers, c)
-			}
-		}
+		selector.LabelMatchers = metric.Attach(selector.LabelMatchers, conditions)
 		return nil
 	})
 	return tree.String(), nil

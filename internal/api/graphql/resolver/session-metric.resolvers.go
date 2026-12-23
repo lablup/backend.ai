@@ -9,15 +9,11 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
-	"github.com/lablup/backend.ai/internal/api/sessionmetricapi"
 )
 
 // ScopedSessionMetric is the resolver for the scopedSessionMetric field.
 func (r *queryResolver) ScopedSessionMetric(ctx context.Context, scope gen.SessionMetricScope, input gen.SessionMetricQueryInput) (*gen.SessionMetricResult, error) {
-	sc, err := sessionmetricapi.ScopeIDs{
-		Session: scope.SessionID, Deployment: scope.DeploymentID, User: scope.UserID, Project: scope.ProjectID,
-		Domain: scope.DomainID, Agent: scope.AgentID, ResourceGroup: scope.ResourceGroupID,
-	}.Scope()
+	sc, err := sessionMetricScope(scope)
 	if err != nil {
 		return nil, err
 	}
@@ -35,4 +31,32 @@ func (r *queryResolver) AdminSessionMetric(ctx context.Context, input gen.Sessio
 		return nil, err
 	}
 	return sessionMetricResultNode(res), nil
+}
+
+// ScopedSessionMetricNames is the resolver for the scopedSessionMetricNames field.
+func (r *queryResolver) ScopedSessionMetricNames(ctx context.Context, scope gen.SessionMetricScope, input gen.SessionMetricNamesInput) ([]string, error) {
+	sc, err := sessionMetricScope(scope)
+	if err != nil {
+		return nil, err
+	}
+	return r.SessionMetrics.ScopedNames(ctx, sc, metricValuesInput(input.Start, input.End, input.DataSourceID))
+}
+
+// AdminSessionMetricNames is the resolver for the adminSessionMetricNames field.
+func (r *queryResolver) AdminSessionMetricNames(ctx context.Context, input gen.SessionMetricNamesInput) ([]string, error) {
+	return r.SessionMetrics.AdminNames(ctx, metricValuesInput(input.Start, input.End, input.DataSourceID))
+}
+
+// ScopedSessionMetricLabelValues is the resolver for the scopedSessionMetricLabelValues field.
+func (r *queryResolver) ScopedSessionMetricLabelValues(ctx context.Context, scope gen.SessionMetricScope, input gen.SessionMetricLabelValuesInput) ([]string, error) {
+	sc, err := sessionMetricScope(scope)
+	if err != nil {
+		return nil, err
+	}
+	return r.SessionMetrics.ScopedLabelValues(ctx, sc, input.Label, metricValuesInput(input.Start, input.End, input.DataSourceID))
+}
+
+// AdminSessionMetricLabelValues is the resolver for the adminSessionMetricLabelValues field.
+func (r *queryResolver) AdminSessionMetricLabelValues(ctx context.Context, input gen.SessionMetricLabelValuesInput) ([]string, error) {
+	return r.SessionMetrics.AdminLabelValues(ctx, input.Label, metricValuesInput(input.Start, input.End, input.DataSourceID))
 }

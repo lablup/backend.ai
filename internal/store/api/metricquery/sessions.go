@@ -1,8 +1,7 @@
-package sessionmetricstore
+package metricquerystore
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -12,50 +11,16 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/sessionmetric"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricquery/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/sessionmetric/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// Deps are the objects the app builds once and shares with the other stores.
-type Deps struct {
-	// Pipeline runs the reads; a read needs no Audit and no Positions.
-	Pipeline pipeline.Env
-	// CandidatePage is the sessions one statement reads and one decision takes. Zero means
-	// DefaultCandidatePage.
-	CandidatePage int
-}
-
-// DefaultCandidatePage is the default of Deps.CandidatePage.
-const DefaultCandidatePage = 1000
-
-// Store decides the queries of session metrics. Build it with New.
-type Store struct {
-	env  pipeline.Env
-	q    *sqlgen.Queries
-	page int
-}
-
-// New returns the Store.
-func New(d Deps) (*Store, error) {
-	switch {
-	case d.Pipeline.Pools == nil:
-		return nil, errors.New("session metric store: Pools is required")
-	case d.Pipeline.Gate == nil:
-		return nil, errors.New("session metric store: Gate is required")
-	}
-	if d.CandidatePage <= 0 {
-		d.CandidatePage = DefaultCandidatePage
-	}
-	return &Store{env: d.Pipeline, q: sqlgen.New(), page: d.CandidatePage}, nil
-}
-
-// Authorize decides the query of req for the acting user and returns what it allows.
-func (s *Store) Authorize(ctx context.Context, req sessionmetric.Request) (sessionmetric.Grant, error) {
+// AuthorizeSessions decides the query of session metrics of req for the acting user and returns
+// what it allows.
+func (s *Store) AuthorizeSessions(ctx context.Context, req sessionmetric.Request) (sessionmetric.Grant, error) {
 	switch req.Scope.Kind {
 	case sessionmetric.ScopeSession, sessionmetric.ScopeDeployment:
 		return pipeline.Read(ctx, s.env, entityRead{s: s, req: req})
@@ -109,7 +74,7 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (se
 		})
 	}
 	if err != nil {
-		return sessionmetric.Grant{}, translate(err)
+		return sessionmetric.Grant{}, translate(err, entity.SessionKind{}.Type())
 	}
 	linked := make([]datasourceentity.DataSourceID, len(ids))
 	for i, id := range ids {
@@ -118,10 +83,10 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (se
 	// A deployment with no node in the time of the query (no replica ran, or the kernel rows are
 	// gone) reads the data source of the request.
 	if r.req.Scope.Kind == sessionmetric.ScopeDeployment && len(linked) == 0 {
-		source, err := r.s.chosen(ctx, tx, r.req.DataSource)
+		source, err := r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource))
 		return sessionmetric.Grant{DataSource: source}, err
 	}
-	source, err := r.s.ofNodes(ctx, tx, nodeSources{linked: linked, asked: r.req.DataSource})
+	source, err := r.s.ofNodes(ctx, tx, nodeSources{choice: sessionChoice(r.req.DataSource), linked: linked})
 	return sessionmetric.Grant{DataSource: source}, err
 }
 
@@ -152,7 +117,7 @@ func (r scopeRead) Parents() []scopeParent { return []scopeParent{{id: r.req.Sco
 func (scopeRead) Empty(scopeParent) scopeGrant { return scopeGrant{} }
 
 func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]scopeGrant, error) {
-	source, err := r.s.chosen(ctx, tx, r.req.DataSource)
+	source, err := r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource))
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +142,7 @@ func (r partialRead) Candidates(ctx context.Context, tx pgx.Tx) ([]entity.Runtim
 		size := min(r.s.page, r.req.MaxScanned+1-scanned)
 		got, err := r.page(ctx, tx, cursor, size)
 		if err != nil {
-			return nil, translate(err)
+			return nil, translate(err, entity.SessionKind{}.Type())
 		}
 		if len(got.ids) > 0 {
 			decision, err := r.s.env.Gate.Bulk(ctx, tx, sessionReadOp(), got.ids)
@@ -265,8 +230,12 @@ func (r partialRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Read
 		grant.Sessions[i] = id
 	}
 	var err error
-	grant.DataSource, err = r.s.chosen(ctx, tx, r.req.DataSource)
+	grant.DataSource, err = r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource))
 	return grant, err
+}
+
+func sessionChoice(asked *datasourceentity.DataSourceID) choice {
+	return choice{kind: entity.SessionKind{}.Type(), asked: asked}
 }
 
 // globalRead is the read of the agent, resource group and global scopes. Only an acting user
@@ -285,84 +254,15 @@ func (r globalRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Reada
 		return sessionmetric.Grant{}, sessionmetric.Forbidden()
 	}
 	if r.req.Scope.Kind != sessionmetric.ScopeAgent {
-		source, err := r.s.chosen(ctx, tx, r.req.DataSource)
+		source, err := r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource))
 		return sessionmetric.Grant{DataSource: source}, err
 	}
 	linked, err := r.s.q.AgentSource(ctx, tx, entity.NewID[entity.AgentKind](r.req.Scope.ID))
 	if err != nil {
-		return sessionmetric.Grant{}, translate(err)
+		return sessionmetric.Grant{}, translate(err, entity.SessionKind{}.Type())
 	}
-	source, err := r.s.ofNodes(ctx, tx, nodeSources{linked: linked, asked: r.req.DataSource})
+	source, err := r.s.ofNodes(ctx, tx, nodeSources{choice: sessionChoice(r.req.DataSource), linked: linked})
 	return sessionmetric.Grant{DataSource: source}, err
 }
 
-// nodeSources are the data sources the nodes of a scope are linked to, the nil id for a node
-// with none, and the one the request names.
-type nodeSources struct {
-	linked []datasourceentity.DataSourceID
-	asked  *datasourceentity.DataSourceID
-}
-
-// ofNodes returns the one data source of the nodes of a scope. A scope with no node has the
-// default one.
-func (s *Store) ofNodes(ctx context.Context, tx pgx.Tx, n nodeSources) (datasourceentity.DataSourceID, error) {
-	var none datasourceentity.DataSourceID
-	var found []datasourceentity.DataSourceID
-	unlinked := len(n.linked) == 0
-	for _, id := range n.linked {
-		if id == none {
-			unlinked = true
-			continue
-		}
-		found = append(found, id)
-	}
-	if unlinked {
-		def, err := s.defaultSource(ctx, tx)
-		if err != nil {
-			return none, err
-		}
-		found = append(found, def)
-	}
-	for _, id := range found[1:] {
-		if id != found[0] {
-			return none, sessionmetric.Invalid("the nodes of the scope send to more than one data source: query one node at a time")
-		}
-	}
-	if n.asked != nil && *n.asked != found[0] {
-		return none, sessionmetric.Invalid("the nodes of the scope send to another data source: leave the data source out")
-	}
-	return found[0], nil
-}
-
-// chosen returns the data source of the request, or the default one.
-func (s *Store) chosen(ctx context.Context, tx pgx.Tx, asked *datasourceentity.DataSourceID) (datasourceentity.DataSourceID, error) {
-	if asked == nil {
-		return s.defaultSource(ctx, tx)
-	}
-	ok, err := s.q.MetricSourceExists(ctx, tx, *asked)
-	if err != nil {
-		return *asked, translate(err)
-	}
-	if !ok {
-		return *asked, sessionmetric.DataSourceNotFound()
-	}
-	return *asked, nil
-}
-
-func (s *Store) defaultSource(ctx context.Context, tx pgx.Tx) (datasourceentity.DataSourceID, error) {
-	var none datasourceentity.DataSourceID
-	ids, err := s.q.DefaultSource(ctx, tx)
-	if err != nil {
-		return none, translate(err)
-	}
-	if len(ids) == 0 {
-		return none, metric.NoStore(nil)
-	}
-	return ids[0], nil
-}
-
 func timestamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
-
-func translate(err error) error {
-	return db.TranslateError(err, entity.SessionKind{}.Type(), errcode.Read)
-}

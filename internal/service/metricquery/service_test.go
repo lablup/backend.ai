@@ -1,4 +1,4 @@
-package sessionmetricservice_test
+package metricqueryservice_test
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/sessionmetric"
-	sessionmetricservice "github.com/lablup/backend.ai/internal/service/sessionmetric"
+	metricqueryservice "github.com/lablup/backend.ai/internal/service/metricquery"
 )
 
 type fakeStore struct {
@@ -26,7 +26,7 @@ type fakeStore struct {
 	requests []sessionmetric.Request
 }
 
-func (s *fakeStore) Authorize(_ context.Context, req sessionmetric.Request) (sessionmetric.Grant, error) {
+func (s *fakeStore) AuthorizeSessions(_ context.Context, req sessionmetric.Request) (sessionmetric.Grant, error) {
 	s.requests = append(s.requests, req)
 	return s.grant, nil
 }
@@ -37,6 +37,7 @@ func (s *fakeStore) Connection(context.Context, datasourceentity.DataSourceID) (
 
 type fakeMetrics struct {
 	queries []metric.Query
+	values  []metric.ValuesQuery
 	// answer is what a query returns; nil means a success with no series.
 	answer *metric.Result
 	// block holds a query until the context ends or release is closed.
@@ -64,13 +65,27 @@ func userContext() context.Context {
 	return requestctx.WithActor(context.Background(), requestctx.UserActor(u, u))
 }
 
-func newService(t *testing.T, grant sessionmetric.Grant, m *fakeMetrics, o sessionmetricservice.Options) *sessionmetricservice.Service {
+func newService(t *testing.T, grant sessionmetric.Grant, m *fakeMetrics, o metricqueryservice.Options) *metricqueryservice.Sessions {
 	t.Helper()
-	s, err := sessionmetricservice.New(sessionmetricservice.Deps{Store: &fakeStore{grant: grant}, Sources: &fakeStore{}, Metrics: m}, o)
+	return newSessions(t, &fakeStore{grant: grant}, m, o)
+}
+
+func newSessions(t *testing.T, store *fakeStore, m *fakeMetrics, o metricqueryservice.Options) *metricqueryservice.Sessions {
+	t.Helper()
+	s, err := metricqueryservice.NewSessions(newEngine(t, m, o), store)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
+}
+
+func newEngine(t *testing.T, m *fakeMetrics, o metricqueryservice.Options) *metricqueryservice.Engine {
+	t.Helper()
+	e, err := metricqueryservice.NewEngine(metricqueryservice.EngineDeps{Sources: &fakeStore{}, Metrics: m}, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
 }
 
 const projectID = "0192a000-0000-7000-8000-0000000000aa"
@@ -85,6 +100,11 @@ func sessionB() entity.SessionID {
 
 func projectScope() sessionmetric.Scope {
 	return sessionmetric.Scope{Kind: sessionmetric.ScopeProject, ID: uuid.MustParse(projectID)}
+}
+
+func (m *fakeMetrics) LabelValues(_ context.Context, _ datasource.Connection, q metric.ValuesQuery) ([]string, error) {
+	m.values = append(m.values, q)
+	return []string{"a"}, nil
 }
 
 // selectors returns the matchers of every series selector of the query.
@@ -121,7 +141,7 @@ func TestEverySelectorGetsTheCondition(t *testing.T) {
 	}
 	for expr, n := range queries {
 		m := &fakeMetrics{}
-		s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{})
+		s := newService(t, sessionmetric.Grant{}, m, metricqueryservice.Options{})
 		if _, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: expr}); err != nil {
 			t.Fatalf("%s: %v", expr, err)
 		}
@@ -141,7 +161,7 @@ func TestPartialGrantReadsTheSessionIDs(t *testing.T) {
 	grant := sessionmetric.Grant{Partial: true, Sessions: []entity.SessionID{sessionA(), sessionB()}}
 	ids := `backendai_session_id=~"` + sessionA().UUID().String() + "|" + sessionB().UUID().String() + `"`
 	m := &fakeMetrics{}
-	s := newService(t, grant, m, sessionmetricservice.Options{})
+	s := newService(t, grant, m, metricqueryservice.Options{})
 	narrowed := `up{backendai_session_id="` + sessionA().UUID().String() + `"}`
 	for _, expr := range []string{`up`, narrowed} {
 		if _, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: expr}); err != nil {
@@ -167,7 +187,7 @@ func TestPartialGrantReadsTheSessionIDs(t *testing.T) {
 	wantKind(t, err, errcode.InvalidInput)
 	m.queries = m.queries[:2]
 
-	over := newService(t, grant, m, sessionmetricservice.Options{MaxSessions: 1})
+	over := newService(t, grant, m, metricqueryservice.Options{MaxSessions: 1})
 	_, err = over.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`})
 	wantKind(t, err, errcode.InvalidInput)
 	if len(m.queries) != 2 {
@@ -179,7 +199,7 @@ func TestNodeScopesLeaveOutNodeSeries(t *testing.T) {
 	want := `backendai_session_id!=""`
 	for _, kind := range []sessionmetric.ScopeKind{sessionmetric.ScopeAgent, sessionmetric.ScopeResourceGroup, sessionmetric.ScopeGlobal} {
 		m := &fakeMetrics{}
-		s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{})
+		s := newService(t, sessionmetric.Grant{}, m, metricqueryservice.Options{})
 		var err error
 		if kind == sessionmetric.ScopeGlobal {
 			_, err = s.AdminQuery(userContext(), sessionmetric.Input{Query: `up`})
@@ -191,7 +211,7 @@ func TestNodeScopesLeaveOutNodeSeries(t *testing.T) {
 		}
 	}
 	m := &fakeMetrics{}
-	s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{})
+	s := newService(t, sessionmetric.Grant{}, m, metricqueryservice.Options{})
 	if _, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`}); err != nil || strings.Contains(m.queries[0].Expr, want) {
 		t.Fatalf("project scope: %v %+v", err, m.queries)
 	}
@@ -227,7 +247,7 @@ func TestRefusedQueries(t *testing.T) {
 		{Query: `up[5m] smoothed`},
 		{Query: `up{`},
 		{Query: ``},
-		{Query: strings.Repeat("u", sessionmetricservice.DefaultMaxQueryBytes+1)},
+		{Query: strings.Repeat("u", metricqueryservice.DefaultMaxQueryBytes+1)},
 		{Query: `rate(up[32d])`},
 		{Query: `max_over_time(rate(up[20d])[20d:1h])`},
 		{Query: `max_over_time(up[1d:1s])`},
@@ -241,7 +261,7 @@ func TestRefusedQueries(t *testing.T) {
 		{Query: `up`, Range: rng(time.Hour, "1m"), Time: &now},
 	}
 	m := &fakeMetrics{}
-	s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{})
+	s := newService(t, sessionmetric.Grant{}, m, metricqueryservice.Options{})
 	for _, in := range tests {
 		_, err := s.ScopedQuery(userContext(), projectScope(), in)
 		if got, ok := errcode.KindOf(err); !ok || got != errcode.InvalidInput {
@@ -255,12 +275,12 @@ func TestRefusedQueries(t *testing.T) {
 
 func TestTimeLimitAndConcurrency(t *testing.T) {
 	slow := &fakeMetrics{block: make(chan struct{}, 1), release: make(chan struct{})}
-	s := newService(t, sessionmetric.Grant{}, slow, sessionmetricservice.Options{Timeout: time.Millisecond})
+	s := newService(t, sessionmetric.Grant{}, slow, metricqueryservice.Options{Timeout: time.Millisecond})
 	_, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`})
 	wantKind(t, err, errcode.InvalidInput)
 
 	held := &fakeMetrics{block: make(chan struct{}), release: make(chan struct{})}
-	s = newService(t, sessionmetric.Grant{}, held, sessionmetricservice.Options{MaxConcurrent: 1})
+	s = newService(t, sessionmetric.Grant{}, held, metricqueryservice.Options{MaxConcurrent: 1})
 	first := make(chan error)
 	go func() {
 		_, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`})
@@ -279,7 +299,7 @@ func TestTimeLimitAndConcurrency(t *testing.T) {
 // scope takes no other session.
 func TestSessionLabelBesideTheCondition(t *testing.T) {
 	m := &fakeMetrics{}
-	s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{})
+	s := newService(t, sessionmetric.Grant{}, m, metricqueryservice.Options{})
 	in := sessionmetric.Input{Query: `up{backendai_session_id="x"}`}
 	if _, err := s.AdminQuery(userContext(), in); err != nil {
 		t.Fatal(err)
@@ -293,7 +313,7 @@ func TestSessionLabelBesideTheCondition(t *testing.T) {
 
 func TestTheRewrittenQueryHasALimit(t *testing.T) {
 	m := &fakeMetrics{}
-	s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{MaxRewrittenBytes: 100})
+	s := newService(t, sessionmetric.Grant{}, m, metricqueryservice.Options{MaxRewrittenBytes: 100})
 	if _, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`}); err != nil {
 		t.Fatal(err)
 	}
@@ -328,10 +348,7 @@ func TestTheTimeTheQueryReads(t *testing.T) {
 	}
 	for _, tt := range tests {
 		store := &fakeStore{}
-		s, err := sessionmetricservice.New(sessionmetricservice.Deps{Store: store, Sources: store, Metrics: &fakeMetrics{}}, sessionmetricservice.Options{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := newSessions(t, store, &fakeMetrics{}, metricqueryservice.Options{})
 		in := sessionmetric.Input{Query: tt.expr, Time: &at}
 		if tt.ranged {
 			in = sessionmetric.Input{Query: tt.expr, Range: &metric.TimeRange{Start: start, End: at, Step: "1m"}}
@@ -350,7 +367,7 @@ func TestTheTimeTheQueryReads(t *testing.T) {
 func TestNoReadableSessionQueriesTheStore(t *testing.T) {
 	answer := metric.Result{Status: "success", ResultType: "vector", Result: []metric.Series{{Values: []metric.Point{{Timestamp: 1, Value: "0"}}}}}
 	m := &fakeMetrics{answer: &answer}
-	s := newService(t, sessionmetric.Grant{Partial: true}, m, sessionmetricservice.Options{})
+	s := newService(t, sessionmetric.Grant{Partial: true}, m, metricqueryservice.Options{})
 	matchers := `backendai_project_id="` + projectID + `",backendai_session_id=~"` + uuid.Nil.String() + `"`
 	tests := []struct{ expr, want string }{
 		{`sum(up) or vector(0)`, `sum(up{` + matchers + `}) or vector(0)`},
@@ -369,7 +386,7 @@ func TestNoReadableSessionQueriesTheStore(t *testing.T) {
 
 func TestTimesTheDatabaseCannotTakeAreRefused(t *testing.T) {
 	m := &fakeMetrics{}
-	s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{})
+	s := newService(t, sessionmetric.Grant{}, m, metricqueryservice.Options{})
 	far := time.Date(9999, 12, 31, 23, 0, 0, 0, time.UTC)
 	for _, in := range []sessionmetric.Input{
 		{Query: `up @ 1000000000000000`},

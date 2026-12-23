@@ -260,6 +260,125 @@ func (ec *executionContext) fieldContext_SessionMetricValue_value(_ context.Cont
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputSessionMetricLabelValuesInput(ctx context.Context, obj any) (SessionMetricLabelValuesInput, error) {
+	var it SessionMetricLabelValuesInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"label", "start", "end", "dataSourceId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "label":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("label"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Label = data
+		case "start":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("start"))
+			data, err := ec.unmarshalODateTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Start = data
+		case "end":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("end"))
+			data, err := ec.unmarshalODateTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.End = data
+		case "dataSourceId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("dataSourceId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DataSourceID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSessionMetricLabelValuesInput unmarshals raw into the SessionMetricLabelValuesInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSessionMetricLabelValuesInput(ctx context.Context, raw any) (SessionMetricLabelValuesInput, error) {
+	var out SessionMetricLabelValuesInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SessionMetricLabelValuesInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputSessionMetricNamesInput(ctx context.Context, obj any) (SessionMetricNamesInput, error) {
+	var it SessionMetricNamesInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"start", "end", "dataSourceId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "start":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("start"))
+			data, err := ec.unmarshalODateTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Start = data
+		case "end":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("end"))
+			data, err := ec.unmarshalODateTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.End = data
+		case "dataSourceId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("dataSourceId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DataSourceID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSessionMetricNamesInput unmarshals raw into the SessionMetricNamesInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSessionMetricNamesInput(ctx context.Context, raw any) (SessionMetricNamesInput, error) {
+	var out SessionMetricNamesInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SessionMetricNamesInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputSessionMetricQueryInput(ctx context.Context, obj any) (SessionMetricQueryInput, error) {
 	var it SessionMetricQueryInput
 	if obj == nil {
@@ -654,6 +773,16 @@ func (ec *executionContext) marshalNSessionMetricLabel2ᚖgithubᚗcomᚋlablup�
 		return graphql.Null
 	}
 	return ec._SessionMetricLabel(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNSessionMetricLabelValuesInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionMetricLabelValuesInput(ctx context.Context, v any) (SessionMetricLabelValuesInput, error) {
+	res, err := ec.unmarshalInputSessionMetricLabelValuesInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNSessionMetricNamesInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionMetricNamesInput(ctx context.Context, v any) (SessionMetricNamesInput, error) {
+	res, err := ec.unmarshalInputSessionMetricNamesInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNSessionMetricQueryInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionMetricQueryInput(ctx context.Context, v any) (SessionMetricQueryInput, error) {

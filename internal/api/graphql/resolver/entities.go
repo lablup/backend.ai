@@ -6,6 +6,7 @@ import "github.com/vikstrous/dataloadgen"
 // of its entity (<entity>.go): a moved entity adds its Ops fields and node loaders there, so
 // this list does not change. The domain and the history keep their fields in Resolver.
 type entityResolvers struct {
+	agentMetricResolvers
 	agentResourceResolvers
 	agentResolvers
 	appConfigAllowListItemResolvers
@@ -86,6 +87,7 @@ type entityResolvers struct {
 func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	e.agentResourceResolvers.addNodeLoaders(r, opts, nodes)
 	e.agentResolvers.addNodeLoaders(r, opts, nodes)
+	e.agentMetricResolvers.addNodeLoaders(r, opts, nodes)
 	e.appConfigAllowListItemResolvers.addNodeLoaders(r, opts, nodes)
 	e.appConfigDefinitionResolvers.addNodeLoaders(r, opts, nodes)
 	e.appConfigFragmentResolvers.addNodeLoaders(r, opts, nodes)

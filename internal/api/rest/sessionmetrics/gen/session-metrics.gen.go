@@ -52,6 +52,39 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// ScopedSessionMetricLabelValuesInput A list of the values of one label of session metrics in one scope.
+type ScopedSessionMetricLabelValuesInput struct {
+	// DataSourceId The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
+
+	// End End of the time the series are read in. Now when left out.
+	End *time.Time `json:"end,omitempty"`
+
+	// Label The label: `container_metric_name` or `value_type`.
+	Label string `json:"label" validate:"min=1,max=64"`
+
+	// Scope The scope a query reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
+	Scope *SessionMetricScope `json:"scope" validate:"required"`
+
+	// Start Start of the time the series are read in. One hour before `end` when left out.
+	Start *time.Time `json:"start,omitempty"`
+}
+
+// ScopedSessionMetricNamesInput The time and the data source of a list of the metric names of session metrics in one scope.
+type ScopedSessionMetricNamesInput struct {
+	// DataSourceId The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
+
+	// End End of the time the series are read in. Now when left out.
+	End *time.Time `json:"end,omitempty"`
+
+	// Scope The scope a query reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
+	Scope *SessionMetricScope `json:"scope" validate:"required"`
+
+	// Start Start of the time the series are read in. One hour before `end` when left out.
+	Start *time.Time `json:"start,omitempty"`
+}
+
 // ScopedSessionMetricQueryInput A PromQL query of session metrics over one scope.
 type ScopedSessionMetricQueryInput struct {
 	// DataSourceId The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
@@ -77,6 +110,45 @@ type SessionMetricLabel struct {
 
 	// Value Value of the label.
 	Value string `json:"value"`
+}
+
+// SessionMetricLabelValues Values of one label of session metrics.
+type SessionMetricLabelValues struct {
+	// Values Values of one label of session metrics.
+	Values []string `json:"values"`
+}
+
+// SessionMetricLabelValuesInput A list of the values of one label of session metrics over the whole system.
+type SessionMetricLabelValuesInput struct {
+	// DataSourceId The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
+
+	// End End of the time the series are read in. Now when left out.
+	End *time.Time `json:"end,omitempty"`
+
+	// Label The label: `container_metric_name` or `value_type`.
+	Label string `json:"label" validate:"min=1,max=64"`
+
+	// Start Start of the time the series are read in. One hour before `end` when left out.
+	Start *time.Time `json:"start,omitempty"`
+}
+
+// SessionMetricNames Metric names of session metrics.
+type SessionMetricNames struct {
+	// Names Metric names of session metrics.
+	Names []string `json:"names"`
+}
+
+// SessionMetricNamesInput The time and the data source of a list of the metric names of session metrics over the whole system.
+type SessionMetricNamesInput struct {
+	// DataSourceId The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
+
+	// End End of the time the series are read in. Now when left out.
+	End *time.Time `json:"end,omitempty"`
+
+	// Start Start of the time the series are read in. One hour before `end` when left out.
+	Start *time.Time `json:"start,omitempty"`
 }
 
 // SessionMetricQueryInput A PromQL query of session metrics. With `time_range` it is a range query, and without it a query at `time`, or now.
@@ -160,17 +232,41 @@ type SessionMetricValue struct {
 	Value string `json:"value"`
 }
 
+// AdminListSessionMetricLabelValuesJSONRequestBody defines body for AdminListSessionMetricLabelValues for application/json ContentType.
+type AdminListSessionMetricLabelValuesJSONRequestBody = SessionMetricLabelValuesInput
+
+// AdminListSessionMetricNamesJSONRequestBody defines body for AdminListSessionMetricNames for application/json ContentType.
+type AdminListSessionMetricNamesJSONRequestBody = SessionMetricNamesInput
+
 // AdminQuerySessionMetricJSONRequestBody defines body for AdminQuerySessionMetric for application/json ContentType.
 type AdminQuerySessionMetricJSONRequestBody = SessionMetricQueryInput
+
+// ScopedListSessionMetricLabelValuesJSONRequestBody defines body for ScopedListSessionMetricLabelValues for application/json ContentType.
+type ScopedListSessionMetricLabelValuesJSONRequestBody = ScopedSessionMetricLabelValuesInput
+
+// ScopedListSessionMetricNamesJSONRequestBody defines body for ScopedListSessionMetricNames for application/json ContentType.
+type ScopedListSessionMetricNamesJSONRequestBody = ScopedSessionMetricNamesInput
 
 // ScopedQuerySessionMetricJSONRequestBody defines body for ScopedQuerySessionMetric for application/json ContentType.
 type ScopedQuerySessionMetricJSONRequestBody = ScopedSessionMetricQueryInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// AdminListSessionMetricLabelValues List the values of one label of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+	// (POST /v2/session-metrics/label-values)
+	AdminListSessionMetricLabelValues(w http.ResponseWriter, r *http.Request)
+	// AdminListSessionMetricNames List the metric names of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+	// (POST /v2/session-metrics/names)
+	AdminListSessionMetricNames(w http.ResponseWriter, r *http.Request)
 	// AdminQuerySessionMetric Query session metrics with PromQL over the whole system (a superadmin or a monitor).
 	// (POST /v2/session-metrics/query)
 	AdminQuerySessionMetric(w http.ResponseWriter, r *http.Request)
+	// ScopedListSessionMetricLabelValues List the values of one label of session metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+	// (POST /v2/session-metrics/scoped/label-values)
+	ScopedListSessionMetricLabelValues(w http.ResponseWriter, r *http.Request)
+	// ScopedListSessionMetricNames List the metric names of session metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+	// (POST /v2/session-metrics/scoped/names)
+	ScopedListSessionMetricNames(w http.ResponseWriter, r *http.Request)
 	// ScopedQuerySessionMetric Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector.
 	// (POST /v2/session-metrics/scoped/query)
 	ScopedQuerySessionMetric(w http.ResponseWriter, r *http.Request)
@@ -185,11 +281,67 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// AdminListSessionMetricLabelValues operation middleware
+func (siw *ServerInterfaceWrapper) AdminListSessionMetricLabelValues(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListSessionMetricLabelValues(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListSessionMetricNames operation middleware
+func (siw *ServerInterfaceWrapper) AdminListSessionMetricNames(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListSessionMetricNames(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdminQuerySessionMetric operation middleware
 func (siw *ServerInterfaceWrapper) AdminQuerySessionMetric(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminQuerySessionMetric(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScopedListSessionMetricLabelValues operation middleware
+func (siw *ServerInterfaceWrapper) ScopedListSessionMetricLabelValues(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScopedListSessionMetricLabelValues(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScopedListSessionMetricNames operation middleware
+func (siw *ServerInterfaceWrapper) ScopedListSessionMetricNames(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScopedListSessionMetricNames(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -333,10 +485,226 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-metrics/label-values", wrapper.AdminListSessionMetricLabelValues)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-metrics/names", wrapper.AdminListSessionMetricNames)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-metrics/query", wrapper.AdminQuerySessionMetric)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-metrics/scoped/label-values", wrapper.ScopedListSessionMetricLabelValues)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-metrics/scoped/names", wrapper.ScopedListSessionMetricNames)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/session-metrics/scoped/query", wrapper.ScopedQuerySessionMetric)
 
 	return m
+}
+
+type AdminListSessionMetricLabelValuesRequestObject struct {
+	Body *AdminListSessionMetricLabelValuesJSONRequestBody
+}
+
+type AdminListSessionMetricLabelValuesResponseObject interface {
+	VisitAdminListSessionMetricLabelValuesResponse(w http.ResponseWriter) error
+}
+
+type AdminListSessionMetricLabelValues200JSONResponse SessionMetricLabelValues
+
+func (response AdminListSessionMetricLabelValues200JSONResponse) VisitAdminListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricLabelValues400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricLabelValues400ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricLabelValues403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricLabelValues403ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricLabelValues404ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricLabelValues404ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricLabelValues429ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricLabelValues429ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricLabelValues502ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricLabelValues502ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricLabelValues503ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricLabelValues503ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricNamesRequestObject struct {
+	Body *AdminListSessionMetricNamesJSONRequestBody
+}
+
+type AdminListSessionMetricNamesResponseObject interface {
+	VisitAdminListSessionMetricNamesResponse(w http.ResponseWriter) error
+}
+
+type AdminListSessionMetricNames200JSONResponse SessionMetricNames
+
+func (response AdminListSessionMetricNames200JSONResponse) VisitAdminListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricNames400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricNames400ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricNames403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricNames403ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricNames404ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricNames404ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricNames429ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricNames429ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricNames502ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricNames502ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSessionMetricNames503ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminListSessionMetricNames503ApplicationProblemPlusJSONResponse) VisitAdminListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type AdminQuerySessionMetricRequestObject struct {
@@ -434,6 +802,218 @@ func (response AdminQuerySessionMetric502ApplicationProblemPlusJSONResponse) Vis
 type AdminQuerySessionMetric503ApplicationProblemPlusJSONResponse Problem
 
 func (response AdminQuerySessionMetric503ApplicationProblemPlusJSONResponse) VisitAdminQuerySessionMetricResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricLabelValuesRequestObject struct {
+	Body *ScopedListSessionMetricLabelValuesJSONRequestBody
+}
+
+type ScopedListSessionMetricLabelValuesResponseObject interface {
+	VisitScopedListSessionMetricLabelValuesResponse(w http.ResponseWriter) error
+}
+
+type ScopedListSessionMetricLabelValues200JSONResponse SessionMetricLabelValues
+
+func (response ScopedListSessionMetricLabelValues200JSONResponse) VisitScopedListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricLabelValues400ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricLabelValues400ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricLabelValues403ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricLabelValues403ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricLabelValues404ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricLabelValues404ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricLabelValues429ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricLabelValues429ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricLabelValues502ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricLabelValues502ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricLabelValues503ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricLabelValues503ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricLabelValuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricNamesRequestObject struct {
+	Body *ScopedListSessionMetricNamesJSONRequestBody
+}
+
+type ScopedListSessionMetricNamesResponseObject interface {
+	VisitScopedListSessionMetricNamesResponse(w http.ResponseWriter) error
+}
+
+type ScopedListSessionMetricNames200JSONResponse SessionMetricNames
+
+func (response ScopedListSessionMetricNames200JSONResponse) VisitScopedListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricNames400ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricNames400ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricNames403ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricNames403ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricNames404ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricNames404ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricNames429ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricNames429ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricNames502ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricNames502ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedListSessionMetricNames503ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedListSessionMetricNames503ApplicationProblemPlusJSONResponse) VisitScopedListSessionMetricNamesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -553,9 +1133,21 @@ func (response ScopedQuerySessionMetric503ApplicationProblemPlusJSONResponse) Vi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// AdminListSessionMetricLabelValues List the values of one label of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+	// (POST /v2/session-metrics/label-values)
+	AdminListSessionMetricLabelValues(ctx context.Context, request AdminListSessionMetricLabelValuesRequestObject) (AdminListSessionMetricLabelValuesResponseObject, error)
+	// AdminListSessionMetricNames List the metric names of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+	// (POST /v2/session-metrics/names)
+	AdminListSessionMetricNames(ctx context.Context, request AdminListSessionMetricNamesRequestObject) (AdminListSessionMetricNamesResponseObject, error)
 	// AdminQuerySessionMetric Query session metrics with PromQL over the whole system (a superadmin or a monitor).
 	// (POST /v2/session-metrics/query)
 	AdminQuerySessionMetric(ctx context.Context, request AdminQuerySessionMetricRequestObject) (AdminQuerySessionMetricResponseObject, error)
+	// ScopedListSessionMetricLabelValues List the values of one label of session metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+	// (POST /v2/session-metrics/scoped/label-values)
+	ScopedListSessionMetricLabelValues(ctx context.Context, request ScopedListSessionMetricLabelValuesRequestObject) (ScopedListSessionMetricLabelValuesResponseObject, error)
+	// ScopedListSessionMetricNames List the metric names of session metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+	// (POST /v2/session-metrics/scoped/names)
+	ScopedListSessionMetricNames(ctx context.Context, request ScopedListSessionMetricNamesRequestObject) (ScopedListSessionMetricNamesResponseObject, error)
 	// ScopedQuerySessionMetric Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector.
 	// (POST /v2/session-metrics/scoped/query)
 	ScopedQuerySessionMetric(ctx context.Context, request ScopedQuerySessionMetricRequestObject) (ScopedQuerySessionMetricResponseObject, error)
@@ -603,6 +1195,68 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// AdminListSessionMetricLabelValues operation middleware
+func (sh *strictHandler) AdminListSessionMetricLabelValues(w http.ResponseWriter, r *http.Request) {
+	var request AdminListSessionMetricLabelValuesRequestObject
+
+	var body AdminListSessionMetricLabelValuesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminListSessionMetricLabelValues(ctx, request.(AdminListSessionMetricLabelValuesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListSessionMetricLabelValues")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListSessionMetricLabelValuesResponseObject); ok {
+		if err := validResponse.VisitAdminListSessionMetricLabelValuesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListSessionMetricNames operation middleware
+func (sh *strictHandler) AdminListSessionMetricNames(w http.ResponseWriter, r *http.Request) {
+	var request AdminListSessionMetricNamesRequestObject
+
+	var body AdminListSessionMetricNamesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminListSessionMetricNames(ctx, request.(AdminListSessionMetricNamesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListSessionMetricNames")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListSessionMetricNamesResponseObject); ok {
+		if err := validResponse.VisitAdminListSessionMetricNamesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdminQuerySessionMetric operation middleware
 func (sh *strictHandler) AdminQuerySessionMetric(w http.ResponseWriter, r *http.Request) {
 	var request AdminQuerySessionMetricRequestObject
@@ -627,6 +1281,68 @@ func (sh *strictHandler) AdminQuerySessionMetric(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminQuerySessionMetricResponseObject); ok {
 		if err := validResponse.VisitAdminQuerySessionMetricResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScopedListSessionMetricLabelValues operation middleware
+func (sh *strictHandler) ScopedListSessionMetricLabelValues(w http.ResponseWriter, r *http.Request) {
+	var request ScopedListSessionMetricLabelValuesRequestObject
+
+	var body ScopedListSessionMetricLabelValuesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScopedListSessionMetricLabelValues(ctx, request.(ScopedListSessionMetricLabelValuesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScopedListSessionMetricLabelValues")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScopedListSessionMetricLabelValuesResponseObject); ok {
+		if err := validResponse.VisitScopedListSessionMetricLabelValuesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScopedListSessionMetricNames operation middleware
+func (sh *strictHandler) ScopedListSessionMetricNames(w http.ResponseWriter, r *http.Request) {
+	var request ScopedListSessionMetricNamesRequestObject
+
+	var body ScopedListSessionMetricNamesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScopedListSessionMetricNames(ctx, request.(ScopedListSessionMetricNamesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScopedListSessionMetricNames")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScopedListSessionMetricNamesResponseObject); ok {
+		if err := validResponse.VisitScopedListSessionMetricNamesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
