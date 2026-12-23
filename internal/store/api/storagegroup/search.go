@@ -3,10 +3,8 @@ package storagegroupstore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/storagegroup"
@@ -29,69 +27,21 @@ func (s *Store) searchQuery(in storagegroup.SearchInput) (search.Query, error) {
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: s.filters.Cond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
-// filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f storagegroup.Filter) search.Cond {
-	var cs []search.Cond
-	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.StorageGroupsID, *f.EntityID))
+// newFilters declares the column of each field of the filter.
+func newFilters() search.FilterSpec[storagegroup.Filter] {
+	type F = storagegroup.Filter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(schema.StorageGroupsID, func(f F) *query.UUIDFilter { return f.EntityID }),
+			search.StringField(schema.StorageGroupsName, func(f F) *query.StringFilter { return f.Name }),
+			search.TimeField(schema.StorageGroupsCreatedAt, func(f F) *query.TimeFilter { return f.CreatedAt }),
+			search.LabelsField(storagegroup.Type(), func(f F) *query.EntityLabelRelationFilter { return f.Labels }),
+		},
+		Nested: func(f F) search.Nested[F] { return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not} },
 	}
-	if f.Name != nil {
-		cs = append(cs, search.Match(schema.StorageGroupsName, *f.Name))
-	}
-	if f.CreatedAt != nil {
-		cs = append(cs, search.Time(schema.StorageGroupsCreatedAt, *f.CreatedAt))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(storagegroup.Type(), *f.Labels))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
-	}
-	return search.And(cs...)
-}
-
-func filterConds(fs []storagegroup.Filter) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = filterCond(f)
-	}
-	return out
-}
-
-// uuidCond turns a UUID filter on the id column into a condition.
-func uuidCond(col schema.Col[entity.StorageGroupID], f query.UUIDFilter) search.Cond {
-	id := entity.NewID[entity.StorageGroupKind]
-	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, search.Eq(col, id(*f.Equals)))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, id(*f.NotEquals))))
-	}
-	if f.In != nil {
-		cs = append(cs, search.Or(uuidConds(col, f.In)...))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn)...)))
-	}
-	return search.And(cs...)
-}
-
-func uuidConds(col schema.Col[entity.StorageGroupID], ids []uuid.UUID) []search.Cond {
-	out := make([]search.Cond, len(ids))
-	for i, id := range ids {
-		out[i] = search.Eq(col, entity.NewID[entity.StorageGroupKind](id))
-	}
-	return out
 }
 
 // GlobalAggregate counts the storage groups of the whole table that match the filter (a
@@ -114,7 +64,7 @@ func (aggregateRead) Requirement() rbac.Requirement {
 func (aggregateRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.AggregateResult, error) {
-	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{Where: filterCond(r.in.Filter)})
+	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{Where: r.s.filters.Cond(r.in.Filter)})
 }
 
 // searchColumns are the columns scanner reads, in order.
