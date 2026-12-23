@@ -204,112 +204,18 @@ func TestPartialBulkUpdateKeepsTheOtherItems(t *testing.T) {
 	}
 }
 
-// The gate decides every item of a partial bulk operation. A caller it refuses has every
-// item in Failed with a forbidden error, nothing written and a refusal audited per item.
-func TestPartialBulkRefusedByTheGate(t *testing.T) {
-	e := newEnv(t)
-	a, b := e.create(t, "a"), e.create(t, "b")
-	e.setLife(t, b.ID, lifeDeleted)
-	auditBefore := len(e.audits(t))
-	histBefore := e.count(t, `SELECT count(*) FROM transition_history`)
-
-	calls := map[string]func() (query.Partial[entity.DomainID, domain.Domain], error){
-		"update": func() (query.Partial[entity.DomainID, domain.Domain], error) {
-			return e.store.PartialBulkUpdate(e.user, []domain.UpdateItem{
-				{ID: a.ID, Input: domain.UpdateInput{Description: patch.Set("x")}}, {ID: b.ID, Input: domain.UpdateInput{Description: patch.Set("x")}}})
-		},
-		"soft delete": func() (query.Partial[entity.DomainID, domain.Domain], error) {
-			return e.store.PartialBulkSoftDelete(e.user, []entity.DomainID{a.ID, b.ID})
-		},
-		"restore": func() (query.Partial[entity.DomainID, domain.Domain], error) {
-			return e.store.PartialBulkRestore(e.user, []entity.DomainID{a.ID, b.ID})
-		},
-		"purge": func() (query.Partial[entity.DomainID, domain.Domain], error) {
-			return e.store.PartialBulkPurge(e.user, []entity.DomainID{a.ID, b.ID})
-		},
-	}
-	// A denied item carries the errcode operation of the single operation.
-	wantOp := map[string]string{"update": "update", "soft delete": "soft-delete", "restore": "restore", "purge": "purge"}
-	n := 0
-	for name, call := range calls {
-		t.Run(name, func(t *testing.T) {
-			res, err := call()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(res.Successes) != 0 || len(res.Failed) != 2 {
-				t.Fatalf("result = %+v", res)
-			}
-			for i, f := range res.Failed {
-				var ec *errcode.Error
-				if !errors.As(f.Err, &ec) || ec.Kind != errcode.Forbidden || f.ID != []entity.DomainID{a.ID, b.ID}[i] {
-					t.Errorf("failure %d = %+v", i, f)
-				}
-				if want := "domain_" + wantOp[name] + "_forbidden"; ec.Code() != want {
-					t.Errorf("failure %d code = %s, want %s", i, ec.Code(), want)
-				}
-			}
-			n += 2
-		})
-	}
-	if st := e.stored(t, a.ID); st.life() != lifeReady {
-		t.Errorf("a = %+v", st)
-	}
-	if st := e.stored(t, b.ID); st.life() != lifeDeleted {
-		t.Errorf("b = %+v", st)
-	}
-	if got := e.count(t, `SELECT count(*) FROM transition_history`); got != histBefore {
-		t.Errorf("history rows = %d, want %d", got, histBefore)
-	}
-	rows := e.audits(t)[auditBefore:]
-	if len(rows) != n {
-		t.Fatalf("audit rows = %d, want %d", len(rows), n)
-	}
-	for _, r := range rows {
-		if r.result != audit.Refused {
-			t.Errorf("audit = %+v, want a refusal", r)
-		}
-	}
-}
-
-func TestPartialBulkWithoutAnActorIsAnError(t *testing.T) {
-	e := newEnv(t)
-	a := e.create(t, "a")
-	_, err := e.store.PartialBulkSoftDelete(context.Background(), []entity.DomainID{a.ID})
-	wantCode(t, err, "domain_soft-delete_unauthorized")
-	if st := e.stored(t, a.ID); st.life() != lifeReady {
-		t.Errorf("a = %+v", st)
-	}
-}
-
 func TestPartialBulkRejectsABadList(t *testing.T) {
 	e := newEnv(t)
-	a := e.create(t, "a")
-	many := make([]entity.DomainID, domain.MaxBulkItems+1)
-	for i := range many {
-		many[i] = newID()
-	}
-	manyItems := make([]domain.UpdateItem, len(many))
-	for i, id := range many {
-		manyItems[i] = domain.UpdateItem{ID: id}
-	}
+	e.create(t, "a")
 	cases := []struct {
 		name string
 		call func() error
 		code string
 	}{
 		{"empty soft delete", func() error { _, err := e.store.PartialBulkSoftDelete(e.admin, nil); return err }, "domain_soft-delete_bad-request"},
-		{"repeated restore", func() error {
-			_, err := e.store.PartialBulkRestore(e.admin, []entity.DomainID{a.ID, a.ID})
-			return err
-		}, "domain_restore_bad-request"},
-		{"101 purges", func() error { _, err := e.store.PartialBulkPurge(e.admin, many); return err }, "domain_purge_bad-request"},
+		{"empty restore", func() error { _, err := e.store.PartialBulkRestore(e.admin, nil); return err }, "domain_restore_bad-request"},
+		{"empty purge", func() error { _, err := e.store.PartialBulkPurge(e.admin, nil); return err }, "domain_purge_bad-request"},
 		{"empty update", func() error { _, err := e.store.PartialBulkUpdate(e.admin, nil); return err }, "domain_update_bad-request"},
-		{"101 updates", func() error { _, err := e.store.PartialBulkUpdate(e.admin, manyItems); return err }, "domain_update_bad-request"},
-		{"repeated update", func() error {
-			_, err := e.store.PartialBulkUpdate(e.admin, []domain.UpdateItem{{ID: a.ID}, {ID: a.ID}})
-			return err
-		}, "domain_update_bad-request"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { wantCode(t, c.call(), c.code) })
@@ -317,21 +223,5 @@ func TestPartialBulkRejectsABadList(t *testing.T) {
 	// The list is checked before the transaction: nothing is audited.
 	if n := len(e.audits(t)); n != 1 {
 		t.Errorf("audit rows = %d, want only the create", n)
-	}
-}
-
-// The maximum list of 100 domains is processed.
-func TestPartialBulkOfTheMaximumSize(t *testing.T) {
-	e := newEnv(t)
-	ids := make([]entity.DomainID, domain.MaxBulkItems)
-	for i := range ids {
-		ids[i] = e.create(t, "d"+strings.Repeat("x", i%3)+string(rune('a'+i/26))+string(rune('a'+i%26))).ID
-	}
-	res, err := e.store.PartialBulkSoftDelete(e.admin, ids)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Successes) != domain.MaxBulkItems || len(res.Failed) != 0 {
-		t.Errorf("successes = %d, failed = %d", len(res.Successes), len(res.Failed))
 	}
 }

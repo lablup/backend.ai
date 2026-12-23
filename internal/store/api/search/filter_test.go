@@ -108,6 +108,39 @@ func TestFilterSpecUnsetAndEmpty(t *testing.T) {
 	}
 }
 
+func TestNullableStringField(t *testing.T) {
+	spec := search.FilterSpec[itemFilter]{Fields: []search.Field[itemFilter]{
+		search.NullableStringField(colNote, func(f itemFilter) *query.StringFilter { return f.Name }),
+	}}
+	x := "x"
+	const note = `"search_items"."note"`
+	cases := []struct {
+		name string
+		f    itemFilter
+		sql  string
+		args []any
+	}{
+		{"equals leaves the NULL rows out", itemFilter{Name: &query.StringFilter{Equals: &x}}, "(" + note + " = $1)", []any{x}},
+		{"not equals matches the NULL rows", itemFilter{Name: &query.StringFilter{NotEquals: &x}},
+			"(" + note + " IS NULL OR NOT ((" + note + " = $1)))", []any{x}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sql, args := whereSQL(t, spec.Cond(c.f))
+			if sql != c.sql || !reflect.DeepEqual(args, c.args) {
+				t.Errorf("WHERE %s %v\nwant %s %v", sql, args, c.sql, c.args)
+			}
+		})
+	}
+	if !spec.Cond(itemFilter{}).IsZero() {
+		t.Error("an unset field makes a condition")
+	}
+	_, err := newSpec(t).Statement(search.Query{Columns: itemColumns(), Where: spec.Cond(itemFilter{Name: &query.StringFilter{}})})
+	if !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("empty filter: %v, want InvalidInput", err)
+	}
+}
+
 func TestFilterSpecHandWrittenField(t *testing.T) {
 	spec := search.FilterSpec[itemFilter]{Fields: []search.Field[itemFilter]{
 		func(itemFilter) search.Cond { return search.IsNull(colNote) },

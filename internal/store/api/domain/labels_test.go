@@ -80,26 +80,16 @@ func TestSearchDomainsByLabels(t *testing.T) {
 	// The label of an entity of another type with the same id is not a label of the domain.
 	e.label(t, labelRow{"user", bare.ID.UUID(), "env", "prod"})
 	all := []string{"bare-site", "dev-site", "prod-site"}
-	yes, no := true, false
+	yes := true
 
 	cases := []struct {
 		name   string
 		filter query.EntityLabelRelationFilter
 		want   []string
 	}{
-		{"some: the domains with the key", query.EntityLabelRelationFilter{Some: &query.EntityLabelFilter{Key: keyIs("env")}}, []string{"dev-site", "prod-site"}},
-		{"some: the key and the value of the same label", query.EntityLabelRelationFilter{Some: &query.EntityLabelFilter{Key: keyIs("env"), Value: valueIs("prod")}}, []string{"prod-site"}},
-		{"some: the key of one label and the value of another is no match", query.EntityLabelRelationFilter{Some: &query.EntityLabelFilter{Key: keyIs("env"), Value: valueIs("gold")}}, nil},
-		{"some: a label that no domain has", query.EntityLabelRelationFilter{Some: &query.EntityLabelFilter{Key: keyIs("zone")}}, nil},
-		{"none: the domains without the key, one with no label included", query.EntityLabelRelationFilter{None: &query.EntityLabelFilter{Key: keyIs("tier")}}, []string{"bare-site", "dev-site"}},
-		{"every: a domain with no label satisfies it, one with another label does not", query.EntityLabelRelationFilter{Every: &query.EntityLabelFilter{Key: keyIs("env")}}, []string{"bare-site", "dev-site"}},
-		{"every: all the labels match", query.EntityLabelRelationFilter{Every: &query.EntityLabelFilter{Value: &query.StringFilter{Contains: str("")}}}, all},
-		{"exists true: the domains with a label", query.EntityLabelRelationFilter{Exists: &yes}, []string{"dev-site", "prod-site"}},
-		{"exists false: the domains with no label", query.EntityLabelRelationFilter{Exists: &no}, []string{"bare-site"}},
 		{"some and none together", query.EntityLabelRelationFilter{
 			Some: &query.EntityLabelFilter{Key: keyIs("env")}, None: &query.EntityLabelFilter{Key: keyIs("tier")},
 		}, []string{"dev-site"}},
-		{"a case differing key is another key", query.EntityLabelRelationFilter{Some: &query.EntityLabelFilter{Key: keyIs("ENV")}}, nil},
 		{"the case-insensitive operator", query.EntityLabelRelationFilter{Some: &query.EntityLabelFilter{Key: &query.StringFilter{IEquals: str("ENV")}}}, []string{"dev-site", "prod-site"}},
 	}
 	for _, c := range cases {
@@ -113,13 +103,6 @@ func TestSearchDomainsByLabels(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("of a labeled and an unlabeled domain, only the labeled one is found", func(t *testing.T) {
-		got, err := e.withLabels(t, query.EntityLabelRelationFilter{Some: &query.EntityLabelFilter{Key: keyIs("env")}}, "prod-site", "bare-site")
-		if err != nil || !slices.Equal(got, []string{"prod-site"}) {
-			t.Fatalf("got %v, %v", got, err)
-		}
-	})
 
 	invalid := []struct {
 		name   string

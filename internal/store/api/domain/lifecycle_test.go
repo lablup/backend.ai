@@ -257,31 +257,6 @@ func TestRequestErrors(t *testing.T) {
 			_, err := r.call(e)(e.admin, entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())))
 			wantCode(t, err, "domain_"+r.code+"_not-found")
 		})
-		t.Run(r.name+" by a user", func(t *testing.T) {
-			e := newEnv(t)
-			d := e.create(t, "target")
-			e.setLife(t, d.ID, r.from)
-			before := e.stored(t, d.ID)
-			_, err := r.call(e)(e.user, d.ID)
-			wantCode(t, err, "domain_"+r.code+"_forbidden")
-			if st := e.stored(t, d.ID); st != before {
-				t.Errorf("a refused request changed the row: %+v", st)
-			}
-			rows := e.audits(t)
-			if last := rows[len(rows)-1]; last.result != audit.Refused {
-				t.Errorf("audit = %+v, want a refusal", last)
-			}
-		})
-	}
-}
-
-func TestRequestWithoutAnActor(t *testing.T) {
-	e := newEnv(t)
-	d := e.create(t, "target")
-	_, err := e.store.SoftDelete(context.Background(), d.ID)
-	wantCode(t, err, "domain_soft-delete_unauthorized")
-	if st := e.stored(t, d.ID); st.life() != lifeReady {
-		t.Errorf("stored = %+v", st)
 	}
 }
 

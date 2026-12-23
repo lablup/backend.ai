@@ -3,11 +3,9 @@ package domainstore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -27,10 +25,48 @@ func (s *Store) GlobalSearch(ctx context.Context, in domain.SearchInput) (query.
 	return standard.GlobalSearch(ctx, s.std, s.rows, in)
 }
 
+// newFilters declares the filter of the domains. The default ready state is not a part of it:
+// withDefaultState adds it.
+func newFilters() search.FilterSpec[domain.Filter] {
+	type F = domain.Filter
+	registries := newRegistryFilters()
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.StringField(schema.DomainsName, func(f F) *query.StringFilter { return f.Name }),
+			search.NullableStringField(schema.DomainsDescription, func(f F) *query.StringFilter { return f.Description }),
+			search.UUIDField(schema.DomainsID, func(f F) *query.UUIDFilter { return f.EntityID }),
+			func(f F) search.Cond {
+				if f.State == nil {
+					return search.Cond{}
+				}
+				return enumCond(schema.DomainsState, f.State, false)
+			},
+			func(f F) search.Cond {
+				if f.DesiredState == nil {
+					return search.Cond{}
+				}
+				return enumCond(schema.DomainsDesiredState, f.DesiredState, true)
+			},
+			search.TimeField(schema.DomainsCreatedAt, func(f F) *query.TimeFilter { return f.CreatedAt }),
+			search.TimeField(schema.DomainsUpdatedAt, func(f F) *query.TimeFilter { return f.UpdatedAt }),
+			func(f F) search.Cond {
+				if f.ContainerRegistries == nil {
+					return search.Cond{}
+				}
+				return registryRelationCond(registries, *f.ContainerRegistries)
+			},
+			search.LabelsField(domain.Type(), func(f F) *query.EntityLabelRelationFilter { return f.Labels }),
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
+	}
+}
+
 // withDefaultState adds the condition state = ready to a filter that names no state, in
 // the filter or in a filter nested in it.
 func (s *Store) withDefaultState(f domain.Filter) search.Cond {
-	where := s.filterCond(f)
+	where := s.filters.Cond(f)
 	if f.HasState() {
 		return where
 	}
@@ -58,83 +94,6 @@ func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullabl
 		return search.Or()
 	}
 	return search.And(cs...)
-}
-
-// filterCond turns a filter into a condition: the conditions that are set apply together.
-func (s *Store) filterCond(f domain.Filter) search.Cond {
-	var cs []search.Cond
-	if f.Name != nil {
-		cs = append(cs, search.Match(schema.DomainsName, *f.Name))
-	}
-	if f.Description != nil {
-		cs = append(cs, search.MatchNullable(schema.DomainsDescription, *f.Description))
-	}
-	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.DomainsID, *f.EntityID))
-	}
-	if f.State != nil {
-		cs = append(cs, enumCond(schema.DomainsState, f.State, false))
-	}
-	if f.DesiredState != nil {
-		cs = append(cs, enumCond(schema.DomainsDesiredState, f.DesiredState, true))
-	}
-	if f.CreatedAt != nil {
-		cs = append(cs, search.Time(schema.DomainsCreatedAt, *f.CreatedAt))
-	}
-	if f.UpdatedAt != nil {
-		cs = append(cs, search.Time(schema.DomainsUpdatedAt, *f.UpdatedAt))
-	}
-	if f.ContainerRegistries != nil {
-		cs = append(cs, registryRelationCond(*f.ContainerRegistries))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(domain.Type(), *f.Labels))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(s.filterConds(f.And)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(s.filterConds(f.Or)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not)...)))
-	}
-	return search.And(cs...)
-}
-
-func (s *Store) filterConds(fs []domain.Filter) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = s.filterCond(f)
-	}
-	return out
-}
-
-// uuidCond turns a UUID filter on the id column col into a condition.
-func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) search.Cond {
-	id := entity.NewID[K]
-	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, search.Eq(col, id(*f.Equals)))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, id(*f.NotEquals))))
-	}
-	if f.In != nil {
-		cs = append(cs, search.Or(uuidConds(col, f.In)...))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn)...)))
-	}
-	return search.And(cs...)
-}
-
-func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], ids []uuid.UUID) []search.Cond {
-	out := make([]search.Cond, len(ids))
-	for i, id := range ids {
-		out[i] = search.Eq(col, entity.NewID[K](id))
-	}
-	return out
 }
 
 // GlobalAggregate computes the values of the domains of the whole table, in total and for each

@@ -25,6 +25,8 @@ type FilterCase[F any] struct {
 // of F, keyed by the field name, but And, Or and Not: a field with no entry fails the test, so
 // does a filter whose clause or bind arguments differ from those of Want. The fields And, Or
 // and Not of F are checked with the filters of the cases.
+// Write the case of a column that may be NULL with a not operator (NotEquals): with Equals
+// alone, Match and MatchNullable make the same SQL.
 func CheckFilterColumns[F any](t testing.TB, s *search.Spec, filters search.FilterSpec[F], cases map[string]FilterCase[F]) {
 	t.Helper()
 	var zero F

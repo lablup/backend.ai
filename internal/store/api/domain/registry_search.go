@@ -102,7 +102,7 @@ func (r registryListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.
 // listCond is the filter of the list and the condition that keeps the relations whose
 // registry the acting user may read.
 func (s *Store) listCond(f domain.RegistryFilter, readable pipeline.Readable) (search.Cond, error) {
-	where := registryFilterCond(f)
+	where := s.registryFilters.Cond(f)
 	if readable.All {
 		return where, nil
 	}
@@ -150,34 +150,18 @@ func (registryScanner) Scan(r search.Row) (domain.RegistryRelation, error) {
 	return rel, err
 }
 
-// registryFilterCond turns a filter of the relations into a condition: the conditions that
-// are set apply together.
-func registryFilterCond(f domain.RegistryFilter) search.Cond {
-	var cs []search.Cond
-	if f.DomainID != nil {
-		cs = append(cs, uuidCond(schema.DomainContainerRegistryRelationsDomainID, *f.DomainID))
+// newRegistryFilters declares the filter of the relations.
+func newRegistryFilters() search.FilterSpec[domain.RegistryFilter] {
+	type F = domain.RegistryFilter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(schema.DomainContainerRegistryRelationsDomainID, func(f F) *query.UUIDFilter { return f.DomainID }),
+			search.UUIDField(schema.DomainContainerRegistryRelationsNamespaceID, func(f F) *query.UUIDFilter { return f.RegistryID }),
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
 	}
-	if f.RegistryID != nil {
-		cs = append(cs, uuidCond(schema.DomainContainerRegistryRelationsNamespaceID, *f.RegistryID))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(registryFilterConds(f.And)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(registryFilterConds(f.Or)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(registryFilterConds(f.Not)...)))
-	}
-	return search.And(cs...)
-}
-
-func registryFilterConds(fs []domain.RegistryFilter) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = registryFilterCond(f)
-	}
-	return out
 }
 
 // relationDomain names the domain of a relation row of a partitioned search.
@@ -187,11 +171,11 @@ func (relationDomain) ParentOf(r domain.RegistryRelation) entity.DomainID { retu
 
 // relationChildCond is the condition of a matching mode of a relation filter. A mode with no
 // condition is invalid.
-func relationChildCond(f domain.RegistryFilter) search.Cond {
+func relationChildCond(filters search.FilterSpec[domain.RegistryFilter], f domain.RegistryFilter) search.Cond {
 	if f.IsEmpty() {
 		return search.Invalid("some, every and none of a relation filter need at least one condition")
 	}
-	return registryFilterCond(f)
+	return filters.Cond(f)
 }
 
 // registryRelationCond turns the condition of a domain search on the relations under the
@@ -199,17 +183,17 @@ func relationChildCond(f domain.RegistryFilter) search.Cond {
 // negation of an Exists of the rows that do not match, so a domain with no relation
 // satisfies it, and exists tells whether there is a relation at all. A matching mode with no
 // condition, and a filter that sets no mode, are invalid.
-func registryRelationCond(r domain.RegistryRelationFilter) search.Cond {
+func registryRelationCond(filters search.FilterSpec[domain.RegistryFilter], r domain.RegistryRelationFilter) search.Cond {
 	join := schema.DomainContainerRegistryRelationsDomainID
 	var cs []search.Cond
 	if r.Some != nil {
-		cs = append(cs, search.Exists(join, relationChildCond(*r.Some)))
+		cs = append(cs, search.Exists(join, relationChildCond(filters, *r.Some)))
 	}
 	if r.None != nil {
-		cs = append(cs, search.Not(search.Exists(join, relationChildCond(*r.None))))
+		cs = append(cs, search.Not(search.Exists(join, relationChildCond(filters, *r.None))))
 	}
 	if r.Every != nil {
-		cs = append(cs, search.Not(search.Exists(join, search.Not(relationChildCond(*r.Every)))))
+		cs = append(cs, search.Not(search.Exists(join, search.Not(relationChildCond(filters, *r.Every)))))
 	}
 	if r.Exists != nil {
 		has := search.Exists(join, search.Cond{})

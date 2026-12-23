@@ -97,6 +97,6 @@ func (r registryRows) Searcher() *search.Searcher[domain.RegistryRelation] {
 	return r.s.registrySearcher
 }
 
-func (registryRows) SearchQuery(in domain.RegistrySearchInput) (search.Query, error) {
-	return search.Query{Where: registryFilterCond(in.Filter), Page: in.Page, Columns: registryColumns(), Skip: in.Skip}, nil
+func (r registryRows) SearchQuery(in domain.RegistrySearchInput) (search.Query, error) {
+	return search.Query{Where: r.s.registryFilters.Cond(in.Filter), Page: in.Page, Columns: registryColumns(), Skip: in.Skip}, nil
 }
