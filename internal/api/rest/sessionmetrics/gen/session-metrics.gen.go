@@ -54,7 +54,7 @@ type ProblemData struct {
 
 // ScopedSessionMetricLabelValuesInput A list of the values of one label of session metrics in one scope.
 type ScopedSessionMetricLabelValuesInput struct {
-	// DataSourceId The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	// DataSourceId The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
 	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
 
 	// End End of the time the series are read in. Now when left out.
@@ -72,7 +72,7 @@ type ScopedSessionMetricLabelValuesInput struct {
 
 // ScopedSessionMetricNamesInput The time and the data source of a list of the metric names of session metrics in one scope.
 type ScopedSessionMetricNamesInput struct {
-	// DataSourceId The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	// DataSourceId The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
 	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
 
 	// End End of the time the series are read in. Now when left out.
@@ -120,7 +120,7 @@ type SessionMetricLabelValues struct {
 
 // SessionMetricLabelValuesInput A list of the values of one label of session metrics over the whole system.
 type SessionMetricLabelValuesInput struct {
-	// DataSourceId The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	// DataSourceId The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
 	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
 
 	// End End of the time the series are read in. Now when left out.
@@ -141,7 +141,7 @@ type SessionMetricNames struct {
 
 // SessionMetricNamesInput The time and the data source of a list of the metric names of session metrics over the whole system.
 type SessionMetricNamesInput struct {
-	// DataSourceId The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	// DataSourceId The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
 	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
 
 	// End End of the time the series are read in. Now when left out.
@@ -252,19 +252,19 @@ type ScopedQuerySessionMetricJSONRequestBody = ScopedSessionMetricQueryInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// AdminListSessionMetricLabelValues List the values of one label of session metrics over the whole system (a superadmin or a monitor), at most 10000.
+	// AdminListSessionMetricLabelValues List the values of one label of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/session-metrics/label-values)
 	AdminListSessionMetricLabelValues(w http.ResponseWriter, r *http.Request)
-	// AdminListSessionMetricNames List the metric names of session metrics over the whole system (a superadmin or a monitor), at most 10000.
+	// AdminListSessionMetricNames List the metric names of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/session-metrics/names)
 	AdminListSessionMetricNames(w http.ResponseWriter, r *http.Request)
 	// AdminQuerySessionMetric Query session metrics with PromQL over the whole system (a superadmin or a monitor).
 	// (POST /v2/session-metrics/query)
 	AdminQuerySessionMetric(w http.ResponseWriter, r *http.Request)
-	// ScopedListSessionMetricLabelValues List the values of one label of session metrics in one scope, at most 10000.
+	// ScopedListSessionMetricLabelValues List the values of one label of session metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/session-metrics/scoped/label-values)
 	ScopedListSessionMetricLabelValues(w http.ResponseWriter, r *http.Request)
-	// ScopedListSessionMetricNames List the metric names of session metrics in one scope, at most 10000.
+	// ScopedListSessionMetricNames List the metric names of session metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/session-metrics/scoped/names)
 	ScopedListSessionMetricNames(w http.ResponseWriter, r *http.Request)
 	// ScopedQuerySessionMetric Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector.
@@ -1133,19 +1133,19 @@ func (response ScopedQuerySessionMetric503ApplicationProblemPlusJSONResponse) Vi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// AdminListSessionMetricLabelValues List the values of one label of session metrics over the whole system (a superadmin or a monitor), at most 10000.
+	// AdminListSessionMetricLabelValues List the values of one label of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/session-metrics/label-values)
 	AdminListSessionMetricLabelValues(ctx context.Context, request AdminListSessionMetricLabelValuesRequestObject) (AdminListSessionMetricLabelValuesResponseObject, error)
-	// AdminListSessionMetricNames List the metric names of session metrics over the whole system (a superadmin or a monitor), at most 10000.
+	// AdminListSessionMetricNames List the metric names of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/session-metrics/names)
 	AdminListSessionMetricNames(ctx context.Context, request AdminListSessionMetricNamesRequestObject) (AdminListSessionMetricNamesResponseObject, error)
 	// AdminQuerySessionMetric Query session metrics with PromQL over the whole system (a superadmin or a monitor).
 	// (POST /v2/session-metrics/query)
 	AdminQuerySessionMetric(ctx context.Context, request AdminQuerySessionMetricRequestObject) (AdminQuerySessionMetricResponseObject, error)
-	// ScopedListSessionMetricLabelValues List the values of one label of session metrics in one scope, at most 10000.
+	// ScopedListSessionMetricLabelValues List the values of one label of session metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/session-metrics/scoped/label-values)
 	ScopedListSessionMetricLabelValues(ctx context.Context, request ScopedListSessionMetricLabelValuesRequestObject) (ScopedListSessionMetricLabelValuesResponseObject, error)
-	// ScopedListSessionMetricNames List the metric names of session metrics in one scope, at most 10000.
+	// ScopedListSessionMetricNames List the metric names of session metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/session-metrics/scoped/names)
 	ScopedListSessionMetricNames(ctx context.Context, request ScopedListSessionMetricNamesRequestObject) (ScopedListSessionMetricNamesResponseObject, error)
 	// ScopedQuerySessionMetric Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector.

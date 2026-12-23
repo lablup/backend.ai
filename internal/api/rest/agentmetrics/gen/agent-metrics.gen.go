@@ -33,7 +33,7 @@ type AgentMetricLabelValues struct {
 
 // AgentMetricLabelValuesInput A list of the values of one label of node metrics over the whole system.
 type AgentMetricLabelValuesInput struct {
-	// DataSourceId The default one when left out. An agent scope takes only the one the agent sends to.
+	// DataSourceId The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
 	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
 
 	// End End of the time the series are read in. Now when left out.
@@ -54,7 +54,7 @@ type AgentMetricNames struct {
 
 // AgentMetricNamesInput The time and the data source of a list of the metric names of node metrics over the whole system.
 type AgentMetricNamesInput struct {
-	// DataSourceId The default one when left out. An agent scope takes only the one the agent sends to.
+	// DataSourceId The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
 	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
 
 	// End End of the time the series are read in. Now when left out.
@@ -168,7 +168,7 @@ type ProblemData struct {
 
 // ScopedAgentMetricLabelValuesInput A list of the values of one label of node metrics in one scope.
 type ScopedAgentMetricLabelValuesInput struct {
-	// DataSourceId The default one when left out. An agent scope takes only the one the agent sends to.
+	// DataSourceId The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
 	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
 
 	// End End of the time the series are read in. Now when left out.
@@ -186,7 +186,7 @@ type ScopedAgentMetricLabelValuesInput struct {
 
 // ScopedAgentMetricNamesInput The time and the data source of a list of the metric names of node metrics in one scope.
 type ScopedAgentMetricNamesInput struct {
-	// DataSourceId The default one when left out. An agent scope takes only the one the agent sends to.
+	// DataSourceId The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
 	DataSourceId *openapi_types.UUID `json:"data_source_id,omitempty"`
 
 	// End End of the time the series are read in. Now when left out.
@@ -237,19 +237,19 @@ type ScopedQueryAgentMetricJSONRequestBody = ScopedAgentMetricQueryInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// AdminListAgentMetricLabelValues List the values of one label of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+	// AdminListAgentMetricLabelValues List the values of one label of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/agent-metrics/label-values)
 	AdminListAgentMetricLabelValues(w http.ResponseWriter, r *http.Request)
-	// AdminListAgentMetricNames List the metric names of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+	// AdminListAgentMetricNames List the metric names of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/agent-metrics/names)
 	AdminListAgentMetricNames(w http.ResponseWriter, r *http.Request)
 	// AdminQueryAgentMetric Query node metrics with PromQL over the whole system (a superadmin or a monitor).
 	// (POST /v2/agent-metrics/query)
 	AdminQueryAgentMetric(w http.ResponseWriter, r *http.Request)
-	// ScopedListAgentMetricLabelValues List the values of one label of node metrics in one scope, at most 10000.
+	// ScopedListAgentMetricLabelValues List the values of one label of node metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/agent-metrics/scoped/label-values)
 	ScopedListAgentMetricLabelValues(w http.ResponseWriter, r *http.Request)
-	// ScopedListAgentMetricNames List the metric names of node metrics in one scope, at most 10000.
+	// ScopedListAgentMetricNames List the metric names of node metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/agent-metrics/scoped/names)
 	ScopedListAgentMetricNames(w http.ResponseWriter, r *http.Request)
 	// ScopedQueryAgentMetric Query node metrics with PromQL in one scope. The server adds the labels of the scope to every series selector.
@@ -1118,19 +1118,19 @@ func (response ScopedQueryAgentMetric503ApplicationProblemPlusJSONResponse) Visi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// AdminListAgentMetricLabelValues List the values of one label of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+	// AdminListAgentMetricLabelValues List the values of one label of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/agent-metrics/label-values)
 	AdminListAgentMetricLabelValues(ctx context.Context, request AdminListAgentMetricLabelValuesRequestObject) (AdminListAgentMetricLabelValuesResponseObject, error)
-	// AdminListAgentMetricNames List the metric names of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+	// AdminListAgentMetricNames List the metric names of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/agent-metrics/names)
 	AdminListAgentMetricNames(ctx context.Context, request AdminListAgentMetricNamesRequestObject) (AdminListAgentMetricNamesResponseObject, error)
 	// AdminQueryAgentMetric Query node metrics with PromQL over the whole system (a superadmin or a monitor).
 	// (POST /v2/agent-metrics/query)
 	AdminQueryAgentMetric(ctx context.Context, request AdminQueryAgentMetricRequestObject) (AdminQueryAgentMetricResponseObject, error)
-	// ScopedListAgentMetricLabelValues List the values of one label of node metrics in one scope, at most 10000.
+	// ScopedListAgentMetricLabelValues List the values of one label of node metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/agent-metrics/scoped/label-values)
 	ScopedListAgentMetricLabelValues(ctx context.Context, request ScopedListAgentMetricLabelValuesRequestObject) (ScopedListAgentMetricLabelValuesResponseObject, error)
-	// ScopedListAgentMetricNames List the metric names of node metrics in one scope, at most 10000.
+	// ScopedListAgentMetricNames List the metric names of node metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
 	// (POST /v2/agent-metrics/scoped/names)
 	ScopedListAgentMetricNames(ctx context.Context, request ScopedListAgentMetricNamesRequestObject) (ScopedListAgentMetricNamesResponseObject, error)
 	// ScopedQueryAgentMetric Query node metrics with PromQL in one scope. The server adds the labels of the scope to every series selector.

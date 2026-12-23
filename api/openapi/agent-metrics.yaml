@@ -28,7 +28,7 @@ components:
       description: A list of the values of one label of node metrics over the whole system.
       properties:
         data_source_id:
-          description: The default one when left out. An agent scope takes only the one the agent sends to.
+          description: The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
           format: uuid
           type: string
         end:
@@ -64,7 +64,7 @@ components:
       description: The time and the data source of a list of the metric names of node metrics over the whole system.
       properties:
         data_source_id:
-          description: The default one when left out. An agent scope takes only the one the agent sends to.
+          description: The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
           format: uuid
           type: string
         end:
@@ -193,7 +193,7 @@ components:
       description: A list of the values of one label of node metrics in one scope.
       properties:
         data_source_id:
-          description: The default one when left out. An agent scope takes only the one the agent sends to.
+          description: The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
           format: uuid
           type: string
         end:
@@ -224,7 +224,7 @@ components:
       description: The time and the data source of a list of the metric names of node metrics in one scope.
       properties:
         data_source_id:
-          description: The default one when left out. An agent scope takes only the one the agent sends to.
+          description: The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
           format: uuid
           type: string
         end:
@@ -328,7 +328,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No metric data source is usable.
-      summary: List the values of one label of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+      summary: List the values of one label of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
       tags:
       - agent-metrics
   /v2/agent-metrics/names:
@@ -383,7 +383,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No metric data source is usable.
-      summary: List the metric names of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+      summary: List the metric names of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
       tags:
       - agent-metrics
   /v2/agent-metrics/query:
@@ -493,7 +493,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No metric data source is usable.
-      summary: List the values of one label of node metrics in one scope, at most 10000.
+      summary: List the values of one label of node metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
       tags:
       - agent-metrics
   /v2/agent-metrics/scoped/names:
@@ -548,7 +548,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No metric data source is usable.
-      summary: List the metric names of node metrics in one scope, at most 10000.
+      summary: List the metric names of node metrics in one scope, at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
       tags:
       - agent-metrics
   /v2/agent-metrics/scoped/query:

@@ -30801,19 +30801,19 @@ extend type Query {
   """
   adminAgentMetric(input: AgentMetricQueryInput!): AgentMetricResult!
   """
-  Added in 27.01.0. The metric names of the series of node metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedAgentMetric` + "`" + `.
+  Added in 27.01.0. The metric names of the series of node metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedAgentMetric` + "`" + `. Values over 10000 are left out with no mark; narrow the time range or the scope.
   """
   scopedAgentMetricNames(scope: AgentMetricScope!, input: AgentMetricNamesInput!): [String!]!
   """
-  Added in 27.01.0. The metric names of the series of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+  Added in 27.01.0. The metric names of the series of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
   """
   adminAgentMetricNames(input: AgentMetricNamesInput!): [String!]!
   """
-  Added in 27.01.0. The values of one label of the series of node metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedAgentMetric` + "`" + `.
+  Added in 27.01.0. The values of one label of the series of node metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedAgentMetric` + "`" + `. Values over 10000 are left out with no mark; narrow the time range or the scope.
   """
   scopedAgentMetricLabelValues(scope: AgentMetricScope!, input: AgentMetricLabelValuesInput!): [String!]!
   """
-  Added in 27.01.0. The values of one label of the series of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+  Added in 27.01.0. The values of one label of the series of node metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
   """
   adminAgentMetricLabelValues(input: AgentMetricLabelValuesInput!): [String!]!
 }
@@ -57763,19 +57763,19 @@ extend type Query {
   """
   adminSessionMetric(input: SessionMetricQueryInput!): SessionMetricResult!
   """
-  Added in 27.01.0. The metric names of the series of session metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedSessionMetric` + "`" + `.
+  Added in 27.01.0. The metric names of the series of session metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedSessionMetric` + "`" + `. Values over 10000 are left out with no mark; narrow the time range or the scope.
   """
   scopedSessionMetricNames(scope: SessionMetricScope!, input: SessionMetricNamesInput!): [String!]!
   """
-  Added in 27.01.0. The metric names of the series of session metrics over the whole system (a superadmin or a monitor), at most 10000.
+  Added in 27.01.0. The metric names of the series of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
   """
   adminSessionMetricNames(input: SessionMetricNamesInput!): [String!]!
   """
-  Added in 27.01.0. The values of one label of the series of session metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedSessionMetric` + "`" + `.
+  Added in 27.01.0. The values of one label of the series of session metrics in one scope, at most 10000. The permission is that of ` + "`" + `scopedSessionMetric` + "`" + `. Values over 10000 are left out with no mark; narrow the time range or the scope.
   """
   scopedSessionMetricLabelValues(scope: SessionMetricScope!, input: SessionMetricLabelValuesInput!): [String!]!
   """
-  Added in 27.01.0. The values of one label of the series of session metrics over the whole system (a superadmin or a monitor), at most 10000.
+  Added in 27.01.0. The values of one label of the series of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
   """
   adminSessionMetricLabelValues(input: SessionMetricLabelValuesInput!): [String!]!
 }
