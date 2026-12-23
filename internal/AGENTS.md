@@ -102,7 +102,7 @@ Read the `AGENTS.md` of a package before you work in it.
 - A store builds its own objects (sqlc `Queries`, a searcher, a `search.Spec`) in its constructor. No method constructs an object.
 - Use no DI library, no `init()` registration and no global service. `go tool lint run` enforces the last two.
 - A new layer package gets a `doc.go` with its contract. Do not change a `depguard` rule to make an import pass; move the type or the code.
-- A test of a package with a database uses `dbtest.New` and is skipped under `-short`.
+- A test of a package with a database uses `dbtest.New`, or `dbtest.ReadOnly` for a check that writes nothing and reads query plans, and is skipped under `-short`.
 
 ## Typed ids and names
 

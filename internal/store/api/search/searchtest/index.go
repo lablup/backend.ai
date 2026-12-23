@@ -18,7 +18,8 @@ import (
 // CheckOrderIndexes fails the test when the plan of the first page of an order by any
 // field of m, ascending or descending, has a Seq Scan. Sequential scans are turned off
 // for the check, so a plan that still has one means no index serves the order. The tables
-// of the database hold the data of the check: an index is used whatever the row count.
+// may be empty: an index is used whatever the row count. The check only reads, so pool can be
+// the one of dbtest.ReadOnly.
 func CheckOrderIndexes[F comparable](t testing.TB, pool *pgxpool.Pool, s *search.Spec, m search.OrderMap[F]) {
 	t.Helper()
 	type named struct {

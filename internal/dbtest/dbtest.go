@@ -130,7 +130,7 @@ func NewEmpty(t *testing.T) *pgxpool.Pool {
 	return open(t, source{})
 }
 
-// URL returns the connection URL of the database of pool, which New or NewEmpty returned.
+// URL returns the connection URL of the database of pool, which New, NewEmpty or ReadOnly returned.
 func URL(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	u, err := url.Parse(os.Getenv(urlEnv))
@@ -155,7 +155,9 @@ type source struct {
 //
 // The database and the sessions of the pool default to read-only transactions, so a write is an
 // error. This does not stop a test that asks for a read-write transaction (`SET
-// default_transaction_read_only = off`, `BEGIN READ WRITE`); such a test must use New.
+// default_transaction_read_only = off`, `BEGIN READ WRITE`); such a test must use New. A read-only
+// transaction also allows `ANALYZE`, `VACUUM` and `REINDEX`, which change the database for every
+// test: a test that needs one of them uses New.
 func ReadOnly(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	adminURL := requireAdminURL(t)

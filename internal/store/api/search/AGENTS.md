@@ -172,6 +172,6 @@
 
 ## Tests
 
-- Use `dbtest.New` with tables created in the test.
+- Use `dbtest.New` with tables created in the test. A check that writes nothing and reads query plans of the migrated tables uses `dbtest.ReadOnly`.
 - Call `searchtest.CheckFilterColumns` under `-short` for the `FilterSpec` of an entity store: every field of the filter needs a case, and an unset filter must give no condition.
 - Call `searchtest.CheckOrderIndexes(t, pool, spec, orderMap)` in the test of an entity store: it fails when the first page of an order by any field, in both directions, has a `Seq Scan` with sequential scans turned off.
