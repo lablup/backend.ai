@@ -12,11 +12,9 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricpreset/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// Seed makes the metric preset of a seed file with the id of the file and its node in the public
-// scope. A row with that id is left as it is, except that the category of a preset migration 0047
+// Seed makes the metric preset of a seed file with the id of the file. A row with that id is left as it is, except that the category of a preset migration 0047
 // made is filled when the row has none and was not changed since (metricpreset.SeedInput.FillsCategoryOf).
 // With no row of that id, a row of the same name, metric name and category (one a main database
 // carries under another id) is left as it is and returned in ExistingID. It runs as the worker
@@ -55,6 +53,9 @@ type seedWrite struct {
 
 func (w seedWrite) Write(ctx context.Context, tx pgx.Tx) (metricpreset.SeedResult, error) {
 	if err := w.in.Validate(); err != nil {
+		return metricpreset.SeedResult{}, err
+	}
+	if err := w.s.checkQuery(errcode.Create, w.in.QueryTemplate); err != nil {
 		return metricpreset.SeedResult{}, err
 	}
 	q := w.s.q
@@ -96,7 +97,7 @@ func (w seedWrite) Write(ctx context.Context, tx pgx.Tx) (metricpreset.SeedResul
 		return metricpreset.SeedResult{Preset: toMetricPreset(other), ExistingID: &ids[0]}, nil
 	}
 	id := w.in.ID
-	v, err := row.Create(ctx, w.s.graph, tx, createSpec{q: q, in: w.in.CreateInput, id: &id, public: w.s.public})
+	v, err := createSpec{q: q, in: w.in.CreateInput, id: &id}.Insert(ctx, tx)
 	if err != nil {
 		return metricpreset.SeedResult{}, err
 	}

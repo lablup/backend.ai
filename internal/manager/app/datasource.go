@@ -10,35 +10,36 @@ import (
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 )
 
-// defaultMetricsDeps are what defaultMetrics takes.
-type defaultMetricsDeps struct {
+// metricSourceDeps are what ensureMetricSource takes.
+type metricSourceDeps struct {
 	// store is the Deps of the data source store but Kinds.
 	store datasourcestore.Deps
 	// bootstrap is the data source of -metric-store-url, nil with none.
 	bootstrap *datasource.Bootstrap
 }
 
-// defaultMetrics creates the data source of -metric-store-url when the metrics have no default one
-// and returns the queries of the default one.
-func defaultMetrics(ctx context.Context, d defaultMetricsDeps) (*datasourceplugin.DefaultMetrics, error) {
+// ensureMetricSource creates the data source of -metric-store-url when the metrics have no default
+// one.
+func ensureMetricSource(ctx context.Context, d metricSourceDeps) error {
+	if d.bootstrap == nil {
+		return nil
+	}
 	registry, err := dataSourceRegistry()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	store, err := newDataSourceStore(d.store, registry)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if d.bootstrap != nil {
-		done, err := datasourceplugin.EnsureDefault(ctx, store, *d.bootstrap)
-		if err != nil {
-			return nil, err
-		}
-		if !done {
-			slog.WarnContext(ctx, datasourceplugin.LogNameTaken, "signal", d.bootstrap.Signal, "name", d.bootstrap.Name)
-		}
+	done, err := datasourceplugin.EnsureDefault(ctx, store, *d.bootstrap)
+	if err != nil {
+		return err
 	}
-	return datasourceplugin.NewDefaultMetrics(store, registry)
+	if !done {
+		slog.WarnContext(ctx, datasourceplugin.LogNameTaken, "signal", d.bootstrap.Signal, "name", d.bootstrap.Name)
+	}
+	return nil
 }
 
 // dataSourceRegistry returns the registry of the built-in data source plugins.

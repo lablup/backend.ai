@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 const accessTokenOwners = `-- name: AccessTokenOwners :many
@@ -179,9 +180,11 @@ func (q *Queries) CountAgents(ctx context.Context, db DBTX, ids []uuid.UUID) (in
 
 const createDeployment = `-- name: CreateDeployment :one
 INSERT INTO deployments (name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at)
+    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    managed_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7::varchar[], 'ready', 'pending',
-    now(), $8, $9, $10, $11, $12::jsonb, $13, now())
+    now(), $8, $9, $10, $11, $12::jsonb, $13, now(),
+    $14)
 RETURNING id
 `
 
@@ -199,6 +202,7 @@ type CreateDeploymentParams struct {
 	Strategy             string
 	StrategySettings     []byte
 	RevisionHistoryLimit int32
+	ManagedBy            pgtype.Text
 }
 
 func (q *Queries) CreateDeployment(ctx context.Context, db DBTX, arg CreateDeploymentParams) (entity.DeploymentID, error) {
@@ -216,6 +220,7 @@ func (q *Queries) CreateDeployment(ctx context.Context, db DBTX, arg CreateDeplo
 		arg.Strategy,
 		arg.StrategySettings,
 		arg.RevisionHistoryLimit,
+		arg.ManagedBy,
 	)
 	var id entity.DeploymentID
 	err := row.Scan(&id)
@@ -598,6 +603,43 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 	return i, err
 }
 
+const getModelDeployments = `-- name: GetModelDeployments :many
+SELECT m.id, m.created_at, r.id AS current_revision_id
+FROM model_deployments m
+JOIN deployments d ON d.id = m.id
+LEFT JOIN replica_groups g ON g.id = d.primary_replica_group_id
+LEFT JOIN model_revisions r ON r.model_deployment_id = m.id AND r.deployment_revision_id = g.current_revision_id
+WHERE m.id = ANY($1::uuid[])
+`
+
+type GetModelDeploymentsRow struct {
+	ID                modeldeployment.ModelDeploymentID
+	CreatedAt         pgtype.Timestamptz
+	CurrentRevisionID uuid.NullUUID
+}
+
+// The current revision is the model revision the current deployment revision of the primary replica group was
+// made from.
+func (q *Queries) GetModelDeployments(ctx context.Context, db DBTX, ids []uuid.UUID) ([]GetModelDeploymentsRow, error) {
+	rows, err := db.Query(ctx, getModelDeployments, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetModelDeploymentsRow{}
+	for rows.Next() {
+		var i GetModelDeploymentsRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt, &i.CurrentRevisionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getReplica = `-- name: GetReplica :one
 SELECT r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
 FROM replicas r
@@ -802,6 +844,33 @@ func (q *Queries) GetRevisionPreset(ctx context.Context, db DBTX, id entity.Depl
 	return i, err
 }
 
+const getRuntimeVariantDefinition = `-- name: GetRuntimeVariantDefinition :one
+SELECT name, default_model_definition, reads_vfolder_config_files, metrics_port, metrics_path
+FROM runtime_variants
+WHERE id = $1
+`
+
+type GetRuntimeVariantDefinitionRow struct {
+	Name                    string
+	DefaultModelDefinition  []byte
+	ReadsVfolderConfigFiles bool
+	MetricsPort             pgtype.Int4
+	MetricsPath             pgtype.Text
+}
+
+func (q *Queries) GetRuntimeVariantDefinition(ctx context.Context, db DBTX, id entity.RuntimeVariantID) (GetRuntimeVariantDefinitionRow, error) {
+	row := db.QueryRow(ctx, getRuntimeVariantDefinition, id)
+	var i GetRuntimeVariantDefinitionRow
+	err := row.Scan(
+		&i.Name,
+		&i.DefaultModelDefinition,
+		&i.ReadsVfolderConfigFiles,
+		&i.MetricsPort,
+		&i.MetricsPath,
+	)
+	return i, err
+}
+
 const imageExists = `-- name: ImageExists :one
 SELECT EXISTS (SELECT 1 FROM images i WHERE i.id = $1 AND i.state = 'ready') AS found
 `
@@ -902,6 +971,137 @@ func (q *Queries) InsertDeploymentAgent(ctx context.Context, db DBTX, arg Insert
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const insertModelDeployment = `-- name: InsertModelDeployment :one
+INSERT INTO model_deployments (id) VALUES ($1) RETURNING id, created_at
+`
+
+func (q *Queries) InsertModelDeployment(ctx context.Context, db DBTX, id modeldeployment.ModelDeploymentID) (ModelDeployment, error) {
+	row := db.QueryRow(ctx, insertModelDeployment, id)
+	var i ModelDeployment
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
+}
+
+const insertModelRevision = `-- name: InsertModelRevision :one
+INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
+    resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+    $7::jsonb, $8::jsonb, $9, $10, $11,
+    $12, $13, $14, $15::jsonb,
+    $16)
+RETURNING id
+`
+
+type InsertModelRevisionParams struct {
+	ModelDeploymentID       modeldeployment.ModelDeploymentID
+	RevisionNumber          int32
+	DeploymentRevisionID    uuid.NullUUID
+	ImageID                 *entity.ImageID
+	ClusterMode             string
+	ClusterSize             int32
+	ResourceOpts            []byte
+	Environ                 []byte
+	ModelVfolderID          *entity.VFolderID
+	ModelMountDestination   string
+	ModelMountSubpath       pgtype.Text
+	ModelMountPermission    string
+	RuntimeVariantID        *entity.RuntimeVariantID
+	ModelDefinitionPath     pgtype.Text
+	ModelDefinitionOverride []byte
+	RevisionPresetID        *entity.DeploymentPresetID
+}
+
+func (q *Queries) InsertModelRevision(ctx context.Context, db DBTX, arg InsertModelRevisionParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, insertModelRevision,
+		arg.ModelDeploymentID,
+		arg.RevisionNumber,
+		arg.DeploymentRevisionID,
+		arg.ImageID,
+		arg.ClusterMode,
+		arg.ClusterSize,
+		arg.ResourceOpts,
+		arg.Environ,
+		arg.ModelVfolderID,
+		arg.ModelMountDestination,
+		arg.ModelMountSubpath,
+		arg.ModelMountPermission,
+		arg.RuntimeVariantID,
+		arg.ModelDefinitionPath,
+		arg.ModelDefinitionOverride,
+		arg.RevisionPresetID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertModelRevisionMount = `-- name: InsertModelRevisionMount :exec
+INSERT INTO model_revision_mounts (model_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertModelRevisionMountParams struct {
+	RevisionID       uuid.UUID
+	VfolderID        *entity.VFolderID
+	MountDestination pgtype.Text
+	MountPermission  string
+	Subpath          pgtype.Text
+}
+
+func (q *Queries) InsertModelRevisionMount(ctx context.Context, db DBTX, arg InsertModelRevisionMountParams) error {
+	_, err := db.Exec(ctx, insertModelRevisionMount,
+		arg.RevisionID,
+		arg.VfolderID,
+		arg.MountDestination,
+		arg.MountPermission,
+		arg.Subpath,
+	)
+	return err
+}
+
+const insertModelRevisionPresetValue = `-- name: InsertModelRevisionPresetValue :exec
+INSERT INTO model_revision_preset_values (model_revision_id, runtime_variant_preset_id, preset_target, value_type, key, value)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertModelRevisionPresetValueParams struct {
+	RevisionID             uuid.UUID
+	RuntimeVariantPresetID *entity.RuntimeVariantPresetID
+	PresetTarget           string
+	ValueType              string
+	Key                    string
+	Value                  string
+}
+
+func (q *Queries) InsertModelRevisionPresetValue(ctx context.Context, db DBTX, arg InsertModelRevisionPresetValueParams) error {
+	_, err := db.Exec(ctx, insertModelRevisionPresetValue,
+		arg.RevisionID,
+		arg.RuntimeVariantPresetID,
+		arg.PresetTarget,
+		arg.ValueType,
+		arg.Key,
+		arg.Value,
+	)
+	return err
+}
+
+const insertModelRevisionSlot = `-- name: InsertModelRevisionSlot :exec
+INSERT INTO model_revision_resource_slots (model_revision_id, resource_slot_type_id, quantity)
+VALUES ($1, $2, $3)
+`
+
+type InsertModelRevisionSlotParams struct {
+	RevisionID         uuid.UUID
+	ResourceSlotTypeID entity.ResourceSlotTypeID
+	Quantity           pgtype.Numeric
+}
+
+func (q *Queries) InsertModelRevisionSlot(ctx context.Context, db DBTX, arg InsertModelRevisionSlotParams) error {
+	_, err := db.Exec(ctx, insertModelRevisionSlot, arg.RevisionID, arg.ResourceSlotTypeID, arg.Quantity)
+	return err
 }
 
 const insertPrimaryReplicaGroup = `-- name: InsertPrimaryReplicaGroup :one
@@ -1084,6 +1284,123 @@ func (q *Queries) ListCurrentRevisions(ctx context.Context, db DBTX, ids []uuid.
 	for rows.Next() {
 		var i ListCurrentRevisionsRow
 		if err := rows.Scan(&i.ID, &i.CurrentRevisionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listModelRevisionMounts = `-- name: ListModelRevisionMounts :many
+SELECT m.model_revision_id, m.vfolder_id, m.mount_destination, m.mount_permission, m.subpath
+FROM model_revision_mounts m
+WHERE m.model_revision_id = ANY($1::uuid[])
+ORDER BY m.model_revision_id, m.id
+`
+
+type ListModelRevisionMountsRow struct {
+	ModelRevisionID  uuid.UUID
+	VfolderID        *entity.VFolderID
+	MountDestination pgtype.Text
+	MountPermission  string
+	Subpath          pgtype.Text
+}
+
+func (q *Queries) ListModelRevisionMounts(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListModelRevisionMountsRow, error) {
+	rows, err := db.Query(ctx, listModelRevisionMounts, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListModelRevisionMountsRow{}
+	for rows.Next() {
+		var i ListModelRevisionMountsRow
+		if err := rows.Scan(
+			&i.ModelRevisionID,
+			&i.VfolderID,
+			&i.MountDestination,
+			&i.MountPermission,
+			&i.Subpath,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listModelRevisionPresetValues = `-- name: ListModelRevisionPresetValues :many
+SELECT v.model_revision_id, v.runtime_variant_preset_id, v.preset_target, v.value_type, v.key, v.value
+FROM model_revision_preset_values v
+WHERE v.model_revision_id = ANY($1::uuid[])
+ORDER BY v.model_revision_id, v.id
+`
+
+type ListModelRevisionPresetValuesRow struct {
+	ModelRevisionID        uuid.UUID
+	RuntimeVariantPresetID *entity.RuntimeVariantPresetID
+	PresetTarget           string
+	ValueType              string
+	Key                    string
+	Value                  string
+}
+
+func (q *Queries) ListModelRevisionPresetValues(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListModelRevisionPresetValuesRow, error) {
+	rows, err := db.Query(ctx, listModelRevisionPresetValues, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListModelRevisionPresetValuesRow{}
+	for rows.Next() {
+		var i ListModelRevisionPresetValuesRow
+		if err := rows.Scan(
+			&i.ModelRevisionID,
+			&i.RuntimeVariantPresetID,
+			&i.PresetTarget,
+			&i.ValueType,
+			&i.Key,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listModelRevisionSlots = `-- name: ListModelRevisionSlots :many
+SELECT s.model_revision_id, s.resource_slot_type_id, s.quantity::text AS quantity
+FROM model_revision_resource_slots s
+WHERE s.model_revision_id = ANY($1::uuid[])
+ORDER BY s.model_revision_id, s.resource_slot_type_id
+`
+
+type ListModelRevisionSlotsRow struct {
+	ModelRevisionID    uuid.UUID
+	ResourceSlotTypeID entity.ResourceSlotTypeID
+	Quantity           string
+}
+
+func (q *Queries) ListModelRevisionSlots(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListModelRevisionSlotsRow, error) {
+	rows, err := db.Query(ctx, listModelRevisionSlots, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListModelRevisionSlotsRow{}
+	for rows.Next() {
+		var i ListModelRevisionSlotsRow
+		if err := rows.Scan(&i.ModelRevisionID, &i.ResourceSlotTypeID, &i.Quantity); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1680,6 +1997,35 @@ func (q *Queries) LockReplicaGroupForWeight(ctx context.Context, db DBTX, id uui
 		&i.DesiredState,
 	)
 	return i, err
+}
+
+const modelRevisionOwners = `-- name: ModelRevisionOwners :many
+SELECT id, model_deployment_id FROM model_revisions WHERE id = ANY($1::uuid[])
+`
+
+type ModelRevisionOwnersRow struct {
+	ID                uuid.UUID
+	ModelDeploymentID modeldeployment.ModelDeploymentID
+}
+
+func (q *Queries) ModelRevisionOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ModelRevisionOwnersRow, error) {
+	rows, err := db.Query(ctx, modelRevisionOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ModelRevisionOwnersRow{}
+	for rows.Next() {
+		var i ModelRevisionOwnersRow
+		if err := rows.Scan(&i.ID, &i.ModelDeploymentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const nextRevisionNumber = `-- name: NextRevisionNumber :one

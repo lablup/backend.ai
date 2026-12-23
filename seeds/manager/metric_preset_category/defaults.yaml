@@ -7,3 +7,6 @@ items:
 - id: 8dd00ede-0381-45f5-87fd-5a28b1c3eb96
   name: vllm-inference
   description: vLLM inference runtime metrics scraped from model serving endpoints
+- id: 5e333943-6d51-42c7-94de-2af52fcefc69
+  name: node-exporter
+  description: Node metrics collected by node-exporter

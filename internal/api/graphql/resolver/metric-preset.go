@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/vikstrous/dataloadgen"
 
-	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/metricpresetapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -13,9 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
-
-// metricPresetTypeName is the GraphQL type name of a metric preset, the type name of its Relay id.
-const metricPresetTypeName = "MetricPreset"
 
 func metricPresetID(id uuid.UUID) entity.MetricPresetID {
 	return entity.NewID[entity.MetricPresetKind](id)
@@ -31,7 +28,6 @@ func metricPresetIDs(ids []uuid.UUID) []entity.MetricPresetID {
 
 func metricPresetNode(v metricpreset.MetricPreset) *gen.MetricPreset {
 	out := &gen.MetricPreset{
-		ID:            compat.EncodeID(metricPresetTypeName, v.ID),
 		EntityID:      v.ID.UUID(),
 		Name:          v.Name,
 		Description:   v.Description,
@@ -199,7 +195,6 @@ func metricPresetAdminFilter(f gen.AdminMetricPresetFilter) (metricpreset.Filter
 			return out, err
 		}
 	}
-	out.Labels = entityLabelRelationFilter(f.Labels)
 	if out.And, err = metricPresetNestedFilters(f.And); err != nil {
 		return out, err
 	}
@@ -225,21 +220,13 @@ func metricPresetNestedFilters(list []*gen.AdminMetricPresetFilter) ([]metricpre
 	return out, nil
 }
 
-// metricPresetNodes is the batch function of the MetricPreset loader: it reads the presets of
-// keys in one bulk get and answers one node per key, in the order of keys. One that is missing
-// or unreadable, and a key that is not of a row, is a nil node.
-func (r *Resolver) metricPresetNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
-	out := make([]gen.Node, len(keys))
-	var want []entity.MetricPresetID
-	for _, k := range keys {
-		if k.isRow() {
-			want = append(want, metricPresetID(k.First))
-		}
-	}
-	if len(want) == 0 {
-		return out, nil
-	}
-	res, err := r.MetricPresets.BulkGet(ctx, want)
+// metricPresetLoader reads metric presets by id, batched within a request.
+type metricPresetLoader = dataloadgen.Loader[uuid.UUID, *gen.MetricPreset]
+
+// metricPresetBatch is the batch function of the metricPresetLoader: it reads the metric presets of keys in one bulk
+// get and answers them in the order of keys. One that does not exist is nil.
+func (r *Resolver) metricPresetBatch(ctx context.Context, keys []uuid.UUID) ([]*gen.MetricPreset, []error) {
+	res, err := r.MetricPresets.BulkGet(ctx, metricPresetIDs(keys))
 	if err != nil {
 		return nil, []error{err}
 	}
@@ -247,10 +234,9 @@ func (r *Resolver) metricPresetNodes(ctx context.Context, keys []nodeKey) ([]gen
 	for _, v := range res.Successes {
 		found[v.ID.UUID()] = metricPresetNode(v)
 	}
+	out := make([]*gen.MetricPreset, len(keys))
 	for i, k := range keys {
-		if v, ok := found[k.First]; ok && k.isRow() {
-			out[i] = v
-		}
+		out[i] = found[k]
 	}
 	return out, nil
 }

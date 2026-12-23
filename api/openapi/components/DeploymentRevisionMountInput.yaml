@@ -1,0 +1,29 @@
+DeploymentRevisionMountInput:
+  description: An extra folder a revision mounts.
+  properties:
+    mount_destination:
+      description: Path the folder is mounted at, at most 1024 characters.
+      maxLength: 1024
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,max=1024
+    mount_permission:
+      $ref: '#/components/schemas/VFolderMountPermission'
+      description: "Permission of the mount: `read_only` or `read_write`. It is lowered to the caller's permission."
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,oneof=read_only read_write
+    subpath:
+      description: Path inside the folder, at most 1024 characters.
+      maxLength: 1024
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,max=1024
+    vfolder_id:
+      description: UUID of the folder. The caller needs the read permission of the folder.
+      format: uuid
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: required
+  required:
+  - vfolder_id
+  type: object

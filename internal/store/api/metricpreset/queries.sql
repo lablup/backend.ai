@@ -89,8 +89,3 @@ SELECT EXISTS (SELECT 1 FROM idle_checkers WHERE metric_preset_id = @id);
 -- name: PurgeMetricPreset :execrows
 DELETE FROM metric_presets
 WHERE id = @id;
-
--- name: ListPresetsOfCategories :many
-SELECT id
-FROM metric_presets
-WHERE category_id = ANY(@category_ids::uuid[]);

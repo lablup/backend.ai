@@ -62,13 +62,12 @@ func text(s *string) pgtype.Text {
 	return pgtype.Text{String: *s, Valid: true}
 }
 
-// createSpec is the row.EntityCreator of a metric preset: the row and the node created
-// in the public scope. A non-nil id is the id of the row (a seed), else the table makes one.
+// createSpec inserts a metric preset. A non-nil id is the id of the row (a seed), else the
+// table makes one.
 type createSpec struct {
-	q      *sqlgen.Queries
-	in     metricpreset.CreateInput
-	id     *entity.MetricPresetID
-	public entity.RuntimeID
+	q  *sqlgen.Queries
+	in metricpreset.CreateInput
+	id *entity.MetricPresetID
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (metricpreset.MetricPreset, error) {
@@ -107,16 +106,9 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (metricpreset.MetricP
 	return toMetricPreset(sqlgen.GetMetricPresetRow(created)), nil
 }
 
-func (createSpec) Target(v metricpreset.MetricPreset) entity.RuntimeID { return v.ID.Runtime() }
-
-func (c createSpec) CreatedIn(metricpreset.MetricPreset) []entity.RuntimeID {
-	return []entity.RuntimeID{c.public}
-}
-
-func (createSpec) Preconditions() []row.Precondition { return nil }
-
 // updateSpec is the row.Updater of the fields a user edits.
 type updateSpec struct {
+	s  *Store
 	q  *sqlgen.Queries
 	id entity.MetricPresetID
 	in metricpreset.UpdateInput
@@ -133,6 +125,11 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[metricpr
 	}
 	if err := u.checkLabels(cur); err != nil {
 		return row.Updated[metricpreset.MetricPreset]{}, err
+	}
+	if v, ok := in.QueryTemplate.Get(); ok {
+		if err := u.s.checkQuery(errcode.Update, v); err != nil {
+			return row.Updated[metricpreset.MetricPreset]{}, err
+		}
 	}
 	p := sqlgen.UpdateMetricPresetParams{ID: u.id}
 	if v, ok := in.Name.Get(); ok {

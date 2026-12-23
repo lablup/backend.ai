@@ -1262,56 +1262,6 @@ components:
         runtime_variant_id:
           $ref: '#/components/schemas/UUIDFilter'
       type: object
-    DeploymentRevisionMount:
-      description: An extra folder a revision mounts.
-      properties:
-        mount_destination:
-          description: 'Path the folder is mounted at. `null` lets the session choose the default path.'
-          nullable: true
-          type: string
-        mount_permission:
-          $ref: '#/components/schemas/VFolderMountPermission'
-        subpath:
-          description: Path inside the folder.
-          nullable: true
-          type: string
-        vfolder_id:
-          description: 'UUID of the folder. `null` after the folder is purged.'
-          format: uuid
-          nullable: true
-          type: string
-      required:
-      - mount_permission
-      type: object
-    DeploymentRevisionMountInput:
-      description: An extra folder a revision mounts.
-      properties:
-        mount_destination:
-          description: Path the folder is mounted at, at most 1024 characters.
-          maxLength: 1024
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,max=1024
-        mount_permission:
-          $ref: '#/components/schemas/VFolderMountPermission'
-          description: "Permission of the mount: `read_only` or `read_write`. It is lowered to the caller's permission."
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,oneof=read_only read_write
-        subpath:
-          description: Path inside the folder, at most 1024 characters.
-          maxLength: 1024
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,max=1024
-        vfolder_id:
-          description: UUID of the folder. The caller needs the read permission of the folder.
-          format: uuid
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: required
-      required:
-      - vfolder_id
-      type: object
     DeploymentRevisionOrderBy:
       description: Order of the deployment revision search. Set exactly one field. In a list of these, the list order is the priority.
       maxProperties: 1
@@ -1368,30 +1318,6 @@ components:
       required:
       - port
       - protocol
-      type: object
-    DeploymentRevisionPresetValue:
-      description: The value of a runtime variant preset a revision keeps. It is copied, so it stays when the preset changes or is deleted.
-      properties:
-        key:
-          description: Name of the environment variable or argument.
-          type: string
-        preset_target:
-          $ref: '#/components/schemas/PresetTarget'
-        runtime_variant_preset_id:
-          description: 'UUID of the runtime variant preset. `null` after the preset is purged.'
-          format: uuid
-          nullable: true
-          type: string
-        value:
-          description: The value, as text.
-          type: string
-        value_type:
-          $ref: '#/components/schemas/PresetValueType'
-      required:
-      - preset_target
-      - value_type
-      - key
-      - value
       type: object
     DeploymentRevisionRelationFilter:
       description: 'Condition of a search on the revisions of a deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.'
@@ -1566,66 +1492,6 @@ components:
             validate: required
       required:
       - agent_id
-      type: object
-    ModelMountConfig:
-      description: The model folder of a revision and where it is mounted.
-      properties:
-        definition_path:
-          description: Path of the model definition file in the folder.
-          nullable: true
-          type: string
-        mount_destination:
-          description: 'Path the folder is mounted at. Default `/models`.'
-          type: string
-        permission:
-          $ref: '#/components/schemas/VFolderMountPermission'
-        subpath:
-          description: 'Path inside the folder. `null` is the root.'
-          nullable: true
-          type: string
-        vfolder_id:
-          description: 'UUID of the folder. `null` after the folder is purged.'
-          format: uuid
-          nullable: true
-          type: string
-      required:
-      - mount_destination
-      - permission
-      type: object
-    ModelMountConfigInput:
-      description: The model folder of a revision and where it is mounted.
-      properties:
-        definition_path:
-          description: Path of the model definition file in the folder, at most 128 characters.
-          maxLength: 128
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,max=128
-        mount_destination:
-          description: 'Path the folder is mounted at, at most 1024 characters. Default `/models`.'
-          maxLength: 1024
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,max=1024
-        permission:
-          $ref: '#/components/schemas/VFolderMountPermission'
-          description: "Permission of the mount: `read_only` or `read_write`. Without it the permission of the caller is used, and a value above the caller's is rejected."
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,oneof=read_only read_write
-        subpath:
-          description: Path inside the folder, at most 1024 characters. Leave it out for the root.
-          maxLength: 1024
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,max=1024
-        vfolder_id:
-          description: UUID of the model folder. The caller needs the read permission of the folder.
-          format: uuid
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: required
-      required:
-      - vfolder_id
       type: object
     MySearchDeploymentsInput:
       allOf:

@@ -10,12 +10,14 @@ func CreateOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionCreate, "create_metric_preset_category", errcode.Create)}
 }
 
+// The reads ask no permission: every signed-in user reads a metric preset category.
+
 // GetOperation is the get of one metric preset category.
 func GetOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_metric_preset_category", errcode.Read)}
 }
 
-// BulkGetOperation is the bulk get of the `nodes` read.
+// BulkGetOperation is the bulk get of several metric preset categories.
 func BulkGetOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_metric_preset_categories", errcode.Read)}
 }
@@ -25,9 +27,9 @@ func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_metric_preset_categories", errcode.Search)}
 }
 
-// PublicSearchOperation is the search in the public scope.
-func PublicSearchOperation() rbac.ScopeOp {
-	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "public_search_metric_preset_categories", errcode.Search)}
+// PublicSearchOperation is the search of every signed-in user.
+func PublicSearchOperation() rbac.Operation {
+	return operation(rbac.PermissionRead, "public_search_metric_preset_categories", errcode.Search)
 }
 
 // UpdateOperation is the update of one metric preset category.

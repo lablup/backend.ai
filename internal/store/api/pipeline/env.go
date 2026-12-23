@@ -154,6 +154,16 @@ type SignedInReader[T any] interface {
 	Read(ctx context.Context, tx pgx.Tx) (T, error)
 }
 
+// SignedInBulkReader is a partial bulk read of the rows of a SignedInReader, one item at a
+// time.
+type SignedInBulkReader[K comparable, T any] interface {
+	// Operation is a READ. The errors of the read name it.
+	Operation() rbac.Operation
+	ReadTarget() db.ReadTarget
+	Items() []K
+	Read(ctx context.Context, tx pgx.Tx, item K) (T, error)
+}
+
 // Reader is one read: what it asks the gate, the pool it reads from and the body.
 type Reader[T any] interface {
 	Requirement() rbac.Requirement

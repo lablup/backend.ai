@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
-	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
@@ -69,8 +68,6 @@ type storeDeps struct {
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its Deps
 	// and builds its columns with secretcol.New(pool, col).
 	secrets *secret.Pool
-	// metrics queries the default metric data source for the metric preset runs.
-	metrics metricpresetservice.MetricStore
 	// sessionMetricMaxSessions is Options.SessionMetricMaxSessions.
 	sessionMetricMaxSessions int
 	// sessionMetricMaxRewrittenBytes is Options.SessionMetricMaxRewrittenBytes.

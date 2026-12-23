@@ -148,8 +148,11 @@ func returned(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) string {
 
 func TestEntityTypesAreTheDeclaredEntityKinds(t *testing.T) {
 	d := readDeclared(t)
-	// storage_backend_type and data_source are declared and no permission names them.
-	unnamed := []string{string(entity.StorageBackendTypeKind{}.Type()), string(datasource.Kind{}.Type())}
+	// These kinds are declared and no permission names them.
+	unnamed := []string{
+		string(entity.StorageBackendTypeKind{}.Type()), string(datasource.Kind{}.Type()),
+		string(entity.MetricPresetKind{}.Type()), string(entity.MetricPresetCategoryKind{}.Type()),
+	}
 	want := slices.DeleteFunc(slices.Clone(d.entities), func(s string) bool { return slices.Contains(unnamed, s) })
 	if got := permission.EntityTypes(); !slices.Equal(got, want) {
 		t.Errorf("entity types differ from the declared kinds\n got  %v\n want %v", got, want)

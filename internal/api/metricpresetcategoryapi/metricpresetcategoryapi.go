@@ -23,7 +23,7 @@ type Ops interface {
 	Update(ctx context.Context, id entity.MetricPresetCategoryID, in metricpresetcategory.UpdateInput) (metricpresetcategory.MetricPresetCategory, error)
 	capability.Purger[entity.MetricPresetCategoryID, metricpresetcategory.MetricPresetCategory]
 	capability.GlobalOffsetSearcher[metricpresetcategory.SearchInput, metricpresetcategory.MetricPresetCategory]
-	// PublicSearch searches the metric preset categorys for an account that may read in the public scope.
+	// PublicSearch searches the metric preset categories for any signed-in user.
 	PublicSearch(ctx context.Context, in metricpresetcategory.SearchInput) (query.Result[metricpresetcategory.MetricPresetCategory], error)
 }
 

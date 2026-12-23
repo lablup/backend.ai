@@ -157,12 +157,10 @@ type QueryResolver interface {
 	MetricPresetCategory(ctx context.Context, id uuid.UUID) (*MetricPresetCategory, error)
 	AdminMetricPresetCategories(ctx context.Context, filter *AdminMetricPresetCategoryFilter, orderBy []*MetricPresetCategoryOrderBy, limit *int, offset *int) (*MetricPresetCategoryPage, error)
 	PublicMetricPresetCategories(ctx context.Context, filter *MetricPresetCategoryFilter, orderBy []*MetricPresetCategoryOrderBy, limit *int, offset *int) (*MetricPresetCategoryPage, error)
-	ScopedMetricPresetResult(ctx context.Context, id uuid.UUID, scope MetricPresetScope, input *ExecuteMetricPresetInput) (*MetricPresetResult, error)
-	AdminMetricPresetResult(ctx context.Context, id uuid.UUID, input *ExecuteMetricPresetInput) (*MetricPresetResult, error)
-	AdminMetricPresetPreview(ctx context.Context, input PreviewMetricPresetInput) (*MetricPresetResult, error)
 	ModelCard(ctx context.Context, id uuid.UUID) (*ModelCard, error)
 	AdminModelCards(ctx context.Context, filter *AdminModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) (*ModelCardPage, error)
 	ScopedModelCards(ctx context.Context, scope ModelCardScope, filter *ScopedModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) (*ModelCardPage, error)
+	ModelDeployment(ctx context.Context, id uuid.UUID) (*ModelDeployment, error)
 	Network(ctx context.Context, id uuid.UUID) (*Network, error)
 	AdminNetworks(ctx context.Context, filter *AdminNetworkFilter, orderBy []*NetworkOrderBy, limit *int, offset *int) (*NetworkPage, error)
 	ScopedNetworks(ctx context.Context, scope NetworkScope, filter *ScopedNetworkFilter, orderBy []*NetworkOrderBy, limit *int, offset *int) (*NetworkPage, error)
@@ -2165,42 +2163,6 @@ func (ec *executionContext) field_Query_adminMetricPresetCategories_args(ctx con
 		return nil, err
 	}
 	args["offset"] = arg3
-	return args, nil
-}
-
-func (ec *executionContext) field_Query_adminMetricPresetPreview_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (PreviewMetricPresetInput, error) {
-			return ec.unmarshalNPreviewMetricPresetInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPreviewMetricPresetInput(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["input"] = arg0
-	return args, nil
-}
-
-func (ec *executionContext) field_Query_adminMetricPresetResult_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
-		func(ctx context.Context, v any) (uuid.UUID, error) {
-			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["id"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (*ExecuteMetricPresetInput, error) {
-			return ec.unmarshalOExecuteMetricPresetInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐExecuteMetricPresetInput(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["input"] = arg1
 	return args, nil
 }
 
@@ -5038,6 +5000,20 @@ func (ec *executionContext) field_Query_modelCard_args(ctx context.Context, rawA
 	return args, nil
 }
 
+func (ec *executionContext) field_Query_modelDeployment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (uuid.UUID, error) {
+			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Query_myAppConfigs_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7309,36 +7285,6 @@ func (ec *executionContext) field_Query_scopedMetricCharts_args(ctx context.Cont
 		return nil, err
 	}
 	args["offset"] = arg4
-	return args, nil
-}
-
-func (ec *executionContext) field_Query_scopedMetricPresetResult_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
-		func(ctx context.Context, v any) (uuid.UUID, error) {
-			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["id"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "scope",
-		func(ctx context.Context, v any) (MetricPresetScope, error) {
-			return ec.unmarshalNMetricPresetScope2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetScope(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["scope"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (*ExecuteMetricPresetInput, error) {
-			return ec.unmarshalOExecuteMetricPresetInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐExecuteMetricPresetInput(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["input"] = arg2
 	return args, nil
 }
 
@@ -15300,138 +15246,6 @@ func (ec *executionContext) fieldContext_Query_publicMetricPresetCategories(ctx 
 	return fc, nil
 }
 
-func (ec *executionContext) _Query_scopedMetricPresetResult(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Query_scopedMetricPresetResult(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().ScopedMetricPresetResult(ctx, fc.Args["id"].(uuid.UUID), fc.Args["scope"].(MetricPresetScope), fc.Args["input"].(*ExecuteMetricPresetInput))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *MetricPresetResult) graphql.Marshaler {
-			return ec.marshalNMetricPresetResult2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetResult(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Query_scopedMetricPresetResult(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Query",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_MetricPresetResult(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Query_scopedMetricPresetResult_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Query_adminMetricPresetResult(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Query_adminMetricPresetResult(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().AdminMetricPresetResult(ctx, fc.Args["id"].(uuid.UUID), fc.Args["input"].(*ExecuteMetricPresetInput))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *MetricPresetResult) graphql.Marshaler {
-			return ec.marshalNMetricPresetResult2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetResult(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Query_adminMetricPresetResult(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Query",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_MetricPresetResult(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Query_adminMetricPresetResult_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Query_adminMetricPresetPreview(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Query_adminMetricPresetPreview(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().AdminMetricPresetPreview(ctx, fc.Args["input"].(PreviewMetricPresetInput))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *MetricPresetResult) graphql.Marshaler {
-			return ec.marshalNMetricPresetResult2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetResult(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Query_adminMetricPresetPreview(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Query",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_MetricPresetResult(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Query_adminMetricPresetPreview_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
 func (ec *executionContext) _Query_modelCard(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15558,6 +15372,50 @@ func (ec *executionContext) fieldContext_Query_scopedModelCards(ctx context.Cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_scopedModelCards_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_modelDeployment(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_modelDeployment(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ModelDeployment(ctx, fc.Args["id"].(uuid.UUID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ModelDeployment) graphql.Marshaler {
+			return ec.marshalOModelDeployment2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelDeployment(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_modelDeployment(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ModelDeployment(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_modelDeployment_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -23530,6 +23388,20 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._Network(ctx, sel, obj)
+	case ModelRevision:
+		return ec._ModelRevision(ctx, sel, &obj)
+	case *ModelRevision:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._ModelRevision(ctx, sel, obj)
+	case ModelDeployment:
+		return ec._ModelDeployment(ctx, sel, &obj)
+	case *ModelDeployment:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._ModelDeployment(ctx, sel, obj)
 	case ModelCard:
 		return ec._ModelCard(ctx, sel, &obj)
 	case *ModelCard:
@@ -23537,20 +23409,6 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._ModelCard(ctx, sel, obj)
-	case MetricPresetCategory:
-		return ec._MetricPresetCategory(ctx, sel, &obj)
-	case *MetricPresetCategory:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._MetricPresetCategory(ctx, sel, obj)
-	case MetricPreset:
-		return ec._MetricPreset(ctx, sel, &obj)
-	case *MetricPreset:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._MetricPreset(ctx, sel, obj)
 	case MetricChart:
 		return ec._MetricChart(ctx, sel, &obj)
 	case *MetricChart:
@@ -25031,24 +24889,6 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_publicMetricPresetCategories(ctx, field)
 				})
-		case "scopedMetricPresetResult":
-			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
-				true, true,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._Query_scopedMetricPresetResult(ctx, field)
-				})
-		case "adminMetricPresetResult":
-			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
-				true, true,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._Query_adminMetricPresetResult(ctx, field)
-				})
-		case "adminMetricPresetPreview":
-			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
-				true, true,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._Query_adminMetricPresetPreview(ctx, field)
-				})
 		case "modelCard":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
 				true, false,
@@ -25066,6 +24906,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_scopedModelCards(ctx, field)
+				})
+		case "modelDeployment":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_modelDeployment(ctx, field)
 				})
 		case "network":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

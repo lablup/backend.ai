@@ -15,14 +15,12 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/history"
-	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	entitylabelstore "github.com/lablup/backend.ai/internal/store/api/entitylabel"
 	entitysharestore "github.com/lablup/backend.ai/internal/store/api/entityshare"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
-	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -129,7 +127,7 @@ func wantOwnedKind(t *testing.T, err error, kind errcode.Kind) {
 	}
 }
 
-func TestLabelHistoryAndMetricRunFollowTheOwner(t *testing.T) {
+func TestLabelAndHistoryFollowTheOwner(t *testing.T) {
 	w := newOwnedWorld(t)
 	owned := w.deployment("owned")
 	w.ownByModel(owned)
@@ -141,24 +139,7 @@ func TestLabelHistoryAndMetricRunFollowTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	presets, err := metricpresetstore.New(metricpresetstore.Deps{Pools: w.pools, Gate: w.gate, Audit: dropAudit{}, Graph: graph.New(), Positions: writepos.New()})
-	if err != nil {
-		t.Fatal(err)
-	}
 	project := entity.RuntimeID{Type: typeProject, UUID: w.project}
-	admin := w.actorWith(w.owner, rbac.Superadmin, ownedRole{})
-	target := metricpreset.TargetSession
-	preset, err := presets.Create(admin, metricpreset.CreateInput{
-		Name: "owned-cpu", MetricName: "backendai_container_utilization",
-		QueryTemplate: `sum(backendai_container_utilization{${{labels}}})`, TargetType: &target,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	access, err := preset.ScopedAccess(metricpreset.Scope{Kind: metricpreset.ScopeDeployment, ID: owned.UUID})
-	if err != nil {
-		t.Fatal(err)
-	}
 	calls := map[string]func(context.Context) error{
 		"label": func(ctx context.Context) error {
 			_, err := labels.Set(ctx, entitylabel.SetInput{Target: owned, Key: "tier", Value: "gold"})
@@ -168,7 +149,6 @@ func TestLabelHistoryAndMetricRunFollowTheOwner(t *testing.T) {
 			_, err := histories.ScopedSearch(ctx, []history.Target{{Type: owned.Type, ID: owned.UUID}}, history.SearchInput{})
 			return err
 		},
-		"metric run": func(ctx context.Context) error { return presets.Authorize(ctx, preset, access) },
 	}
 	generic := w.actorWith(w.newUser("owned-generic"), rbac.User, ownedRole{project, entity.DeploymentKind{}.Type(), []rbac.Permission{read, update}})
 	model := w.actorWith(w.newUser("owned-model"), rbac.User, ownedRole{project, modeldeployment.Kind{}.Type(), []rbac.Permission{read, update}})

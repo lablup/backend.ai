@@ -3,7 +3,6 @@ package metricpresetcategorystore
 import (
 	"errors"
 
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/metricpresetcategory"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricpresetcategory/internal/sqlgen"
@@ -30,8 +29,6 @@ type Deps struct {
 type Store struct {
 	std      standard.Env
 	rows     metricPresetCategoryRows
-	graph    *graph.Writer
-	public   entity.RuntimeID
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[metricpresetcategory.MetricPresetCategory]
@@ -63,8 +60,6 @@ func New(d Deps) (*Store, error) {
 	}
 	s := &Store{
 		std:      standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, Graph: d.Graph},
-		graph:    d.Graph,
-		public:   d.Gate.PublicID(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),

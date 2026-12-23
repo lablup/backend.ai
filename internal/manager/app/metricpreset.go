@@ -20,7 +20,6 @@ type metricPresetSlot struct {
 	emptySlot
 	presets    *metricpresetstore.Store
 	categories *metricpresetcategorystore.Store
-	runner     *metricpresetservice.Service
 }
 
 func (s *metricPresetSlot) build(d storeDeps) error {
@@ -30,6 +29,7 @@ func (s *metricPresetSlot) build(d storeDeps) error {
 		Audit:     audit.New(),
 		Graph:     graph.New(),
 		Positions: d.positions,
+		Queries:   metricpresetservice.Parser{},
 	})
 	if err != nil {
 		return err
@@ -44,24 +44,19 @@ func (s *metricPresetSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	runner, err := metricpresetservice.New(metricpresetservice.Deps{Store: presets, Metrics: d.metrics}, metricpresetservice.Options{})
-	if err != nil {
-		return err
-	}
-	s.presets, s.categories, s.runner = presets, categories, runner
+	s.presets, s.categories = presets, categories
 	return nil
 }
 
 func (s *metricPresetSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	metricpresetsrest.Mount(mux, baseURL, metricpresetsrest.Ops{Presets: s.presets, Categories: s.categories, Runner: s.runner}, v)
+	metricpresetsrest.Mount(mux, baseURL, metricpresetsrest.Ops{Presets: s.presets, Categories: s.categories}, v)
 }
 
 func (s *metricPresetSlot) connect(r *resolver.Resolver) error {
-	if s.presets == nil || s.categories == nil || s.runner == nil {
+	if s.presets == nil || s.categories == nil {
 		return errors.New("the metric preset store is not built")
 	}
 	r.UseMetricPresets(s.presets)
 	r.UseMetricPresetCategories(s.categories)
-	r.UseMetricPresetRunner(s.runner)
 	return nil
 }

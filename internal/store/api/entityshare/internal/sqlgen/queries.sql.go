@@ -450,12 +450,6 @@ UNION ALL
 SELECT 'login_client_type'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM login_client_types t JOIN pairs p ON p.entity_type = 'login_client_type' AND p.entity_id = t.id
 UNION ALL
-SELECT 'metric_preset_category'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
-FROM metric_preset_categories t JOIN pairs p ON p.entity_type = 'metric_preset_category' AND p.entity_id = t.id
-UNION ALL
-SELECT 'metric_preset'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
-FROM metric_presets t JOIN pairs p ON p.entity_type = 'metric_preset' AND p.entity_id = t.id
-UNION ALL
 SELECT 'model_card'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM model_cards t JOIN pairs p ON p.entity_type = 'model_card' AND p.entity_id = t.id
 UNION ALL

@@ -32,6 +32,8 @@ func (r *Resolver) UseDeployments(ops deploymentapi.Ops) {
 
 func (*deploymentResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[deploymentTypeName] = dataloadgen.NewLoader(r.deploymentNodes, opts...)
+	nodes[modelDeploymentTypeName] = dataloadgen.NewLoader(r.modelDeploymentNodes, opts...)
+	nodes[modelRevisionTypeName] = dataloadgen.NewLoader(r.modelRevisionNodes, opts...)
 	r.addDeploymentChildLoaders(opts, nodes)
 }
 

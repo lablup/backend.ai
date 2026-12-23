@@ -111,10 +111,10 @@ func ruleInput(b gen.CreateDeploymentAutoScalingRuleInput) (deployment.RuleInput
 		return out, err
 	}
 	out.StepSize, out.CooldownSeconds = step, cool
-	if out.MinReplicas, err = int32Ptr(errcode.Create, "min_replicas", b.MinReplicas); err != nil {
+	if out.MinReplicas, err = deploymentapi.Int32Ptr(errcode.Create, "min_replicas", b.MinReplicas); err != nil {
 		return out, err
 	}
-	out.MaxReplicas, err = int32Ptr(errcode.Create, "max_replicas", b.MaxReplicas)
+	out.MaxReplicas, err = deploymentapi.Int32Ptr(errcode.Create, "max_replicas", b.MaxReplicas)
 	return out, err
 }
 
@@ -140,10 +140,10 @@ func ruleUpdate(b gen.UpdateDeploymentAutoScalingRuleInput) (deployment.RuleUpda
 		id := entity.NewID[entity.MetricPresetKind](*b.MetricPresetId)
 		out.MetricPresetID = &id
 	}
-	if out.StepSize, err = int32Ptr(errcode.Update, "step_size", b.StepSize); err != nil {
+	if out.StepSize, err = deploymentapi.Int32Ptr(errcode.Update, "step_size", b.StepSize); err != nil {
 		return out, err
 	}
-	if out.CooldownSeconds, err = int32Ptr(errcode.Update, "cooldown_seconds", b.CooldownSeconds); err != nil {
+	if out.CooldownSeconds, err = deploymentapi.Int32Ptr(errcode.Update, "cooldown_seconds", b.CooldownSeconds); err != nil {
 		return out, err
 	}
 	text := func(s string) (string, error) { return s, nil }

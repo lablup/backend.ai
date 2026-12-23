@@ -20,16 +20,7 @@ func (r *idleCheckerResolver) MetricPreset(ctx context.Context, obj *gen.IdleChe
 	if obj.MetricPreset == nil {
 		return nil, nil
 	}
-	loader, ok := r.loadersOf(ctx).nodes[metricPresetTypeName]
-	if !ok {
-		return nil, nil
-	}
-	n, err := loader.Load(ctx, nodeKey{First: obj.MetricPreset.EntityID})
-	if err != nil {
-		return nil, err
-	}
-	preset, _ := n.(*gen.MetricPreset)
-	return preset, nil
+	return r.loadersOf(ctx).metricPresets.Load(ctx, obj.MetricPreset.EntityID)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

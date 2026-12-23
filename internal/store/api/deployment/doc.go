@@ -35,7 +35,20 @@
 //     open_to_public sets route_changed_at.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
-//   - managed_by is written by no operation of this store yet and is read only. A scoped search
+//   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),
+//     the model deployment of the same id with its own graph node, the first model revision and
+//     the deployment revision made from it, in one transaction. It makes the deployment with
+//     the checks and the writes of Create. The model revision keeps the values after the
+//     revision preset filled them (the runtime variant, the preset values, the definition of the
+//     preset and the request); the deployment
+//     revision takes the ports, the health check, the command, the bootstrap script, the
+//     environment, the metrics endpoint and the model folder mount of the merged model
+//     definition (deployment.ServeModel) and keeps no model column. The model definition file
+//     of the model folder is not read.
+//   - GetModel, BulkGetModel, SearchModelRevisions and BulkGetModelRevision are the READ of
+//     model deployments. The current model revision of a model deployment is the one the
+//     current deployment revision of the primary replica group was made from.
+//   - managed_by is written by CreateModel only and is read only. A scoped search
 //     and aggregate show a deployment with no model_deployments row for the READ of deployments
 //     and one with a row for the READ of model deployments in the scope. A global search and
 //     aggregate check the global READ of deployments only and return both.

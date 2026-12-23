@@ -784,7 +784,7 @@ type AdminLoginSessionFilter struct {
 	Not []*AdminLoginSessionFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
-// Added in 27.01.0. Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `labels`, `AND`, `OR`, `NOT`.
+// Added in 27.01.0. Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `AND`, `OR`, `NOT`.
 type AdminMetricPresetCategoryFilter struct {
 	EntityID  *UUIDFilter     `json:"entityId,omitempty"`
 	Name      *StringFilter   `json:"name,omitempty"`
@@ -792,8 +792,6 @@ type AdminMetricPresetCategoryFilter struct {
 	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
 	// The presets of the category. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
 	Presets *MetricPresetRelationFilter `json:"presets,omitempty"`
-	// The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
-	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*AdminMetricPresetCategoryFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
@@ -802,7 +800,7 @@ type AdminMetricPresetCategoryFilter struct {
 	Not []*AdminMetricPresetCategoryFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
-// Added in 27.01.0. Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `labels`, `AND`, `OR`, `NOT`.
+// Added in 27.01.0. Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `AND`, `OR`, `NOT`.
 type AdminMetricPresetFilter struct {
 	EntityID   *UUIDFilter     `json:"entityId,omitempty"`
 	Name       *StringFilter   `json:"name,omitempty"`
@@ -812,8 +810,6 @@ type AdminMetricPresetFilter struct {
 	UpdatedAt  *DateTimeFilter `json:"updatedAt,omitempty"`
 	// The category of the preset. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
 	Category *MetricPresetCategoryRelationFilter `json:"category,omitempty"`
-	// The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
-	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*AdminMetricPresetFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
@@ -4288,17 +4284,17 @@ type CreateMetricPresetCategoryInput struct {
 	Description *string `json:"description,omitempty"`
 }
 
-// Added in 27.01.0. Input for creating a metric preset. The template is checked before it is stored.
+// Added in 27.01.0. Input for creating a metric preset. The query is checked before it is stored.
 type CreateMetricPresetInput struct {
 	// Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Name of the metric, at most 256 characters.
 	MetricName string `json:"metricName" validate:"min=1,max=256"`
-	// The PromQL template. It takes only `${{labels}}`, `${{window}}` and `${{group_by}}`.
+	// The PromQL that runs. It takes no `${{ }}` variable.
 	QueryTemplate string `json:"queryTemplate" validate:"min=1"`
-	// The labels a run may filter by. Empty means no limit.
+	// The labels of the series a user may filter by. Empty means no limit.
 	FilterLabels []string `json:"filterLabels"`
-	// The labels a run may group by. Empty means no limit.
+	// The labels of the series a user may group by. Empty means no limit.
 	GroupLabels []string `json:"groupLabels"`
 	// Description.
 	Description *string `json:"description,omitempty"`
@@ -4306,7 +4302,7 @@ type CreateMetricPresetInput struct {
 	Rank *int `json:"rank,omitempty" validate:"omitnil,min=0"`
 	// UUID of the category.
 	CategoryID *uuid.UUID `json:"categoryId,omitempty"`
-	// The default time window, at most 32 characters.
+	// The time window, at most 32 characters.
 	TimeWindow *string `json:"timeWindow,omitempty" validate:"omitnil,max=32"`
 	// What the preset reads.
 	TargetType *MetricPresetTargetType `json:"targetType,omitempty"`
@@ -4346,6 +4342,34 @@ type CreateModelCardInput struct {
 	AccessLevel *ModelCardAccessLevel `json:"accessLevel,omitempty"`
 	// The least resources the model needs.
 	ResourceRequirements []*ModelCardResourceRequirementInput `json:"resourceRequirements,omitempty" validate:"omitnil,dive"`
+}
+
+// Added in 27.01.0. Input of the creation of a model deployment. The deployment, the model deployment, the model revision and the deployment revision are created in one transaction.
+type CreateModelDeploymentInput struct {
+	// UUID of the project.
+	ProjectID uuid.UUID `json:"projectId" validate:"required"`
+	// UUID of the resource group.
+	ResourceGroupID uuid.UUID `json:"resourceGroupId" validate:"required"`
+	// Name. 1 to 256 characters, not only spaces.
+	Name string `json:"name" validate:"min=1,max=256"`
+	// Tags.
+	Tags []string `json:"tags,omitempty"`
+	// Whether the deployment is open to the public.
+	OpenToPublic *bool `json:"openToPublic,omitempty"`
+	// The port the route opens, one of the ports of the model definition. `null` chooses none.
+	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
+	// Number of replicas, 0 or more.
+	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
+	// Deployment strategy, a name `deploymentStrategies` returns.
+	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
+	// Settings of the strategy, validated against the strategy.
+	StrategySettings any `json:"strategySettings,omitempty"`
+	// Number of revisions to keep, 1 or more.
+	RevisionHistoryLimit *int `json:"revisionHistoryLimit,omitempty" validate:"omitnil,min=1"`
+	// UUIDs of the agents to link. They have to be in the resource group.
+	AgentIds []uuid.UUID `json:"agentIds,omitempty" validate:"omitnil,unique"`
+	// The first model revision.
+	InitialRevision *InitialModelRevisionInput `json:"initialRevision"`
 }
 
 // Added in 27.01.0. Input for creating a metric chart of the caller.
@@ -6731,18 +6755,6 @@ type ExcludeSessionIdleChecksPayload struct {
 	Failed []*SessionIdleCheckTargetFailure `json:"failed"`
 }
 
-// Added in 27.01.0. Input for a run. With `timeRange` the run is a range query, and without it a query at one time. A label in `filterLabels` or `groupLabels` the preset does not allow is rejected by name, and an empty list in the preset means no limit. The time window is the one sent, the preset's, or the default of the server.
-type ExecuteMetricPresetInput struct {
-	// The time range.
-	TimeRange *MetricPresetTimeRangeInput `json:"timeRange,omitempty"`
-	// Labels to filter by.
-	FilterLabels []*MetricPresetLabelInput `json:"filterLabels,omitempty" validate:"omitnil,dive"`
-	// Label names to group by.
-	GroupLabels []string `json:"groupLabels,omitempty"`
-	// Time window, in the Prometheus duration format.
-	TimeWindow *string `json:"timeWindow,omitempty" validate:"omitnil,max=32"`
-}
-
 // Added in 27.01.0. An environment the worker runs sessions on: a registered Kubernetes cluster, or a fake runtime for tests and local runs. A superadmin manages it. The token of the cluster is held by the credential entity named by `credentialId` and is never returned.
 type ExecutionEnvironment struct {
 	// The Globally Unique ID of this object
@@ -7371,6 +7383,34 @@ type InitialDeploymentRevisionInput struct {
 	CallbackURL *string `json:"callbackUrl,omitempty"`
 	// Seconds to wait before a replica is killed, 0 or more. Default 30.
 	TerminationGracePeriod *float64 `json:"terminationGracePeriod,omitempty" validate:"omitnil,min=0"`
+}
+
+// Added in 27.01.0. The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset and `modelDefinition`, merged in that order.
+type InitialModelRevisionInput struct {
+	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
+	// UUID of the runtime variant. Without it the preset's runtime variant is used.
+	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
+	// UUID of the image. The caller needs the read permission of the image.
+	ImageID *uuid.UUID `json:"imageId,omitempty"`
+	// Cluster mode.
+	ClusterMode *ClusterMode `json:"clusterMode,omitempty"`
+	// Number of nodes, 1 or more.
+	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
+	// The resources of the revision.
+	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
+	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
+	ResourceOpts any `json:"resourceOpts,omitempty"`
+	// Environment variables, names and text values.
+	Environ any `json:"environ,omitempty"`
+	// The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.
+	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
+	// The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`.
+	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig" validate:"required"`
+	// The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+	ModelDefinition any `json:"modelDefinition,omitempty"`
+	// The extra folders to mount.
+	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
 }
 
 // Added in 27.01.0. Filter for integer fields supporting equality and comparison operations.
@@ -8114,10 +8154,8 @@ type MetricChartTargetTypeEnumFilter struct {
 	NotIn     []MetricChartTargetType `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
-// Added in 27.01.0. A PromQL template an administrator stores. A user runs it for a scope the user may read.
+// Added in 27.01.0. A PromQL query a superadmin stores. Every signed-in user reads it.
 type MetricPreset struct {
-	// The Globally Unique ID of this object
-	ID string `json:"id"`
 	// UUID of the preset.
 	EntityID uuid.UUID `json:"entityId"`
 	// Name of the preset. Names may repeat.
@@ -8128,17 +8166,17 @@ type MetricPreset struct {
 	Rank int `json:"rank"`
 	// UUID of the category.
 	CategoryID *uuid.UUID `json:"categoryId,omitempty"`
-	// What the preset reads. `null` means the preset runs only as a whole-system query.
+	// What the preset reads. `null` means it is not set.
 	TargetType *MetricPresetTargetType `json:"targetType,omitempty"`
 	// Name of the metric.
 	MetricName string `json:"metricName"`
-	// The PromQL template.
+	// The PromQL that runs.
 	QueryTemplate string `json:"queryTemplate"`
-	// The default time window, in the Prometheus duration format, such as `5m`.
+	// The time window of the query, in the Prometheus duration format, such as `5m`.
 	TimeWindow *string `json:"timeWindow,omitempty"`
-	// The labels a run may filter by. Empty means no limit.
+	// The labels of the series a user may filter by. Empty means no limit.
 	FilterLabels []string `json:"filterLabels"`
-	// The labels a run may group by. Empty means no limit.
+	// The labels of the series a user may group by. Empty means no limit.
 	GroupLabels []string `json:"groupLabels"`
 	// Time the preset was created.
 	CreatedAt time.Time `json:"createdAt"`
@@ -8146,19 +8184,10 @@ type MetricPreset struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// The category.
 	Category *MetricPresetCategory `json:"category,omitempty"`
-	// The labels of the metric preset. With no `limit` the page has 10 labels.
-	EntityLabels *EntityLabelPage `json:"entityLabels"`
 }
 
-func (MetricPreset) IsNode() {}
-
-// The Globally Unique ID of this object
-func (this MetricPreset) GetID() string { return this.ID }
-
-// Added in 27.01.0. A group of metric presets.
+// Added in 27.01.0. A group of metric presets. Every signed-in user reads it.
 type MetricPresetCategory struct {
-	// The Globally Unique ID of this object
-	ID string `json:"id"`
 	// UUID of the category.
 	EntityID uuid.UUID `json:"entityId"`
 	// Name of the category, unique.
@@ -8171,14 +8200,7 @@ type MetricPresetCategory struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// The presets of the category. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
 	Presets *MetricPresetPage `json:"presets"`
-	// The labels of the metric preset category. With no `limit` the page has 10 labels.
-	EntityLabels *EntityLabelPage `json:"entityLabels"`
 }
-
-func (MetricPresetCategory) IsNode() {}
-
-// The Globally Unique ID of this object
-func (this MetricPresetCategory) GetID() string { return this.ID }
 
 // Added in 27.01.0. Filter on the fields of a metric preset category. The conditions that are set apply together.
 type MetricPresetCategoryFilter struct {
@@ -8224,22 +8246,6 @@ type MetricPresetFilter struct {
 	UpdatedAt  *DateTimeFilter `json:"updatedAt,omitempty"`
 }
 
-// Added in 27.01.0. A label of a series.
-type MetricPresetLabel struct {
-	// Name of the label.
-	Key string `json:"key"`
-	// Value of the label.
-	Value string `json:"value"`
-}
-
-// Added in 27.01.0. A label to filter a run by.
-type MetricPresetLabelInput struct {
-	// Name of the label.
-	Key string `json:"key" validate:"min=1,max=256"`
-	// Value of the label.
-	Value string `json:"value"`
-}
-
 // Added in 27.01.0. Order of the metric preset search. Set exactly one field. In a list of these, the list order is the priority.
 type MetricPresetOrderBy struct {
 	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=Rank CreatedAt UpdatedAt,excluded_with=Rank CreatedAt UpdatedAt"`
@@ -8266,60 +8272,6 @@ type MetricPresetRelationFilter struct {
 	None *MetricPresetFilter `json:"none,omitempty"`
 	// `true` for a row with a preset, `false` for a row with none.
 	Exists *bool `json:"exists,omitempty"`
-}
-
-// Added in 27.01.0. The result of a run.
-type MetricPresetResult struct {
-	// Status of the query.
-	Status string `json:"status"`
-	// Type of the result.
-	ResultType string `json:"resultType"`
-	// The series.
-	Result []*MetricPresetSeries `json:"result"`
-}
-
-// Added in 27.01.0. The scope a run reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
-type MetricPresetScope struct {
-	// UUID of a session. A kernel is a field of the session: filter by `backendai_kernel_id`.
-	SessionID *uuid.UUID `json:"sessionId,omitempty" validate:"required_without_all=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID"`
-	// UUID of a deployment.
-	DeploymentID *uuid.UUID `json:"deploymentId,omitempty" validate:"required_without_all=SessionID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID UserID ProjectID DomainID AgentID ResourceGroupID"`
-	// UUID of a user.
-	UserID *uuid.UUID `json:"userId,omitempty" validate:"required_without_all=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID"`
-	// UUID of a project.
-	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID"`
-	// UUID of a domain.
-	DomainID *uuid.UUID `json:"domainId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID"`
-	// UUID of an agent.
-	AgentID *uuid.UUID `json:"agentId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID"`
-	// UUID of a resource group.
-	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID DomainID AgentID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID AgentID"`
-}
-
-// Added in 27.01.0. One series of a result.
-type MetricPresetSeries struct {
-	// The labels of the series.
-	Metric []*MetricPresetLabel `json:"metric"`
-	// The points of the series.
-	Values []*MetricPresetValue `json:"values"`
-}
-
-// Added in 27.01.0. The time range of a run.
-type MetricPresetTimeRangeInput struct {
-	// Start of the range.
-	Start time.Time `json:"start"`
-	// End of the range.
-	End time.Time `json:"end"`
-	// Resolution of the query, in the Prometheus duration format, such as `60s`.
-	Step string `json:"step" validate:"min=1,max=32"`
-}
-
-// Added in 27.01.0. One point of a series.
-type MetricPresetValue struct {
-	// Unix time of the point.
-	Timestamp float64 `json:"timestamp"`
-	// The value, as text to keep the precision.
-	Value string `json:"value"`
 }
 
 // Added in 27.01.0. A model in a folder of a project: its description and the least resources it needs.
@@ -8457,6 +8409,29 @@ type ModelCardScope struct {
 	UserIds []uuid.UUID `json:"userIds,omitempty" validate:"required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique"`
 }
 
+// Added in 27.01.0. A model served by the deployment of the same id. It keeps the inputs of each model revision, and each model revision makes one deployment revision.
+type ModelDeployment struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the model deployment, the same as the UUID of its deployment.
+	EntityID uuid.UUID `json:"entityId"`
+	// Time the model deployment was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// The deployment of the same UUID. The read permission of the model deployment reads it.
+	Deployment *Deployment `json:"deployment,omitempty"`
+	// UUID of the model revision of the current revision of the deployment. `null` until the worker has deployed one.
+	CurrentRevisionID *uuid.UUID `json:"currentRevisionId,omitempty"`
+	// The model revision of the current revision of the deployment.
+	CurrentRevision *ModelRevision `json:"currentRevision,omitempty"`
+	// The model revisions, revision number descending. With no `limit` the page has 10 model revisions.
+	Revisions *ModelRevisionPage `json:"revisions"`
+}
+
+func (ModelDeployment) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this ModelDeployment) GetID() string { return this.ID }
+
 // Added in 27.01.0. The model folder of a revision and where it is mounted.
 type ModelMountConfig struct {
 	// UUID of the folder. `null` after the folder is purged.
@@ -8485,6 +8460,67 @@ type ModelMountConfigInput struct {
 	Permission *VFolderMountPermission `json:"permission,omitempty" validate:"omitnil,oneof=READ_ONLY READ_WRITE"`
 	// Path of the model definition file in the folder, at most 128 characters.
 	DefinitionPath *string `json:"definitionPath,omitempty" validate:"omitnil,max=128"`
+}
+
+// Added in 27.01.0. A numbered, unchanging record of the model inputs of a model deployment. Its values are those after the revision preset filled what the request left out.
+type ModelRevision struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the model revision.
+	FieldID uuid.UUID `json:"fieldId"`
+	// UUID of the model deployment.
+	ModelDeploymentID uuid.UUID `json:"modelDeploymentId"`
+	// Number of the model revision in its model deployment, from 1.
+	RevisionNumber int `json:"revisionNumber"`
+	// UUID of the deployment revision made from it. `null` after the revision history limit removed that revision.
+	DeploymentRevisionID *uuid.UUID `json:"deploymentRevisionId,omitempty"`
+	// UUID of the image. `null` after the image is purged.
+	ImageID *uuid.UUID `json:"imageId,omitempty"`
+	// Cluster mode.
+	ClusterMode ClusterMode `json:"clusterMode"`
+	// Number of nodes.
+	ClusterSize int `json:"clusterSize"`
+	// Resource options. The only key is `shmem`.
+	ResourceOpts any `json:"resourceOpts"`
+	// The resources of the model revision.
+	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
+	// Environment variables of the revision preset and the request, without the values of the runtime variant presets.
+	Environ any `json:"environ"`
+	// UUID of the runtime variant: the one of the request, else the one of the revision preset.
+	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
+	// The values of the runtime variant presets: those of the revision preset with those of the request over them.
+	PresetValues []*DeploymentRevisionPresetValue `json:"presetValues"`
+	// The model folder and where the request asked to mount it.
+	ModelMountConfig *ModelMountConfig `json:"modelMountConfig"`
+	// The extra folders.
+	Mounts []*DeploymentRevisionMount `json:"mounts"`
+	// The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
+	ModelDefinitionOverride any `json:"modelDefinitionOverride,omitempty"`
+	// UUID of the deployment revision preset the model revision started from, its source only. `null` for none, or when the preset was purged.
+	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
+	// Time the model revision was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// The deployment revision made from it.
+	DeploymentRevision *DeploymentRevision `json:"deploymentRevision,omitempty"`
+	// The image.
+	Image *Image `json:"image,omitempty"`
+	// The runtime variant.
+	RuntimeVariant *RuntimeVariant `json:"runtimeVariant,omitempty"`
+	// The revision preset.
+	RevisionPreset *DeploymentRevisionPreset `json:"revisionPreset,omitempty"`
+}
+
+func (ModelRevision) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this ModelRevision) GetID() string { return this.ID }
+
+// Added in 27.01.0. A page of model revisions.
+type ModelRevisionPage struct {
+	// The model revisions of the page.
+	Items []*ModelRevision `json:"items"`
+	// Number of model revisions of the model deployment, not only those of the page.
+	TotalCount int `json:"totalCount"`
 }
 
 type Mutation struct {
@@ -9453,7 +9489,7 @@ type PartialBulkMetricPresetCategoryPayload struct {
 
 // Added in 27.01.0. Result of a partial bulk operation on metric presets. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 type PartialBulkMetricPresetPayload struct {
-	// The presets processed, as they stand after the request. A preset whose template fails the check is in `failed`.
+	// The presets processed, as they stand after the request. A preset whose query fails the check is in `failed`.
 	Successes []*MetricPreset `json:"successes"`
 	// The items not processed, each with the reason.
 	Failed []*PartialBulkFailure `json:"failed"`
@@ -10989,20 +11025,6 @@ type PresetValueTypeEnumFilter struct {
 	NotEquals *PresetValueType  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []PresetValueType `json:"notIn,omitempty" validate:"omitnil,min=1"`
-}
-
-// Added in 27.01.0. Input for running a template that is not stored. The template is checked as when a preset is created.
-type PreviewMetricPresetInput struct {
-	// The PromQL template.
-	QueryTemplate string `json:"queryTemplate" validate:"min=1"`
-	// The time range.
-	TimeRange *MetricPresetTimeRangeInput `json:"timeRange,omitempty"`
-	// Labels to filter by.
-	FilterLabels []*MetricPresetLabelInput `json:"filterLabels,omitempty" validate:"omitnil,dive"`
-	// Label names to group by.
-	GroupLabels []string `json:"groupLabels,omitempty"`
-	// Time window, in the Prometheus duration format.
-	TimeWindow *string `json:"timeWindow,omitempty" validate:"omitnil,max=32"`
 }
 
 // Added in 27.01.0. A project, owned by a domain. A project is a scope too.
@@ -16869,11 +16891,11 @@ type UpdateMetricPresetInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
 	// Name of the metric, at most 256 characters.
 	MetricName *string `json:"metricName,omitempty" validate:"omitnil,min=1,max=256"`
-	// The PromQL template.
+	// The PromQL that runs. It takes no `${{ }}` variable.
 	QueryTemplate *string `json:"queryTemplate,omitempty" validate:"omitnil,min=1"`
-	// The labels a run may filter by.
+	// The labels of the series a user may filter by.
 	FilterLabels []string `json:"filterLabels,omitempty"`
-	// The labels a run may group by.
+	// The labels of the series a user may group by.
 	GroupLabels []string `json:"groupLabels,omitempty"`
 	// Description.
 	Description graphql.Omittable[*string] `json:"description,omitempty"`
@@ -16881,7 +16903,7 @@ type UpdateMetricPresetInput struct {
 	Rank *int `json:"rank,omitempty" validate:"omitnil,min=0"`
 	// UUID of the category.
 	CategoryID graphql.Omittable[*uuid.UUID] `json:"categoryId,omitempty"`
-	// The default time window, at most 32 characters.
+	// The time window, at most 32 characters.
 	TimeWindow graphql.Omittable[*string] `json:"timeWindow,omitempty" validate:"omitnil,max=32"`
 	// What the preset reads.
 	TargetType *MetricPresetTargetType `json:"targetType,omitempty"`
@@ -21268,7 +21290,7 @@ func (e MetricChartTargetType) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes). A preset with no target type runs only as a whole-system query.
+// Added in 27.01.0. What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes).
 type MetricPresetTargetType string
 
 const (

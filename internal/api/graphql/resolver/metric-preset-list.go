@@ -8,7 +8,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -22,8 +21,7 @@ func newMetricPresetListLoader(r *Resolver, opts ...dataloadgen.Option) *metricP
 	return newListLoader(r.metricPresetLists, opts...)
 }
 
-// metricPresetLists reads the page of the presets of each category of parents. A category the
-// list does not return is NotFound.
+// metricPresetLists reads the page of the presets of each category of parents.
 func (r *Resolver) metricPresetLists(ctx context.Context, parents []uuid.UUID, in metricpreset.CategoryListInput) (listPages[uuid.UUID, *gen.MetricPresetPage], error) {
 	in.Categories = nil
 	for _, p := range parents {
@@ -33,20 +31,11 @@ func (r *Resolver) metricPresetLists(ctx context.Context, parents []uuid.UUID, i
 	if err != nil {
 		return listPages[uuid.UUID, *gen.MetricPresetPage]{}, err
 	}
-	pages := make(map[uuid.UUID]*gen.MetricPresetPage, len(res.Successes))
-	for _, list := range res.Successes {
+	pages := make(map[uuid.UUID]*gen.MetricPresetPage, len(res))
+	for _, list := range res {
 		pages[list.CategoryID.UUID()] = metricPresetPage(list.Page)
 	}
-	failed := make(map[uuid.UUID]error, len(res.Failed))
-	for _, f := range res.Failed {
-		failed[f.ID.UUID()] = f.Err
-	}
-	for _, p := range parents {
-		if _, ok := pages[p]; !ok && failed[p] == nil {
-			failed[p] = errcode.NewEntity(metricpreset.Type(), errcode.Search, errcode.NotFound)
-		}
-	}
-	return listPages[uuid.UUID, *gen.MetricPresetPage]{Pages: pages, Failed: failed}, nil
+	return listPages[uuid.UUID, *gen.MetricPresetPage]{Pages: pages}, nil
 }
 
 // metricPresetPageOf returns the page of the presets under the category, through the loader of

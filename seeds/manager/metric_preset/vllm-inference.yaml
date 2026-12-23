@@ -6,7 +6,7 @@ items:
   description: Number of requests currently being processed by vLLM, summed across the selected grouping
   rank: 300
   metric_name: vllm:num_requests_running
-  query_template: sum by (${{group_by}})(vllm:num_requests_running{${{labels}}})
+  query_template: sum(vllm:num_requests_running)
   time_window: null
   target_type: session
   filter_labels:
@@ -23,7 +23,7 @@ items:
   description: Number of requests currently being processed by vLLM, averaged across the selected grouping
   rank: 310
   metric_name: vllm:num_requests_running
-  query_template: avg by (${{group_by}})(vllm:num_requests_running{${{labels}}})
+  query_template: avg(vllm:num_requests_running)
   time_window: null
   target_type: session
   filter_labels:
@@ -40,7 +40,7 @@ items:
   description: Number of requests currently being processed by vLLM, maximum across the selected grouping
   rank: 320
   metric_name: vllm:num_requests_running
-  query_template: max by (${{group_by}})(vllm:num_requests_running{${{labels}}})
+  query_template: max(vllm:num_requests_running)
   time_window: null
   target_type: session
   filter_labels:
@@ -57,7 +57,7 @@ items:
   description: Number of requests waiting in the vLLM queue, summed across the selected grouping
   rank: 400
   metric_name: vllm:num_requests_waiting
-  query_template: sum by (${{group_by}})(vllm:num_requests_waiting{${{labels}}})
+  query_template: sum(vllm:num_requests_waiting)
   time_window: null
   target_type: session
   filter_labels:
@@ -74,7 +74,7 @@ items:
   description: Number of requests waiting in the vLLM queue, averaged across the selected grouping
   rank: 410
   metric_name: vllm:num_requests_waiting
-  query_template: avg by (${{group_by}})(vllm:num_requests_waiting{${{labels}}})
+  query_template: avg(vllm:num_requests_waiting)
   time_window: null
   target_type: session
   filter_labels:
@@ -91,7 +91,7 @@ items:
   description: Number of requests waiting in the vLLM queue, maximum across the selected grouping
   rank: 420
   metric_name: vllm:num_requests_waiting
-  query_template: max by (${{group_by}})(vllm:num_requests_waiting{${{labels}}})
+  query_template: max(vllm:num_requests_waiting)
   time_window: null
   target_type: session
   filter_labels:
@@ -108,7 +108,7 @@ items:
   description: GPU KV cache usage ratio (0.0-1.0) reported by vLLM, averaged across the selected grouping
   rank: 500
   metric_name: vllm:gpu_cache_usage_perc
-  query_template: avg by (${{group_by}})(vllm:gpu_cache_usage_perc{${{labels}}})
+  query_template: avg(vllm:gpu_cache_usage_perc)
   time_window: null
   target_type: session
   filter_labels:
@@ -125,7 +125,7 @@ items:
   description: GPU KV cache usage ratio (0.0-1.0) reported by vLLM, maximum across the selected grouping
   rank: 510
   metric_name: vllm:gpu_cache_usage_perc
-  query_template: max by (${{group_by}})(vllm:gpu_cache_usage_perc{${{labels}}})
+  query_template: max(vllm:gpu_cache_usage_perc)
   time_window: null
   target_type: session
   filter_labels:
@@ -142,7 +142,7 @@ items:
   description: GPU KV cache usage ratio (0.0-1.0) reported by vLLM, minimum across the selected grouping
   rank: 520
   metric_name: vllm:gpu_cache_usage_perc
-  query_template: min by (${{group_by}})(vllm:gpu_cache_usage_perc{${{labels}}})
+  query_template: min(vllm:gpu_cache_usage_perc)
   time_window: null
   target_type: session
   filter_labels:
@@ -160,7 +160,7 @@ items:
     the selected grouping
   rank: 600
   metric_name: vllm:request_success_total
-  query_template: sum by (${{group_by}})(rate(vllm:request_success_total{${{labels}}}[${{window}}]))
+  query_template: sum(rate(vllm:request_success_total[5m]))
   time_window: 5m
   target_type: session
   filter_labels:
@@ -178,7 +178,7 @@ items:
     across the selected grouping
   rank: 610
   metric_name: vllm:request_success_total
-  query_template: avg by (${{group_by}})(rate(vllm:request_success_total{${{labels}}}[${{window}}]))
+  query_template: avg(rate(vllm:request_success_total[5m]))
   time_window: 5m
   target_type: session
   filter_labels:
@@ -196,7 +196,7 @@ items:
     across the selected grouping
   rank: 620
   metric_name: vllm:request_success_total
-  query_template: max by (${{group_by}})(rate(vllm:request_success_total{${{labels}}}[${{window}}]))
+  query_template: max(rate(vllm:request_success_total[5m]))
   time_window: 5m
   target_type: session
   filter_labels:
@@ -214,8 +214,7 @@ items:
     grouping
   rank: 700
   metric_name: vllm:e2e_request_latency_seconds
-  query_template: avg by (${{group_by}})(rate(vllm:e2e_request_latency_seconds_sum{${{labels}}}[${{window}}])
-    / rate(vllm:e2e_request_latency_seconds_count{${{labels}}}[${{window}}]))
+  query_template: avg(rate(vllm:e2e_request_latency_seconds_sum[5m]) / rate(vllm:e2e_request_latency_seconds_count[5m]))
   time_window: 5m
   target_type: session
   filter_labels:
@@ -233,8 +232,7 @@ items:
     grouping
   rank: 710
   metric_name: vllm:e2e_request_latency_seconds
-  query_template: max by (${{group_by}})(rate(vllm:e2e_request_latency_seconds_sum{${{labels}}}[${{window}}])
-    / rate(vllm:e2e_request_latency_seconds_count{${{labels}}}[${{window}}]))
+  query_template: max(rate(vllm:e2e_request_latency_seconds_sum[5m]) / rate(vllm:e2e_request_latency_seconds_count[5m]))
   time_window: 5m
   target_type: session
   filter_labels:
