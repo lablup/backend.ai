@@ -208,21 +208,52 @@ func (p *source) Query(ctx context.Context, q metric.Query) (metric.Result, erro
 		limit = q.MaxResponseBytes
 	}
 	got, failed := p.send(ctx, path, form, limit)
-	switch {
-	case failed != nil:
+	if failed != nil {
 		return metric.Result{}, metric.Failed(failed)
-	case got.tooLarge:
-		return metric.Result{}, metric.Refused("the answer of the query is too large", nil)
-	case got.refused():
-		return metric.Result{}, metric.Refused("the metric store refused the query", errors.New(got.answer.Error))
-	case got.status != http.StatusOK:
-		return metric.Result{}, metric.Failed(fmt.Errorf("the metric store answered %d: %s", got.status, got.answer.Error))
+	}
+	if err := got.queryError(); err != nil {
+		return metric.Result{}, err
 	}
 	res, err := got.result()
 	if err != nil {
 		return metric.Result{}, metric.Failed(err)
 	}
 	return res, nil
+}
+
+// LabelValues lists the values of the label of q over the series that meet its conditions, at
+// most q.Limit. It is a GET, the only method Prometheus takes for it.
+func (p *source) LabelValues(ctx context.Context, q metric.ValuesQuery) ([]string, error) {
+	form := url.Values{"start": {unixTime(q.Start)}, "end": {unixTime(q.End)}, "limit": {strconv.Itoa(q.Limit)}}
+	if len(q.Conditions) > 0 {
+		form.Set("match[]", selector(q.Conditions))
+	}
+	if q.Timeout > 0 {
+		form.Set("timeout", strconv.FormatInt(q.Timeout.Milliseconds(), 10)+"ms")
+	}
+	limit := p.max
+	if q.MaxResponseBytes > 0 && q.MaxResponseBytes < limit {
+		limit = q.MaxResponseBytes
+	}
+	got, failed := p.do(ctx, request{method: http.MethodGet, path: "/api/v1/label/" + url.PathEscape(q.Label) + "/values", form: form, limit: limit})
+	if failed != nil {
+		return nil, metric.Failed(failed)
+	}
+	if err := got.queryError(); err != nil {
+		return nil, err
+	}
+	var values []string
+	switch {
+	case got.decodeErr != nil:
+		return nil, metric.Failed(fmt.Errorf("the answer is not JSON: %w", got.decodeErr))
+	case got.answer.Status != "success":
+		return nil, metric.Failed(fmt.Errorf("%s: %s", got.answer.ErrorType, got.answer.Error))
+	}
+	if err := json.Unmarshal(got.answer.Data, &values); err != nil {
+		return nil, metric.Failed(fmt.Errorf("the values cannot be read: %w", err))
+	}
+	// A store that does not take `limit` returns every value.
+	return values[:min(len(values), q.Limit)], nil
 }
 
 // selector is the series selector of the conditions.
@@ -243,10 +274,14 @@ type answer struct {
 	Status    string `json:"status"`
 	ErrorType string `json:"errorType"`
 	Error     string `json:"error"`
-	Data      struct {
-		ResultType string          `json:"resultType"`
-		Result     json.RawMessage `json:"result"`
-	} `json:"data"`
+	// Data is the series of a query (queryData) or the list of values of a label.
+	Data json.RawMessage `json:"data"`
+}
+
+// queryData is the data of the answer of a query.
+type queryData struct {
+	ResultType string          `json:"resultType"`
+	Result     json.RawMessage `json:"result"`
 }
 
 // response is what the store answered to one request.
@@ -268,6 +303,35 @@ func (r response) refused() bool {
 	return r.answer.ErrorType == errorTypeTimeout
 }
 
+// queryError is the error of a Query or LabelValues of an answer that is not a success.
+func (r response) queryError() error {
+	switch {
+	case r.tooLarge:
+		return metric.Refused("the answer of the query is too large", nil)
+	case r.refused():
+		return metric.Refused("the metric store refused the query", errors.New(r.answer.Error))
+	case r.status != http.StatusOK:
+		return metric.Failed(fmt.Errorf("the metric store answered %d: %s", r.status, r.answer.Error))
+	}
+	return nil
+}
+
+// series reads the series of the data of an answer.
+func (r response) series() (matrix, error) {
+	var data queryData
+	if err := json.Unmarshal(r.answer.Data, &data); err != nil {
+		return matrix{}, err
+	}
+	series, err := readSeries(data.ResultType, data.Result)
+	return matrix{resultType: data.ResultType, series: series}, err
+}
+
+// matrix are the series of an answer and their type.
+type matrix struct {
+	resultType string
+	series     []metric.Series
+}
+
 // result reads the series of an answer of status 200.
 func (r response) result() (metric.Result, error) {
 	switch {
@@ -276,22 +340,42 @@ func (r response) result() (metric.Result, error) {
 	case r.answer.Status != "success":
 		return metric.Result{}, fmt.Errorf("%s: %s", r.answer.ErrorType, r.answer.Error)
 	}
-	series, err := readSeries(r.answer.Data.ResultType, r.answer.Data.Result)
+	read, err := r.series()
 	if err != nil {
 		return metric.Result{}, err
 	}
-	return metric.Result{Status: r.answer.Status, ResultType: r.answer.Data.ResultType, Result: series}, nil
+	return metric.Result{Status: r.answer.Status, ResultType: read.resultType, Result: read.series}, nil
 }
 
 // send posts form to path and reads an answer of up to limit bytes. Its error is that of a
 // request that got no readable answer.
 func (p *source) send(ctx context.Context, path string, form url.Values, limit int64) (response, *sendError) {
-	target := p.base.JoinPath(path)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), strings.NewReader(form.Encode()))
+	return p.do(ctx, request{method: http.MethodPost, path: path, form: form, limit: limit})
+}
+
+// request is one call of the API: a POST sends form as the body, a GET as the query.
+type request struct {
+	method, path string
+	form         url.Values
+	limit        int64
+}
+
+// do sends r and reads the answer, as send.
+func (p *source) do(ctx context.Context, r request) (response, *sendError) {
+	target := p.base.JoinPath(r.path)
+	var body io.Reader
+	if r.method == http.MethodGet {
+		target.RawQuery = r.form.Encode()
+	} else {
+		body = strings.NewReader(r.form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, r.method, target.String(), body)
 	if err != nil {
 		return response{}, &sendError{msg: "the metric store request cannot be made", err: err}
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	if p.secret != (Secret{}) {
 		req.SetBasicAuth(p.secret.Username, p.secret.Password)
 	}
@@ -300,16 +384,16 @@ func (p *source) send(ctx context.Context, path string, form url.Values, limit i
 		return response{}, &sendError{msg: "the metric store did not answer", err: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	read, err := io.ReadAll(io.LimitReader(resp.Body, r.limit+1))
 	if err != nil {
 		return response{}, &sendError{msg: "the metric store answer cannot be read", err: err, answered: true}
 	}
 	out := response{status: resp.StatusCode, line: resp.Status}
-	if int64(len(body)) > limit {
+	if int64(len(read)) > r.limit {
 		out.tooLarge = true
 		return out, nil
 	}
-	out.decodeErr = json.Unmarshal(body, &out.answer)
+	out.decodeErr = json.Unmarshal(read, &out.answer)
 	return out, nil
 }
 
@@ -347,11 +431,11 @@ func (p *source) call(ctx context.Context, path string, form url.Values) (metric
 	case got.answer.Status != "success":
 		return metric.Result{}, metricpreset.Upstream("the metric store failed: "+got.answer.ErrorType+": "+got.answer.Error, nil)
 	}
-	series, err := readSeries(got.answer.Data.ResultType, got.answer.Data.Result)
+	read, err := got.series()
 	if err != nil {
 		return metric.Result{}, metricpreset.Upstream("the metric store answer cannot be read", err)
 	}
-	return metric.Result{Status: got.answer.Status, ResultType: got.answer.Data.ResultType, Result: series}, nil
+	return metric.Result{Status: got.answer.Status, ResultType: read.resultType, Result: read.series}, nil
 }
 
 // pair is a point of the answer: `[unix time, "value"]`.
