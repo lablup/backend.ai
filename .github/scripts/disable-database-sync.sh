@@ -8,10 +8,14 @@
 #     --dry-run        print the statements; run nothing
 #
 # A test database is dropped with its container, so it needs no crash safety.
-# It sets fsync, synchronous_commit and full_page_writes to off for the whole
-# server, reloads the configuration and fails unless `SHOW fsync` prints off.
-# All three apply on reload, so the server is not restarted. Never run it
-# against a database whose data matters.
+# It sets fsync and full_page_writes to off for the whole server, reloads the
+# configuration and fails unless `SHOW` prints off for both. Both apply on
+# reload, so the server is not restarted. Never run it against a database whose
+# data matters.
+#
+# synchronous_commit stays on: with it off a commit returns before its WAL is
+# written, and `pg_current_wal_lsn()`, the write position that replica reads
+# compare with, may not have moved yet.
 #
 # Needs `psql`. The arguments decide everything -- no CI environment is read.
 set -euo pipefail
@@ -38,7 +42,7 @@ if [ "${#positional[@]}" -ne 1 ]; then
 fi
 url="${positional[0]}"
 
-settings=(fsync synchronous_commit full_page_writes)
+settings=(fsync full_page_writes)
 
 # ALTER SYSTEM cannot run inside a transaction block, so each statement is its
 # own `-c`.
