@@ -107,8 +107,15 @@ from ai.backend.manager.services.rbac.actions.relation.purge import PurgeRelatio
 from ai.backend.manager.services.rbac.processors import RbacProcessors
 from ai.backend.manager.types import OptionalState, TriState
 
-# The `extra` keys known to hold no secret: the GitLab and GitHub scanner settings and the ECR region.
-_NON_SECRET_EXTRA_KEYS: Final[frozenset[str]] = frozenset({"api_endpoint", "entity_type", "region"})
+# The `extra` keys that hold a secret: the ECR keys, also under the names of the example fixture,
+# and the Harbor webhook auth header. Add a new secret key here, or every reader receives it.
+_SECRET_EXTRA_KEYS: Final[frozenset[str]] = frozenset({
+    "access_key",
+    "secret_access_key",
+    "access_token",
+    "secret_access_token",
+    "webhook_auth_header",
+})
 
 
 def _pagination_spec() -> PaginationSpec:
@@ -500,17 +507,19 @@ class ContainerRegistryAdapter(BaseAdapter):
             extra=(
                 data.extra
                 if user is not None and user.is_superadmin
-                else cls._with_extra_values_masked(data.extra)
+                else cls._with_extra_secrets_masked(data.extra)
             ),
         )
 
     @staticmethod
-    def _with_extra_values_masked(extra: dict[str, Any] | None) -> dict[str, Any] | None:
-        """Mask every value of `extra` except those of the keys known to hold no secret."""
+    def _with_extra_secrets_masked(extra: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Mask the values of the `extra` keys that hold a secret."""
         if extra is None:
             return None
         return {
-            key: value if value is None or key in _NON_SECRET_EXTRA_KEYS else SECRET_KEY_PLACEHOLDER
+            key: (
+                SECRET_KEY_PLACEHOLDER if key in _SECRET_EXTRA_KEYS and value is not None else value
+            )
             for key, value in extra.items()
         }
 
