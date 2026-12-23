@@ -159,6 +159,7 @@ func newSlots() []slot {
 		&loginHistorySlot{},
 		&loginSessionSlot{},
 		&managerSlot{info: buildinfo.Read()},
+		&metricChartSlot{},
 		&metricPresetSlot{},
 		&modelCardSlot{},
 		&networkSlot{},

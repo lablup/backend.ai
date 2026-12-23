@@ -83,6 +83,8 @@ type storeDeps struct {
 	publicURL string
 	// export holds the limits of the CSV exports, shared by every tag that exports.
 	export *exportapi.Exporter
+	// maxMetricCharts is the limit of the metric charts of a user.
+	maxMetricCharts int
 	// webOrigins are the origins of the WebUI a login may return to, and webDefault is the address
 	// it returns to when the request names none (empty is `/`).
 	webOrigins []string

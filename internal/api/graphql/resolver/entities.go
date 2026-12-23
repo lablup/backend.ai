@@ -42,6 +42,7 @@ type entityResolvers struct {
 	loginHistoryResolvers
 	loginSessionResolvers
 	managerResolvers
+	metricChartResolvers
 	metricPresetResolvers
 	modelCardResolvers
 	networkResolvers
@@ -120,6 +121,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.loginHistoryResolvers.addNodeLoaders(r, opts, nodes)
 	e.loginSessionResolvers.addNodeLoaders(r, opts, nodes)
 	e.managerResolvers.addNodeLoaders(r, opts, nodes)
+	e.metricChartResolvers.addNodeLoaders(r, opts, nodes)
 	e.metricPresetResolvers.addNodeLoaders(r, opts, nodes)
 	e.modelCardResolvers.addNodeLoaders(r, opts, nodes)
 	e.networkResolvers.addNodeLoaders(r, opts, nodes)
