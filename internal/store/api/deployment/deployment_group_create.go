@@ -249,18 +249,15 @@ func deploymentSpec(p sqlgen.CreateDeploymentParams, agents []entity.AgentID) de
 	return out
 }
 
-// revisionSpec is what insertRevision writes for the revision.
+// revisionSpec is what insertRevision writes for the revision. A deployment revision holds no
+// model value: the model mount is the default of its columns.
 func revisionSpec(nr newRevision) deployment.DeploymentGroupRevisionSpec {
 	p := revisionParams(nr)
 	out := deployment.DeploymentGroupRevisionSpec{
 		ImageID: p.ImageID, ClusterMode: deployment.ClusterMode(p.ClusterMode), ClusterSize: p.ClusterSize,
-		ResourceOpts: p.ResourceOpts, Slots: nr.v.slots, Environ: p.Environ, RuntimeVariantID: p.RuntimeVariantID,
-		PresetValues: nr.v.presets, RevisionPresetID: p.RevisionPresetID,
-		ModelMount: deployment.ModelMount{
-			VFolderID: p.ModelVfolderID, Destination: p.ModelMountDestination, Subpath: textPtr(p.ModelMountSubpath),
-			Permission: p.ModelMountPermission, DefinitionPath: textPtr(p.ModelDefinitionPath),
-		},
-		ModelDefinitionOverride: p.ModelDefinitionOverride, Mounts: specMounts(nr.in.Mounts),
+		ResourceOpts: p.ResourceOpts, Slots: nr.v.slots, Environ: p.Environ,
+		ModelMount:     deployment.ModelMount{Destination: deployment.DefaultModelMountDestination, Permission: deployment.MountReadOnly},
+		Mounts:         specMounts(nr.in.Mounts),
 		StartupCommand: textPtr(p.StartupCommand), BootstrapScript: textPtr(p.BootstrapScript),
 		CallbackURL: textPtr(p.CallbackUrl), TerminationGracePeriod: p.TerminationGracePeriod,
 		Ports: nr.in.Ports, MetricsEndpoint: nr.in.MetricsEndpoint,

@@ -259,16 +259,13 @@ WHERE v.deployment_id = @deployment_id;
 
 -- name: CreateRevision :one
 INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, resource_group_id, cluster_mode, cluster_size,
-    resource_opts, runtime_variant_id, environ, model_vfolder_id, model_mount_destination, model_mount_subpath,
-    model_mount_permission, model_definition_path, model_definition, model_definition_override, startup_command,
-    bootstrap_script, callback_url, termination_grace_period, revision_preset_id, health_check_port, health_check_path,
+    resource_opts, environ, startup_command,
+    bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
     health_check_expected_status_code, metrics_port, metrics_path)
 VALUES (@deployment_id, @revision_number, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
-    @resource_opts::jsonb, @runtime_variant_id, @environ::jsonb, @model_vfolder_id, @model_mount_destination,
-    @model_mount_subpath, @model_mount_permission, @model_definition_path, sqlc.narg(model_definition)::jsonb,
-    sqlc.narg(model_definition_override)::jsonb, @startup_command, @bootstrap_script, @callback_url,
-    @termination_grace_period, @revision_preset_id, sqlc.narg(health_check_port), sqlc.narg(health_check_path),
+    @resource_opts::jsonb, @environ::jsonb, @startup_command, @bootstrap_script, @callback_url,
+    @termination_grace_period, sqlc.narg(health_check_port), sqlc.narg(health_check_path),
     sqlc.narg(health_check_interval), sqlc.narg(health_check_max_retries), sqlc.narg(health_check_initial_delay),
     sqlc.narg(health_check_max_wait_time), sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port),
     sqlc.narg(metrics_path))
@@ -281,10 +278,6 @@ VALUES (@revision_id, @resource_slot_type_id, @quantity::numeric);
 -- name: InsertRevisionMounts :exec
 INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
 VALUES (@revision_id, @vfolder_id, @mount_destination, @mount_permission, @subpath);
-
--- name: InsertRevisionPresetValues :exec
-INSERT INTO deployment_revision_runtime_variant_preset_values (deployment_revision_id, runtime_variant_preset_id, preset_target, key, value, value_type)
-VALUES (@revision_id, @runtime_variant_preset_id, @preset_target, @key, @value, @value_type);
 
 -- name: SetTargetRevision :execrows
 -- The target revision of a deployment whose termination is not requested.
@@ -346,6 +339,15 @@ ORDER BY p.deployment_revision_id, p.position;
 SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
 FROM deployment_revisions v
 WHERE v.id = ANY(@revision_ids::uuid[]);
+
+-- name: ListRevisionModelValues :many
+-- The model revision each deployment revision of a model deployment was made from, with the
+-- values the deployment API answers for it.
+SELECT m.id, m.deployment_revision_id::uuid AS deployment_revision_id, m.runtime_variant_id, m.model_vfolder_id,
+    m.model_mount_destination, m.model_mount_subpath, m.model_mount_permission, m.model_definition_path,
+    m.model_definition_override, m.revision_preset_id
+FROM model_revisions m
+WHERE m.deployment_revision_id = ANY(@revision_ids::uuid[]);
 
 -- name: RevisionOwners :many
 SELECT v.id, v.deployment_id

@@ -58,6 +58,13 @@ type ModelRevision struct {
 // ValidateModel checks the input of the creation of a model deployment: the one of a
 // deployment, with a model folder.
 func (in CreateInput) ValidateModel() error {
+	// Before Validate, which would ask for the ports of a health check or a metrics endpoint. A
+	// request with no model folder is told of the folder below.
+	if in.Revision.ModelMount != nil {
+		if err := in.Revision.ValidateModelRevision(errcode.Create); err != nil {
+			return err
+		}
+	}
 	if err := in.Validate(); err != nil {
 		return err
 	}
@@ -120,10 +127,25 @@ type AddModelRevisionInput struct {
 
 // Validate checks the revision as the one of a deployment, with a model folder.
 func (in AddModelRevisionInput) Validate() error {
-	if err := in.Revision.Validate(errcode.Update); err != nil {
+	// Before Validate, which would ask for the ports of a health check or a metrics endpoint.
+	if err := in.Revision.ValidateModelRevision(errcode.Update); err != nil {
 		return err
 	}
-	return in.Revision.ValidateModelRevision(errcode.Update)
+	return in.Revision.Validate(errcode.Update)
+}
+
+// Validate checks the revision of the request. An invalid revision with a model folder is told
+// what a model revision does not take first. A valid one is left to the write, which answers a
+// conflict for a general deployment.
+func (in AddRevisionInput) Validate() error {
+	err := in.Revision.Validate(errcode.Update)
+	if err == nil || in.Revision.ModelMount == nil {
+		return err
+	}
+	if modelErr := in.Revision.ValidateModelRevision(errcode.Update); modelErr != nil {
+		return modelErr
+	}
+	return err
 }
 
 // ValidateModelRevision checks what a model revision needs of a revision request: a model

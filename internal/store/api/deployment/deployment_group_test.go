@@ -401,7 +401,7 @@ func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	web, err := e.store.Create(e.admin, plain.Create)
+	web, err := e.store.Create(e.admin, plain.Create, deployment.ModelFile{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -724,7 +724,7 @@ func TestADependencyOnADeployedComponentTakesThePortsOfItsActiveRevisions(t *tes
 	dep := e.insert(t, fixture{name: "db"})
 	revision := e.revision(t, dep, 1)
 	e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, dep.UUID(), revision)
-	// The helper writes a model revision.
+	// A revision with no model and no ports takes no dependency.
 	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = NULL WHERE id = $1`, revision)
 	e.deployComponent(t, group.ID, "db", dep)
 	add := func(name string) error {

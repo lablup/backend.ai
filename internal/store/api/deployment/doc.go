@@ -53,6 +53,14 @@
 //     The file goes between the definition of the preset and the one of the request, in the
 //     deployment revision only. Its error answers the request when the runtime variant read in
 //     the write reads the file, and a variant that does with no file read is a conflict.
+//   - Create of a request that names a model is CreateModel that returns the deployment: the same
+//     writes, the same gate and the same errors. No path writes a model column of
+//     deployment_revisions.
+//   - A read of a revision made from a model revision answers its runtime variant, model mount,
+//     model definition override, revision preset and preset values, and a filter on them matches
+//     those. A revision with no model revision answers its own columns.
+//   - A model revision request takes no ports, health check or metrics endpoint, and no startup
+//     command over the start command of its model definition (deployment.ServeModel).
 //   - AddModelRevision writes a model revision and the deployment revision made from it as
 //     AddRevision writes one, both numbered under the lock of the deployment.
 //     ActivateModelRevision is ActivateRevision of the deployment revision of the model revision;

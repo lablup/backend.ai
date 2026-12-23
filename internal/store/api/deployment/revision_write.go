@@ -319,20 +319,9 @@ func revisionParams(nr newRevision) sqlgen.CreateRevisionParams {
 	in, v := nr.in, nr.v
 	params := sqlgen.CreateRevisionParams{
 		DeploymentID: nr.dep, ImageID: &v.image, ResourceGroupID: &nr.group,
-		ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts, RuntimeVariantID: v.variant,
-		Environ: v.environ, ModelMountDestination: deployment.DefaultModelMountDestination, ModelMountPermission: deployment.MountReadOnly,
-		ModelDefinitionOverride: v.override, StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap),
-		CallbackUrl: text(in.CallbackURL), TerminationGracePeriod: v.termination, RevisionPresetID: v.preset,
-	}
-	if m := in.ModelMount; m != nil {
-		folder := m.VFolderID
-		params.ModelVfolderID, params.ModelMountSubpath, params.ModelDefinitionPath = &folder, text(m.Subpath), text(m.DefinitionPath)
-		if m.Permission != nil {
-			params.ModelMountPermission = *m.Permission
-		}
-		if m.Destination != nil {
-			params.ModelMountDestination = *m.Destination
-		}
+		ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts,
+		Environ: v.environ, StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap),
+		CallbackUrl: text(in.CallbackURL), TerminationGracePeriod: v.termination,
 	}
 	if in.HealthCheck != nil {
 		h := in.HealthCheck.Resolve()
@@ -347,7 +336,8 @@ func revisionParams(nr newRevision) sqlgen.CreateRevisionParams {
 	return params
 }
 
-// insertRevision writes the revision row with its slots, mounts and preset values. The caller
+// insertRevision writes the revision row with its slots, mounts and ports. It writes no model
+// column: a model revision holds those. The caller
 // holds the lock of the deployment, which gives the revision number.
 func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operation, nr newRevision) (uuid.UUID, error) {
 	typ, in, v := deployment.Type(), nr.in, nr.v
@@ -384,14 +374,6 @@ func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operat
 		f := m.VFolderID
 		if err := s.q.InsertRevisionMounts(ctx, tx, sqlgen.InsertRevisionMountsParams{
 			RevisionID: id, VfolderID: &f, MountDestination: text(m.Destination), MountPermission: mountPermission(m.Permission), Subpath: text(m.Subpath),
-		}); err != nil {
-			return uuid.Nil, db.TranslateError(err, typ, op)
-		}
-	}
-	for _, pv := range v.presets {
-		if err := s.q.InsertRevisionPresetValues(ctx, tx, sqlgen.InsertRevisionPresetValuesParams{
-			RevisionID: id, RuntimeVariantPresetID: pv.RuntimeVariantPresetID, PresetTarget: pv.PresetTarget,
-			Key: pv.Key, Value: pv.Value, ValueType: pv.ValueType,
 		}); err != nil {
 			return uuid.Nil, db.TranslateError(err, typ, op)
 		}

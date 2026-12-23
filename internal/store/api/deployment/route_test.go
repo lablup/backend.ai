@@ -29,7 +29,7 @@ func (e *env) createOfPorts(t *testing.T, c portsOf) (deployment.Deployment, err
 	return e.store.Create(e.admin, deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
 		Name: c.name, OpenToPublic: &c.open, RoutePort: c.port, Revision: revisionOfPorts(e.image(t), c.ports...),
-	})
+	}, deployment.ModelFile{})
 }
 
 func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {

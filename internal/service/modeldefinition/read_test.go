@@ -128,6 +128,11 @@ func (s *creatorStore) CreateModel(_ context.Context, _ deployment.CreateInput, 
 	return deployment.ModelDeployment{}, nil
 }
 
+func (s *creatorStore) Create(ctx context.Context, in deployment.CreateInput, file deployment.ModelFile) (deployment.Deployment, error) {
+	_, err := s.CreateModel(ctx, in, file)
+	return deployment.Deployment{}, err
+}
+
 func (s *creatorStore) ModelRevisionFileRequest(ctx context.Context, _ deployment.AddModelRevisionInput) (deployment.ModelFileRequest, error) {
 	return s.ModelFileRequest(ctx, deployment.CreateInput{})
 }
@@ -154,6 +159,14 @@ func TestAddsReadBetweenTheRequestAndTheWrite(t *testing.T) {
 		add   func(w *modeldefinitionservice.Writer) error
 		calls []string
 	}{
+		{"deployment with a model", func(w *modeldefinitionservice.Writer) error {
+			_, err := w.Create(t.Context(), deployment.CreateInput{Name: "m", Revision: model})
+			return err
+		}, []string{"request", "read", "create"}},
+		{"deployment with no model", func(w *modeldefinitionservice.Writer) error {
+			_, err := w.Create(t.Context(), deployment.CreateInput{})
+			return err
+		}, []string{"create"}},
 		{"model revision", func(w *modeldefinitionservice.Writer) error {
 			_, err := w.AddModelRevision(t.Context(), deployment.AddModelRevisionInput{Revision: model})
 			return err
