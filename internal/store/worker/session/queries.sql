@@ -1412,3 +1412,13 @@ SET desired_state = 'terminated',
     force_requested_at = CASE WHEN @force::boolean THEN COALESCE(force_requested_at, now()) ELSE force_requested_at END,
     updated_at = now()
 WHERE id = ANY(@ids::uuid[]);
+
+-- name: ComponentEnviron :many
+-- What each deployment that is a component of a deployment group gets for the components it
+-- depends on.
+SELECT c.deployment_id, t.name, e.id AS dependency_id, e.token::text AS token, d.url::text AS url
+FROM deployment_group_components c
+JOIN deployment_group_dependencies e ON e.component_id = c.id
+JOIN deployment_group_components t ON t.id = e.depends_on_component_id
+JOIN deployments d ON d.id = t.deployment_id
+WHERE c.deployment_id = ANY(@deployment_ids::uuid[]) AND e.token IS NOT NULL AND d.url IS NOT NULL;

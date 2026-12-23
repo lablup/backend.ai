@@ -1070,3 +1070,110 @@ LIMIT @lim;
 -- The lock of the session creations of the owners, the same as the session create of the API server takes. The ids are locked in order.
 SELECT pg_advisory_xact_lock(hashtextextended('session_create:' || x.id::text, 0))
 FROM (SELECT DISTINCT unnest(@owner_ids::uuid[]) AS id ORDER BY 1) AS x;
+
+-- name: ComponentProject :one
+-- The project row is held until the end of the transaction, as the creates of the API do.
+SELECT p.state
+FROM projects p
+WHERE p.id = @id
+FOR NO KEY UPDATE;
+
+-- name: ComponentTargetsUsable :one
+-- Whether the resource group is active, the image is ready, every folder is ready and every
+-- agent is in the resource group.
+SELECT
+    EXISTS (SELECT 1 FROM resource_groups g WHERE g.id = @resource_group_id AND g.is_active) AS resource_group,
+    EXISTS (SELECT 1 FROM images i WHERE i.id = @image_id AND i.state = 'ready') AS image,
+    (SELECT count(*) FROM vfolders v WHERE v.id = ANY(@folder_ids::uuid[]) AND v.state = 'ready') = cardinality(@folder_ids::uuid[]) AS folders,
+    (SELECT count(*) FROM agents a WHERE a.id = ANY(@agent_ids::uuid[]) AND a.resource_group_id = @resource_group_id) = cardinality(@agent_ids::uuid[]) AS agents;
+
+-- name: InsertComponentDeployment :exec
+INSERT INTO deployments (id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
+    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    managed_by)
+VALUES (@id, @name, @domain_id, @project_id, @resource_group_id, @creator_id, @owner_id, @tags::varchar[], 'ready', 'pending',
+    now(), @replica_count, @open_to_public, sqlc.narg(route_port), @strategy, @strategy_settings::jsonb, @revision_history_limit, now(),
+    sqlc.narg(managed_by));
+
+-- name: InsertComponentSessionGroup :one
+INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement)
+VALUES (@project_id, @owner_id, 'spread', 'preferred')
+RETURNING id;
+
+-- name: InsertComponentReplicaGroup :one
+INSERT INTO replica_groups (deployment_id, desired_current_replica_count, desired_target_replica_count, traffic_weight,
+    session_group_id, state, state_changed_at)
+VALUES (@deployment_id, 0, 0, 100, @session_group_id, 'ready', now())
+RETURNING id;
+
+-- name: InsertComponentRevision :one
+INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, resource_group_id, cluster_mode, cluster_size,
+    resource_opts, runtime_variant_id, environ, model_vfolder_id, model_mount_destination, model_mount_subpath,
+    model_mount_permission, model_definition_path, model_definition_override, startup_command, bootstrap_script, callback_url,
+    termination_grace_period, revision_preset_id, health_check_port, health_check_path, health_check_interval,
+    health_check_max_retries, health_check_initial_delay, health_check_max_wait_time, health_check_expected_status_code,
+    metrics_port, metrics_path)
+VALUES (@deployment_id, 1, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
+    @resource_opts::jsonb, @runtime_variant_id, @environ::jsonb, @model_vfolder_id, @model_mount_destination,
+    @model_mount_subpath, @model_mount_permission, @model_definition_path, sqlc.narg(model_definition_override)::jsonb,
+    @startup_command, @bootstrap_script, @callback_url, @termination_grace_period, @revision_preset_id,
+    sqlc.narg(health_check_port), sqlc.narg(health_check_path), sqlc.narg(health_check_interval),
+    sqlc.narg(health_check_max_retries), sqlc.narg(health_check_initial_delay), sqlc.narg(health_check_max_wait_time),
+    sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port), sqlc.narg(metrics_path))
+RETURNING id;
+
+-- name: InsertComponentRevisionSlot :exec
+INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
+VALUES (@revision_id, @resource_slot_type_id, @quantity::numeric);
+
+-- name: InsertComponentRevisionMount :exec
+INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
+VALUES (@revision_id, @vfolder_id, @mount_destination, @mount_permission, @subpath);
+
+-- name: InsertComponentRevisionPresetValue :exec
+INSERT INTO deployment_revision_runtime_variant_preset_values (deployment_revision_id, runtime_variant_preset_id, preset_target, key, value, value_type)
+VALUES (@revision_id, @runtime_variant_preset_id, @preset_target, @key, @value, @value_type);
+
+-- name: InsertComponentRevisionPort :exec
+INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
+VALUES (@revision_id, @position, @port, @protocol);
+
+-- name: SetComponentGroupAndRevision :exec
+UPDATE deployments
+SET primary_replica_group_id = @primary_replica_group_id, target_revision_id = @target_revision_id, updated_at = now()
+WHERE id = @id;
+
+-- name: InsertComponentAgent :exec
+INSERT INTO agent_deployment_relations (deployment_id, agent_id)
+VALUES (@deployment_id, @agent_id)
+ON CONFLICT DO NOTHING;
+
+-- name: InsertComponentModelDeployment :exec
+INSERT INTO model_deployments (id) VALUES (@id);
+
+-- name: InsertComponentModelRevision :one
+INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
+    resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id)
+VALUES (@model_deployment_id, 1, @deployment_revision_id, @image_id, @cluster_mode, @cluster_size,
+    @resource_opts::jsonb, @environ::jsonb, @model_vfolder_id, @model_mount_destination, @model_mount_subpath,
+    @model_mount_permission, @runtime_variant_id, @model_definition_path, sqlc.narg(model_definition_override)::jsonb,
+    @revision_preset_id)
+RETURNING id;
+
+-- name: InsertComponentModelRevisionSlot :exec
+INSERT INTO model_revision_resource_slots (model_revision_id, resource_slot_type_id, quantity)
+VALUES (@revision_id, @resource_slot_type_id, @quantity::numeric);
+
+-- name: InsertComponentModelRevisionMount :exec
+INSERT INTO model_revision_mounts (model_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
+VALUES (@revision_id, @vfolder_id, @mount_destination, @mount_permission, @subpath);
+
+-- name: InsertComponentModelRevisionPresetValue :exec
+INSERT INTO model_revision_preset_values (model_revision_id, runtime_variant_preset_id, preset_target, value_type, key, value)
+VALUES (@revision_id, @runtime_variant_preset_id, @preset_target, @value_type, @key, @value);
+
+-- name: TerminateComponentDeployment :execrows
+UPDATE deployments
+SET desired_state = 'terminated', updated_at = now()
+WHERE id = @id AND desired_state <> 'terminated';
