@@ -164,7 +164,7 @@ Then
   - successes[0].username = None
   - successes[0].ssl_verify = True
   - successes[0].is_global = True
-  - successes[0].extra = None
+  - successes[0].extra = {'access_key': 'scenario-access-key', 'secret_access_key': 'scenario-secret-access-key', 'webhook_auth_header': 'scenario-webhook-auth-header', 'region': 'us-east-1'}
   - successes[1].id: 미리 저장한 컨테이너 레지스트리의 id 와 같다
   - successes[1].entity_id: 미리 저장한 컨테이너 레지스트리의 id 와 같다
   - successes[1].url = 'https://other-1.scenario.local'
@@ -383,9 +383,10 @@ When
 
 Then
 
-- 미리 저장한 컨테이너 레지스트리는 요청한 순서대로 반환되고, 존재하지 않는 id 의 항목은 검사하지 않습니다
+- 미리 저장한 컨테이너 레지스트리는 요청한 순서대로 반환되고, 존재하지 않는 id 의 항목은 검사하지 않습니다. 레지스트리의 자격증명은 저장된 값 그대로입니다
   - length = 3
   - [0].registry_name = 'wanted-1'
+  - [0].extra = {'access_key': 'scenario-access-key', 'secret_access_key': 'scenario-secret-access-key', 'webhook_auth_header': 'scenario-webhook-auth-header', 'region': 'us-east-1'}
   - [1]: 건너뜀: 존재하지 않는 id 에 superadmin 이 받는 응답은 아직 정해지지 않았습니다
   - [2].registry_name = 'other-1'
 
@@ -546,8 +547,10 @@ When
 
 Then
 
-- 그 프로젝트와 relation 이 있는 레지스트리만 남습니다
+- 그 프로젝트와 relation 이 있는 레지스트리만 남고, 레지스트리의 자격증명은 '*****' 로 반환됩니다
   - items = ['related-1', 'related-2']
+  - items[0].extra = {'access_key': '*****', 'secret_access_key': '*****', 'webhook_auth_header': '*****', 'region': 'us-east-1'}
+  - items[1].extra = {'access_key': '*****', 'secret_access_key': '*****', 'webhook_auth_header': '*****', 'region': 'us-east-1'}
   - total_count = 2
   - has_next_page = False
   - has_previous_page = False
@@ -656,7 +659,7 @@ When
 
 Then
 
-- 그 프로젝트와 relation 이 있는 레지스트리만 남습니다
+- 그 프로젝트와 relation 이 있는 레지스트리만 남고, 레지스트리의 자격증명은 '*****' 로 반환됩니다
   - items = []
   - total_count = 0
   - has_next_page = False
