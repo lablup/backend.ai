@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -274,4 +275,30 @@ func TestPrometheusQueryErrors(t *testing.T) {
 	over := serve(t, http.StatusOK, strings.Repeat(" ", 200), nil)
 	_, err := over.Query(t.Context(), metric.Query{Expr: `up`, MaxResponseBytes: 100})
 	wantKind(t, err, errcode.InvalidInput)
+}
+
+func TestPrometheusLabelValuesSendsTheConditionsAsTheMatch(t *testing.T) {
+	var seen http.Request
+	src := serve(t, http.StatusOK, `{"status":"success","data":["a","b","c"]}`, &seen)
+	at := time.Unix(100, 0)
+	got, err := src.LabelValues(t.Context(), metric.ValuesQuery{
+		Label: metric.NameLabel, Start: at, End: at.Add(time.Minute), Limit: 2,
+		Conditions: []metric.Condition{{Label: metric.LabelAgent, Operator: metric.Equal, Value: "x"}, {Label: metric.LabelSession, Operator: metric.Equal}},
+	})
+	if err != nil || !slices.Equal(got, []string{"a", "b"}) {
+		t.Fatalf("values = %v, %v", got, err)
+	}
+	if seen.Method != http.MethodGet || seen.URL.Path != "/api/v1/label/__name__/values" {
+		t.Fatalf("request = %s %s", seen.Method, seen.URL.Path)
+	}
+	q := seen.URL.Query()
+	if want := `{backendai_agent_id="x",backendai_session_id=""}`; q.Get("match[]") != want || q.Get("start") != "100.000" || q.Get("end") != "160.000" || q.Get("limit") != "2" {
+		t.Errorf("query = %v", q)
+	}
+	failing := serve(t, http.StatusInternalServerError, `{"status":"error","error":"at http://inner"}`, &seen)
+	_, err = failing.LabelValues(t.Context(), metric.ValuesQuery{Label: "gpu", Start: at, End: at, Limit: 1})
+	wantKind(t, err, errcode.BadGateway)
+	if e, ok := errors.AsType[*errcode.Error](err); !ok || strings.Contains(e.Msg, "inner") {
+		t.Errorf("the message holds the text of the store: %v", err)
+	}
 }

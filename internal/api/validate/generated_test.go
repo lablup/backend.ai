@@ -17,6 +17,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
+	agentmetricsgen "github.com/lablup/backend.ai/internal/api/rest/agentmetrics/gen"
 	agentresourcesgen "github.com/lablup/backend.ai/internal/api/rest/agentresources/gen"
 	agentsgen "github.com/lablup/backend.ai/internal/api/rest/agents/gen"
 	appconfigallowlistitemsgen "github.com/lablup/backend.ai/internal/api/rest/appconfigallowlistitems/gen"
@@ -161,6 +162,7 @@ func restServers() map[string]reflect.Type {
 		"runtimevariants":                 reflect.TypeFor[runtimevariantsgen.StrictServerInterface](),
 		"schedulingprofiles":              reflect.TypeFor[schedulingprofilesgen.StrictServerInterface](),
 		"sessiongroups":                   reflect.TypeFor[sessiongroupsgen.StrictServerInterface](),
+		"agentmetrics":                    reflect.TypeFor[agentmetricsgen.StrictServerInterface](),
 		"sessionmetrics":                  reflect.TypeFor[sessionmetricsgen.StrictServerInterface](),
 		"sessionprofiles":                 reflect.TypeFor[sessionprofilesgen.StrictServerInterface](),
 		"sessions":                        reflect.TypeFor[sessionsgen.StrictServerInterface](),
