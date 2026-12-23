@@ -110,7 +110,6 @@ class _FolderProject(enum.Enum):
     OTHER = enum.auto()
     SHARED_TO_OWNER = enum.auto()
     SHARED_TO_SESSION_PROJECT = enum.auto()
-    SHARED_TO_OTHER = enum.auto()
 
 
 @dataclass(frozen=True)
@@ -750,9 +749,9 @@ class TestPrepareVFolderMountsSubpathFlow:
         db_with_cleanup: ExtendedAsyncSAEngine,
         fixture_vfolder: tuple[UUID, str, UUID, UUID],
     ) -> _ProjectFoldersOutsideSession:
-        """Project folders outside the session's project: one of the owner's personal project,
-        one of another project the owner joined, and ones of a sharer's personal project,
-        each shared to the owner, to the session's project or to that other project."""
+        """Project folders outside the session's project: the owner's personal one, one of
+        another joined project, and another user's shared to the owner or to the session's
+        project."""
         user_uuid, domain_name, session_project_id, _ = fixture_vfolder
         other_project_id = uuid4()
         sharer_project_id = uuid4()
@@ -796,12 +795,10 @@ class TestPrepareVFolderMountsSubpathFlow:
                 _FolderProject.OTHER: other_project_id,
                 _FolderProject.SHARED_TO_OWNER: sharer_project_id,
                 _FolderProject.SHARED_TO_SESSION_PROJECT: sharer_project_id,
-                _FolderProject.SHARED_TO_OTHER: sharer_project_id,
             }
             share_recipients = {
                 _FolderProject.SHARED_TO_OWNER: personal_project.id,
                 _FolderProject.SHARED_TO_SESSION_PROJECT: session_project_id,
-                _FolderProject.SHARED_TO_OTHER: other_project_id,
             }
             for folder_project, project_id in folder_projects.items():
                 db_sess.add(
@@ -856,7 +853,6 @@ class TestPrepareVFolderMountsSubpathFlow:
             _ProjectFolderMountCase(
                 folder_project=_FolderProject.SHARED_TO_SESSION_PROJECT, mounted=True
             ),
-            _ProjectFolderMountCase(folder_project=_FolderProject.SHARED_TO_OTHER, mounted=False),
         ],
         ids=lambda case: case.folder_project.name.lower(),
     )

@@ -294,8 +294,8 @@ async def prepare_vfolder_mounts(
             raise VFolderNotFound("There is no accessible vfolders at all.")
         return []
 
-    # The folders the session's project or the session owner reaches, shares included. The rest
-    # are reached only through another project the owner joined.
+    # Reached by the session's project or its owner, shares included; the rest come only
+    # through another project the owner joined.
     session_vfolder_ids = set(
         await conn.scalars(
             sa.select(VFolderRow.id).where(
@@ -440,8 +440,7 @@ async def prepare_vfolder_mounts(
         # A personal folder also carries a project — its owner's personal project — so
         # project ownership is read off the ownership type, never off the column.
         is_project_vfolder = vfolder["ownership_type"] == VFolderOwnershipType.GROUP
-        # A request may name any vfolder id, so a project vfolder that neither the session's
-        # project nor the owner reaches is left out below.
+        # A request may name any vfolder id, so one outside the session's reach is left out below.
         # An auto-mount skips that check:
         # - The scope search returns only the auto-mounts of the session's project and owner,
         #   and registering one requires its vfolder to be in that project or in the owner's
