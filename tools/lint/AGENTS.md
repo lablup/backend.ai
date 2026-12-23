@@ -19,7 +19,9 @@
 
 ## Add a code rule
 
-1. Express it as a setting of an existing linter in `.golangci.yml`: `forbidigo` for a function or a type, `depguard` for an import, `gochecknoinits` for `init`. Put the exception directories in `linters.exclusions.rules` (give a `text` condition so another rule's issues are not excluded) and add the violation and the allowed case to `fixtureFiles` in `lint_test.go`.
+1. Express it as a setting of an existing linter in `.golangci.yml`: `forbidigo` for a function or a type, `depguard` for an import, `gochecknoinits` for `init`.
+   - Put the exception directories in `linters.exclusions.rules`, with a `text` condition so another rule's issues are not excluded.
+   - Add the violation and the allowed case to `fixtureFiles` in `lint_test.go`.
 2. When no linter expresses it, add an analyzer:
    - Write `rules/<name>.go` with an exported constructor `func <Name>() *analysis.Analyzer`. A package-level variable is not allowed, so the analyzer is built in the function. Skip a generated file with `files(pass, ...)`.
    - Add the constructor to `All()` in `rules/rules.go`.

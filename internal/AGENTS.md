@@ -6,28 +6,74 @@ The manager and the worker are built from the layers below. A request flows from
 
 | Layer | Packages (under `internal/`) | Does | Does not | Defines |
 |---|---|---|---|---|
-| HTTP | `manager/app` (`routes.go` registers the REST tags and the GraphQL endpoint under `/api`), `api/middleware` | listen, request id, client address, log, panic recovery, authentication that puts `requestctx.Actor` in the context, then the write positions of the acting user (`WritePositions`) | decide an operation | none |
-| api | `api/rest/<tag>`, `api/httpctx` (cookies and the raw query and form of a REST handler), `api/graphql/resolver`, `api/compat`, `api/pageinput`, `api/rest/problem`, `api/validate` | convert generated types and `domain` types, convert page arguments, check the `validate` tags of the input, map `errcode` to a response | check permission, write SQL, hold a business rule | the interface of the operations it calls (the store implements it) |
-| store | `store/common/db`, `store/api/<entity>`, `standard`, `search`, `graph` (`Writer`), `rbac` (`rbacstore`, `Gate`), `audit`, `schema`, `<store>/internal/sqlgen` | one entity operation as one transaction; query; error translation. The store of the API server (`store/api/<entity>`) also decides the permission and writes the permission graph, the audit record and the desired state history in that transaction (`store/api/AGENTS.md`) | hold a business rule | none |
-| domain | `domain/entity`, `domain/<entity>`, `domain/rbac`, `domain/requestctx`, `domain/lifecycle`, `domain/buildinfo`, `domain/metric`, `query`, `patch`, `errcode` | the types every layer uses and the pure rules (read in the store, compute in a domain function, write in the store). `domain/lifecycle` holds the state (ready, deleted, purging), the desired state (purged) and the conflict errors that every entity with a soft delete shares. `domain/entityext` holds `Settings`, the registry and the shapes of the entities with entity extensions, and `domain/secret` the stored form of a secret (BEP-1096, BEP-1065). `domain/resourceopts` holds the size parser and the resource option rule that the session, deployment and revision preset packages share. `domain/metricsendpoint` holds the metrics endpoint and its rule that the deployment and runtime variant packages share. `domain/metric` holds the input, the answer and the errors of a metric query (BEP-1097). `domain/export` holds the CSV export contract every entity shares (`Table`, `Fields`, `Sink`, `Stream`, `Request`, the cells) | open a transaction, run SQL, call outside | none |
-| reconcile | `reconcile` | The worker's Reconciler: while it holds the lease, runs the registered Machines on a notification or a period. The contracts `Machine`, `Step`, `Action`, `LeaseStore`, `FailureStore` (`reconcile/doc.go`, `reconcile/AGENTS.md`) | import a store, a runtime implementation, an entity package, the DB driver or `database/sql` | the interfaces of the triggers, the Machine and the failure record |
+| HTTP | `manager/app`, `api/middleware` | listen, request id, client address, log, panic recovery, authentication that puts `requestctx.Actor` in the context, then the write positions of the acting user (`WritePositions`) | decide an operation | none |
+| api | `api/rest/<tag>`, `api/httpctx`, `api/graphql/resolver`, `api/compat`, `api/pageinput`, `api/rest/problem`, `api/validate` | convert types, check the input, map `errcode` to a response | check permission, write SQL, hold a business rule | the operation interfaces it calls |
+| store | `store/common/db`, `store/api/<entity>`, `standard`, `search`, `graph` (`Writer`), `rbac` (`rbacstore`, `Gate`), `audit`, `schema`, `<store>/internal/sqlgen` | one entity operation as one transaction; query; error translation | hold a business rule | none |
+| domain | `domain/...`, `query`, `patch`, `errcode` | the types every layer uses and the pure rules | open a transaction, run SQL, call outside | none |
+| reconcile | `reconcile` | the worker's Reconciler (`reconcile/AGENTS.md`) | import a store, a runtime implementation, an entity package, the DB driver or `database/sql` | the interfaces of the triggers, the Machine and the failure record |
 | machine | `worker/machines/<entity>` | The Machine of one entity and one file per Step: a Step runs a store operation and decides the result from the fact it returns | import a store or the DB driver; run a transaction | the store interface of its entity (implemented by `store/worker/<entity>`) |
-| auth plugin | `authplugin`, `authplugin/classify`, `authplugin/password`, `authplugin/ldap`, `authplugin/webhook`, `authplugin/oidc`, `authplugin/oauth2`, `authplugin/oauthkit`, `authplugin/authplugintest` | the contract of a login method plugin (BEP-1101): `Provider`, `Method` and its forms `CredentialMethod`, `RedirectMethod`, `RequestMethod`, the optional `Refresher`, `Logouter`, `BackchannelLogouter`, the `Assertion`, the error values and types, the `Env` a plugin gets, and the registry slot of the entity extension kind `auth_provider`. `classify` is the error boundary that tells which contract error an error is (`Classify`). `password` is the credential method of the kind password; it imports `authplugin` only and gets its users and its password check through interfaces the assembly passes in. `ldap` (bind check, `Refresher`) and `webhook` (signed request, `input_required`) import `authplugin`, `domain/entityext` and the standard library. `ldap` talks to the directory through the `Directory` interface it defines, which `service/ldapclient` (the wrapper of the LDAP library) implements and the assembly gives to `ldap.Provider`; their `Provider` is declared in the package, and `manager/app` and `worker/app` register it. `oidc` and `oauth2` are the redirect methods of the kinds `oidc` and `oauth2`, and `oauthkit` is the PKCE, token request, JWT and JWKS code they share; they import `authplugin` and the standard library only. `authplugintest` is the fake plugins and the contract tests every plugin runs | import a store, an api package, an entity package, the DB driver or a global; open a connection or read the clock outside `Env` (depguard `authplugin`) | the interfaces a plugin implements (the plugins are outside the server core) |
-| data source plugin | `datasourceplugin`, `datasourceplugin/prometheus` | the contract of a data source plugin (BEP-1097): `Provider`, `Source`, `MetricSource`, the registry of the entity extension kind `data_source`, `DefaultMetrics`, which queries the default metric data source through the `Reader` it defines, `Metrics`, which queries a data source the caller chose, and `EnsureDefault`, which creates the default one of the start-up through `Creator` (`store/api/datasource` and `store/worker/datasource` implement both). A query answers in the types of `domain/metric`. `prometheus` is the plugin of the Prometheus query API | import a store, the DB driver or a global (depguard `datasourceplugin`) | the interfaces a plugin implements, `Reader` and `Creator` |
-| storage proxy contract | `domain/storageproxy` | the request file, the state file and the heartbeat of the Storage Proxy operations (BEP-1100), their normalization, the worker key HMAC and the expiry check, as pure functions that take the bytes, the keys and the time | read or write a file, open a connection, read the clock or import a store or an api package | the types both the Manager worker and the Storage Proxy binaries use |
-| storage proxy client | `worker/storageproxyclient` | the client of the Storage Proxy api for the vfolder Machine (BEP-1100): signs the operation requests with the worker key, sends them with the component token, reads the states and verifies each with the worker keys, reads one file of a vfolder for the revision ports job, and numbers the attempts, kept through the attempt store interface it defines | import a store, `reconcile`, a machine or the DB driver | the key source and attempt store interfaces it defines (implemented by `store/worker/storageproxy`); the app injects the client into the Machine, which defines the `StorageProxy` interface it uses |
-| storage proxy api | `api/storageproxy` | convert the generated request body of the Storage Proxy api (`api/storageproxy/storage-proxy.yaml`) to `domain/storageproxy` types; `api/storageproxy/clientfiles` is the generated server of the client file requests (`client-files.yaml`) | check the HMAC (it has no key), hold a business rule | none |
-| storage proxy binaries | `storageproxy/app` (assembly of `cmd/storage-proxy-api` and `cmd/storage-proxy-worker`), `storageproxy/server` (the api handler of the Manager worker, with the read of one vfolder file), `storageproxy/clientserver` (the client listener: file token check, list, download, zip download, upload, mkdir, rename, delete), `storageproxy/executor` (the worker's verify, claim, run, cleanup and upload sweep of one volume), `storageproxy/volume` (the `Backend` interface, vfs, the `.bai/` files) | the api writes `.bai/requests/` and reads the state files and the heartbeat, never holds a worker key; the worker has no listening port; every path of a volume goes through `os.Root`; a client path is opened by `volume.Tree` (openat), which follows no link; the two listeners serve none of each other's paths; the file token claims, their signature and verification are `domain/vfolder` | open a database connection, import a store, or start a goroutine outside `app` | `volume.Backend` (a CephFS or other backend implements it) |
+| auth plugin | `authplugin`, `authplugin/*` | the contract of a login method plugin (BEP-1101) and the plugins | import a store, an api or entity package, the DB driver or a global; open a connection or read the clock outside `Env` | the interfaces a plugin implements |
+| data source plugin | `datasourceplugin`, `datasourceplugin/prometheus` | the contract of a data source plugin (BEP-1097) and its plugin | import a store, the DB driver or a global | the interfaces a plugin implements, `Reader` and `Creator` |
+| storage proxy contract | `domain/storageproxy` | the files of the Storage Proxy operations (BEP-1100) as pure functions | read or write a file, open a connection, read the clock or import a store or an api package | the types the Manager worker and the Storage Proxy share |
+| storage proxy client | `worker/storageproxyclient` | the client of the Storage Proxy api for the vfolder Machine (BEP-1100, `doc.go`) | import a store, `reconcile`, a machine or the DB driver | the key source and attempt store interfaces (implemented by `store/worker/storageproxy`) |
+| storage proxy api | `api/storageproxy`, `api/storageproxy/clientfiles` | convert the generated request body to `domain/storageproxy` types; `clientfiles` is the generated server of the client file requests | check the HMAC (it has no key), hold a business rule | none |
+| storage proxy binaries | `storageproxy/app`, `server`, `clientserver`, `executor`, `volume` | the two binaries of BEP-1100 (`storageproxy/app/doc.go`) | open a database connection, import a store, or start a goroutine outside `app` | `volume.Backend` (a CephFS or other backend implements it) |
 
-- `domain/worker` holds the values the reconcile layer and the worker stores exchange (`Lease`, `Notification`, `Failure`) and the values an entity declares (`Row`, `Transition`). It imports only `domain/entity` and the standard library, and `domain/lifecycle` declares the purge transitions with it.
+### HTTP
+
+- `manager/app/routes.go` registers the REST tags and the GraphQL endpoint under `/api`.
+
+### api
+
+- `api/httpctx` holds the cookies and the raw query and form of a REST handler.
+- The api layer converts generated types and `domain` types, converts page arguments and checks the `validate` tags of the input.
+- The store implements the interfaces of the operations that api calls.
+
+### store
+
+- The store of the API server (`store/api/<entity>`) also decides the permission in the transaction of the operation.
+- It writes the permission graph, the audit record and the desired state history in that transaction (`store/api/AGENTS.md`).
+
+### domain
+
+- A rule reads in the store, computes in a domain function and writes in the store.
+- What a shared package of `domain` holds is in its `doc.go`.
+- `domain/worker` holds the values the reconcile layer and the worker stores exchange (`Lease`, `Notification`, `Failure`) and the values an entity declares (`Row`, `Transition`).
+- `domain/worker` imports only `domain/entity` and the standard library, and `domain/lifecycle` declares the purge transitions with it.
+
+### reconcile
+
+- The contract is in `reconcile/doc.go`: `Machine`, `Step`, `Action`, `LeaseStore`, `FailureStore`.
+
+### Plugins
+
+- The contract and the rules of each login method plugin are in the `doc.go` of its `authplugin` package. `authplugintest` holds the fake plugins and the contract tests every plugin runs.
+- The auth plugins are outside the server core (depguard `authplugin`).
+- `datasourceplugin` is checked by depguard `datasourceplugin`; its contract is in `datasourceplugin/doc.go`.
+
+### Storage proxy
+
+- The Storage Proxy api writes `.bai/requests/` and reads the state files and the heartbeat. It never holds a worker key.
+- The Storage Proxy worker has no listening port.
+- Every path of a volume goes through `os.Root`. A client path is opened by `volume.Tree` (openat), which follows no link.
+- The two listeners (`storageproxy/server` for the Manager worker, `storageproxy/clientserver` for clients) serve none of each other's paths.
+- The file token claims, their signature and verification are `domain/vfolder`.
+- The app injects `worker/storageproxyclient` into the vfolder Machine, which defines the `StorageProxy` interface it uses.
+
+### Other rules
+
 - The `worker/machines/<entity>` packages do not import each other (the `bai` analyzer `siblingimport`). Each imports only `reconcile` and `domain` (depguard).
-- Signing lives in `domain/storageproxy`, not in `service/`: the request and state signatures are pure functions of bytes, keys and time, and the Manager worker and the Storage Proxy binaries import the same package, so neither side needs a store interface or an outside call, which are what `service/` is for.
-- Only the `app` packages, the reconcile and runtime base packages , `worker/environment` and `worker/kubernetesenv` import `internal/routine`. `worker/environment` and `worker/kubernetesenv` import only `domain`, `reconcile`, `routine` and the runtimes, never a store, a machine or the DB driver (`depguard` rules `worker-environment` and `worker-kubernetesenv`).
-- A service layer exists only for a synchronous call to an outside system or a signature with a key the server holds: `service/<entity>` imports only `domain` and the library of the call, and reaches the database through a store interface it defines (`depguard` rule `service`). `service/modeldefinition` reads the YAML or TOML of a model definition file with the parsing libraries and writes the revisions of model deployments (the creation and the adds) with the file of the model folder: the store decides the permission, the file is read with no transaction open and the store writes. `service/vfolder` signs the file token of a vfolder and reads a file from the client api of the Storage Proxy for the server itself; `manager/app` gives that reader to `service/modeldefinition`. `service/metricpreset` is the first: it reads the metric of a preset for the auto scaling of a deployment from the default metric data source (`datasourceplugin.DefaultMetrics`, through the `MetricStore` interface the service defines), and checks with the PromQL parser that a query template is PromQL. `service/metricquery` runs the PromQL queries and the name and label value lists of session and node metrics on the data source the store chose (`datasourceplugin.Metrics`, through its `MetricStore` interface). `service/metricchart` checks the PromQL syntax of a metric chart with the Prometheus parser, which the domain may not import; the store takes it as a domain interface (`metricchart.QueryChecker`). `service/notification` sends the notification messages and the test messages of the API server, and `worker/app` connects its senders to the worker too. `service/authprovider` runs the connection test of the login method instances (a call to the plugin of the kind) and reads the form of a kind for the addresses the store takes as a domain interface. `service/ldapclient` is the LDAP library behind that interface, with standard library types only in its signatures since a service names no plugin type. `service/login` is the login of `/v2/auth` (BEP-1101), with the TOTP second factor: it verifies a credential or a redirect callback through `login.Methods`, an interface in `domain/login` as `service/authprovider` takes its `Method` and `Configurer` from the domain, and the adapter over the plugins is in `manager/app`. The kind `password` (`passwordProvider` in `manager/app`) builds the method of `authplugin/password`; the kinds `ldap` and `webhook` are the `Provider` of their packages, and the kinds `oidc` and `oauth2` are the `Provider` of `authplugin/oidc` and `authplugin/oauth2`, registered by `manager/app` and `worker/app` alike. The store of the entity implements the interface and `manager/app` connects them.
+- Signing lives in `domain/storageproxy`, not in `service/`: the request and state signatures are pure functions of bytes, keys and time, and both the Manager worker and the Storage Proxy binaries import it.
+- Only the `app` packages, the reconcile and runtime base packages, `worker/environment` and `worker/kubernetesenv` import `internal/routine`.
+- `worker/environment` and `worker/kubernetesenv` never import a store, a machine or the DB driver (`depguard` rules `worker-environment` and `worker-kubernetesenv` list what each may import).
+- A service layer exists only for a synchronous call to an outside system or a signature with a key the server holds. What each `service/<entity>` does is in its `doc.go`.
+- `service/<entity>` imports only `domain` and the library of the call, and reaches the database through a store interface it defines (`depguard` rule `service`).
+- The store of the entity implements the interface and `manager/app` connects them.
 - The package name of an entity subpackage carries the layer suffix (`domainstore`, `domainsrest`, `domainasm`), so it does not collide with the `domain` type package.
 - `api/storageproxy/gen`, `api/rest/<tag>/gen`, `api/graphql/gen`, `store/**/internal/sqlgen` and `store/common/schema` are generated. Do not edit them. How the SQL ones are generated is in `store/common/sql/AGENTS.md`. How the API code is generated and registered is in `api/AGENTS.md`.
 - `api/frametest` is the test entity of the API frame. Do not import it outside test files.
-- Packages of different entities under `domain/` (except `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`, `entityext`, `resourceopts`, `metricsendpoint`, `export`, `metric`) do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/AGENTS.md`.
+- Packages of different entities under `domain/` do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/AGENTS.md`.
+  - The shared packages are exempt: `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`, `entityext`, `resourceopts`, `metricsendpoint`, `export`, `metric`.
 
 ## Package guides
 
@@ -52,7 +98,8 @@ Read the `AGENTS.md` of a package before you work in it.
 | `internal/routine` | `Group`: starts every goroutine with a context, joins them, turns a panic into an error (wraps `golang.org/x/sync/errgroup`) | standard library, `golang.org/x/sync/errgroup` |
 
 - Read every setting into `Options`, check it in `Options.Complete`, and pass the completed value down as an argument. A layer package takes only its own `Options` or `Config`.
-- Construction: shared dependencies (the pool, `rbacstore.Gate`, `audit.Recorder`, `graph.Writer`) are built once in `app` or `assembly` and injected through a `Deps` struct. A store builds its own objects (sqlc `Queries`, a searcher, a `search.Spec`) in its constructor. No method constructs an object.
+- Construction: shared dependencies (the pool, `rbacstore.Gate`, `audit.Recorder`, `graph.Writer`) are built once in `app` or `assembly` and injected through a `Deps` struct.
+- A store builds its own objects (sqlc `Queries`, a searcher, a `search.Spec`) in its constructor. No method constructs an object.
 - Use no DI library, no `init()` registration and no global service. `go tool lint run` enforces the last two.
 - A new layer package gets a `doc.go` with its contract. Do not change a `depguard` rule to make an import pass; move the type or the code.
 - A test of a package with a database uses `dbtest.New` and is skipped under `-short`.
@@ -64,7 +111,15 @@ An id or a name that finds or refers to another row has its own Go type per enti
 | Value | Type | Rule |
 |---|---|---|
 | Id | `entity.ID[K]` (`DomainID`, `UserID`), `entity.FieldID[F]` | Reads with `Scan` and writes as a bind argument. A NULL read into one is an error (`entity.ErrNullID`): read a nullable column into `*DomainID`. No `Value`: `domain` does not import `database/sql/driver` |
-| Name | A string type with `KeyName` per entity (`entity.DomainName`) | Make it from a string only with the `Parse<Name>` of the package that declares it (`entity.Parse<Name>`, or `Parse<Name>` of `entity/<entity>`), which checks the format (`ParseDomainName`: 1 to 64 characters, valid UTF-8, no NUL, the size of `domains.name`). A constant (a string literal or a `const`) converts directly. A value read from the database is not checked again. An API input takes it as a `string` and its conversion code calls `Parse<Name>` (`api/AGENTS.md`, Input validation). the `bai` analyzer `nameconversion` rejects any other conversion |
+| Name | A string type with `KeyName` per entity (`entity.DomainName`) | Made from a string only as below |
 | Mixed kinds (permission graph, `rbacstore.Gate`, the scope list of `search`) | `entity.RuntimeID` | Convert with `entity.As[K]` where one kind is expected |
+
+Names:
+
+- Make a name from a string only with the `Parse<Name>` of the package that declares it (`entity.Parse<Name>`, or `Parse<Name>` of `entity/<entity>`), which checks the format.
+  - `ParseDomainName`: 1 to 64 characters, valid UTF-8, no NUL, the size of `domains.name`.
+- A constant (a string literal or a `const`) converts directly. The `bai` analyzer `nameconversion` rejects any other conversion.
+- A value read from the database is not checked again.
+- An API input takes a name as a `string` and its conversion code calls `Parse<Name>` (`api/AGENTS.md`, Input validation).
 
 The `sqlc.yaml` overrides that type the columns are in `store/common/sql/AGENTS.md`. A new entity puts its kind and ID type in `domain/entity/<entity>` (`domain/AGENTS.md`).
