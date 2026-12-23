@@ -4,75 +4,105 @@ FROM deployment_groups
 WHERE id = ANY(@ids::uuid[]);
 
 -- name: GroupFacts :many
--- The components of the groups in state that have work: a ready group only while a component
--- waits, was not ready yet or is removed, or its termination is requested. ids NULL means all.
--- backed_off is for the failures of create_components.
-SELECT g.id AS group_id, g.state AS group_state, g.desired_state,
-    EXISTS (
-        SELECT 1
-        FROM (
-            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
-            FROM transition_history h
-            WHERE h.target_id = g.id AND h.target_type = 'deployment_group' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'create_components')
-            ORDER BY h.created_at DESC, h.id DESC
-            LIMIT 1
-        ) l
-        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
-    ) AS backed_off,
-    c.id AS component_id, c.name, c.state, c.deployment_id,
-    ARRAY(SELECT e.depends_on_component_id FROM deployment_group_dependencies e WHERE e.component_id = c.id)::uuid[] AS depends_on,
-    (c.ready_at IS NOT NULL)::boolean AS was_ready,
-    -- The wait starts when the last component depended on was made and the component was
-    -- added, whichever is later; when it depends on none, when it was added.
-    COALESCE((
-        CASE WHEN NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.component_id = c.id) THEN c.created_at
-        ELSE (
-            SELECT CASE WHEN bool_and(t.state IN ('created', 'failed')) THEN GREATEST(c.created_at, max(t.state_changed_at)) END
-            FROM deployment_group_dependencies e
-            JOIN deployment_group_components t ON t.id = e.depends_on_component_id
-            WHERE e.component_id = c.id
-        ) END
-    ) + g.dependency_timeout_seconds * interval '1 second' <= now(), false)::boolean AS overdue,
-    (d.id IS NOT NULL AND d.state <> 'terminated')::boolean AS live,
-    COALESCE(d.desired_state = 'terminated', false)::boolean AS ending,
-    -- Ready: the deployment is ready, a running replica of its current revision takes traffic
-    -- and passes the health check the revision has, and it has a URL when a component
-    -- depends on it.
-    (c.state = 'created' AND COALESCE(d.state = 'ready', false)
-        AND (COALESCE(d.url, '') <> '' OR NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = c.id))
-        AND EXISTS (
+-- At most lim groups in state, not in skip, with their components, ids NULL meaning any.
+-- backed_off is for the failures of phase. With due set, only the groups on which that phase
+-- has work, as deployment.GroupFact.Due decides again from the rows.
+SELECT g.id, g.state, g.desired_state, g.backed_off, g.components::jsonb AS components
+FROM (
+    SELECT g.id, g.state, g.desired_state,
+        EXISTS (
             SELECT 1
-            FROM replica_groups pg
-            JOIN replicas r ON r.replica_group_id = pg.id AND r.revision_id = pg.current_revision_id
-            JOIN deployment_revisions v ON v.id = pg.current_revision_id
-            WHERE pg.id = d.primary_replica_group_id AND r.state = 'running' AND r.traffic = 'active'
-                AND (v.health_check_port IS NULL OR EXISTS (
-                    SELECT 1 FROM runtime_objects o
-                    WHERE o.external_kind = @health_kind::text AND o.external_id = r.id::text AND o.observed_state = @healthy::text
-                ))
-        ))::boolean AS ready
-FROM deployment_groups g
-JOIN deployment_group_components c ON c.deployment_group_id = g.id
-LEFT JOIN deployments d ON d.id = c.deployment_id
-WHERE g.state <> 'terminated' AND g.state = ANY(@states::text[])
-    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
-    AND (g.desired_state = 'terminated' OR g.state NOT IN ('ready', 'failed')
-        OR EXISTS (
-            SELECT 1 FROM deployment_group_components w
-            WHERE w.deployment_group_id = g.id
-                AND (w.state = 'terminating' OR (g.state = 'ready' AND w.state IN ('waiting', 'created') AND w.ready_at IS NULL))
-        ))
-ORDER BY g.id, c.id;
-
--- name: GroupsWithoutComponents :many
--- A group whose components were all removed has no row in GroupFacts.
-SELECT g.id, g.state, g.desired_state
-FROM deployment_groups g
-WHERE g.state <> 'terminated' AND g.state = ANY(@states::text[])
-    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
-    AND NOT EXISTS (SELECT 1 FROM deployment_group_components c WHERE c.deployment_group_id = g.id);
+            FROM (
+                SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+                FROM transition_history h
+                WHERE h.target_id = g.id AND h.target_type = 'deployment_group' AND h.category = 'state'
+                    AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase::text)
+                ORDER BY h.created_at DESC, h.id DESC
+                LIMIT 1
+            ) l
+            WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+                AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+        ) AS backed_off,
+        (
+            SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                'id', c.id, 'name', c.name, 'state', c.state, 'deployment_id', c.deployment_id,
+                'depends_on', (SELECT COALESCE(jsonb_agg(e.depends_on_component_id), '[]'::jsonb)
+                    FROM deployment_group_dependencies e WHERE e.component_id = c.id),
+                'was_ready', c.ready_at IS NOT NULL,
+                -- The wait starts when the last component depended on was made and the component
+                -- was added, whichever is later; when it depends on none, when it was added.
+                'overdue', COALESCE((
+                    CASE WHEN NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.component_id = c.id) THEN c.created_at
+                    ELSE (
+                        SELECT CASE WHEN bool_and(t.state IN ('created', 'failed')) THEN GREATEST(c.created_at, max(t.state_changed_at)) END
+                        FROM deployment_group_dependencies e
+                        JOIN deployment_group_components t ON t.id = e.depends_on_component_id
+                        WHERE e.component_id = c.id
+                    ) END
+                ) + g.dependency_timeout_seconds * interval '1 second' <= now(), false),
+                'live', d.id IS NOT NULL AND d.state <> 'terminated',
+                'ending', COALESCE(d.desired_state = 'terminated', false),
+                -- Ready: the deployment is ready, a running replica of its current revision
+                -- takes traffic and passes the health check the revision has, and it has a URL
+                -- when a component depends on it.
+                'ready', c.state = 'created' AND COALESCE(d.state = 'ready', false)
+                    AND (COALESCE(d.url, '') <> '' OR NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = c.id))
+                    AND EXISTS (
+                        SELECT 1
+                        FROM replica_groups pg
+                        JOIN replicas r ON r.replica_group_id = pg.id AND r.revision_id = pg.current_revision_id
+                        JOIN deployment_revisions v ON v.id = pg.current_revision_id
+                        WHERE pg.id = d.primary_replica_group_id AND r.state = 'running' AND r.traffic = 'active'
+                            AND (v.health_check_port IS NULL OR EXISTS (
+                                SELECT 1 FROM runtime_objects o
+                                WHERE o.external_kind = @health_kind::text AND o.external_id = r.id::text AND o.observed_state = @healthy::text
+                            ))
+                    )
+            ) ORDER BY c.id), '[]'::jsonb)
+            FROM deployment_group_components c
+            LEFT JOIN deployments d ON d.id = c.deployment_id
+            WHERE c.deployment_group_id = g.id
+        ) AS components
+    FROM deployment_groups g
+    WHERE g.state <> 'terminated' AND g.state = @state::text
+        AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+        AND NOT g.id = ANY(@skip::uuid[])
+    -- The components of a group are read once, not for each use of them below.
+    OFFSET 0
+) g
+WHERE CASE
+    WHEN @due::text = '' THEN true
+    WHEN g.backed_off THEN false
+    WHEN @due::text = 'begin_terminating' THEN g.desired_state = 'terminated'
+    WHEN @due::text = 'finish_terminating' THEN NOT EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, live boolean)
+        WHERE w.live OR w.state = 'terminating')
+    WHEN @due::text = 'end_components' THEN EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(id uuid, state text, live boolean, ending boolean)
+        WHERE (w.state = 'terminating' AND NOT (w.live AND w.ending))
+            OR (w.state <> 'terminating' AND g.state = 'terminating' AND w.live AND NOT w.ending
+                AND NOT EXISTS (
+                    SELECT 1 FROM jsonb_to_recordset(g.components) AS t(live boolean, depends_on jsonb)
+                    WHERE t.live AND t.depends_on @> to_jsonb(w.id))))
+    WHEN g.desired_state <> 'ready' THEN false
+    WHEN @due::text = 'finish_creating' THEN NOT EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, ready boolean)
+        WHERE w.state NOT IN ('terminating', 'terminated') AND NOT w.ready)
+    WHEN @due::text = 'create_components' THEN EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, depends_on jsonb)
+        WHERE w.state = 'waiting' AND NOT EXISTS (
+            SELECT 1 FROM jsonb_to_recordset(g.components) AS t(id uuid, state text, ready boolean)
+            WHERE w.depends_on @> to_jsonb(t.id) AND NOT (t.state = 'created' AND t.ready)))
+    WHEN @due::text = 'mark_ready' THEN EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(ready boolean, was_ready boolean)
+        WHERE w.ready AND NOT w.was_ready)
+    -- fail_creating and fail_components
+    ELSE EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, ready boolean, was_ready boolean, overdue boolean)
+        WHERE w.state IN ('waiting', 'created') AND NOT w.ready AND NOT w.was_ready AND w.overdue)
+END
+ORDER BY g.id
+LIMIT @lim;
 
 -- name: LockGroups :many
 SELECT id
@@ -116,14 +146,29 @@ UPDATE deployment_group_dependencies
 SET access_token_id = @access_token_id, token = @token
 WHERE id = @id;
 
--- name: DeleteComponentTokens :exec
--- The tokens issued to the component and the ones the group issued for it.
+-- name: DeleteDependencyTokens :exec
+-- The tokens of the dependencies of the component and of the ones on it.
 DELETE FROM deployment_access_tokens
-WHERE id IN (
-        SELECT e.access_token_id FROM deployment_group_dependencies e
-        WHERE (e.component_id = @component_id OR e.depends_on_component_id = @component_id) AND e.access_token_id IS NOT NULL
-    )
-    OR (deployment_id = @deployment_id AND deployment_group_id = @deployment_group_id);
+WHERE id = ANY(ARRAY(
+    SELECT e.access_token_id FROM deployment_group_dependencies e
+    WHERE (e.component_id = @component_id OR e.depends_on_component_id = @component_id) AND e.access_token_id IS NOT NULL
+));
+
+-- name: DeleteIssuedTokens :exec
+-- The tokens the group issued for the deployment of the component.
+DELETE FROM deployment_access_tokens
+WHERE deployment_id = @deployment_id AND deployment_group_id = @deployment_group_id;
 
 -- name: DeleteComponent :exec
 DELETE FROM deployment_group_components WHERE id = @id;
+
+-- name: PhaseFailed :one
+-- Whether the last row of the phase in the state is a failure.
+SELECT COALESCE((
+    SELECT h.result = 'failure' AND h.from_state = @state::text AND h.to_state = @state::text
+    FROM transition_history h
+    WHERE h.target_id = @id AND h.target_type = 'deployment_group' AND h.category = 'state'
+        AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase::text)
+    ORDER BY h.created_at DESC, h.id DESC
+    LIMIT 1
+), false)::boolean AS failed;

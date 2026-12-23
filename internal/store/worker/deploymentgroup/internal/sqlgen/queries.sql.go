@@ -99,127 +99,173 @@ func (q *Queries) DeleteComponent(ctx context.Context, db DBTX, id uuid.UUID) er
 	return err
 }
 
-const deleteComponentTokens = `-- name: DeleteComponentTokens :exec
+const deleteDependencyTokens = `-- name: DeleteDependencyTokens :exec
 DELETE FROM deployment_access_tokens
-WHERE id IN (
-        SELECT e.access_token_id FROM deployment_group_dependencies e
-        WHERE (e.component_id = $1 OR e.depends_on_component_id = $1) AND e.access_token_id IS NOT NULL
-    )
-    OR (deployment_id = $2 AND deployment_group_id = $3)
+WHERE id = ANY(ARRAY(
+    SELECT e.access_token_id FROM deployment_group_dependencies e
+    WHERE (e.component_id = $1 OR e.depends_on_component_id = $1) AND e.access_token_id IS NOT NULL
+))
 `
 
-type DeleteComponentTokensParams struct {
-	ComponentID       uuid.UUID
+// The tokens of the dependencies of the component and of the ones on it.
+func (q *Queries) DeleteDependencyTokens(ctx context.Context, db DBTX, componentID uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteDependencyTokens, componentID)
+	return err
+}
+
+const deleteIssuedTokens = `-- name: DeleteIssuedTokens :exec
+DELETE FROM deployment_access_tokens
+WHERE deployment_id = $1 AND deployment_group_id = $2
+`
+
+type DeleteIssuedTokensParams struct {
 	DeploymentID      entity.DeploymentID
 	DeploymentGroupID *deploymentgroup.DeploymentGroupID
 }
 
-// The tokens issued to the component and the ones the group issued for it.
-func (q *Queries) DeleteComponentTokens(ctx context.Context, db DBTX, arg DeleteComponentTokensParams) error {
-	_, err := db.Exec(ctx, deleteComponentTokens, arg.ComponentID, arg.DeploymentID, arg.DeploymentGroupID)
+// The tokens the group issued for the deployment of the component.
+func (q *Queries) DeleteIssuedTokens(ctx context.Context, db DBTX, arg DeleteIssuedTokensParams) error {
+	_, err := db.Exec(ctx, deleteIssuedTokens, arg.DeploymentID, arg.DeploymentGroupID)
 	return err
 }
 
 const groupFacts = `-- name: GroupFacts :many
-SELECT g.id AS group_id, g.state AS group_state, g.desired_state,
-    EXISTS (
-        SELECT 1
-        FROM (
-            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
-            FROM transition_history h
-            WHERE h.target_id = g.id AND h.target_type = 'deployment_group' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'create_components')
-            ORDER BY h.created_at DESC, h.id DESC
-            LIMIT 1
-        ) l
-        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
-    ) AS backed_off,
-    c.id AS component_id, c.name, c.state, c.deployment_id,
-    ARRAY(SELECT e.depends_on_component_id FROM deployment_group_dependencies e WHERE e.component_id = c.id)::uuid[] AS depends_on,
-    (c.ready_at IS NOT NULL)::boolean AS was_ready,
-    -- The wait starts when the last component depended on was made and the component was
-    -- added, whichever is later; when it depends on none, when it was added.
-    COALESCE((
-        CASE WHEN NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.component_id = c.id) THEN c.created_at
-        ELSE (
-            SELECT CASE WHEN bool_and(t.state IN ('created', 'failed')) THEN GREATEST(c.created_at, max(t.state_changed_at)) END
-            FROM deployment_group_dependencies e
-            JOIN deployment_group_components t ON t.id = e.depends_on_component_id
-            WHERE e.component_id = c.id
-        ) END
-    ) + g.dependency_timeout_seconds * interval '1 second' <= now(), false)::boolean AS overdue,
-    (d.id IS NOT NULL AND d.state <> 'terminated')::boolean AS live,
-    COALESCE(d.desired_state = 'terminated', false)::boolean AS ending,
-    -- Ready: the deployment is ready, a running replica of its current revision takes traffic
-    -- and passes the health check the revision has, and it has a URL when a component
-    -- depends on it.
-    (c.state = 'created' AND COALESCE(d.state = 'ready', false)
-        AND (COALESCE(d.url, '') <> '' OR NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = c.id))
-        AND EXISTS (
+SELECT g.id, g.state, g.desired_state, g.backed_off, g.components::jsonb AS components
+FROM (
+    SELECT g.id, g.state, g.desired_state,
+        EXISTS (
             SELECT 1
-            FROM replica_groups pg
-            JOIN replicas r ON r.replica_group_id = pg.id AND r.revision_id = pg.current_revision_id
-            JOIN deployment_revisions v ON v.id = pg.current_revision_id
-            WHERE pg.id = d.primary_replica_group_id AND r.state = 'running' AND r.traffic = 'active'
-                AND (v.health_check_port IS NULL OR EXISTS (
-                    SELECT 1 FROM runtime_objects o
-                    WHERE o.external_kind = $4::text AND o.external_id = r.id::text AND o.observed_state = $5::text
-                ))
-        ))::boolean AS ready
-FROM deployment_groups g
-JOIN deployment_group_components c ON c.deployment_group_id = g.id
-LEFT JOIN deployments d ON d.id = c.deployment_id
-WHERE g.state <> 'terminated' AND g.state = ANY($6::text[])
-    AND ($7::uuid[] IS NULL OR g.id = ANY($7::uuid[]))
-    AND (g.desired_state = 'terminated' OR g.state NOT IN ('ready', 'failed')
-        OR EXISTS (
-            SELECT 1 FROM deployment_group_components w
-            WHERE w.deployment_group_id = g.id
-                AND (w.state = 'terminating' OR (g.state = 'ready' AND w.state IN ('waiting', 'created') AND w.ready_at IS NULL))
-        ))
-ORDER BY g.id, c.id
+            FROM (
+                SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+                FROM transition_history h
+                WHERE h.target_id = g.id AND h.target_type = 'deployment_group' AND h.category = 'state'
+                    AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $1::text)
+                ORDER BY h.created_at DESC, h.id DESC
+                LIMIT 1
+            ) l
+            WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+                AND l.updated_at + LEAST($2::float8 * power(2, LEAST(l.attempts - 1, $3::int)), $4::float8) * interval '1 second' > now()
+        ) AS backed_off,
+        (
+            SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                'id', c.id, 'name', c.name, 'state', c.state, 'deployment_id', c.deployment_id,
+                'depends_on', (SELECT COALESCE(jsonb_agg(e.depends_on_component_id), '[]'::jsonb)
+                    FROM deployment_group_dependencies e WHERE e.component_id = c.id),
+                'was_ready', c.ready_at IS NOT NULL,
+                -- The wait starts when the last component depended on was made and the component
+                -- was added, whichever is later; when it depends on none, when it was added.
+                'overdue', COALESCE((
+                    CASE WHEN NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.component_id = c.id) THEN c.created_at
+                    ELSE (
+                        SELECT CASE WHEN bool_and(t.state IN ('created', 'failed')) THEN GREATEST(c.created_at, max(t.state_changed_at)) END
+                        FROM deployment_group_dependencies e
+                        JOIN deployment_group_components t ON t.id = e.depends_on_component_id
+                        WHERE e.component_id = c.id
+                    ) END
+                ) + g.dependency_timeout_seconds * interval '1 second' <= now(), false),
+                'live', d.id IS NOT NULL AND d.state <> 'terminated',
+                'ending', COALESCE(d.desired_state = 'terminated', false),
+                -- Ready: the deployment is ready, a running replica of its current revision
+                -- takes traffic and passes the health check the revision has, and it has a URL
+                -- when a component depends on it.
+                'ready', c.state = 'created' AND COALESCE(d.state = 'ready', false)
+                    AND (COALESCE(d.url, '') <> '' OR NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = c.id))
+                    AND EXISTS (
+                        SELECT 1
+                        FROM replica_groups pg
+                        JOIN replicas r ON r.replica_group_id = pg.id AND r.revision_id = pg.current_revision_id
+                        JOIN deployment_revisions v ON v.id = pg.current_revision_id
+                        WHERE pg.id = d.primary_replica_group_id AND r.state = 'running' AND r.traffic = 'active'
+                            AND (v.health_check_port IS NULL OR EXISTS (
+                                SELECT 1 FROM runtime_objects o
+                                WHERE o.external_kind = $5::text AND o.external_id = r.id::text AND o.observed_state = $6::text
+                            ))
+                    )
+            ) ORDER BY c.id), '[]'::jsonb)
+            FROM deployment_group_components c
+            LEFT JOIN deployments d ON d.id = c.deployment_id
+            WHERE c.deployment_group_id = g.id
+        ) AS components
+    FROM deployment_groups g
+    WHERE g.state <> 'terminated' AND g.state = $7::text
+        AND ($8::uuid[] IS NULL OR g.id = ANY($8::uuid[]))
+        AND NOT g.id = ANY($9::uuid[])
+    -- The components of a group are read once, not for each use of them below.
+    OFFSET 0
+) g
+WHERE CASE
+    WHEN $10::text = '' THEN true
+    WHEN g.backed_off THEN false
+    WHEN $10::text = 'begin_terminating' THEN g.desired_state = 'terminated'
+    WHEN $10::text = 'finish_terminating' THEN NOT EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, live boolean)
+        WHERE w.live OR w.state = 'terminating')
+    WHEN $10::text = 'end_components' THEN EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(id uuid, state text, live boolean, ending boolean)
+        WHERE (w.state = 'terminating' AND NOT (w.live AND w.ending))
+            OR (w.state <> 'terminating' AND g.state = 'terminating' AND w.live AND NOT w.ending
+                AND NOT EXISTS (
+                    SELECT 1 FROM jsonb_to_recordset(g.components) AS t(live boolean, depends_on jsonb)
+                    WHERE t.live AND t.depends_on @> to_jsonb(w.id))))
+    WHEN g.desired_state <> 'ready' THEN false
+    WHEN $10::text = 'finish_creating' THEN NOT EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, ready boolean)
+        WHERE w.state NOT IN ('terminating', 'terminated') AND NOT w.ready)
+    WHEN $10::text = 'create_components' THEN EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, depends_on jsonb)
+        WHERE w.state = 'waiting' AND NOT EXISTS (
+            SELECT 1 FROM jsonb_to_recordset(g.components) AS t(id uuid, state text, ready boolean)
+            WHERE w.depends_on @> to_jsonb(t.id) AND NOT (t.state = 'created' AND t.ready)))
+    WHEN $10::text = 'mark_ready' THEN EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(ready boolean, was_ready boolean)
+        WHERE w.ready AND NOT w.was_ready)
+    -- fail_creating and fail_components
+    ELSE EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, ready boolean, was_ready boolean, overdue boolean)
+        WHERE w.state IN ('waiting', 'created') AND NOT w.ready AND NOT w.was_ready AND w.overdue)
+END
+ORDER BY g.id
+LIMIT $11
 `
 
 type GroupFactsParams struct {
+	Phase       string
 	BaseSeconds float64
 	MaxExponent int32
 	MaxSeconds  float64
 	HealthKind  string
 	Healthy     string
-	States      []string
+	State       string
 	Ids         []uuid.UUID
+	Skip        []uuid.UUID
+	Due         string
+	Lim         int32
 }
 
 type GroupFactsRow struct {
-	GroupID      deploymentgroup.DeploymentGroupID
-	GroupState   string
+	ID           deploymentgroup.DeploymentGroupID
+	State        string
 	DesiredState string
 	BackedOff    bool
-	ComponentID  uuid.UUID
-	Name         string
-	State        string
-	DeploymentID entity.DeploymentID
-	DependsOn    []uuid.UUID
-	WasReady     bool
-	Overdue      bool
-	Live         bool
-	Ending       bool
-	Ready        bool
+	Components   []byte
 }
 
-// The components of the groups in state that have work: a ready group only while a component
-// waits, was not ready yet or is removed, or its termination is requested. ids NULL means all.
-// backed_off is for the failures of create_components.
+// At most lim groups in state, not in skip, with their components, ids NULL meaning any.
+// backed_off is for the failures of phase. With due set, only the groups on which that phase
+// has work, as deployment.GroupFact.Due decides again from the rows.
 func (q *Queries) GroupFacts(ctx context.Context, db DBTX, arg GroupFactsParams) ([]GroupFactsRow, error) {
 	rows, err := db.Query(ctx, groupFacts,
+		arg.Phase,
 		arg.BaseSeconds,
 		arg.MaxExponent,
 		arg.MaxSeconds,
 		arg.HealthKind,
 		arg.Healthy,
-		arg.States,
+		arg.State,
 		arg.Ids,
+		arg.Skip,
+		arg.Due,
+		arg.Lim,
 	)
 	if err != nil {
 		return nil, err
@@ -229,61 +275,12 @@ func (q *Queries) GroupFacts(ctx context.Context, db DBTX, arg GroupFactsParams)
 	for rows.Next() {
 		var i GroupFactsRow
 		if err := rows.Scan(
-			&i.GroupID,
-			&i.GroupState,
+			&i.ID,
+			&i.State,
 			&i.DesiredState,
 			&i.BackedOff,
-			&i.ComponentID,
-			&i.Name,
-			&i.State,
-			&i.DeploymentID,
-			&i.DependsOn,
-			&i.WasReady,
-			&i.Overdue,
-			&i.Live,
-			&i.Ending,
-			&i.Ready,
+			&i.Components,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const groupsWithoutComponents = `-- name: GroupsWithoutComponents :many
-SELECT g.id, g.state, g.desired_state
-FROM deployment_groups g
-WHERE g.state <> 'terminated' AND g.state = ANY($1::text[])
-    AND ($2::uuid[] IS NULL OR g.id = ANY($2::uuid[]))
-    AND NOT EXISTS (SELECT 1 FROM deployment_group_components c WHERE c.deployment_group_id = g.id)
-`
-
-type GroupsWithoutComponentsParams struct {
-	States []string
-	Ids    []uuid.UUID
-}
-
-type GroupsWithoutComponentsRow struct {
-	ID           deploymentgroup.DeploymentGroupID
-	State        string
-	DesiredState string
-}
-
-// A group whose components were all removed has no row in GroupFacts.
-func (q *Queries) GroupsWithoutComponents(ctx context.Context, db DBTX, arg GroupsWithoutComponentsParams) ([]GroupsWithoutComponentsRow, error) {
-	rows, err := db.Query(ctx, groupsWithoutComponents, arg.States, arg.Ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GroupsWithoutComponentsRow{}
-	for rows.Next() {
-		var i GroupsWithoutComponentsRow
-		if err := rows.Scan(&i.ID, &i.State, &i.DesiredState); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -370,6 +367,31 @@ type MoveGroupsParams struct {
 func (q *Queries) MoveGroups(ctx context.Context, db DBTX, arg MoveGroupsParams) error {
 	_, err := db.Exec(ctx, moveGroups, arg.ToState, arg.Ids)
 	return err
+}
+
+const phaseFailed = `-- name: PhaseFailed :one
+SELECT COALESCE((
+    SELECT h.result = 'failure' AND h.from_state = $1::text AND h.to_state = $1::text
+    FROM transition_history h
+    WHERE h.target_id = $2 AND h.target_type = 'deployment_group' AND h.category = 'state'
+        AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3::text)
+    ORDER BY h.created_at DESC, h.id DESC
+    LIMIT 1
+), false)::boolean AS failed
+`
+
+type PhaseFailedParams struct {
+	State string
+	ID    uuid.UUID
+	Phase string
+}
+
+// Whether the last row of the phase in the state is a failure.
+func (q *Queries) PhaseFailed(ctx context.Context, db DBTX, arg PhaseFailedParams) (bool, error) {
+	row := db.QueryRow(ctx, phaseFailed, arg.State, arg.ID, arg.Phase)
+	var failed bool
+	err := row.Scan(&failed)
+	return failed, err
 }
 
 const setComponentState = `-- name: SetComponentState :exec
