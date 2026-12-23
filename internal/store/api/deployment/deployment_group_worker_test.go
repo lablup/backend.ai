@@ -517,7 +517,7 @@ func TestDeploymentGroupComponentDeploymentsEqualStandaloneOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	web, err := e.store.Create(e.admin, plain.Create)
+	web, err := e.store.Create(e.admin, plain.Create, deployment.ModelFile{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -794,19 +794,52 @@ func TestDeploymentGroupCreationErrorIsNotARefusal(t *testing.T) {
 	w.check(t, w.components(t, lost), "lost:waiting", "components")
 }
 
-// One batch moves, records and cleans up its due groups only.
+// One batch moves, records and deletes what is of its due groups only.
 func TestDeploymentGroupBatchChangesTheDueGroupsOnly(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker(t)
 	var ids []deploymentgroup.DeploymentGroupID
-	for _, name := range []string{"one", "two", "kept"} {
-		id := e.createGroup(t, e.groupOf(t, name, e.plainComponent(t, name, nil)), nil).ID
+	for _, n := range []string{"one", "two", "kept"} {
+		in := e.groupOf(t, n, e.plainComponent(t, "db-"+n, []int32{5432}), e.plainComponent(t, "api-"+n, nil, "db-"+n))
+		id := e.createGroup(t, in, nil).ID
 		w.pass(t)
-		w.serve(t, id, name, "")
+		w.serve(t, id, "db-"+n, "http://"+n+".example.com")
+		w.pass(t)
+		w.serve(t, id, "api-"+n, "")
 		w.pass(t)
 		w.check(t, w.groupState(t, id), "ready", "group")
 		ids = append(ids, id)
 	}
+	tokens := func(id deploymentgroup.DeploymentGroupID) int {
+		return e.count(t, `SELECT count(*) FROM deployment_access_tokens WHERE deployment_group_id = $1`, id.UUID())
+	}
+	for i, n := range []string{"one", "two"} {
+		if _, err := e.store.RemoveDeploymentGroupComponent(e.admin, deployment.RemoveDeploymentGroupComponentInput{GroupID: ids[i], Name: "api-" + n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end := func(want ...deploymentgroup.DeploymentGroupID) {
+		t.Helper()
+		got, err := w.store.EndComponents(w.ctx, deployment.DeploymentGroupReady, ids)
+		if err != nil || len(got) != len(want) || slices.Contains(got, ids[2]) {
+			t.Fatalf("ended = %v, %v, want %v", got, err, want)
+		}
+	}
+	end(ids[:2]...)
+	w.end(t, ids[0], "api-one")
+	w.end(t, ids[1], "api-two")
+	end(ids[:2]...)
+	for i, n := range []string{"one", "two"} {
+		w.check(t, w.components(t, ids[i]), "db-"+n+":created+", "components")
+		if got := tokens(ids[i]); got != 0 {
+			t.Fatalf("%s: %d tokens are left", n, got)
+		}
+	}
+	w.check(t, w.components(t, ids[2]), "api-kept:created+ db-kept:created+", "components")
+	if got := tokens(ids[2]); got != 1 {
+		t.Fatalf("kept: %d tokens, want 1", got)
+	}
+
 	for _, id := range ids[:2] {
 		if _, err := e.store.TerminateDeploymentGroup(e.admin, id); err != nil {
 			t.Fatal(err)
@@ -817,9 +850,10 @@ func TestDeploymentGroupBatchChangesTheDueGroupsOnly(t *testing.T) {
 	if err != nil || len(moved) != 2 || slices.Contains(moved, ids[2]) {
 		t.Fatalf("moved = %v, %v, want %v", moved, err, ids[:2])
 	}
-	ended, err := w.store.EndComponents(w.ctx, deployment.DeploymentGroupTerminating, ids)
-	if err != nil || len(ended) != 2 || slices.Contains(ended, ids[2]) {
-		t.Fatalf("ended = %v, %v, want %v", ended, err, ids[:2])
+	for i, want := range []int{1, 1, 0} {
+		got := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND category = 'state' AND to_state = 'terminating'`, ids[i].UUID())
+		if got != want {
+			t.Fatalf("group %d: %d history rows of the move, want %d", i, got, want)
+		}
 	}
-	w.check(t, w.groupState(t, ids[2]), "ready", "group")
 }
