@@ -15,6 +15,7 @@ type Store interface {
 	ModelFileRequest(ctx context.Context, in deployment.CreateInput) (deployment.ModelFileRequest, error)
 	ModelRevisionFileRequest(ctx context.Context, in deployment.AddModelRevisionInput) (deployment.ModelFileRequest, error)
 	RevisionFileRequest(ctx context.Context, in deployment.AddRevisionInput) (deployment.ModelFileRequest, error)
+	Create(ctx context.Context, in deployment.CreateInput, file deployment.ModelFile) (deployment.Deployment, error)
 	CreateModel(ctx context.Context, in deployment.CreateInput, file deployment.ModelFile) (deployment.ModelDeployment, error)
 	AddModelRevision(ctx context.Context, in deployment.AddModelRevisionInput, file deployment.ModelFile) (deployment.ModelRevision, error)
 	AddRevision(ctx context.Context, in deployment.AddRevisionInput, file deployment.ModelFile) (deployment.Revision, error)
@@ -34,6 +35,18 @@ func NewWriter(store Store, reader *Reader) (*Writer, error) {
 		return nil, errors.New("model deployment writer: store and reader are required")
 	}
 	return &Writer{store: store, reader: reader}, nil
+}
+
+// Create creates a deployment. One with no model reads no file.
+func (w *Writer) Create(ctx context.Context, in deployment.CreateInput) (deployment.Deployment, error) {
+	if !in.Revision.NamesModel() {
+		return w.store.Create(ctx, in, deployment.ModelFile{})
+	}
+	if err := in.ValidateModel(); err != nil {
+		return deployment.Deployment{}, err
+	}
+	req, err := w.store.ModelFileRequest(ctx, in)
+	return w.store.Create(ctx, in, w.read(ctx, errcode.Create, req, err))
 }
 
 // CreateModel creates a model deployment with its first model revision.

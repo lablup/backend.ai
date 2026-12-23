@@ -32,6 +32,11 @@ type deploymentOps struct {
 	writer *modeldefinitionservice.Writer
 }
 
+// Create runs the Writer, as CreateModel does.
+func (o deploymentOps) Create(ctx context.Context, in deployment.CreateInput) (deployment.Deployment, error) {
+	return o.writer.Create(ctx, in)
+}
+
 // CreateModel runs the Writer, in place of the write of the store alone.
 func (o deploymentOps) CreateModel(ctx context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error) {
 	return o.writer.CreateModel(ctx, in)

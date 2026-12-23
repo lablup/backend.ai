@@ -57,14 +57,31 @@ func (w createModelWrite) Requirement() rbac.Requirement {
 func (w createModelWrite) References() []rbac.Requirement { return w.base.References() }
 
 func (w createModelWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelDeployment, error) {
+	made, err := w.create(ctx, tx)
+	return made.model, err
+}
+
+// createdModel is what create made: the deployment and the model deployment that owns it.
+type createdModel struct {
+	deployment deployment.Deployment
+	model      deployment.ModelDeployment
+}
+
+// create makes the deployment and the model deployment that owns it.
+func (w createModelWrite) create(ctx context.Context, tx pgx.Tx) (createdModel, error) {
+	var none createdModel
+	if err := w.base.in.Revision.ValidateModelRevision(errcode.Create); err != nil {
+		return none, err
+	}
 	owned := &ownedRevision{file: w.file}
 	s, in, user := w.base.s, w.base.in, w.base.user
 	d, err := row.Create(ctx, s.std.Graph, tx, createSpec{s: s, in: in, user: user, owned: owned})
 	if err != nil {
-		return deployment.ModelDeployment{}, err
+		return none, err
 	}
 	id := entity.NewID[modeldeployment.Kind](d.ID.UUID())
-	return row.Create(ctx, s.std.Graph, tx, modelSpec{s: s, in: in, user: user, id: id, owned: owned})
+	m, err := row.Create(ctx, s.std.Graph, tx, modelSpec{s: s, in: in, user: user, id: id, owned: owned})
+	return createdModel{deployment: d, model: m}, err
 }
 
 func (createModelWrite) AuditTargets(m deployment.ModelDeployment) []entity.RuntimeID {
@@ -218,7 +235,7 @@ func (s *Store) serveModel(ctx context.Context, tx pgx.Tx, op errcode.Operation,
 	src := deployment.ModelSources{
 		ServedName: r.dep.String(), DeploymentName: r.name, VariantName: variant.Name, NoFile: noFile,
 		Definitions: append([]json.RawMessage{variant.DefaultModelDefinition}, definitions...),
-		Startup:     v.startup, Bootstrap: v.bootstrap, Values: v.presets, Environ: v.environ, Destination: mount.Destination,
+		Startup:     v.startup, StartupRequested: r.in.StartupCommand != nil && *r.in.StartupCommand != "", Bootstrap: v.bootstrap, Values: v.presets, Environ: v.environ, Destination: mount.Destination,
 	}
 	if variant.MetricsPort.Valid {
 		src.Metrics = &deployment.MetricsEndpoint{Port: variant.MetricsPort.Int32, Path: variant.MetricsPath.String}

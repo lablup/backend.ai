@@ -111,6 +111,15 @@ func (s *Store) initRevisions() error {
 	return nil
 }
 
+// modelValueCond is the condition on a model value of a revision, as fillModelValues answers
+// it: model on the model revision the revision was made from, own on a revision with none.
+func modelValueCond(own, model search.Cond) search.Cond {
+	has := func(where search.Cond) search.Cond {
+		return search.Exists(schema.ModelRevisionsDeploymentRevisionID, where)
+	}
+	return search.Or(search.And(search.Not(has(search.Cond{})), own), has(model))
+}
+
 // revisionCond turns a revision filter into a condition.
 func revisionCond(f deployment.RevisionFilter) search.Cond {
 	var cs []search.Cond
@@ -127,16 +136,22 @@ func revisionCond(f deployment.RevisionFilter) search.Cond {
 		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsImageID, *f.ImageID, entity.NewID[entity.ImageKind], true))
 	}
 	if f.ModelVFolderID != nil {
-		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsModelVfolderID, *f.ModelVFolderID, entity.NewID[entity.VFolderKind], true))
+		cs = append(cs, modelValueCond(
+			uuidFilterCond(schema.DeploymentRevisionsModelVfolderID, *f.ModelVFolderID, entity.NewID[entity.VFolderKind], true),
+			uuidFilterCond(schema.ModelRevisionsModelVfolderID, *f.ModelVFolderID, entity.NewID[entity.VFolderKind], true)))
 	}
 	if f.ResourceGroupID != nil {
 		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsResourceGroupID, *f.ResourceGroupID, entity.NewID[entity.ResourceGroupKind], true))
 	}
 	if f.RuntimeVariantID != nil {
-		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind], true))
+		cs = append(cs, modelValueCond(
+			uuidFilterCond(schema.DeploymentRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind], true),
+			uuidFilterCond(schema.ModelRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind], true)))
 	}
 	if f.RevisionPresetID != nil {
-		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind], true))
+		cs = append(cs, modelValueCond(
+			uuidFilterCond(schema.DeploymentRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind], true),
+			uuidFilterCond(schema.ModelRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind], true)))
 	}
 	if f.ClusterMode != nil {
 		cs = append(cs, enumCond(schema.DeploymentRevisionsClusterMode, f.ClusterMode))
@@ -335,6 +350,53 @@ func (s *Store) fillRevisions(ctx context.Context, tx pgx.Tx, items []deployment
 	}
 	for _, v := range values {
 		i := at[v.DeploymentRevisionID]
+		items[i].PresetValues = append(items[i].PresetValues, deployment.PresetValue{
+			RuntimeVariantPresetID: v.RuntimeVariantPresetID, PresetTarget: v.PresetTarget, ValueType: v.ValueType, Key: v.Key, Value: v.Value,
+		})
+	}
+	return s.fillModelValues(ctx, tx, items)
+}
+
+// fillModelValues replaces the model values of each revision made from a model revision with
+// those of the model revision: its own columns hold none. A revision with no model revision, of
+// a general deployment or of a model deployment that is not migrated, keeps its own.
+func (s *Store) fillModelValues(ctx context.Context, tx pgx.Tx, items []deployment.Revision) error {
+	typ, op := deployment.Type(), errcode.Read
+	ids := make([]uuid.UUID, len(items))
+	at := make(map[uuid.UUID]int, len(items))
+	for i, v := range items {
+		ids[i] = v.ID.UUID()
+		at[ids[i]] = i
+	}
+	models, err := s.q.ListRevisionModelValues(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	if len(models) == 0 {
+		return nil
+	}
+	modelIDs := make([]uuid.UUID, len(models))
+	of := make(map[uuid.UUID]int, len(models))
+	for n, m := range models {
+		i := at[m.DeploymentRevisionID]
+		modelIDs[n], of[m.ID] = m.ID, i
+		v := &items[i]
+		v.RuntimeVariantID, v.ModelDefinition, v.RevisionPresetID = m.RuntimeVariantID, m.ModelDefinitionOverride, m.RevisionPresetID
+		v.ModelMount, v.PresetValues = nil, nil
+		// A migrated revision that named no model has neither.
+		if m.RuntimeVariantID != nil || m.ModelVfolderID != nil {
+			v.ModelMount = &deployment.ModelMount{
+				VFolderID: m.ModelVfolderID, Destination: m.ModelMountDestination, Subpath: textPtr(m.ModelMountSubpath),
+				Permission: m.ModelMountPermission, DefinitionPath: textPtr(m.ModelDefinitionPath),
+			}
+		}
+	}
+	values, err := s.q.ListModelRevisionPresetValues(ctx, tx, modelIDs)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	for _, v := range values {
+		i := of[v.ModelRevisionID]
 		items[i].PresetValues = append(items[i].PresetValues, deployment.PresetValue{
 			RuntimeVariantPresetID: v.RuntimeVariantPresetID, PresetTarget: v.PresetTarget, ValueType: v.ValueType, Key: v.Key, Value: v.Value,
 		})

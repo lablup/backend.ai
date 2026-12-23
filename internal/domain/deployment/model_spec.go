@@ -48,9 +48,12 @@ type ModelSources struct {
 	// Metrics is the metrics endpoint of the runtime variant; nil for none.
 	Metrics *MetricsEndpoint
 	// Startup and Bootstrap are the start command and the bootstrap script of the revision
-	// preset. The command of the definition replaces Startup, and the script of the
-	// pre-start actions follows Bootstrap.
+	// preset or of the request. The command of the definition replaces Startup, and the script
+	// of the pre-start actions follows Bootstrap.
 	Startup, Bootstrap *string
+	// StartupRequested reports that Startup is the one of the request. A definition with a
+	// command of its own then is invalid input, so the command of the request is not dropped.
+	StartupRequested bool
 	// Values are the values of the runtime variant presets.
 	Values []PresetValue
 	// Environ is the environment of the revision preset and the request.
@@ -381,6 +384,9 @@ func (m servedModel) command(op errcode.Operation, src ModelSources, parts comma
 		}
 	}
 	field := "models[0].service.start_command"
+	if command != "" && src.StartupRequested {
+		return nil, invalid(op, "startupCommand is not used with a model definition that has a start command: set "+field+" in modelDefinition")
+	}
 	if command != "" {
 		var ok bool
 		if command, ok = withModelPath(command, parts.destination); !ok {
