@@ -95,26 +95,26 @@ func TestRelationFilterColumns(t *testing.T) {
 	store := declaringStore(t, nil)
 	t.Run("domains", func(t *testing.T) {
 		r := store.Domains()
-		searchtest.CheckFilterColumns(t, resourcegroupstore.RelationSpecOf(r), resourcegroupstore.NewRelationFilters(r),
+		searchtest.CheckFilterColumns(t, resourcegroupstore.RelationSpecOf(r), resourcegroupstore.RelationFiltersOf(r),
 			relationCases(schema.DomainResourceGroupRelationsDomainID, schema.DomainResourceGroupRelationsResourceGroupID))
 	})
 	t.Run("projects", func(t *testing.T) {
 		r := store.Projects()
-		searchtest.CheckFilterColumns(t, resourcegroupstore.RelationSpecOf(r), resourcegroupstore.NewRelationFilters(r),
+		searchtest.CheckFilterColumns(t, resourcegroupstore.RelationSpecOf(r), resourcegroupstore.RelationFiltersOf(r),
 			relationCases(schema.ProjectResourceGroupRelationsProjectID, schema.ProjectResourceGroupRelationsResourceGroupID))
 	})
 	t.Run("users", func(t *testing.T) {
 		r := store.Users()
-		searchtest.CheckFilterColumns(t, resourcegroupstore.RelationSpecOf(r), resourcegroupstore.NewRelationFilters(r),
+		searchtest.CheckFilterColumns(t, resourcegroupstore.RelationSpecOf(r), resourcegroupstore.RelationFiltersOf(r),
 			relationCases(schema.UserResourceGroupRelationsUserID, schema.UserResourceGroupRelationsResourceGroupID))
 	})
 }
 
 func TestStorageVolumeFilterColumns(t *testing.T) {
-	spec := resourcegroupstore.VolumeSpecOf(declaringStore(t, nil).StorageVolumes())
+	v := declaringStore(t, nil).StorageVolumes()
 	id, yes := uuid.Must(uuid.NewV7()), true
 	ids := &query.UUIDFilter{Equals: &id}
-	searchtest.CheckFilterColumns(t, spec, resourcegroupstore.NewVolumeFilters(), map[string]searchtest.FilterCase[resourcegroup.StorageVolumeFilter]{
+	searchtest.CheckFilterColumns(t, resourcegroupstore.VolumeSpecOf(v), resourcegroupstore.VolumeFiltersOf(v), map[string]searchtest.FilterCase[resourcegroup.StorageVolumeFilter]{
 		"ResourceGroupID": {
 			Filter: resourcegroup.StorageVolumeFilter{ResourceGroupID: ids},
 			Want:   search.Eq(schema.ResourceGroupStorageVolumeRelationsResourceGroupID, entity.NewID[entity.ResourceGroupKind](id)),

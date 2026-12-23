@@ -35,6 +35,7 @@ type StorageVolumeLists = query.Partial[entity.ResourceGroupID, resourcegroup.St
 type StorageVolumeStore struct {
 	s        *Store
 	spec     *search.Spec
+	filters  search.FilterSpec[resourcegroup.StorageVolumeFilter]
 	searcher *search.Searcher[resourcegroup.StorageVolumeRelation]
 }
 
@@ -47,7 +48,7 @@ func newStorageVolumeStore(s *Store) (*StorageVolumeStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &StorageVolumeStore{s: s, spec: spec, searcher: search.New(spec, storageVolumeScanner{})}, nil
+	return &StorageVolumeStore{s: s, spec: spec, filters: newVolumeFilters(), searcher: search.New(spec, storageVolumeScanner{})}, nil
 }
 
 // Link relates one resource group and one storage volume. The permission is asked of both
@@ -256,8 +257,8 @@ func (r volumeRows) Searcher() *search.Searcher[resourcegroup.StorageVolumeRelat
 	return r.v.searcher
 }
 
-func (volumeRows) SearchQuery(in resourcegroup.StorageVolumeSearchInput) (search.Query, error) {
-	return search.Query{Where: volumeFilterCond(in.Filter), Page: in.Page, Columns: volumeColumns(), Skip: in.Skip}, nil
+func (r volumeRows) SearchQuery(in resourcegroup.StorageVolumeSearchInput) (search.Query, error) {
+	return search.Query{Where: r.v.filters.Cond(in.Filter), Page: in.Page, Columns: volumeColumns(), Skip: in.Skip}, nil
 }
 
 func volumeColumns() []schema.AnyCol {
@@ -308,7 +309,7 @@ func (l volumeListRead) Targets(ctx context.Context, tx pgx.Tx, parents []entity
 }
 
 func (l volumeListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.ResourceGroupID, readable pipeline.Readable) ([]resourcegroup.StorageVolumeList, error) {
-	where := volumeFilterCond(l.in.Filter)
+	where := l.v.filters.Cond(l.in.Filter)
 	if !readable.All {
 		ids := make([]entity.StorageVolumeID, 0, len(readable.IDs))
 		for _, rt := range readable.IDs {
@@ -354,12 +355,6 @@ type volumeGroup struct{}
 
 func (volumeGroup) ParentOf(r resourcegroup.StorageVolumeRelation) entity.ResourceGroupID {
 	return r.ResourceGroupID
-}
-
-// volumeFilterCond turns a filter of the relations into a condition: the conditions that are
-// set apply together.
-func volumeFilterCond(f resourcegroup.StorageVolumeFilter) search.Cond {
-	return newVolumeFilters().Cond(f)
 }
 
 // newVolumeFilters declares the filter of the relations of resource groups and storage volumes.

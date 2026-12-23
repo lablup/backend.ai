@@ -56,6 +56,7 @@ type RelationStore[K resourcegroup.ScopeKind] struct {
 	scope    schema.Col[entity.ID[K]]
 	group    schema.Col[entity.ResourceGroupID]
 	spec     *search.Spec
+	filters  search.FilterSpec[resourcegroup.RelationFilter[K]]
 	searcher *search.Searcher[resourcegroup.Relation[K]]
 }
 
@@ -94,7 +95,7 @@ func newRelationStore[K resourcegroup.ScopeKind](s *Store, sql relationSQL[K], t
 	if err != nil {
 		return nil, err
 	}
-	return &RelationStore[K]{s: s, sql: sql, scope: t.scope, group: t.group, spec: spec, searcher: search.New(spec, relationScanner[K]{})}, nil
+	return &RelationStore[K]{s: s, sql: sql, scope: t.scope, group: t.group, spec: spec, filters: newRelationFilters(t.scope, t.group), searcher: search.New(spec, relationScanner[K]{})}, nil
 }
 
 func scopeType[K resourcegroup.ScopeKind]() entity.Type { return resourcegroup.ScopeType[K]() }
