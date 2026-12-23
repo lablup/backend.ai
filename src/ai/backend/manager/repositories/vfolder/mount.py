@@ -260,6 +260,9 @@ async def prepare_vfolder_mounts(
     model_store_project_ids: set[uuid.UUID] = {row.id for row in _ms_result.fetchall()}
 
     project_id = ProjectID(user_scope.group_id)
+    is_personal_project = (
+        await conn.scalar(sa.select(groups_table.c.type).where(groups_table.c.id == project_id))
+    ) == DataProjectType.PERSONAL
     local_folder_of_project = sa.and_(
         VFolderRow.name == ".local",
         VFolderRow.ownership_type == VFolderOwnershipType.GROUP,
@@ -469,9 +472,7 @@ async def prepare_vfolder_mounts(
             raise InvalidAPIParameters(e.extra_msg, e.extra_data) from None
         # A personal project has one user, so its ``.local`` is mounted whole: a directory per
         # user would hide what is already in it.
-        if project_id != owner_personal_project_id and _is_local_folder_of_project(
-            vfolder, project_id
-        ):
+        if not is_personal_project and _is_local_folder_of_project(vfolder, project_id):
             vfid = VFolderID(vfolder["quota_scope_id"], vfolder["id"])
             vfsubpath = PurePosixPath(user_scope.user_uuid.hex)
             if is_mount_duplicate(vfid, vfsubpath, matched_vfolder_mounts):
