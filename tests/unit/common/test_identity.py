@@ -63,6 +63,8 @@ def test_is_containerized() -> None:
 
 
 _AWS_URL = "http://169.254.169.254/latest/meta-data/"
+_AWS_TOKEN_URL = "http://169.254.169.254/latest/api/token"
+_AWS_DOCUMENT_URL = "http://169.254.169.254/latest/dynamic/instance-identity/document"
 _AZURE_URL = "http://169.254.169.254/metadata/instance/compute?api-version=2021-02-01"
 _GCP_URL = "http://169.254.169.254/computeMetadata/v1/instance/id"
 
@@ -79,9 +81,13 @@ class IMDSRoutes:
     """IMDS responses by URL, served through a mocked ``aiohttp.ClientSession``."""
 
     _routes: dict[str, IMDSMock | BaseException]
+    _aws_token: IMDSMock | BaseException
+    _aws_token_required: bool
 
     def __init__(self) -> None:
         self._routes = {}
+        self._aws_token = IMDSMock(status=404)
+        self._aws_token_required = False
 
     def add(
         self,
@@ -93,20 +99,49 @@ class IMDSRoutes:
     ) -> None:
         self._routes[url] = exception if exception is not None else IMDSMock(body, status)
 
-    def session(self) -> Mock:
+    def set_aws_token(self, response: IMDSMock | BaseException, *, required: bool = False) -> None:
+        """Set the answer to an IMDSv2 token request, and whether AWS reads need the token."""
+        self._aws_token = response
+        self._aws_token_required = required
+
+    def session(self, *, raise_for_status: bool = False, **_kwargs: Any) -> Mock:
+        def get(
+            url: str,
+            *,
+            params: Mapping[str, str] | None = None,
+            headers: Mapping[str, str] | None = None,
+        ) -> Mock:
+            key = str(URL(url).update_query(params)) if params else url
+            route = self._routes.get(key, aiohttp.ClientConnectionError(key))
+            if url.startswith("http://169.254.169.254/latest/") and not self._is_authorized(
+                headers or {}
+            ):
+                route = IMDSMock(body="Unauthorized", status=401)
+            if raise_for_status and isinstance(route, IMDSMock) and route.status >= 400:
+                raise aiohttp.ClientResponseError(Mock(), (), status=route.status)
+            return self._respond(route)
+
+        def put(url: str, *, headers: Mapping[str, str]) -> Mock:
+            if url != _AWS_TOKEN_URL:
+                raise aiohttp.ClientConnectionError(url)
+            if not 1 <= int(headers["X-aws-ec2-metadata-token-ttl-seconds"]) <= 21600:
+                return self._respond(IMDSMock(status=400))
+            return self._respond(self._aws_token)
+
         session = Mock()
-        session.get = Mock(side_effect=self._respond)
+        session.get = Mock(side_effect=get)
+        session.put = Mock(side_effect=put)
         session.__aenter__ = AsyncMock(return_value=session)
         session.__aexit__ = AsyncMock(return_value=None)
         return session
 
-    def _respond(
-        self, url: str, *, params: Mapping[str, str] | None = None, headers: Any = None
-    ) -> Mock:
-        key = str(URL(url).update_query(params)) if params else url
-        route = self._routes.get(key)
-        if route is None:
-            raise aiohttp.ClientConnectionError(key)
+    def _is_authorized(self, headers: Mapping[str, str]) -> bool:
+        token = headers.get("X-aws-ec2-metadata-token")
+        if token is None:
+            return not self._aws_token_required
+        return isinstance(self._aws_token, IMDSMock) and token == self._aws_token.body
+
+    def _respond(self, route: IMDSMock | BaseException) -> Mock:
         if isinstance(route, BaseException):
             raise route
         body = route.body
@@ -170,6 +205,56 @@ class TestDetectCloudServices:
     ) -> None:
         mock_responses.add(aws_metadata_url, status=status, body="error")
         with pytest.raises(CloudDetectionError, match=f"AWS detection failed with status {status}"):
+            await _detect_aws(client_session)
+
+    async def test_aws_metadata_with_required_token(
+        self,
+        mock_responses: IMDSRoutes,
+        client_session: aiohttp.ClientSession,
+        aws_metadata_url: str,
+    ) -> None:
+        mock_responses.set_aws_token(IMDSMock("token"), required=True)
+        mock_responses.add(aws_metadata_url, body="ami-id\ninstance-id\ninstance-type")
+        result = await _detect_aws(client_session)
+        assert result == CloudProvider.AWS
+
+    @pytest.mark.parametrize(
+        "token_response",
+        [IMDSMock(status=403), IMDSMock(status=404), aiohttp.SocketTimeoutError()],
+        ids=["403", "404", "read_timeout"],
+    )
+    async def test_aws_metadata_without_token(
+        self,
+        mock_responses: IMDSRoutes,
+        client_session: aiohttp.ClientSession,
+        aws_metadata_url: str,
+        token_response: IMDSMock | BaseException,
+    ) -> None:
+        mock_responses.set_aws_token(token_response)
+        mock_responses.add(aws_metadata_url, body="ami-id\ninstance-id\ninstance-type")
+        result = await _detect_aws(client_session)
+        assert result == CloudProvider.AWS
+
+    async def test_rejects_aws_when_required_token_is_unavailable(
+        self,
+        mock_responses: IMDSRoutes,
+        client_session: aiohttp.ClientSession,
+        aws_metadata_url: str,
+    ) -> None:
+        mock_responses.set_aws_token(aiohttp.SocketTimeoutError(), required=True)
+        mock_responses.add(aws_metadata_url, body="ami-id\ninstance-id\ninstance-type")
+        with pytest.raises(CloudDetectionError, match="AWS detection failed with status 401"):
+            await _detect_aws(client_session)
+
+    async def test_unreachable_aws_endpoint_fails_at_token_request(
+        self,
+        mock_responses: IMDSRoutes,
+        client_session: aiohttp.ClientSession,
+        aws_metadata_url: str,
+    ) -> None:
+        mock_responses.set_aws_token(aiohttp.ConnectionTimeoutError())
+        mock_responses.add(aws_metadata_url, body="ami-id\ninstance-id\ninstance-type")
+        with pytest.raises(aiohttp.ConnectionTimeoutError):
             await _detect_aws(client_session)
 
     @pytest.fixture
@@ -372,10 +457,64 @@ class TestIdentityFunctions:
             yield
 
     @pytest.fixture
-    def aws_provider(self) -> None:
+    def aws_metadata(self) -> Generator[IMDSRoutes]:
+        routes = IMDSRoutes()
+        routes.add(f"{_AWS_URL}instance-id", body="i-0123456789abcdef0")
+        routes.add(f"{_AWS_URL}local-ipv4", body="10.0.0.5")
+        routes.add(f"{_AWS_URL}instance-type", body="g5.xlarge")
+        routes.add(_AWS_DOCUMENT_URL, body=json.dumps({"region": "us-east-1"}))
+        with patch(
+            "ai.backend.common.identity.aiohttp.ClientSession",
+            Mock(side_effect=routes.session),
+        ):
+            yield routes
+
+    @pytest.fixture
+    def aws_provider(self, aws_metadata: IMDSRoutes) -> None:
         ai.backend.common.identity.current_provider = CloudProvider.AWS
         ai.backend.common.identity._defined = False
         ai.backend.common.identity._define_functions()
+
+    @pytest.mark.parametrize(
+        ("token_response", "required"),
+        [
+            (IMDSMock("token"), True),
+            (IMDSMock("token"), False),
+            (IMDSMock(status=404), False),
+            (aiohttp.SocketTimeoutError(), False),
+        ],
+        ids=["token_required", "token_optional", "token_unsupported", "token_read_timeout"],
+    )
+    async def test_aws_instance_values(
+        self,
+        aws_metadata: IMDSRoutes,
+        aws_provider: None,
+        token_response: IMDSMock | BaseException,
+        required: bool,
+    ) -> None:
+        aws_metadata.set_aws_token(token_response, required=required)
+        assert await ai.backend.common.identity.get_instance_id() == "i-0123456789abcdef0"
+        assert await ai.backend.common.identity.get_instance_ip(None) == "10.0.0.5"
+        assert await ai.backend.common.identity.get_instance_type() == "g5.xlarge"
+        assert await ai.backend.common.identity.get_instance_region() == "amazon/us-east-1"
+
+    @pytest.mark.parametrize(
+        "token_response",
+        [aiohttp.SocketTimeoutError(), aiohttp.ConnectionTimeoutError()],
+        ids=["read_timeout", "connection_timeout"],
+    )
+    async def test_aws_instance_values_without_required_token(
+        self,
+        aws_metadata: IMDSRoutes,
+        mock_hostname: None,
+        aws_provider: None,
+        token_response: BaseException,
+    ) -> None:
+        aws_metadata.set_aws_token(token_response, required=True)
+        assert await ai.backend.common.identity.get_instance_id() == "i-testhost"
+        assert await ai.backend.common.identity.get_instance_ip(None) == "127.0.0.1"
+        assert await ai.backend.common.identity.get_instance_type() == "unknown"
+        assert await ai.backend.common.identity.get_instance_region() == "amazon/unknown"
 
     @pytest.mark.parametrize(
         ("curl_return", "expected"),

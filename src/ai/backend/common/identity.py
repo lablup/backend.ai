@@ -39,6 +39,12 @@ __all__ = (
 
 log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
+_METADATA_TIMEOUT = aiohttp.ClientTimeout(total=1.0, connect=0.3, sock_read=0.5)
+
+# ref: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html
+_AWS_TOKEN_URL = "http://169.254.169.254/latest/api/token"
+_AWS_TOKEN_TTL_SECONDS = 60
+
 
 class CloudProvider(enum.StrEnum):
     AWS = "amazon"
@@ -57,9 +63,37 @@ def is_containerized() -> bool:
         return False
 
 
+async def _request_aws_token_headers(session: aiohttp.ClientSession) -> dict[str, str]:
+    """
+    Request an IMDSv2 session token and return the headers that carry it.
+    The headers are empty when no token is issued, which makes the caller use IMDSv1.
+    """
+    try:
+        async with session.put(
+            _AWS_TOKEN_URL,
+            headers={"X-aws-ec2-metadata-token-ttl-seconds": str(_AWS_TOKEN_TTL_SECONDS)},
+        ) as resp:
+            if resp.status != 200:
+                return {}
+            token = (await resp.text()).strip()
+    except aiohttp.SocketTimeoutError:
+        # The response does not arrive when it needs more network hops than the instance allows.
+        return {}
+    return {"X-aws-ec2-metadata-token": token}
+
+
+async def _get_aws_token_headers() -> dict[str, str]:
+    try:
+        async with aiohttp.ClientSession(timeout=_METADATA_TIMEOUT) as session:
+            return await _request_aws_token_headers(session)
+    except (TimeoutError, aiohttp.ClientError):
+        return {}
+
+
 async def _detect_aws(session: aiohttp.ClientSession) -> CloudProvider:
     async with session.get(
         "http://169.254.169.254/latest/meta-data/",
+        headers=await _request_aws_token_headers(session),
     ) as resp:
         body = await resp.text()
         if resp.status != 200:
@@ -128,9 +162,7 @@ async def detect_cloud() -> CloudProvider | None:
     Detect the cloud provider using asyncio.staggered_race()
     to get the fastest returning result from multiple metadata URL detectors.
     """
-    async with aiohttp.ClientSession(
-        timeout=aiohttp.ClientTimeout(total=1.0, connect=0.3, sock_read=0.5),
-    ) as session:
+    async with aiohttp.ClientSession(timeout=_METADATA_TIMEOUT) as session:
         detection_tasks = [
             functools.partial(_detect_aws, session),
             functools.partial(_detect_azure, session),
@@ -239,17 +271,31 @@ def _define_functions() -> None:
 
             async def _get_instance_id() -> str:
                 return await curl(
-                    _metadata_prefix + "instance-id", lambda: f"i-{socket.gethostname()}"
+                    _metadata_prefix + "instance-id",
+                    lambda: f"i-{socket.gethostname()}",
+                    headers=await _get_aws_token_headers(),
                 )
 
             async def _get_instance_ip(_subnet_hint: BaseIPNetwork[Any] | None = None) -> str:
-                return await curl(_metadata_prefix + "local-ipv4", "127.0.0.1")
+                return await curl(
+                    _metadata_prefix + "local-ipv4",
+                    "127.0.0.1",
+                    headers=await _get_aws_token_headers(),
+                )
 
             async def _get_instance_type() -> str:
-                return await curl(_metadata_prefix + "instance-type", "unknown")
+                return await curl(
+                    _metadata_prefix + "instance-type",
+                    "unknown",
+                    headers=await _get_aws_token_headers(),
+                )
 
             async def _get_instance_region() -> str:
-                doc = await curl(_dynamic_prefix + "instance-identity/document", None)
+                doc = await curl(
+                    _dynamic_prefix + "instance-identity/document",
+                    None,
+                    headers=await _get_aws_token_headers(),
+                )
                 if not doc:
                     return "amazon/unknown"
                 try:
