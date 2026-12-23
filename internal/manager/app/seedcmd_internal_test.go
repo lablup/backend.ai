@@ -182,6 +182,14 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if n := count(`SELECT count(*) FROM roles r JOIN role_presets p ON p.id = r.role_preset_id WHERE p.scope_type = 'global' AND p.scope_id IS NOT NULL AND r.auto_assign`); n != 1 {
 		t.Fatalf("public roles = %d, want 1", n)
 	}
+	if n := count(`SELECT count(*) FROM role_permission_presets WHERE entity_type IN ('audit_log', 'transition_history', 'session_metric', 'agent_metric')`); n != 0 {
+		t.Fatalf("permissions of removed types = %d, want 0", n)
+	}
+	// A project member reads no session of others, and so none of their metrics.
+	if n := count(`SELECT count(*) FROM role_permission_presets rp JOIN role_presets p ON p.id = rp.role_preset_id
+		WHERE p.name = 'project_member' AND rp.entity_type = 'session' AND rp.permission = 1`); n != 0 {
+		t.Fatalf("session READ of project_member = %d, want 0", n)
+	}
 	out.Reset()
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("second run = %d: %s", code, errOut.String())

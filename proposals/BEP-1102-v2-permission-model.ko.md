@@ -6,7 +6,7 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| dangling field 의 판단 | 아직 없음(`internal/domain/permission/matrix.go`) | 권한 타입 목록에 없고, 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | (이슈 미정) |
+| dangling field 의 판단 | 감사 기록, transition history, 지표는 권한 타입이 없고 상위 entity 의 READ 로 조회됨(`internal/domain/permission/matrix.go`). 세션, 노드 로그 조회는 아직 없음(BEP-1103) | 권한 타입 목록에 없고, 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | BAI-2617 |
 
 ## 목표가 아닌 것
 

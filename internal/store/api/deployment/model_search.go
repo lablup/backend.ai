@@ -72,8 +72,8 @@ func (r modelRows) SearchQuery(in deployment.ModelSearchInput) (search.Query, er
 	return search.Query{Where: modelCond(in.Filter), Order: order, Page: in.Page, Columns: columns, Skip: in.Skip}, nil
 }
 
-// Fill sets the current model revision of each model deployment of a page, read in one
-// statement.
+// Fill sets on each model deployment of a page what a single read takes from the deployment it
+// owns, the current model revision and the desired state, read in one statement.
 func (r modelRows) Fill(ctx context.Context, tx pgx.Tx, items []deployment.ModelDeployment) error {
 	ids := make([]uuid.UUID, len(items))
 	for i, m := range items {
@@ -83,16 +83,14 @@ func (r modelRows) Fill(ctx context.Context, tx pgx.Tx, items []deployment.Model
 	if err != nil {
 		return db.TranslateError(err, r.Type(), errcode.Search)
 	}
-	current := make(map[uuid.UUID]uuid.UUID, len(rows))
+	read := make(map[modeldeployment.ModelDeploymentID]deployment.ModelDeployment, len(rows))
 	for _, row := range rows {
-		if row.CurrentRevisionID.Valid {
-			current[row.ID.UUID()] = row.CurrentRevisionID.UUID
-		}
+		m := toModelDeployment(row)
+		read[m.ID] = m
 	}
 	for i := range items {
-		if c, ok := current[items[i].ID.UUID()]; ok {
-			id := entity.NewFieldID[deployment.ModelRevisionKind](c)
-			items[i].CurrentRevisionID = &id
+		if m, ok := read[items[i].ID]; ok {
+			items[i] = m
 		}
 	}
 	return nil

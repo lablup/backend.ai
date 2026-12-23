@@ -573,6 +573,162 @@ type ScopedModelDeploymentAggregate {
   groups: [ModelDeploymentAggregateGroup!]!
 }
 
+"""
+Added in 27.01.0. A new model revision of a model deployment. The values are filled and merged as those of the first model revision.
+"""
+input AddModelRevisionInput {
+  """
+  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+  """
+  revisionPresetId: UUID = null
+  """
+  UUID of the runtime variant. Without it the preset's runtime variant is used.
+  """
+  runtimeVariantId: UUID = null
+  """
+  UUID of the image. The caller needs the read permission of the image.
+  """
+  imageId: UUID = null
+  """
+  Cluster mode.
+  """
+  clusterMode: ClusterMode = null
+  """
+  Number of nodes, 1 or more.
+  """
+  clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  The resources of the revision.
+  """
+  resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
+  """
+  resourceOpts: JSON = null
+  """
+  Environment variables, names and text values.
+  """
+  environ: JSON = null
+  """
+  The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.
+  """
+  presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`.
+  """
+  modelMountConfig: ModelMountConfigInput! @goTag(key: "validate", value: "required")
+  """
+  The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+  """
+  modelDefinition: JSON = null
+  """
+  The extra folders to mount.
+  """
+  mounts: [DeploymentRevisionMountInput!] = null @goTag(key: "validate", value: "omitnil,dive")
+  """
+  Whether the deployment revision made from the model revision becomes the target revision of the deployment in the same transaction. Default `false`.
+  """
+  activate: Boolean = false
+}
+
+"""
+Added in 27.01.0. Input of the activation of a model revision.
+"""
+input ActivateModelRevisionInput {
+  """
+  UUID of a model revision of the model deployment.
+  """
+  revisionId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Input of the update of a model deployment. A field left out stays as it is, and changing `strategy` needs `strategySettings`.
+"""
+input UpdateModelDeploymentInput {
+  """
+  New name. 1 to 256 characters, not only spaces.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Deployment strategy, a name `deploymentStrategies` returns.
+  """
+  strategy: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Settings of the strategy, validated against the strategy.
+  """
+  strategySettings: JSON = null
+  """
+  Number of revisions to keep, 1 or more.
+  """
+  revisionHistoryLimit: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Seconds a deployment may take before it is rolled back, 1 or more.
+  """
+  deployingTimeoutSeconds: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. One model deployment of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateModelDeploymentItemInput {
+  """
+  UUID of the model deployment to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  The fields to change.
+  """
+  input: UpdateModelDeploymentInput!
+}
+
+"""
+Added in 27.01.0. Input of the update of several model deployments, each answered for separately.
+"""
+input PartialBulkUpdateModelDeploymentInput {
+  """
+  The model deployments to update. At least one and at most 100, and a model deployment at most once.
+  """
+  items: [PartialBulkUpdateModelDeploymentItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input of the termination of a model deployment.
+"""
+input TerminateModelDeploymentInput {
+  """
+  Terminate without waiting for the resources to be released. It needs the permission to purge. Default `false`.
+  """
+  force: Boolean = false
+}
+
+"""
+Added in 27.01.0. Input of the termination of several model deployments, each answered for separately.
+"""
+input PartialBulkTerminateModelDeploymentInput {
+  """
+  UUIDs of the model deployments to terminate. At least one and at most 100, and a model deployment at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+  """
+  Terminate without waiting for the resources to be released. Default `false`.
+  """
+  force: Boolean = false
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on model deployments. An item that could not be processed is in `failed` and is not an error of the request.
+"""
+type PartialBulkModelDeploymentPayload {
+  """
+  The model deployments processed, as they stand after the request.
+  """
+  successes: [ModelDeployment!]!
+  """
+  The items not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
 extend type Query {
   """
   Added in 27.01.0. Get a model deployment by its UUID.
@@ -605,4 +761,32 @@ extend type Mutation {
   Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create model deployments in the project, to read the image, each folder and each linked agent. A model definition without a port or with an invalid value is a bad request.
   """
   createModelDeployment(input: CreateModelDeploymentInput!): ModelDeployment!
+  """
+  Added in 27.01.0. Add a model revision and the deployment revision made from it. The caller needs the update permission of the model deployment and the read permission of the image and of each folder. With `activate` the deployment revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Deployment revisions past `revisionHistoryLimit` are removed, except the target revision and those in use.
+  """
+  addModelRevision(modelDeploymentId: UUID!, input: AddModelRevisionInput!): ModelRevision!
+  """
+  Added in 27.01.0. Activate the deployment revision of a model revision; the worker deploys it. An earlier model revision can be activated again. A model revision of another model deployment is not found. A model revision whose deployment revision was removed, the current one with no deployment under way and a deployment whose termination is requested answer a conflict. The caller needs the update permission of the model deployment.
+  """
+  activateModelRevision(modelDeploymentId: UUID!, input: ActivateModelRevisionInput!): ModelDeployment!
+  """
+  Added in 27.01.0. Update a model deployment and its deployment. A deployment whose termination is requested answers a conflict.
+  """
+  updateModelDeployment(id: UUID!, input: UpdateModelDeploymentInput!): ModelDeployment!
+  """
+  Added in 27.01.0. Update several model deployments. Each item is answered for separately.
+  """
+  partialBulkUpdateModelDeployment(input: PartialBulkUpdateModelDeploymentInput!): PartialBulkModelDeploymentPayload!
+  """
+  Added in 27.01.0. Request the termination of the deployment a model deployment owns. The request does not wait for the worker. Sending it again returns the same model deployment.
+  """
+  terminateModelDeployment(id: UUID!, input: TerminateModelDeploymentInput = null): ModelDeployment!
+  """
+  Added in 27.01.0. Request the termination of several model deployments. Each item is answered for separately.
+  """
+  partialBulkTerminateModelDeployment(input: PartialBulkTerminateModelDeploymentInput!): PartialBulkModelDeploymentPayload!
+  """
+  Added in 27.01.0. Delete a model deployment and the deployment it owns at once. The deployment has to be terminated, else it is a conflict. The caller needs the permission to purge the model deployment.
+  """
+  purgeModelDeployment(id: UUID!): ModelDeployment!
 }

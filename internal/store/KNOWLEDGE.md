@@ -241,7 +241,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 
 - A scoped operation takes the list of scopes as its own argument, and a global operation takes none. The global and the scoped operations take the same input struct.
 - The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`), and the scope type by `query.Scope` (`Runtime()`). A scoped operation builds the `ScopeRequirement` from the list of scopes, and `pipeline` rejects an empty list. standard has no scoped operation yet.
-- A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities.
+- A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities. It has no permission type (`session_read_test.go` of `store/api/history` and `store/api/auditlog`, `store/common/migrate/dangling_field_permissions_test.go`, `full_apply_test.go`).
 - The interface of `api/<entity>api` embeds only the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
 - Each relation has its own store. The entity store returns the relation store (`domainstore.Store.Registries`), and the relation store implements `Linker` and the searches of the relation. The API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`).
 - An entity with no soft delete does not implement `standard.Lifetime`.

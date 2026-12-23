@@ -6,6 +6,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 )
 
 // createInput converts the body of a create.
@@ -116,6 +117,52 @@ func revisionInput(op errcode.Operation, b gen.InitialModelRevisionInput) (deplo
 			}
 			in.Mounts = append(in.Mounts, mi)
 		}
+	}
+	return in, nil
+}
+
+// addRevisionInput converts the body of a new model revision: that of the first model
+// revision with activate.
+func addRevisionInput(b gen.AddModelRevisionInput) (deployment.AddModelRevisionInput, error) {
+	rev, err := revisionInput(errcode.Update, gen.InitialModelRevisionInput{
+		RevisionPresetId: b.RevisionPresetId, RuntimeVariantId: b.RuntimeVariantId, ImageId: b.ImageId, ClusterMode: b.ClusterMode,
+		ClusterSize: b.ClusterSize, ResourceSlots: b.ResourceSlots, ResourceOpts: b.ResourceOpts, Environ: b.Environ,
+		PresetValues: b.PresetValues, ModelMountConfig: b.ModelMountConfig, ModelDefinition: b.ModelDefinition, Mounts: b.Mounts,
+	})
+	rev.Activate = b.Activate != nil && *b.Activate
+	return deployment.AddModelRevisionInput{Revision: rev}, err
+}
+
+// updateInput converts the body of an update.
+func updateInput(b gen.UpdateModelDeploymentInput) (deployment.ModelUpdateInput, error) {
+	var in deployment.ModelUpdateInput
+	op := errcode.Update
+	if b.Name != nil {
+		in.Name = patch.Set(*b.Name)
+	}
+	if b.Strategy != nil {
+		in.Strategy = patch.Set(*b.Strategy)
+	}
+	settings, err := deploymentapi.RawJSON(op, "strategy_settings", b.StrategySettings)
+	if err != nil {
+		return in, err
+	}
+	if settings != nil {
+		in.StrategySettings = patch.Set(settings)
+	}
+	limit, err := deploymentapi.Int32Ptr(op, "revision_history_limit", b.RevisionHistoryLimit)
+	if err != nil {
+		return in, err
+	}
+	if limit != nil {
+		in.RevisionHistoryLimit = patch.Set(*limit)
+	}
+	timeout, err := deploymentapi.Int32Ptr(op, "deploying_timeout_seconds", b.DeployingTimeoutSeconds)
+	if err != nil {
+		return in, err
+	}
+	if timeout != nil {
+		in.DeployingTimeoutSecs = patch.Set(*timeout)
 	}
 	return in, nil
 }

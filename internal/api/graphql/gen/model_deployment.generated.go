@@ -1250,6 +1250,70 @@ func (ec *executionContext) fieldContext_ModelRevisionPage_totalCount(_ context.
 	return graphql.NewScalarFieldContext("ModelRevisionPage", field, false, false, "Int")
 }
 
+func (ec *executionContext) _PartialBulkModelDeploymentPayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkModelDeploymentPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkModelDeploymentPayload_successes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Successes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*ModelDeployment) graphql.Marshaler {
+			return ec.marshalNModelDeployment2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelDeploymentᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkModelDeploymentPayload_successes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkModelDeploymentPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ModelDeployment(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PartialBulkModelDeploymentPayload_failed(ctx context.Context, field graphql.CollectedField, obj *PartialBulkModelDeploymentPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkModelDeploymentPayload_failed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Failed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*PartialBulkFailure) graphql.Marshaler {
+			return ec.marshalNPartialBulkFailure2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkFailureᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkModelDeploymentPayload_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkModelDeploymentPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkFailure(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ScopedModelDeploymentAggregate_scope(ctx context.Context, field graphql.CollectedField, obj *ScopedModelDeploymentAggregate) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1372,6 +1436,178 @@ func (ec *executionContext) fieldContext_ScopedModelDeploymentAggregate_groups(_
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
+
+func (ec *executionContext) unmarshalInputActivateModelRevisionInput(ctx context.Context, obj any) (ActivateModelRevisionInput, error) {
+	var it ActivateModelRevisionInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"revisionId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "revisionId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RevisionID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalActivateModelRevisionInput unmarshals raw into the ActivateModelRevisionInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalActivateModelRevisionInput(ctx context.Context, raw any) (ActivateModelRevisionInput, error) {
+	var out ActivateModelRevisionInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ActivateModelRevisionInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputAddModelRevisionInput(ctx context.Context, obj any) (AddModelRevisionInput, error) {
+	var it AddModelRevisionInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	if _, present := asMap["activate"]; !present {
+		asMap["activate"] = false
+	}
+
+	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "modelDefinition", "mounts", "activate"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "revisionPresetId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionPresetId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RevisionPresetID = data
+		case "runtimeVariantId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("runtimeVariantId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RuntimeVariantID = data
+		case "imageId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("imageId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ImageID = data
+		case "clusterMode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("clusterMode"))
+			data, err := ec.unmarshalOClusterMode2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐClusterMode(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ClusterMode = data
+		case "clusterSize":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("clusterSize"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ClusterSize = data
+		case "resourceSlots":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceSlots"))
+			data, err := ec.unmarshalOResourceSlotQuantityInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourceSlotQuantityInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ResourceSlots = data
+		case "resourceOpts":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceOpts"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ResourceOpts = data
+		case "environ":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("environ"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Environ = data
+		case "presetValues":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("presetValues"))
+			data, err := ec.unmarshalORuntimeVariantPresetValueInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantPresetValueInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PresetValues = data
+		case "modelMountConfig":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelMountConfig"))
+			data, err := ec.unmarshalNModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ModelMountConfig = data
+		case "modelDefinition":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelDefinition"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ModelDefinition = data
+		case "mounts":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("mounts"))
+			data, err := ec.unmarshalODeploymentRevisionMountInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionMountInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Mounts = data
+		case "activate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("activate"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Activate = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalAddModelRevisionInput unmarshals raw into the AddModelRevisionInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalAddModelRevisionInput(ctx context.Context, raw any) (AddModelRevisionInput, error) {
+	var out AddModelRevisionInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "AddModelRevisionInput", raw, &out)
+	return out, err
+}
 
 func (ec *executionContext) unmarshalInputAdminModelDeploymentFilter(ctx context.Context, obj any) (AdminModelDeploymentFilter, error) {
 	var it AdminModelDeploymentFilter
@@ -2388,6 +2624,150 @@ func UnmarshalModelRevisionRelationFilter(ctx context.Context, raw any) (ModelRe
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputPartialBulkTerminateModelDeploymentInput(ctx context.Context, obj any) (PartialBulkTerminateModelDeploymentInput, error) {
+	var it PartialBulkTerminateModelDeploymentInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	if _, present := asMap["force"]; !present {
+		asMap["force"] = false
+	}
+
+	fieldsInOrder := [...]string{"ids", "force"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ids":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ids"))
+			data, err := ec.unmarshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Ids = data
+		case "force":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("force"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Force = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkTerminateModelDeploymentInput unmarshals raw into the PartialBulkTerminateModelDeploymentInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkTerminateModelDeploymentInput(ctx context.Context, raw any) (PartialBulkTerminateModelDeploymentInput, error) {
+	var out PartialBulkTerminateModelDeploymentInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkTerminateModelDeploymentInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateModelDeploymentInput(ctx context.Context, obj any) (PartialBulkUpdateModelDeploymentInput, error) {
+	var it PartialBulkUpdateModelDeploymentInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"items"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "items":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("items"))
+			data, err := ec.unmarshalNPartialBulkUpdateModelDeploymentItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateModelDeploymentItemInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Items = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateModelDeploymentInput unmarshals raw into the PartialBulkUpdateModelDeploymentInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateModelDeploymentInput(ctx context.Context, raw any) (PartialBulkUpdateModelDeploymentInput, error) {
+	var out PartialBulkUpdateModelDeploymentInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateModelDeploymentInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateModelDeploymentItemInput(ctx context.Context, obj any) (PartialBulkUpdateModelDeploymentItemInput, error) {
+	var it PartialBulkUpdateModelDeploymentItemInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id", "input"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		case "input":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
+			data, err := ec.unmarshalNUpdateModelDeploymentInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateModelDeploymentInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Input = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateModelDeploymentItemInput unmarshals raw into the PartialBulkUpdateModelDeploymentItemInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateModelDeploymentItemInput(ctx context.Context, raw any) (PartialBulkUpdateModelDeploymentItemInput, error) {
+	var out PartialBulkUpdateModelDeploymentItemInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateModelDeploymentItemInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputScopedModelDeploymentFilter(ctx context.Context, obj any) (ScopedModelDeploymentFilter, error) {
 	var it ScopedModelDeploymentFilter
 	if obj == nil {
@@ -2574,6 +2954,122 @@ func (ec *executionContext) unmarshalInputScopedModelDeploymentFilter(ctx contex
 func UnmarshalScopedModelDeploymentFilter(ctx context.Context, raw any) (ScopedModelDeploymentFilter, error) {
 	var out ScopedModelDeploymentFilter
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "ScopedModelDeploymentFilter", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputTerminateModelDeploymentInput(ctx context.Context, obj any) (TerminateModelDeploymentInput, error) {
+	var it TerminateModelDeploymentInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	if _, present := asMap["force"]; !present {
+		asMap["force"] = false
+	}
+
+	fieldsInOrder := [...]string{"force"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "force":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("force"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Force = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalTerminateModelDeploymentInput unmarshals raw into the TerminateModelDeploymentInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalTerminateModelDeploymentInput(ctx context.Context, raw any) (TerminateModelDeploymentInput, error) {
+	var out TerminateModelDeploymentInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "TerminateModelDeploymentInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputUpdateModelDeploymentInput(ctx context.Context, obj any) (UpdateModelDeploymentInput, error) {
+	var it UpdateModelDeploymentInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "strategy", "strategySettings", "revisionHistoryLimit", "deployingTimeoutSeconds"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "strategy":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("strategy"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Strategy = data
+		case "strategySettings":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("strategySettings"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.StrategySettings = data
+		case "revisionHistoryLimit":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionHistoryLimit"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RevisionHistoryLimit = data
+		case "deployingTimeoutSeconds":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deployingTimeoutSeconds"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DeployingTimeoutSeconds = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUpdateModelDeploymentInput unmarshals raw into the UpdateModelDeploymentInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUpdateModelDeploymentInput(ctx context.Context, raw any) (UpdateModelDeploymentInput, error) {
+	var out UpdateModelDeploymentInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UpdateModelDeploymentInput", raw, &out)
 	return out, err
 }
 
@@ -3069,6 +3565,44 @@ func (ec *executionContext) _ModelRevisionPage(ctx context.Context, sel ast.Sele
 	return out
 }
 
+var partialBulkModelDeploymentPayloadImplementors = []string{"PartialBulkModelDeploymentPayload"}
+
+func (ec *executionContext) _PartialBulkModelDeploymentPayload(ctx context.Context, sel ast.SelectionSet, obj *PartialBulkModelDeploymentPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, partialBulkModelDeploymentPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PartialBulkModelDeploymentPayload")
+		case "successes":
+			out.Values[i] = ec._PartialBulkModelDeploymentPayload_successes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failed":
+			out.Values[i] = ec._PartialBulkModelDeploymentPayload_failed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var scopedModelDeploymentAggregateImplementors = []string{"ScopedModelDeploymentAggregate"}
 
 func (ec *executionContext) _ScopedModelDeploymentAggregate(ctx context.Context, sel ast.SelectionSet, obj *ScopedModelDeploymentAggregate) graphql.Marshaler {
@@ -3120,6 +3654,16 @@ func (ec *executionContext) _ScopedModelDeploymentAggregate(ctx context.Context,
 // endregion **************************** object.gotpl ****************************
 
 // region    ***************************** type.gotpl *****************************
+
+func (ec *executionContext) unmarshalNActivateModelRevisionInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐActivateModelRevisionInput(ctx context.Context, v any) (ActivateModelRevisionInput, error) {
+	res, err := ec.unmarshalInputActivateModelRevisionInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNAddModelRevisionInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAddModelRevisionInput(ctx context.Context, v any) (AddModelRevisionInput, error) {
+	res, err := ec.unmarshalInputAddModelRevisionInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
 
 func (ec *executionContext) unmarshalNAdminModelDeploymentFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminModelDeploymentFilter(ctx context.Context, v any) (*AdminModelDeploymentFilter, error) {
 	res, err := ec.unmarshalInputAdminModelDeploymentFilter(ctx, v)
@@ -3290,6 +3834,43 @@ func (ec *executionContext) marshalNModelRevisionPage2ᚖgithubᚗcomᚋlablup�
 	return ec._ModelRevisionPage(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNPartialBulkModelDeploymentPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkModelDeploymentPayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkModelDeploymentPayload) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PartialBulkModelDeploymentPayload!")
+		return graphql.Null
+	}
+	return ec._PartialBulkModelDeploymentPayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkTerminateModelDeploymentInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkTerminateModelDeploymentInput(ctx context.Context, v any) (PartialBulkTerminateModelDeploymentInput, error) {
+	res, err := ec.unmarshalInputPartialBulkTerminateModelDeploymentInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateModelDeploymentInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateModelDeploymentInput(ctx context.Context, v any) (PartialBulkUpdateModelDeploymentInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateModelDeploymentInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateModelDeploymentItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateModelDeploymentItemInputᚄ(ctx context.Context, v any) ([]*PartialBulkUpdateModelDeploymentItemInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*PartialBulkUpdateModelDeploymentItemInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNPartialBulkUpdateModelDeploymentItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateModelDeploymentItemInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateModelDeploymentItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateModelDeploymentItemInput(ctx context.Context, v any) (*PartialBulkUpdateModelDeploymentItemInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateModelDeploymentItemInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNScopedModelDeploymentAggregate2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐScopedModelDeploymentAggregateᚄ(ctx context.Context, sel ast.SelectionSet, v []*ScopedModelDeploymentAggregate) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -3316,6 +3897,16 @@ func (ec *executionContext) marshalNScopedModelDeploymentAggregate2ᚖgithubᚗc
 
 func (ec *executionContext) unmarshalNScopedModelDeploymentFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐScopedModelDeploymentFilter(ctx context.Context, v any) (*ScopedModelDeploymentFilter, error) {
 	res, err := ec.unmarshalInputScopedModelDeploymentFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateModelDeploymentInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateModelDeploymentInput(ctx context.Context, v any) (UpdateModelDeploymentInput, error) {
+	res, err := ec.unmarshalInputUpdateModelDeploymentInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateModelDeploymentInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateModelDeploymentInput(ctx context.Context, v any) (*UpdateModelDeploymentInput, error) {
+	res, err := ec.unmarshalInputUpdateModelDeploymentInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
@@ -3445,6 +4036,14 @@ func (ec *executionContext) unmarshalOScopedModelDeploymentFilter2ᚖgithubᚗco
 		return nil, nil
 	}
 	res, err := ec.unmarshalInputScopedModelDeploymentFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOTerminateModelDeploymentInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTerminateModelDeploymentInput(ctx context.Context, v any) (*TerminateModelDeploymentInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputTerminateModelDeploymentInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 

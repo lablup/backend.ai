@@ -2,6 +2,7 @@ package deploymentstore_test
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -100,8 +101,10 @@ func TestSearchModelsFiltersOrdersAndPages(t *testing.T) {
 	if err != nil || res.Total != 3 || !slices.Equal(e.modelNames(t, res.Items), []string{"b", "c"}) {
 		t.Fatalf("page = %+v, %v", res, err)
 	}
-	if res.Items[0].CurrentRevisionID == nil {
-		t.Fatal("a page carries the current revision")
+	// An item of a page is what a single read answers.
+	one, err := e.store.GetModel(e.admin, res.Items[0].ID)
+	if err != nil || one.CurrentRevisionID == nil || one.DesiredState == "" || !reflect.DeepEqual(res.Items[0], one) {
+		t.Fatalf("page item = %+v, single read = %+v, %v", res.Items[0], one, err)
 	}
 
 	name := query.StringFilter{Equals: new("a")}

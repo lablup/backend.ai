@@ -134,8 +134,8 @@ func TestSeedRefusesWhatCreateRefuses(t *testing.T) {
 		"scope type global": {Name: "bad-" + suffix(), ScopeType: "global"},
 		"unknown type": {Name: "bad-" + suffix(), ScopeType: entity.DomainKind{}.Type(),
 			Permissions: []rolepreset.PermissionItem{{EntityType: "scope_admin", Bit: rbac.PermissionRead}}},
-		"write on a metric": {Name: "bad-" + suffix(), ScopeType: entity.DomainKind{}.Type(),
-			Permissions: []rolepreset.PermissionItem{{EntityType: permission.SessionMetric, Bit: rbac.PermissionUpdate}}},
+		"removed type": {Name: "bad-" + suffix(), ScopeType: entity.DomainKind{}.Type(),
+			Permissions: []rolepreset.PermissionItem{{EntityType: "session_metric", Bit: rbac.PermissionRead}}},
 	} {
 		_, err := e.presets.Seed(t.Context(), in)
 		if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {

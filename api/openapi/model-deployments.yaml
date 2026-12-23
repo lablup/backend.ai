@@ -42,6 +42,56 @@ paths:
       summary: 'Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.'
       tags:
       - model-deployments
+  /v2/model-deployments/partial-bulk-terminate:
+    post:
+      operationId: partialBulkTerminateModelDeployment
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkTerminateModelDeploymentInput'
+        required: true
+      responses:
+        '202':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkModelDeploymentPayload'
+          description: The model deployments processed and those that failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a model deployment is named twice.
+      summary: 'Request the termination of several model deployments. Each item is answered for separately.'
+      tags:
+      - model-deployments
+  /v2/model-deployments/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateModelDeployment
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateModelDeploymentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/PartialBulkModelDeploymentPayload'
+          description: The model deployments updated and the items that failed.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a model deployment is named twice.
+      summary: 'Update several model deployments. Each item is answered for separately.'
+      tags:
+      - model-deployments
   /v2/model-deployments/{model_deployment_id}:
     get:
       operationId: getModelDeployment
@@ -72,6 +122,187 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: No such model deployment.
       summary: 'Get a model deployment.'
+      tags:
+      - model-deployments
+    patch:
+      operationId: updateModelDeployment
+      parameters:
+      - in: path
+        name: model_deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/UpdateModelDeploymentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ModelDeployment'
+          description: The updated model deployment.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such model deployment.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The termination of the deployment is requested.
+      summary: 'Update a model deployment. A field left out stays as it is.'
+      tags:
+      - model-deployments
+  /v2/model-deployments/{model_deployment_id}/activate-revision:
+    post:
+      operationId: activateModelRevision
+      parameters:
+      - in: path
+        name: model_deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/ActivateModelRevisionInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ModelDeployment'
+          description: The model deployment.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such model deployment, or a model revision of another one.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, or the termination of the deployment is requested.
+      summary: 'Activate the deployment revision of a model revision.'
+      tags:
+      - model-deployments
+  /v2/model-deployments/{model_deployment_id}/purge:
+    post:
+      operationId: purgeModelDeployment
+      parameters:
+      - in: path
+        name: model_deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ModelDeployment'
+          description: The model deployment as it was.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such model deployment.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The deployment is not terminated.
+      summary: 'Delete a model deployment and the deployment it owns at once.'
+      tags:
+      - model-deployments
+  /v2/model-deployments/{model_deployment_id}/revisions:
+    post:
+      operationId: addModelRevision
+      parameters:
+      - in: path
+        name: model_deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/AddModelRevisionInput'
+        required: true
+      responses:
+        '201':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ModelRevision'
+          description: The new model revision.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the model definition has no port or an invalid value.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the model deployment, the image or a folder.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such model deployment.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The termination of the deployment is requested.
+      summary: 'Add a model revision and the deployment revision made from it.'
       tags:
       - model-deployments
   /v2/model-deployments/{model_deployment_id}/revisions/search:
@@ -116,6 +347,44 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: No such model deployment.
       summary: 'List the model revisions of one model deployment, revision number descending. With no limit the page has 10 model revisions.'
+      tags:
+      - model-deployments
+  /v2/model-deployments/{model_deployment_id}/terminate:
+    post:
+      operationId: terminateModelDeployment
+      parameters:
+      - in: path
+        name: model_deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/TerminateModelDeploymentInput'
+        required: false
+      responses:
+        '202':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ModelDeployment'
+          description: The model deployment.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such model deployment.
+      summary: 'Request the termination of the deployment a model deployment owns. The request does not wait for the worker.'
       tags:
       - model-deployments
   /v2/model-deployments/search:
@@ -263,6 +532,155 @@ paths:
       - model-deployments
 components:
   schemas:
+    ActivateModelRevisionInput:
+      description: 'Input of the activation of a model revision.'
+      properties:
+        revision_id:
+          description: 'UUID of a model revision of the model deployment.'
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - revision_id
+      type: object
+    AddModelRevisionInput:
+      description: 'A new model revision of a model deployment. The values are filled and merged as those of the first model revision.'
+      properties:
+        activate:
+          default: false
+          description: 'Whether the deployment revision made from the model revision becomes the target revision of the deployment in the same transaction. Default `false`.'
+          type: boolean
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+          description: 'Cluster mode.'
+        cluster_size:
+          description: 'Number of nodes, 1 or more.'
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        environ:
+          $ref: '#/components/schemas/JSON'
+          description: 'Environment variables, names and text values.'
+        image_id:
+          description: 'UUID of the image. The caller needs the read permission of the image.'
+          format: uuid
+          type: string
+        model_definition:
+          $ref: '#/components/schemas/JSON'
+          description: 'The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.'
+        model_mount_config:
+          $ref: '#/components/schemas/ModelMountConfigInput'
+          description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.'
+          x-oapi-codegen-extra-tags:
+            validate: required
+        mounts:
+          description: 'The extra folders to mount.'
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionMountInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        preset_values:
+          description: 'The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.'
+          items:
+            $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        resource_opts:
+          $ref: '#/components/schemas/JSON'
+          description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
+        resource_slots:
+          description: 'The resources of the revision.'
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantityInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        revision_preset_id:
+          description: 'UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.'
+          format: uuid
+          type: string
+        runtime_variant_id:
+          description: 'UUID of the runtime variant. Without it the preset''s runtime variant is used.'
+          format: uuid
+          type: string
+      required:
+      - model_mount_config
+      type: object
+    AdminAggregateModelDeploymentsInput:
+      description: The filter, the group fields, the order and the group limit of the model deployment aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminModelDeploymentFilter'
+        group_by:
+          $ref: '#/components/schemas/ModelDeploymentGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        order_by:
+          description: 'Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.'
+          items:
+            $ref: '#/components/schemas/ModelDeploymentAggregateOrderBy'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+      type: object
+    AdminModelDeploymentFilter:
+      allOf:
+      - $ref: '#/components/schemas/ModelDeploymentFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminModelDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminModelDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminModelDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          current_revision:
+            $ref: '#/components/schemas/ModelRevisionRelationFilter'
+            description: 'The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
+        type: object
+      description: 'Filter for the top-level search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.'
+    AdminSearchModelDeploymentsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminModelDeploymentFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/ModelDeploymentOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the model deployment search. The page arguments are those of PageInput.
     CreateModelDeploymentInput:
       description: 'Input of the creation of a model deployment. The deployment, the model deployment, the model revision and the deployment revision are created in one transaction.'
       properties:
@@ -428,6 +846,278 @@ components:
       - id
       - created_at
       type: object
+    ModelDeploymentAggregate:
+      description: The answer of the model deployments aggregate.
+      properties:
+        groups:
+          description: 'The groups, in the order requested. Empty with no `groupBy`.'
+          items:
+            $ref: '#/components/schemas/ModelDeploymentAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/ModelDeploymentAggregateValues'
+      required:
+      - total
+      - groups
+      type: object
+    ModelDeploymentAggregateGroup:
+      description: "A group of the model deployments aggregate: its key and the values of its rows."
+      properties:
+        count:
+          description: Number of model deployments of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/ModelDeploymentGroupKey'
+      required:
+      - key
+      - count
+      type: object
+    ModelDeploymentAggregateOrderBy:
+      description: 'Order of the groups of the model deployments aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `strategy`, `createdAt` order by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of rows of a group.'
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState Strategy CreatedAt,excluded_with=State DesiredState Strategy CreatedAt
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState Strategy Count,excluded_with=State DesiredState Strategy Count
+        desired_state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State Strategy CreatedAt Count,excluded_with=State Strategy CreatedAt Count
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DesiredState Strategy CreatedAt Count,excluded_with=DesiredState Strategy CreatedAt Count
+        strategy:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State DesiredState CreatedAt Count,excluded_with=State DesiredState CreatedAt Count
+      type: object
+    ModelDeploymentAggregateScope:
+      description: The scope an answer of a scoped aggregate is for. Exactly one field is set.
+      properties:
+        domain_id:
+          description: UUID of a domain.
+          format: uuid
+          nullable: true
+          type: string
+        project_id:
+          description: UUID of a project.
+          format: uuid
+          nullable: true
+          type: string
+        user_id:
+          description: UUID of a user.
+          format: uuid
+          nullable: true
+          type: string
+      type: object
+    ModelDeploymentAggregateScopeInput:
+      description: One scope of a scoped aggregate. Set exactly one field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        domain_id:
+          description: UUID of a domain.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectId UserId,excluded_with=ProjectId UserId
+        project_id:
+          description: UUID of a project.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainId UserId,excluded_with=DomainId UserId
+        user_id:
+          description: UUID of a user.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainId ProjectId,excluded_with=DomainId ProjectId
+      type: object
+    ModelDeploymentAggregateValues:
+      description: The values of the model deployments of the whole result.
+      properties:
+        count:
+          description: 'Number of model deployments. It equals the `totalCount` of the search with the same filter.'
+          type: integer
+      required:
+      - count
+      type: object
+    ModelDeploymentFilter:
+      description: 'Filter on the fields of a model deployment and of its deployment. The conditions that are set apply together. `id` and `created_at` are those of the model deployment; the others are those of its deployment.'
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        creator_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        desired_replica_count:
+          $ref: '#/components/schemas/IntFilter'
+        desired_state:
+          $ref: '#/components/schemas/DeploymentDesiredStateEnumFilter'
+        domain_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+          description: Name of the deployment.
+        open_to_public:
+          type: boolean
+        owner_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        project_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        replica_count:
+          $ref: '#/components/schemas/IntFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        state:
+          $ref: '#/components/schemas/DeploymentStateEnumFilter'
+        strategy:
+          $ref: '#/components/schemas/StringFilter'
+        tags:
+          $ref: '#/components/schemas/StringFilter'
+          description: Matches the model deployments whose deployment has a tag satisfying the condition.
+        terminated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        url:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    ModelDeploymentGroupBy:
+      description: "The fields the model deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`. `createdAt` is that of the model deployment; the others are those of its deployment."
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeGroup'
+        desired_state:
+          $ref: '#/components/schemas/EnumGroup'
+        state:
+          $ref: '#/components/schemas/EnumGroup'
+        strategy:
+          $ref: '#/components/schemas/StringGroup'
+      type: object
+    ModelDeploymentGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A date key is the UTC instant at which the bucket starts in the requested time zone.
+      properties:
+        created_at:
+          format: date-time
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        desired_state:
+          allOf:
+          - $ref: '#/components/schemas/DeploymentDesiredState'
+          nullable: true
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/DeploymentState'
+          nullable: true
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        strategy:
+          nullable: true
+          type: string
+          x-go-type: 'patch.Value[string]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+      type: object
+    ModelDeploymentOrderBy:
+      description: Order of the model deployment search. Set exactly one field. In a list of these, the list order is the priority. `created_at` is that of the model deployment; the others are those of its deployment.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name State UpdatedAt TerminatedAt,excluded_with=Name State UpdatedAt TerminatedAt
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=State CreatedAt UpdatedAt TerminatedAt,excluded_with=State CreatedAt UpdatedAt TerminatedAt
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name CreatedAt UpdatedAt TerminatedAt,excluded_with=Name CreatedAt UpdatedAt TerminatedAt
+        terminated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name State CreatedAt UpdatedAt,excluded_with=Name State CreatedAt UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=Name State CreatedAt TerminatedAt,excluded_with=Name State CreatedAt TerminatedAt
+      type: object
+    ModelDeploymentPage:
+      description: One page of model deployments.
+      properties:
+        items:
+          description: The model deployments of the page.
+          items:
+            $ref: '#/components/schemas/ModelDeployment'
+          type: array
+        total_count:
+          description: Number of model deployments that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    ModelDeploymentScope:
+      description: The scopes whose model deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+      properties:
+        domain_ids:
+          description: UUIDs of domains. At least one and at most 100, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique
+        project_ids:
+          description: UUIDs of projects. At least one and at most 100, and a project at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique
+        user_ids:
+          description: UUIDs of users. At least one and at most 100, and a user at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique
+      type: object
     ModelRevision:
       description: 'A numbered, unchanging record of the model inputs of a model deployment. Its values are those after the revision preset filled what the request left out.'
       properties:
@@ -514,6 +1204,16 @@ components:
       - mounts
       - created_at
       type: object
+    ModelRevisionFilter:
+      description: 'Filter on a model revision. The conditions that are set apply together.'
+      properties:
+        model_vfolder_id:
+          $ref: '#/components/schemas/UUIDFilter'
+          description: UUID of the model folder.
+        runtime_variant_id:
+          $ref: '#/components/schemas/UUIDFilter'
+          description: UUID of the runtime variant.
+      type: object
     ModelRevisionPage:
       description: 'A page of model revisions.'
       properties:
@@ -528,129 +1228,6 @@ components:
       required:
       - items
       - total_count
-      type: object
-    SearchModelRevisionsOfModelDeploymentInput:
-      allOf:
-      - $ref: '#/components/schemas/PageInput'
-      - type: object
-      description: The page of the model revisions of one model deployment. The page arguments are those of PageInput.
-    ModelDeploymentFilter:
-      description: 'Filter on the fields of a model deployment and of its deployment. The conditions that are set apply together. `id` and `created_at` are those of the model deployment; the others are those of its deployment.'
-      properties:
-        created_at:
-          $ref: '#/components/schemas/DateTimeFilter'
-        creator_id:
-          $ref: '#/components/schemas/UUIDFilter'
-        desired_replica_count:
-          $ref: '#/components/schemas/IntFilter'
-        desired_state:
-          $ref: '#/components/schemas/DeploymentDesiredStateEnumFilter'
-        domain_id:
-          $ref: '#/components/schemas/UUIDFilter'
-        id:
-          $ref: '#/components/schemas/UUIDFilter'
-        name:
-          $ref: '#/components/schemas/StringFilter'
-          description: Name of the deployment.
-        open_to_public:
-          type: boolean
-        owner_id:
-          $ref: '#/components/schemas/UUIDFilter'
-        project_id:
-          $ref: '#/components/schemas/UUIDFilter'
-        replica_count:
-          $ref: '#/components/schemas/IntFilter'
-        resource_group_id:
-          $ref: '#/components/schemas/UUIDFilter'
-        state:
-          $ref: '#/components/schemas/DeploymentStateEnumFilter'
-        strategy:
-          $ref: '#/components/schemas/StringFilter'
-        tags:
-          $ref: '#/components/schemas/StringFilter'
-          description: Matches the model deployments whose deployment has a tag satisfying the condition.
-        terminated_at:
-          $ref: '#/components/schemas/DateTimeFilter'
-        updated_at:
-          $ref: '#/components/schemas/DateTimeFilter'
-        url:
-          $ref: '#/components/schemas/StringFilter'
-      type: object
-    AdminModelDeploymentFilter:
-      allOf:
-      - $ref: '#/components/schemas/ModelDeploymentFilter'
-      - properties:
-          AND:
-            description: All of these conditions apply. At least one condition.
-            items:
-              $ref: '#/components/schemas/AdminModelDeploymentFilter'
-            minItems: 1
-            type: array
-            x-oapi-codegen-extra-tags:
-              validate: omitnil,min=1,dive
-          NOT:
-            description: None of these conditions applies. At least one condition.
-            items:
-              $ref: '#/components/schemas/AdminModelDeploymentFilter'
-            minItems: 1
-            type: array
-            x-oapi-codegen-extra-tags:
-              validate: omitnil,min=1,dive
-          OR:
-            description: At least one of these conditions applies. At least one condition.
-            items:
-              $ref: '#/components/schemas/AdminModelDeploymentFilter'
-            minItems: 1
-            type: array
-            x-oapi-codegen-extra-tags:
-              validate: omitnil,min=1,dive
-          current_revision:
-            $ref: '#/components/schemas/ModelRevisionRelationFilter'
-            description: 'The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
-        type: object
-      description: 'Filter for the top-level search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.'
-    ScopedModelDeploymentFilter:
-      allOf:
-      - $ref: '#/components/schemas/ModelDeploymentFilter'
-      - properties:
-          AND:
-            description: All of these conditions apply. At least one condition.
-            items:
-              $ref: '#/components/schemas/ScopedModelDeploymentFilter'
-            minItems: 1
-            type: array
-            x-oapi-codegen-extra-tags:
-              validate: omitnil,min=1,dive
-          NOT:
-            description: None of these conditions applies. At least one condition.
-            items:
-              $ref: '#/components/schemas/ScopedModelDeploymentFilter'
-            minItems: 1
-            type: array
-            x-oapi-codegen-extra-tags:
-              validate: omitnil,min=1,dive
-          OR:
-            description: At least one of these conditions applies. At least one condition.
-            items:
-              $ref: '#/components/schemas/ScopedModelDeploymentFilter'
-            minItems: 1
-            type: array
-            x-oapi-codegen-extra-tags:
-              validate: omitnil,min=1,dive
-          current_revision:
-            $ref: '#/components/schemas/ModelRevisionRelationFilter'
-            description: 'The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
-        type: object
-      description: 'Filter for the scoped search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.'
-    ModelRevisionFilter:
-      description: 'Filter on a model revision. The conditions that are set apply together.'
-      properties:
-        model_vfolder_id:
-          $ref: '#/components/schemas/UUIDFilter'
-          description: UUID of the model folder.
-        runtime_variant_id:
-          $ref: '#/components/schemas/UUIDFilter'
-          description: UUID of the runtime variant.
       type: object
     ModelRevisionRelationFilter:
       description: 'Condition on the current model revision of a model deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input. A model deployment has at most one current model revision, and none until the worker has deployed one.'
@@ -668,11 +1245,48 @@ components:
           $ref: '#/components/schemas/ModelRevisionFilter'
           description: The current model revision matches.
       type: object
-    ModelDeploymentScope:
-      description: The scopes whose model deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+    MySearchModelDeploymentsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/ScopedModelDeploymentFilter'
+          order_by:
+            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+            items:
+              $ref: '#/components/schemas/ModelDeploymentOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the search of the model deployments of the caller. The page arguments are those of PageInput.
+    PartialBulkModelDeploymentPayload:
+      description: 'Result of a partial bulk operation on model deployments. An item that could not be processed is in `failed` and is not an error of the request.'
       properties:
-        domain_ids:
-          description: UUIDs of domains. At least one and at most 100, and a domain at most once.
+        failed:
+          description: The items not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: 'The model deployments processed, as they stand after the request.'
+          items:
+            $ref: '#/components/schemas/ModelDeployment'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkTerminateModelDeploymentInput:
+      description: 'Input of the termination of several model deployments, each answered for separately.'
+      properties:
+        force:
+          default: false
+          description: 'Terminate without waiting for the resources to be released. Default `false`.'
+          type: boolean
+        ids:
+          description: UUIDs of the model deployments to terminate. At least one and at most 100, and a model deployment at most once.
           items:
             format: uuid
             type: string
@@ -680,263 +1294,42 @@ components:
           minItems: 1
           type: array
           x-oapi-codegen-extra-tags:
-            validate: required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique
-        project_ids:
-          description: UUIDs of projects. At least one and at most 100, and a project at most once.
-          items:
-            format: uuid
-            type: string
-          maxItems: 100
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique
-        user_ids:
-          description: UUIDs of users. At least one and at most 100, and a user at most once.
-          items:
-            format: uuid
-            type: string
-          maxItems: 100
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique
-      type: object
-    ModelDeploymentOrderBy:
-      description: Order of the model deployment search. Set exactly one field. In a list of these, the list order is the priority. `created_at` is that of the model deployment; the others are those of its deployment.
-      maxProperties: 1
-      minProperties: 1
-      properties:
-        created_at:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=Name State UpdatedAt TerminatedAt,excluded_with=Name State UpdatedAt TerminatedAt
-        name:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=State CreatedAt UpdatedAt TerminatedAt,excluded_with=State CreatedAt UpdatedAt TerminatedAt
-        state:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=Name CreatedAt UpdatedAt TerminatedAt,excluded_with=Name CreatedAt UpdatedAt TerminatedAt
-        terminated_at:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=Name State CreatedAt UpdatedAt,excluded_with=Name State CreatedAt UpdatedAt
-        updated_at:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=Name State CreatedAt TerminatedAt,excluded_with=Name State CreatedAt TerminatedAt
-      type: object
-    ModelDeploymentGroupBy:
-      description: "The fields the model deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`. `createdAt` is that of the model deployment; the others are those of its deployment."
-      properties:
-        created_at:
-          $ref: '#/components/schemas/DateTimeGroup'
-        desired_state:
-          $ref: '#/components/schemas/EnumGroup'
-        state:
-          $ref: '#/components/schemas/EnumGroup'
-        strategy:
-          $ref: '#/components/schemas/StringGroup'
-      type: object
-    ModelDeploymentAggregateOrderBy:
-      description: 'Order of the groups of the model deployments aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `strategy`, `createdAt` order by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of rows of a group.'
-      maxProperties: 1
-      minProperties: 1
-      properties:
-        count:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=State DesiredState Strategy CreatedAt,excluded_with=State DesiredState Strategy CreatedAt
-        created_at:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=State DesiredState Strategy Count,excluded_with=State DesiredState Strategy Count
-        desired_state:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=State Strategy CreatedAt Count,excluded_with=State Strategy CreatedAt Count
-        state:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=DesiredState Strategy CreatedAt Count,excluded_with=DesiredState Strategy CreatedAt Count
-        strategy:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=State DesiredState CreatedAt Count,excluded_with=State DesiredState CreatedAt Count
-      type: object
-    ModelDeploymentGroupKey:
-      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A date key is the UTC instant at which the bucket starts in the requested time zone.
-      properties:
-        created_at:
-          format: date-time
-          nullable: true
-          type: string
-          x-go-type: 'patch.Value[string]'
-          x-go-type-import:
-            path: github.com/lablup/backend.ai/internal/domain/patch
-          x-go-type-skip-optional-pointer: true
-          x-omitzero: true
-        desired_state:
-          allOf:
-          - $ref: '#/components/schemas/DeploymentDesiredState'
-          nullable: true
-          x-go-type: 'patch.Value[string]'
-          x-go-type-import:
-            path: github.com/lablup/backend.ai/internal/domain/patch
-          x-go-type-skip-optional-pointer: true
-          x-omitzero: true
-        state:
-          allOf:
-          - $ref: '#/components/schemas/DeploymentState'
-          nullable: true
-          x-go-type: 'patch.Value[string]'
-          x-go-type-import:
-            path: github.com/lablup/backend.ai/internal/domain/patch
-          x-go-type-skip-optional-pointer: true
-          x-omitzero: true
-        strategy:
-          nullable: true
-          type: string
-          x-go-type: 'patch.Value[string]'
-          x-go-type-import:
-            path: github.com/lablup/backend.ai/internal/domain/patch
-          x-go-type-skip-optional-pointer: true
-          x-omitzero: true
-      type: object
-    ModelDeploymentAggregate:
-      description: The answer of the model deployments aggregate.
-      properties:
-        groups:
-          description: 'The groups, in the order requested. Empty with no `groupBy`.'
-          items:
-            $ref: '#/components/schemas/ModelDeploymentAggregateGroup'
-          type: array
-        total:
-          $ref: '#/components/schemas/ModelDeploymentAggregateValues'
+            validate: min=1,max=100,unique
       required:
-      - total
-      - groups
+      - ids
       type: object
-    ModelDeploymentAggregateGroup:
-      description: "A group of the model deployments aggregate: its key and the values of its rows."
-      properties:
-        count:
-          description: Number of model deployments of the group.
-          type: integer
-        key:
-          $ref: '#/components/schemas/ModelDeploymentGroupKey'
-      required:
-      - key
-      - count
-      type: object
-    ModelDeploymentAggregateValues:
-      description: The values of the model deployments of the whole result.
-      properties:
-        count:
-          description: 'Number of model deployments. It equals the `totalCount` of the search with the same filter.'
-          type: integer
-      required:
-      - count
-      type: object
-    ModelDeploymentAggregateScope:
-      description: The scope an answer of a scoped aggregate is for. Exactly one field is set.
-      properties:
-        domain_id:
-          description: UUID of a domain.
-          format: uuid
-          nullable: true
-          type: string
-        project_id:
-          description: UUID of a project.
-          format: uuid
-          nullable: true
-          type: string
-        user_id:
-          description: UUID of a user.
-          format: uuid
-          nullable: true
-          type: string
-      type: object
-    ModelDeploymentAggregateScopeInput:
-      description: One scope of a scoped aggregate. Set exactly one field.
-      maxProperties: 1
-      minProperties: 1
-      properties:
-        domain_id:
-          description: UUID of a domain.
-          format: uuid
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=ProjectId UserId,excluded_with=ProjectId UserId
-        project_id:
-          description: UUID of a project.
-          format: uuid
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=DomainId UserId,excluded_with=DomainId UserId
-        user_id:
-          description: UUID of a user.
-          format: uuid
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=DomainId ProjectId,excluded_with=DomainId ProjectId
-      type: object
-    ScopedModelDeploymentAggregate:
-      description: "The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed."
-      properties:
-        error:
-          description: Reason the scope could not be answered. `null` when it was.
-          nullable: true
-          type: string
-        groups:
-          description: 'The groups, in the order requested. Empty with no `groupBy` or an `error`.'
-          items:
-            $ref: '#/components/schemas/ModelDeploymentAggregateGroup'
-          type: array
-        scope:
-          $ref: '#/components/schemas/ModelDeploymentAggregateScope'
-        total:
-          allOf:
-          - $ref: '#/components/schemas/ModelDeploymentAggregateValues'
-          description: 'The values of every row of the scope that matches the filter. `null` when `error` is set.'
-          nullable: true
-      required:
-      - scope
-      - groups
-      type: object
-    ScopedModelDeploymentAggregateList:
-      description: The answers of a scoped aggregate, in the order of the scopes requested.
+    PartialBulkUpdateModelDeploymentInput:
+      description: 'Input of the update of several model deployments, each answered for separately.'
       properties:
         items:
+          description: The model deployments to update. At least one and at most 100, and a model deployment at most once.
           items:
-            $ref: '#/components/schemas/ScopedModelDeploymentAggregate'
+            $ref: '#/components/schemas/PartialBulkUpdateModelDeploymentItemInput'
+          maxItems: 100
+          minItems: 1
           type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
       required:
       - items
       type: object
-    AdminAggregateModelDeploymentsInput:
-      description: The filter, the group fields, the order and the group limit of the model deployment aggregate.
+    PartialBulkUpdateModelDeploymentItemInput:
+      description: One model deployment of a partial bulk update with its fields.
       properties:
-        filter:
-          $ref: '#/components/schemas/AdminModelDeploymentFilter'
-        group_by:
-          $ref: '#/components/schemas/ModelDeploymentGroupBy'
-        limit:
-          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
-          minimum: 0
-          type: integer
+        id:
+          description: UUID of the model deployment to update.
+          format: uuid
+          type: string
           x-oapi-codegen-extra-tags:
-            validate: omitnil,min=0
-        order_by:
-          description: 'Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.'
-          items:
-            $ref: '#/components/schemas/ModelDeploymentAggregateOrderBy'
-          minItems: 1
-          type: array
+            validate: required
+        input:
+          $ref: '#/components/schemas/UpdateModelDeploymentInput'
+          x-go-type: '*UpdateModelDeploymentInput'
           x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1,dive
+            validate: required
+      required:
+      - id
+      - input
       type: object
     ScopedAggregateModelDeploymentsInput:
       description: The filter, the group fields, the order and the group limit of the model deployment aggregate.
@@ -971,22 +1364,72 @@ components:
       required:
       - scope
       type: object
-    AdminSearchModelDeploymentsInput:
+    ScopedModelDeploymentAggregate:
+      description: "The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed."
+      properties:
+        error:
+          description: Reason the scope could not be answered. `null` when it was.
+          nullable: true
+          type: string
+        groups:
+          description: 'The groups, in the order requested. Empty with no `groupBy` or an `error`.'
+          items:
+            $ref: '#/components/schemas/ModelDeploymentAggregateGroup'
+          type: array
+        scope:
+          $ref: '#/components/schemas/ModelDeploymentAggregateScope'
+        total:
+          allOf:
+          - $ref: '#/components/schemas/ModelDeploymentAggregateValues'
+          description: 'The values of every row of the scope that matches the filter. `null` when `error` is set.'
+          nullable: true
+      required:
+      - scope
+      - groups
+      type: object
+    ScopedModelDeploymentAggregateList:
+      description: The answers of a scoped aggregate, in the order of the scopes requested.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ScopedModelDeploymentAggregate'
+          type: array
+      required:
+      - items
+      type: object
+    ScopedModelDeploymentFilter:
       allOf:
-      - $ref: '#/components/schemas/PageInput'
+      - $ref: '#/components/schemas/ModelDeploymentFilter'
       - properties:
-          filter:
-            $ref: '#/components/schemas/AdminModelDeploymentFilter'
-          order_by:
-            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
+          AND:
+            description: All of these conditions apply. At least one condition.
             items:
-              $ref: '#/components/schemas/ModelDeploymentOrderBy'
+              $ref: '#/components/schemas/ScopedModelDeploymentFilter'
             minItems: 1
             type: array
             x-oapi-codegen-extra-tags:
               validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedModelDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedModelDeploymentFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          current_revision:
+            $ref: '#/components/schemas/ModelRevisionRelationFilter'
+            description: 'The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.'
         type: object
-      description: The filter, the order and the page of the model deployment search. The page arguments are those of PageInput.
+      description: 'Filter for the scoped search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.'
     ScopedSearchModelDeploymentsInput:
       allOf:
       - $ref: '#/components/schemas/PageInput'
@@ -1010,34 +1453,49 @@ components:
         - scope
         type: object
       description: The scope, the filter, the order and the page of the model deployment search. The page arguments are those of PageInput.
-    MySearchModelDeploymentsInput:
+    SearchModelRevisionsOfModelDeploymentInput:
       allOf:
       - $ref: '#/components/schemas/PageInput'
-      - properties:
-          filter:
-            $ref: '#/components/schemas/ScopedModelDeploymentFilter'
-          order_by:
-            description: 'Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.'
-            items:
-              $ref: '#/components/schemas/ModelDeploymentOrderBy'
-            minItems: 1
-            type: array
-            x-oapi-codegen-extra-tags:
-              validate: omitnil,min=1,dive
-        type: object
-      description: The filter, the order and the page of the search of the model deployments of the caller. The page arguments are those of PageInput.
-    ModelDeploymentPage:
-      description: One page of model deployments.
+      - type: object
+      description: The page of the model revisions of one model deployment. The page arguments are those of PageInput.
+    TerminateModelDeploymentInput:
+      description: 'Input of the termination of a model deployment.'
       properties:
-        items:
-          description: The model deployments of the page.
-          items:
-            $ref: '#/components/schemas/ModelDeployment'
-          type: array
-        total_count:
-          description: Number of model deployments that match the filter, not only those of the page.
+        force:
+          default: false
+          description: 'Terminate without waiting for the resources to be released. It needs the permission to purge. Default `false`.'
+          type: boolean
+      type: object
+    UpdateModelDeploymentInput:
+      description: 'Input of the update of a model deployment. A field left out stays as it is, and changing `strategy` needs `strategy_settings`.'
+      properties:
+        deploying_timeout_seconds:
+          description: Seconds a deployment may take before it is rolled back, 1 or more.
+          minimum: 1
           type: integer
-      required:
-      - items
-      - total_count
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        name:
+          description: New name. 1 to 256 characters, not only spaces.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+        revision_history_limit:
+          description: Number of revisions to keep, 1 or more.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        strategy:
+          description: Deployment strategy, a name `deploymentStrategies` returns.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        strategy_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the strategy, validated against the strategy.
       type: object
