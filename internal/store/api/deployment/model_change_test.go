@@ -154,6 +154,9 @@ func TestUpdateTerminateAndPurgeAModelDeployment(t *testing.T) {
 	wantKind(t, err, errcode.Conflict)
 
 	e.exec(t, `UPDATE deployments SET state = 'terminated' WHERE id = $1`, m.dep.UUID())
+	// The worker gives a session group it makes a node.
+	group := entity.NewID[entity.SessionGroupKind](e.scan(t, `SELECT session_group_id FROM replica_groups WHERE deployment_id = $1`, m.dep.UUID()))
+	e.provision(t, group.Runtime())
 	if _, err := e.store.PurgeModel(e.admin, m.id); err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +169,9 @@ func TestUpdateTerminateAndPurgeAModelDeployment(t *testing.T) {
 		if n := e.count(t, sql, m.dep.UUID()); n != 0 {
 			t.Fatalf("%s = %d", sql, n)
 		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_id = $1`, group.UUID()); n != 0 {
+		t.Fatalf("%d nodes of the session group", n)
 	}
 	_, err = e.store.PurgeModel(e.admin, m.id)
 	wantKind(t, err, errcode.NotFound)

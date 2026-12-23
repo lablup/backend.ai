@@ -319,7 +319,7 @@ func (r modelRows) PurgeRow(id modeldeployment.ModelDeploymentID) row.Purger {
 }
 
 // modelPurger deletes the deployment of a model deployment, which takes the model deployment
-// with it, the session groups of its replica groups and the graph node of the deployment.
+// with it, the session groups of its replica groups and the graph nodes of both.
 // row.Purge tears down the node of the model deployment.
 type modelPurger struct {
 	s  *Store
@@ -339,13 +339,15 @@ func (p modelPurger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
 		return false, db.TranslateError(err, typ, op)
 	}
 	ids := make([]uuid.UUID, len(groups))
+	nodes := []entity.RuntimeID{dep.Runtime()}
 	for i, g := range groups {
 		ids[i] = g.UUID()
+		nodes = append(nodes, g.Runtime())
 	}
 	if err := p.s.q.DeleteSessionGroups(ctx, tx, ids); err != nil {
 		return false, db.TranslateError(err, typ, op)
 	}
-	return true, p.s.std.Graph.Teardown(ctx, tx, dep.Runtime())
+	return true, p.s.std.Graph.TeardownAll(ctx, tx, nodes)
 }
 
 func (p modelPurger) Target() entity.RuntimeID { return p.id.Runtime() }
