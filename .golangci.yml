@@ -343,7 +343,8 @@ linters:
             - ${base-path}/internal/store/api/pipeline/**
             - ${base-path}/internal/store/api/search/**
             - ${base-path}/internal/store/api/standard/**
-            - "!$test"
+            # The test files of pipeline, search and standard are under the rule too.
+            - "!${base-path}/internal/store/common/**_test.go"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
             - github.com/lablup/backend.ai/internal/domain/query$
@@ -360,6 +361,24 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
               desc: entity code lives only in store/api/<entity> and store/worker/<entity>
+        store-shared-api:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/store/api/pipeline/**
+            - ${base-path}/internal/store/api/search/**
+            - ${base-path}/internal/store/api/standard/**
+          allow:
+            - github.com/lablup/backend.ai/internal/store/api/audit$
+            - github.com/lablup/backend.ai/internal/store/api/pipeline$
+            - github.com/lablup/backend.ai/internal/store/api/pipeline/
+            - github.com/lablup/backend.ai/internal/store/api/rbac$
+            - github.com/lablup/backend.ai/internal/store/api/search$
+            - github.com/lablup/backend.ai/internal/store/api/search/
+            - github.com/lablup/backend.ai/internal/store/api/standard$
+            - github.com/lablup/backend.ai/internal/store/api/writepos$
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store/api
+              desc: pipeline, search and standard, their tests included, import no entity store
         store-common-graph:
           files:
             - ${base-path}/internal/store/common/**

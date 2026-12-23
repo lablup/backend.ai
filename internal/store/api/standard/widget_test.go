@@ -227,6 +227,14 @@ func (e *widgetEnv) one(t *testing.T, sql string, args ...any) uuid.UUID {
 	return id
 }
 
+func createWidgets(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `CREATE TABLE widgets (id uuid PRIMARY KEY, name text NOT NULL, state text NOT NULL,
+		desired_state text, created_at timestamptz NOT NULL DEFAULT now())`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // newWidgetEnv makes the table and a project scope whose roles give the editor every bit on
 // widgets and the reader READ.
 func newWidgetEnv(t *testing.T) *widgetEnv {
@@ -240,7 +248,7 @@ func newWidgetEnv(t *testing.T) *widgetEnv {
 		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: audit.New(), Positions: writepos.New()},
 		History:  history.New(),
 	}}
-	e.exec(t, `CREATE TABLE widgets (id uuid PRIMARY KEY, name text NOT NULL, state text NOT NULL, desired_state text)`)
+	createWidgets(t, pool)
 	// The graph and the write positions name a user by id only.
 	e.exec(t, `ALTER TABLE user_write_positions DROP CONSTRAINT fk_user_write_positions_user_id_users`)
 	e.exec(t, `ALTER TABLE role_user_relations DROP CONSTRAINT fk_role_user_relations_user_id_users`)

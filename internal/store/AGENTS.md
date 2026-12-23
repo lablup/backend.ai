@@ -8,7 +8,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 |---|---|
 | `store/api` and `store/worker` do not import each other | depguard |
 | `store/common` does not import `store/api` or `store/worker` | depguard |
-| Entity code lives only in `store/api/<entity>` and `store/worker/<entity>`. `common`, `standard`, `pipeline` and `search` do not import `domain/<entity>` | depguard |
+| Entity code lives only in `store/api/<entity>` and `store/worker/<entity>`. `common`, `standard`, `pipeline` and `search` do not import `domain/<entity>`. `standard`, `pipeline` and `search` import no `store/api/<entity>`; both rules hold in their test files too | depguard |
 | `store/api/<entity>` packages do not import each other, nor do `store/worker/<entity>` packages. A test file or a test-support package may import the test-support package of another entity (`<entity>test` or `<entity>storetest`, as `session/sessionstoretest`) | `siblingimport` |
 | Inside `store/common` only `row` imports `graph` | depguard |
 
