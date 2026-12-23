@@ -381,10 +381,11 @@ func TestArchiveOfFilesThatChange(t *testing.T) {
 		if _, err := io.ReadFull(resp.Body, head); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Truncate(filepath.Join(e.folder, "d", "a"), change.size); err != nil {
+		// d/b first: the server finishes d/a and opens d/b as soon as d/a shrinks.
+		if err := os.Remove(filepath.Join(e.folder, "d", "b")); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Remove(filepath.Join(e.folder, "d", "b")); err != nil {
+		if err := os.Truncate(filepath.Join(e.folder, "d", "a"), change.size); err != nil {
 			t.Fatal(err)
 		}
 		rest, err := io.ReadAll(resp.Body)
