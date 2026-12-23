@@ -116,19 +116,26 @@ func newEnvWithReader(t *testing.T, standby *pgxpool.Pool, reader rbacstore.Perm
 		replay.Observe(100, 0)
 		pools = db.NewPools(pool, standby, replay, "standby")
 	}
-	rec := &recorder{}
-	singletons, err := rbacstore.LoadSingletons(ctx, pool)
+	e := &env{pool: pool, rec: &recorder{}, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	e.buildStore(t, pools, reader)
+	return e
+}
+
+// buildStore sets the store of e on its pool; building it writes nothing.
+func (e *env) buildStore(t *testing.T, pools *db.Pools, reader rbacstore.PermissionReader) {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wake, err := wakeup.New(pool, wakeup.Options{})
+	wake, err := wakeup.New(e.pool, wakeup.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	store, err := domainstore.New(domainstore.Deps{
 		Pools:     pools,
 		Gate:      rbacstore.NewGate(reader, singletons),
-		Audit:     rec,
+		Audit:     e.rec,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),
@@ -137,7 +144,7 @@ func newEnvWithReader(t *testing.T, standby *pgxpool.Pool, reader rbacstore.Perm
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{pool: pool, store: store, rec: rec, wake: wake, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	e.store, e.wake = store, wake
 }
 
 // addPreset adds a role preset of the domain entity type.

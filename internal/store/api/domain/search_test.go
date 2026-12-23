@@ -6,12 +6,15 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // seedSearch creates six domains in this order, which is the order of created_at:
@@ -292,8 +295,8 @@ func TestSearchDoesNotWrite(t *testing.T) {
 }
 
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
-	e := newEnv(t)
-	seedSearch(t, e)
+	e := &env{pool: dbtest.ReadOnly(t), rec: &recorder{}}
+	e.buildStore(t, db.NewPools(e.pool, nil, nil, ""), rbacstore.NewReader())
 	spec, orders := domainstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
