@@ -107,8 +107,9 @@ func (c modelSpec) CreatedIn(deployment.ModelDeployment) []entity.RuntimeID {
 func (modelSpec) Preconditions() []row.Precondition { return nil }
 
 // insertModelRevision writes the first model revision: the values after the preset filled what
-// the request left out, so the revision is made again from it when the preset changes or is
-// purged. The default definition of the runtime variant is not in it.
+// the request left out, so they stay when the preset changes or is purged. The default
+// definition of the runtime variant is not in it. The startup command and the bootstrap script
+// of the preset are not stored: model_revisions has no column for them.
 func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec) error {
 	typ, op := modeldeployment.Kind{}.Type(), errcode.Create
 	in, v, mount := c.in.Revision, c.owned.values, c.in.Revision.ModelMount
@@ -119,7 +120,7 @@ func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec)
 		ModelMountSubpath: text(mount.Subpath), ModelMountPermission: deployment.MountReadOnly,
 		RuntimeVariantID: v.variant, ModelDefinitionPath: text(mount.DefinitionPath), RevisionPresetID: v.preset,
 	}
-	if mount.Destination != nil {
+	if mount.Destination != nil && *mount.Destination != "" {
 		params.ModelMountDestination = *mount.Destination
 	}
 	if mount.Permission != nil {

@@ -99,12 +99,15 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 		return zero, err
 	}
 	out := ModelServing{Destination: DefaultModelMountDestination, Metrics: src.Metrics}
-	if src.Destination != nil {
-		out.Destination = *src.Destination
+	if d := src.Destination; d != nil && *d != "" {
+		if err := checkModelPath(op, "modelMountConfig.mountDestination", *d); err != nil {
+			return zero, err
+		}
+		out.Destination = *d
 	}
 	if p := model.path; p != nil {
-		if !strings.HasPrefix(*p, "/") || utf8.RuneCountInString(*p) > MaxMountPathLength {
-			return zero, invalid(op, fmt.Sprintf("models[0].model_path is an absolute path of at most %d characters", MaxMountPathLength))
+		if err := checkModelPath(op, "models[0].model_path", *p); err != nil {
+			return zero, err
 		}
 		out.Destination = *p
 	}
@@ -134,6 +137,14 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 		return zero, err
 	}
 	return out, nil
+}
+
+// checkModelPath checks a path the model folder is mounted at.
+func checkModelPath(op errcode.Operation, field, path string) error {
+	if !strings.HasPrefix(path, "/") || utf8.RuneCountInString(path) > MaxMountPathLength {
+		return invalid(op, fmt.Sprintf("%s is an absolute path of at most %d characters", field, MaxMountPathLength))
+	}
+	return nil
 }
 
 // StoredDefinition merges the definitions of a model revision, from the lowest priority to the
@@ -358,7 +369,9 @@ type commandParts struct {
 
 // command is the start command: the one of the definition, else the one of the revision preset,
 // with the served model name and the arguments of the presets, wrapped in the shell of the
-// definition when it is not the default one, and run in the model folder.
+// definition when it is not the default one, and run in the model folder. As in the manager, an
+// argument appended to a command that ends with a comment, `&` or a here-document does not reach
+// the command.
 func (m servedModel) command(op errcode.Operation, src ModelSources, parts commandParts) (*string, error) {
 	var command string
 	if raw := m.service["start_command"]; hasDefinition(raw) {
@@ -368,12 +381,13 @@ func (m servedModel) command(op errcode.Operation, src ModelSources, parts comma
 	}
 	field := "models[0].service.start_command"
 	if command != "" {
-		if strings.Contains(command, modelPathPlaceholder) && shellQuote(parts.destination) != parts.destination {
-			return nil, invalid(op, field+" takes a model path with no character a shell reads; write the command as a list")
+		var ok bool
+		if command, ok = withModelPath(command, parts.destination); !ok {
+			return nil, invalid(op, field+" takes a model path with a character a shell reads at '{model_path}' or in a command written as a list")
 		}
-		command = servedNameAppended(strings.ReplaceAll(command, modelPathPlaceholder, parts.destination), src.VariantName, src.ServedName)
+		command = servedNameAppended(withoutContinuation(command), src.VariantName, src.ServedName)
 	} else if src.Startup != nil {
-		field, command = "the startup command of the revision preset", *src.Startup
+		field, command = "the startup command of the revision preset", withoutContinuation(*src.Startup)
 	}
 	if strings.Contains(command, templateOpening) {
 		return nil, invalid(op, field+": "+templateOpening+" }} is not supported")
@@ -409,6 +423,31 @@ func (m servedModel) command(op errcode.Operation, src ModelSources, parts comma
 		return nil, invalid(op, "the start command has a NUL character")
 	}
 	return &command, nil
+}
+
+// withModelPath puts path into a command written as text. A quoted placeholder is replaced with
+// its quotes by the quoted path. ok is false for a placeholder elsewhere and a path a shell would
+// not read as one word.
+func withModelPath(command, path string) (out string, ok bool) {
+	quoted := shellQuote(path)
+	out = strings.ReplaceAll(command, "'"+modelPathPlaceholder+"'", quoted)
+	out = strings.ReplaceAll(out, `"`+modelPathPlaceholder+`"`, quoted)
+	if strings.Contains(out, modelPathPlaceholder) && quoted != path {
+		return command, false
+	}
+	return strings.ReplaceAll(out, modelPathPlaceholder, path), true
+}
+
+// withoutContinuation is command without a `\` at its end that would continue the line into what
+// follows.
+func withoutContinuation(command string) string {
+	for {
+		line := strings.TrimRight(command, "\r\n")
+		if (len(line)-len(strings.TrimRight(line, `\`)))%2 == 0 {
+			return command
+		}
+		command = line[:len(line)-1]
+	}
 }
 
 // servedNameAppended appends the argument that names the served model, for a runtime variant
