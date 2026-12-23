@@ -19,16 +19,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-func TestMetricTypesAllowReadOnly(t *testing.T) {
-	for _, typ := range []string{permission.SessionMetric, permission.AgentMetric} {
-		for _, b := range permission.Bits() {
-			if got, want := permission.Allowed(typ, b), b == rbac.PermissionRead; got != want {
-				t.Errorf("Allowed(%s, %d) = %v, want %v", typ, b, got, want)
-			}
-		}
-	}
-}
-
 func TestEveryOperationOfAnEntityTypeIsAllowed(t *testing.T) {
 	types := permission.EntityTypes()
 	if len(types) == 0 || !slices.IsSorted(types) {
@@ -44,12 +34,17 @@ func TestEveryOperationOfAnEntityTypeIsAllowed(t *testing.T) {
 	}
 }
 
-func TestValidateItemRefusesWhatTheMatrixDoesNot(t *testing.T) {
-	if err := permission.ValidateItem(errcode.Create, permission.Item{EntityType: permission.SessionMetric, Bit: rbac.PermissionUpdate}); err == nil {
-		t.Error("UPDATE of a metric type passed")
-	}
-	if err := permission.ValidateItem(errcode.Create, permission.Item{EntityType: permission.SessionMetric, Bit: rbac.PermissionRead}); err != nil {
-		t.Errorf("READ of a metric type: %v", err)
+func TestTheDanglingFieldsAndMetricsAreNoPermissionType(t *testing.T) {
+	for _, typ := range []string{"audit_log", "transition_history", "session_metric", "agent_metric"} {
+		if permission.Known(typ) {
+			t.Errorf("%s is a permission type", typ)
+		}
+		for _, b := range permission.Bits() {
+			err := permission.ValidateItem(errcode.Create, permission.Item{EntityType: typ, Bit: b})
+			if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+				t.Errorf("ValidateItem(%s, %d) = %v, want InvalidInput", typ, b, err)
+			}
+		}
 	}
 }
 
@@ -159,13 +154,8 @@ func TestEntityTypesAreTheDeclaredEntityKinds(t *testing.T) {
 	}
 }
 
-func TestPermissionTypesAreEntityKindsDanglingFieldsAndPermissionOnlyTypes(t *testing.T) {
-	d := readDeclared(t)
-	if len(d.dangling) == 0 {
-		t.Fatal("no dangling field is declared")
-	}
-	// The metric types and scope_admin are the permission types that are neither an entity kind nor a field.
-	want := slices.Concat(permission.EntityTypes(), d.dangling, []string{permission.SessionMetric, permission.AgentMetric, permission.ScopeAdmin})
+func TestPermissionTypesAreEntityKindsAndScopeAdmin(t *testing.T) {
+	want := append(permission.EntityTypes(), permission.ScopeAdmin)
 	sort.Strings(want)
 	if got := permission.PermissionTypes(); !slices.Equal(got, want) {
 		t.Errorf("permission types\n got  %v\n want %v", got, want)
@@ -183,15 +173,14 @@ func TestOwnedFieldsAndEntityExtensionHaveNoPermissionType(t *testing.T) {
 	}
 }
 
-func TestDanglingFieldsAllowReadOnly(t *testing.T) {
-	for _, typ := range readDeclared(t).dangling {
-		for _, b := range permission.Bits() {
-			if got, want := permission.Allowed(typ, b), b == rbac.PermissionRead; got != want {
-				t.Errorf("Allowed(%s, %d) = %v, want %v", typ, b, got, want)
-			}
-		}
-		if slices.Contains(permission.EntityTypes(), typ) {
-			t.Errorf("%s is an entity type", typ)
+func TestDanglingFieldsHaveNoPermissionType(t *testing.T) {
+	d := readDeclared(t)
+	if len(d.dangling) == 0 {
+		t.Fatal("no dangling field is declared")
+	}
+	for _, typ := range d.dangling {
+		if permission.Known(typ) {
+			t.Errorf("%s is a permission type", typ)
 		}
 	}
 }
