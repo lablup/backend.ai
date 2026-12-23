@@ -86,7 +86,8 @@
 //   - A deployment group holds components, each with the id its deployment will have and the
 //     settled values of its rows (deployment.DeploymentGroupSpec). CreateDeploymentGroup and
 //     AddDeploymentGroupComponent run the checks of Create or CreateModel for each component and
-//     write no deployment: the worker does. DeploymentGroupFileRequests and
+//     write no deployment: the worker does. A component of the kind deployment names no model.
+//     DeploymentGroupFileRequests and
 //     DeploymentGroupComponentFileRequest are ModelFileRequest for them. No read returns a spec
 //     or a token.
 //   - TerminateDeploymentGroup writes the desired_state of the group only; the worker ends the

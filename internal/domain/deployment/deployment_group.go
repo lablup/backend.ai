@@ -221,6 +221,10 @@ func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project en
 	var err error
 	switch c.Kind {
 	case ComponentDeployment:
+		// The model fields of the deployment API are deprecated, so a component does not take them.
+		if c.Create.Revision.NamesModel() {
+			return invalidGroup(op, fmt.Sprintf("the component %q names a model: use the kind %s", c.Name, ComponentModelDeployment))
+		}
 		err = c.Create.Validate()
 	case ComponentModelDeployment:
 		err = c.Create.ValidateModel()

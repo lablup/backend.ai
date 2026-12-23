@@ -84,6 +84,31 @@ func TestCreateDeploymentGroupInputValidate(t *testing.T) {
 	}
 }
 
+// A component of the kind deployment names no model, at the creation and at the add.
+func TestDeploymentGroupDeploymentComponentNamesNoModel(t *testing.T) {
+	variant := entity.NewID[entity.RuntimeVariantKind](uuid.Nil)
+	preset := entity.NewID[entity.DeploymentPresetKind](uuid.Nil)
+	for name, set := range map[string]func(*deployment.RevisionInput){
+		"a runtime variant":  func(r *deployment.RevisionInput) { r.RuntimeVariantID = &variant },
+		"a preset":           func(r *deployment.RevisionInput) { r.PresetID = &preset },
+		"a model folder":     func(r *deployment.RevisionInput) { r.ModelMount = &deployment.ModelMountInput{} },
+		"a model definition": func(r *deployment.RevisionInput) { r.ModelDefinition = json.RawMessage(`{}`) },
+		"a preset value":     func(r *deployment.RevisionInput) { r.PresetValues = []deployment.PresetValueInput{{Value: "1"}} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := component("a")
+			set(&c.Create.Revision)
+			create := groupInput(c)
+			add := deployment.AddDeploymentGroupComponentInput{Component: create.Components[0]}
+			for op, err := range map[string]error{"create": create.Validate(), "add": add.Validate()} {
+				if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput || !strings.Contains(err.Error(), "model_deployment") {
+					t.Errorf("%s: err = %v, want invalid input that names model_deployment", op, err)
+				}
+			}
+		})
+	}
+}
+
 func TestDeploymentGroupStates(t *testing.T) {
 	for _, c := range []struct {
 		state           deployment.DeploymentGroupState
