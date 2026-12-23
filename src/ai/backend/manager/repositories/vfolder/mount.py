@@ -180,13 +180,11 @@ async def query_reachable_vfolders(
 def _is_local_folder_of_project(vfolder: Mapping[str, Any], project_id: ProjectID) -> bool:
     """Whether ``vfolder`` is the project-owned ``.local`` folder of ``project_id``. It is mounted
     into every session of the project without an auto-mount: each user gets their own
-    ``<user uuid hex>`` directory of it at ``/home/work/.local``, for user-installed packages.
-    One with an owner is that user's own, so it is not split."""
+    ``<user uuid hex>`` directory of it at ``/home/work/.local``, for user-installed packages."""
     return bool(
         vfolder["name"] == ".local"
         and vfolder["ownership_type"] == VFolderOwnershipType.GROUP
         and vfolder["group"] == project_id
-        and vfolder["user"] is None
     )
 
 
@@ -274,7 +272,6 @@ async def prepare_vfolder_mounts(
         VFolderRow.name == ".local",
         VFolderRow.ownership_type == VFolderOwnershipType.GROUP,
         VFolderRow.group == project_id,
-        VFolderRow.user.is_(None),
     )
     # The vfolders this session may mount: the auto-mounted ones, the project's ``.local`` and
     # the requested ones, not deleted. ``query_reachable_vfolders`` narrows them to the ones
@@ -465,7 +462,11 @@ async def prepare_vfolder_mounts(
             mount_base_path = PurePosixPath(mount_path_result["path"])
         except VFolderOperationFailed as e:
             raise InvalidAPIParameters(e.extra_msg, e.extra_data) from None
-        if _is_local_folder_of_project(vfolder, project_id):
+        # A personal project has one user, so its ``.local`` is mounted whole: a directory per
+        # user would hide what is already in it.
+        if project_id != owner_personal_project_id and _is_local_folder_of_project(
+            vfolder, project_id
+        ):
             vfid = VFolderID(vfolder["quota_scope_id"], vfolder["id"])
             vfsubpath = PurePosixPath(user_scope.user_uuid.hex)
             if is_mount_duplicate(vfid, vfsubpath, matched_vfolder_mounts):

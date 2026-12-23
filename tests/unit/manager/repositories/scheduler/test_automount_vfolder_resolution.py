@@ -127,7 +127,6 @@ class _Folder:
     ownership_type: VFolderOwnershipType
     default_mount_permission: VFolderMountPolicy = VFolderMountPolicy.READ_WRITE
     vfolder_name: str | None = None
-    owned_by_the_user: bool = False
 
 
 @dataclass(frozen=True)
@@ -327,7 +326,6 @@ class TestAutoMountVFolderResolution:
                         user=(
                             session_owner.user_id
                             if folder.ownership_type == VFolderOwnershipType.USER
-                            or folder.owned_by_the_user
                             else None
                         ),
                         group=project_id,
@@ -761,11 +759,6 @@ class TestAutoMountVFolderResolution:
                 name="session-project",
                 folders=[_Folder(".local", _Project.OF_THE_SESSION, VFolderOwnershipType.GROUP)],
             ),
-            _SessionMountsCase(
-                name="personal-project",
-                folders=[_Folder(".local", _Project.PERSONAL, VFolderOwnershipType.GROUP)],
-                session_project=_Project.PERSONAL,
-            ),
         ],
         ids=lambda case: case.name,
     )
@@ -786,24 +779,14 @@ class TestAutoMountVFolderResolution:
         "case",
         [
             _SessionMountsCase(
-                name="auto-mounted",
-                folders=[
-                    _Folder(
-                        ".local",
-                        _Project.PERSONAL,
-                        VFolderOwnershipType.GROUP,
-                        owned_by_the_user=True,
-                    )
-                ],
-                auto_mounts=[
-                    _AutoMount(".local", VFolderAutoMountScopeType.USER, "/home/work/.local")
-                ],
+                name="personal-project",
+                folders=[_Folder(".local", _Project.PERSONAL, VFolderOwnershipType.GROUP)],
                 session_project=_Project.PERSONAL,
             ),
         ],
         ids=lambda case: case.name,
     )
-    async def test_mounts_a_local_folder_with_an_owner_whole(
+    async def test_mounts_the_local_folder_of_a_personal_project_whole(
         self, resolving_session_mounts: _ResolvingSessionMounts
     ) -> None:
         resolving = resolving_session_mounts
