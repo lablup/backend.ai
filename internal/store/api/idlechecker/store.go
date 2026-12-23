@@ -51,10 +51,12 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[idlechecker.IdleChecker]
 	orders   search.OrderMap[idlechecker.OrderField]
+	filters  search.FilterSpec[idlechecker.Filter]
 
 	bindingSpec     *search.Spec
 	bindingSearcher *search.Searcher[idlechecker.Binding]
 	bindingOrders   search.OrderMap[idlechecker.BindingOrderField]
+	bindingFilters  search.FilterSpec[idlechecker.BindingFilter]
 
 	checkSpec     *search.Spec
 	checkSearcher *search.Searcher[idlechecker.SessionCheck]
@@ -114,6 +116,7 @@ func New(d Deps) (*Store, error) {
 		lister:   d.Lister,
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),
+		filters:  newFilters(),
 		orders: search.OrderMap[idlechecker.OrderField]{
 			idlechecker.OrderCreatedAt: search.Col(schema.IdleCheckersCreatedAt),
 			idlechecker.OrderUpdatedAt: search.Col(schema.IdleCheckersUpdatedAt),
@@ -122,6 +125,7 @@ func New(d Deps) (*Store, error) {
 		},
 		bindingSpec:     bindingSpec,
 		bindingSearcher: search.New(bindingSpec, bindingScanner{}),
+		bindingFilters:  newBindingFilters(),
 		bindingOrders: search.OrderMap[idlechecker.BindingOrderField]{
 			idlechecker.BindingOrderCreatedAt: search.Col(schema.IdleCheckerBindingsCreatedAt),
 			idlechecker.BindingOrderUpdatedAt: search.Col(schema.IdleCheckerBindingsUpdatedAt),

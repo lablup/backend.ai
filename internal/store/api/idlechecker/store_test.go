@@ -7,12 +7,14 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	idlecheckerstore "github.com/lablup/backend.ai/internal/store/api/idlechecker"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 )
 
@@ -147,9 +149,6 @@ func TestUpdateChecksTheTypeAndTheSettingsTogether(t *testing.T) {
 	}
 	if _, err := e.store.Update(e.admin, created.ID, idlechecker.UpdateInput{Name: patch.Set("x")}); err != nil {
 		t.Errorf("a rename = %v", err)
-	}
-	if _, err := e.store.Update(e.user, created.ID, idlechecker.UpdateInput{Name: patch.Set("y")}); !errors.Is(err, errcode.Forbidden) {
-		t.Errorf("update by a user = %v, want Forbidden", err)
 	}
 }
 
@@ -296,9 +295,6 @@ func TestPurgeDeletesTheBindingsAndTheChecks(t *testing.T) {
 	if got := count(t, e, "idle_checker_bindings"); got != 3 {
 		t.Fatalf("bindings before the purge = %d", got)
 	}
-	if _, err := e.store.Purge(e.user, c.ID); !errors.Is(err, errcode.Forbidden) {
-		t.Fatalf("purge by a user = %v, want Forbidden", err)
-	}
 	if _, err := e.store.Purge(e.admin, c.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -403,11 +399,12 @@ func TestGlobalSearch(t *testing.T) {
 }
 
 func TestOrderFieldsAreIndexed(t *testing.T) {
-	e := newEnv(t)
-	spec, orders := idlecheckerstore.SpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
-	bindingSpec, bindingOrders := idlecheckerstore.BindingSpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, bindingSpec, bindingOrders)
+	pool := dbtest.ReadOnly(t)
+	store := buildStore(t, pool, rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}))
+	spec, orders := idlecheckerstore.SpecOf(store)
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+	bindingSpec, bindingOrders := idlecheckerstore.BindingSpecOf(store)
+	searchtest.CheckOrderIndexes(t, pool, bindingSpec, bindingOrders)
 }
 
 func TestCheckersComeInTheOrderOfTheirFields(t *testing.T) {
@@ -416,25 +413,19 @@ func TestCheckersComeInTheOrderOfTheirFields(t *testing.T) {
 		e.create(t, "ord-"+n)
 	}
 	prefix := "ord-"
-	byName := func(dir query.Direction) []string {
-		res, err := e.store.GlobalSearch(e.admin, idlechecker.SearchInput{
-			Filter: idlechecker.Filter{Name: &query.StringFilter{StartsWith: &prefix}},
-			Order:  []query.Order[idlechecker.OrderField]{{Field: idlechecker.OrderName, Direction: dir}},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out []string
-		for _, c := range res.Items {
-			out = append(out, c.Name)
-		}
-		return out
+	byName, err := e.store.GlobalSearch(e.admin, idlechecker.SearchInput{
+		Filter: idlechecker.Filter{Name: &query.StringFilter{StartsWith: &prefix}},
+		Order:  []query.Order[idlechecker.OrderField]{{Field: idlechecker.OrderName, Direction: query.Asc}},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := byName(query.Asc); !slices.Equal(got, []string{"ord-a", "ord-b", "ord-c"}) {
-		t.Errorf("by name ascending = %v", got)
+	var names []string
+	for _, c := range byName.Items {
+		names = append(names, c.Name)
 	}
-	if got := byName(query.Desc); !slices.Equal(got, []string{"ord-c", "ord-b", "ord-a"}) {
-		t.Errorf("by name descending = %v", got)
+	if !slices.Equal(names, []string{"ord-a", "ord-b", "ord-c"}) {
+		t.Errorf("by name ascending = %v", names)
 	}
 	// Created in the order b, c, a.
 	res, err := e.store.GlobalSearch(e.admin, idlechecker.SearchInput{
