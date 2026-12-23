@@ -37,6 +37,12 @@ func NewReader(files Files) (*Reader, error) {
 // too large or not valid, and unavailable for a Storage Proxy that cannot serve the read. Call it
 // with no transaction open.
 func (r *Reader) Read(ctx context.Context, op errcode.Operation, folder deployment.ModelFolder) deployment.ModelFile {
+	out, _ := r.read(ctx, op, folder)
+	return out
+}
+
+// read is Read that also reports a Storage Proxy that cannot serve the read.
+func (r *Reader) read(ctx context.Context, op errcode.Operation, folder deployment.ModelFolder) (deployment.ModelFile, bool) {
 	out := deployment.ModelFile{Asked: true}
 	fail := fileError{op: op}
 	named := folder.DefinitionPath != ""
@@ -49,7 +55,7 @@ func (r *Reader) Read(ctx context.Context, op errcode.Operation, folder deployme
 		if named {
 			out.Err = fail.invalid(out.Absence())
 		}
-		return out
+		return out, false
 	}
 	at := vfolder.Folder{
 		VolumeName: folder.VolumeName, QuotaScopeID: folder.QuotaScopeID,
@@ -60,25 +66,25 @@ func (r *Reader) Read(ctx context.Context, op errcode.Operation, folder deployme
 		content, err := r.files.ReadFile(ctx, at, path)
 		if err != nil {
 			out.Err = fail.unavailable(ctx, err.Error())
-			return out
+			return out, true
 		}
 		switch content.State {
 		case vfolder.FileRead:
 			definition, ok, err := Parse(path, content.Data)
 			if err != nil {
 				out.Err = fail.invalid("the model definition file " + path + ": " + short(err.Error()))
-				return out
+				return out, false
 			}
 			if ok {
 				out.Definition = definition
-				return out
+				return out, false
 			}
 		case vfolder.FileMissing:
 		case vfolder.FileRefused, vfolder.FileTooLarge:
 			refused = "the model definition file " + path + ": " + content.Reason
 		case vfolder.FileUnavailable, vfolder.FileTimedOut:
 			out.Err = fail.unavailable(ctx, content.Reason)
-			return out
+			return out, true
 		}
 	}
 	switch {
@@ -87,7 +93,7 @@ func (r *Reader) Read(ctx context.Context, op errcode.Operation, folder deployme
 	case named:
 		out.Err = fail.invalid("the model definition file " + folder.Candidates()[0] + " does not exist or is empty")
 	}
-	return out
+	return out, false
 }
 
 func short(reason string) string {

@@ -76,6 +76,10 @@ type Store struct {
 	replicaSearch searchOf[deployment.Replica]
 	replicaOrders search.OrderMap[deployment.ReplicaOrder]
 
+	deploymentGroupSpec     *search.Spec
+	deploymentGroupSearcher *search.Searcher[deployment.DeploymentGroup]
+	deploymentGroupOrders   search.OrderMap[deployment.DeploymentGroupOrder]
+
 	sessionSpec     *search.Spec
 	sessionSearcher *search.Searcher[session.Session]
 	sessionOrders   search.OrderMap[session.OrderField]
@@ -149,6 +153,9 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	if err := s.initGroups(); err != nil {
+		return nil, err
+	}
+	if err := s.initDeploymentGroups(); err != nil {
 		return nil, err
 	}
 	sessionSpec, err := search.NewSpec(search.SpecOptions{

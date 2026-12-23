@@ -11,8 +11,20 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
+
+const accessTokenIssuedByGroup = `-- name: AccessTokenIssuedByGroup :one
+SELECT EXISTS (SELECT 1 FROM deployment_access_tokens WHERE id = $1 AND deployment_group_id IS NOT NULL) AS found
+`
+
+func (q *Queries) AccessTokenIssuedByGroup(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, accessTokenIssuedByGroup, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
 
 const accessTokenOwners = `-- name: AccessTokenOwners :many
 SELECT t.id, t.deployment_id
@@ -414,6 +426,39 @@ func (q *Queries) DeleteDeploymentAgent(ctx context.Context, db DBTX, arg Delete
 	return result.RowsAffected(), nil
 }
 
+const deleteDeploymentGroup = `-- name: DeleteDeploymentGroup :execrows
+DELETE FROM deployment_groups WHERE id = $1
+`
+
+// The components, their dependencies and the access tokens the group issued go with the row.
+func (q *Queries) DeleteDeploymentGroup(ctx context.Context, db DBTX, id deploymentgroup.DeploymentGroupID) (int64, error) {
+	result, err := db.Exec(ctx, deleteDeploymentGroup, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteDeploymentGroupComponent = `-- name: DeleteDeploymentGroupComponent :exec
+DELETE FROM deployment_group_components WHERE id = $1
+`
+
+func (q *Queries) DeleteDeploymentGroupComponent(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteDeploymentGroupComponent, id)
+	return err
+}
+
+const deleteDeploymentGroupComponentTokens = `-- name: DeleteDeploymentGroupComponentTokens :exec
+DELETE FROM deployment_access_tokens
+WHERE id IN (SELECT d.access_token_id FROM deployment_group_dependencies d WHERE d.component_id = $1)
+`
+
+// The access tokens issued to a component for the ones it depends on.
+func (q *Queries) DeleteDeploymentGroupComponentTokens(ctx context.Context, db DBTX, componentID uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteDeploymentGroupComponentTokens, componentID)
+	return err
+}
+
 const deleteSessionGroups = `-- name: DeleteSessionGroups :exec
 DELETE FROM session_groups WHERE id = ANY($1::uuid[])
 `
@@ -421,6 +466,34 @@ DELETE FROM session_groups WHERE id = ANY($1::uuid[])
 func (q *Queries) DeleteSessionGroups(ctx context.Context, db DBTX, ids []uuid.UUID) error {
 	_, err := db.Exec(ctx, deleteSessionGroups, ids)
 	return err
+}
+
+const deploymentGroupComponentHasDependents = `-- name: DeploymentGroupComponentHasDependents :one
+SELECT EXISTS (SELECT 1 FROM deployment_group_dependencies WHERE depends_on_component_id = $1) AS found
+`
+
+func (q *Queries) DeploymentGroupComponentHasDependents(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, deploymentGroupComponentHasDependents, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const deploymentInDeploymentGroup = `-- name: DeploymentInDeploymentGroup :one
+SELECT EXISTS (
+    SELECT 1
+    FROM deployment_group_components c
+    JOIN deployment_groups g ON g.id = c.deployment_group_id
+    WHERE c.deployment_id = $1 AND g.state <> 'terminated'
+) AS found
+`
+
+// Whether the deployment is the one of a component of a group that is not terminated.
+func (q *Queries) DeploymentInDeploymentGroup(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) (bool, error) {
+	row := db.QueryRow(ctx, deploymentInDeploymentGroup, deploymentID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const deploymentIsUpdatable = `-- name: DeploymentIsUpdatable :one
@@ -623,6 +696,65 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 		&i.CurrentRevisionID,
 	)
 	return i, err
+}
+
+const getDeploymentActiveRevisions = `-- name: GetDeploymentActiveRevisions :one
+SELECT rg.current_revision_id, d.target_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = $1
+`
+
+type GetDeploymentActiveRevisionsRow struct {
+	CurrentRevisionID uuid.NullUUID
+	TargetRevisionID  uuid.NullUUID
+}
+
+func (q *Queries) GetDeploymentActiveRevisions(ctx context.Context, db DBTX, id entity.DeploymentID) (GetDeploymentActiveRevisionsRow, error) {
+	row := db.QueryRow(ctx, getDeploymentActiveRevisions, id)
+	var i GetDeploymentActiveRevisionsRow
+	err := row.Scan(&i.CurrentRevisionID, &i.TargetRevisionID)
+	return i, err
+}
+
+const getDeploymentGroups = `-- name: GetDeploymentGroups :many
+SELECT id, project_id, owner_id, creator_id, name, state, desired_state, dependency_timeout_seconds,
+    state_changed_at, created_at, updated_at, terminated_at
+FROM deployment_groups
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) GetDeploymentGroups(ctx context.Context, db DBTX, ids []uuid.UUID) ([]DeploymentGroup, error) {
+	rows, err := db.Query(ctx, getDeploymentGroups, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeploymentGroup{}
+	for rows.Next() {
+		var i DeploymentGroup
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.OwnerID,
+			&i.CreatorID,
+			&i.Name,
+			&i.State,
+			&i.DesiredState,
+			&i.DependencyTimeoutSeconds,
+			&i.StateChangedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TerminatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getDeployments = `-- name: GetDeployments :many
@@ -1179,6 +1311,81 @@ func (q *Queries) InsertDeploymentAgent(ctx context.Context, db DBTX, arg Insert
 	return result.RowsAffected(), nil
 }
 
+const insertDeploymentGroup = `-- name: InsertDeploymentGroup :one
+INSERT INTO deployment_groups (project_id, owner_id, creator_id, name, state, dependency_timeout_seconds)
+VALUES ($1, $2, $3, $4, 'creating', $5)
+RETURNING id, desired_state, state
+`
+
+type InsertDeploymentGroupParams struct {
+	ProjectID                entity.ProjectID
+	OwnerID                  entity.UserID
+	CreatorID                *entity.UserID
+	Name                     string
+	DependencyTimeoutSeconds int32
+}
+
+type InsertDeploymentGroupRow struct {
+	ID           deploymentgroup.DeploymentGroupID
+	DesiredState string
+	State        string
+}
+
+func (q *Queries) InsertDeploymentGroup(ctx context.Context, db DBTX, arg InsertDeploymentGroupParams) (InsertDeploymentGroupRow, error) {
+	row := db.QueryRow(ctx, insertDeploymentGroup,
+		arg.ProjectID,
+		arg.OwnerID,
+		arg.CreatorID,
+		arg.Name,
+		arg.DependencyTimeoutSeconds,
+	)
+	var i InsertDeploymentGroupRow
+	err := row.Scan(&i.ID, &i.DesiredState, &i.State)
+	return i, err
+}
+
+const insertDeploymentGroupComponent = `-- name: InsertDeploymentGroupComponent :one
+INSERT INTO deployment_group_components (deployment_group_id, name, kind, deployment_id, spec, state)
+VALUES ($1, $2, $3, $4, $5::jsonb, 'waiting')
+RETURNING id
+`
+
+type InsertDeploymentGroupComponentParams struct {
+	DeploymentGroupID deploymentgroup.DeploymentGroupID
+	Name              string
+	Kind              string
+	DeploymentID      entity.DeploymentID
+	Spec              []byte
+}
+
+func (q *Queries) InsertDeploymentGroupComponent(ctx context.Context, db DBTX, arg InsertDeploymentGroupComponentParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, insertDeploymentGroupComponent,
+		arg.DeploymentGroupID,
+		arg.Name,
+		arg.Kind,
+		arg.DeploymentID,
+		arg.Spec,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertDeploymentGroupDependency = `-- name: InsertDeploymentGroupDependency :exec
+INSERT INTO deployment_group_dependencies (component_id, depends_on_component_id)
+VALUES ($1, $2)
+`
+
+type InsertDeploymentGroupDependencyParams struct {
+	ComponentID          uuid.UUID
+	DependsOnComponentID uuid.UUID
+}
+
+func (q *Queries) InsertDeploymentGroupDependency(ctx context.Context, db DBTX, arg InsertDeploymentGroupDependencyParams) error {
+	_, err := db.Exec(ctx, insertDeploymentGroupDependency, arg.ComponentID, arg.DependsOnComponentID)
+	return err
+}
+
 const insertModelDeployment = `-- name: InsertModelDeployment :one
 INSERT INTO model_deployments (id) VALUES ($1) RETURNING id, created_at
 `
@@ -1490,6 +1697,121 @@ func (q *Queries) ListCurrentRevisions(ctx context.Context, db DBTX, ids []uuid.
 	for rows.Next() {
 		var i ListCurrentRevisionsRow
 		if err := rows.Scan(&i.ID, &i.CurrentRevisionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeploymentGroupComponents = `-- name: ListDeploymentGroupComponents :many
+SELECT c.id, c.deployment_group_id, c.name, c.kind, c.state, c.deployment_id, c.created_at,
+    EXISTS (SELECT 1 FROM deployments d WHERE d.id = c.deployment_id) AS deployed
+FROM deployment_group_components c
+WHERE c.deployment_group_id = ANY($1::uuid[])
+ORDER BY c.deployment_group_id, c.id
+`
+
+type ListDeploymentGroupComponentsRow struct {
+	ID                uuid.UUID
+	DeploymentGroupID deploymentgroup.DeploymentGroupID
+	Name              string
+	Kind              string
+	State             string
+	DeploymentID      entity.DeploymentID
+	CreatedAt         pgtype.Timestamptz
+	Deployed          bool
+}
+
+// deployed is whether the deployment of the component exists.
+func (q *Queries) ListDeploymentGroupComponents(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListDeploymentGroupComponentsRow, error) {
+	rows, err := db.Query(ctx, listDeploymentGroupComponents, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeploymentGroupComponentsRow{}
+	for rows.Next() {
+		var i ListDeploymentGroupComponentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DeploymentGroupID,
+			&i.Name,
+			&i.Kind,
+			&i.State,
+			&i.DeploymentID,
+			&i.CreatedAt,
+			&i.Deployed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeploymentGroupDependencies = `-- name: ListDeploymentGroupDependencies :many
+SELECT d.component_id, t.name AS depends_on
+FROM deployment_group_components c
+JOIN deployment_group_dependencies d ON d.component_id = c.id
+JOIN deployment_group_components t ON t.id = d.depends_on_component_id
+WHERE c.deployment_group_id = ANY($1::uuid[])
+ORDER BY d.component_id, d.id
+`
+
+type ListDeploymentGroupDependenciesRow struct {
+	ComponentID uuid.UUID
+	DependsOn   string
+}
+
+func (q *Queries) ListDeploymentGroupDependencies(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListDeploymentGroupDependenciesRow, error) {
+	rows, err := db.Query(ctx, listDeploymentGroupDependencies, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeploymentGroupDependenciesRow{}
+	for rows.Next() {
+		var i ListDeploymentGroupDependenciesRow
+		if err := rows.Scan(&i.ComponentID, &i.DependsOn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeploymentGroupSpecs = `-- name: ListDeploymentGroupSpecs :many
+SELECT id, name, spec
+FROM deployment_group_components
+WHERE deployment_group_id = $1
+`
+
+type ListDeploymentGroupSpecsRow struct {
+	ID   uuid.UUID
+	Name string
+	Spec []byte
+}
+
+func (q *Queries) ListDeploymentGroupSpecs(ctx context.Context, db DBTX, deploymentGroupID deploymentgroup.DeploymentGroupID) ([]ListDeploymentGroupSpecsRow, error) {
+	rows, err := db.Query(ctx, listDeploymentGroupSpecs, deploymentGroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeploymentGroupSpecsRow{}
+	for rows.Next() {
+		var i ListDeploymentGroupSpecsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Spec); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2178,6 +2500,26 @@ func (q *Queries) LockDeploymentForRevision(ctx context.Context, db DBTX, id ent
 	return i, err
 }
 
+const lockDeploymentGroup = `-- name: LockDeploymentGroup :one
+SELECT project_id, state, desired_state
+FROM deployment_groups
+WHERE id = $1
+FOR UPDATE
+`
+
+type LockDeploymentGroupRow struct {
+	ProjectID    entity.ProjectID
+	State        string
+	DesiredState string
+}
+
+func (q *Queries) LockDeploymentGroup(ctx context.Context, db DBTX, id deploymentgroup.DeploymentGroupID) (LockDeploymentGroupRow, error) {
+	row := db.QueryRow(ctx, lockDeploymentGroup, id)
+	var i LockDeploymentGroupRow
+	err := row.Scan(&i.ProjectID, &i.State, &i.DesiredState)
+	return i, err
+}
+
 const lockModelDeployment = `-- name: LockModelDeployment :one
 SELECT d.state
 FROM model_deployments m
@@ -2676,6 +3018,38 @@ func (q *Queries) TerminateDeployment(ctx context.Context, db DBTX, arg Terminat
 	var id entity.DeploymentID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const terminateDeploymentGroup = `-- name: TerminateDeploymentGroup :execrows
+UPDATE deployment_groups
+SET desired_state = 'terminated', updated_at = now()
+WHERE id = $1 AND desired_state <> 'terminated'
+`
+
+func (q *Queries) TerminateDeploymentGroup(ctx context.Context, db DBTX, id deploymentgroup.DeploymentGroupID) (int64, error) {
+	result, err := db.Exec(ctx, terminateDeploymentGroup, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const terminateDeploymentGroupComponent = `-- name: TerminateDeploymentGroupComponent :exec
+UPDATE deployment_group_components SET state = 'terminating', state_changed_at = now() WHERE id = $1
+`
+
+func (q *Queries) TerminateDeploymentGroupComponent(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, terminateDeploymentGroupComponent, id)
+	return err
+}
+
+const touchDeploymentGroup = `-- name: TouchDeploymentGroup :exec
+UPDATE deployment_groups SET updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) TouchDeploymentGroup(ctx context.Context, db DBTX, id deploymentgroup.DeploymentGroupID) error {
+	_, err := db.Exec(ctx, touchDeploymentGroup, id)
+	return err
 }
 
 const updateAutoScalingRule = `-- name: UpdateAutoScalingRule :exec

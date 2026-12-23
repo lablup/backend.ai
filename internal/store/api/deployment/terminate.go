@@ -100,6 +100,9 @@ func (w bulkTerminateWrite) Write(ctx context.Context, tx pgx.Tx, id entity.Depl
 // requested is read and returned unchanged, and a deployment that does not exist is NotFound.
 func (s *Store) terminate(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, force bool) (terminated, error) {
 	op := deployment.TerminateOperation(force).CodeOperation
+	if err := s.checkNotInDeploymentGroup(ctx, tx, id, op); err != nil {
+		return terminated{}, err
+	}
 	_, found, err := db.Optional(s.q.TerminateDeployment(ctx, tx, sqlgen.TerminateDeploymentParams{ID: id, Force: force}))
 	if err != nil {
 		return terminated{}, db.TranslateError(err, deployment.Type(), op)

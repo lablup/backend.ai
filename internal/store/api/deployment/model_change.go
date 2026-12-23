@@ -327,7 +327,9 @@ type modelPurger struct {
 	id modeldeployment.ModelDeploymentID
 }
 
-func (p modelPurger) Conflicts() []row.Conflict { return []row.Conflict{notTerminated(p)} }
+func (p modelPurger) Conflicts() []row.Conflict {
+	return []row.Conflict{notTerminated(p), inDeploymentGroup{s: p.s, id: deploymentOf(p.id), op: errcode.Purge}}
+}
 
 func (p modelPurger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
 	typ, op, dep := p.id.Runtime().Type, errcode.Purge, deploymentOf(p.id)

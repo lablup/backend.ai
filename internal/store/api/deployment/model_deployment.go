@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -123,52 +122,56 @@ type modelRevisionRow struct {
 	values             revisionValues
 }
 
+// modelRevisionParams is the row of a model revision.
+func modelRevisionParams(r modelRevisionRow) (sqlgen.InsertModelRevisionParams, error) {
+	typ, op := modeldeployment.Kind{}.Type(), r.op
+	v, mount := r.values, r.in.ModelMount
+	params := sqlgen.InsertModelRevisionParams{
+		ModelDeploymentID: r.id, RevisionNumber: r.number, DeploymentRevisionID: uuid.NullUUID{UUID: r.deploymentRevision, Valid: true},
+		ImageID: &v.image, ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts, Environ: v.environ,
+		ModelVfolderID: &mount.VFolderID, ModelMountDestination: deployment.DefaultModelMountDestination,
+		ModelMountSubpath: text(mount.Subpath), ModelMountPermission: mountPermission(mount.Permission),
+		RuntimeVariantID: v.variant, ModelDefinitionPath: text(mount.DefinitionPath), RevisionPresetID: v.preset,
+	}
+	if mount.Destination != nil && *mount.Destination != "" {
+		params.ModelMountDestination = *mount.Destination
+	}
+	definition, err := deployment.StoredDefinition(v.definitions...)
+	if err != nil {
+		return params, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("modelDefinition is an object whose models are a list of objects")
+	}
+	params.ModelDefinitionOverride = definition
+	return params, nil
+}
+
 // insertModelRevision writes a model revision: the values after the preset filled what
 // the request left out, so they stay when the preset changes or is purged. The default
 // definition of the runtime variant is not in it. The startup command and the bootstrap script
 // of the preset are not stored: model_revisions has no column for them.
 func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, r modelRevisionRow) (uuid.UUID, error) {
 	typ, op := modeldeployment.Kind{}.Type(), r.op
-	in, v, mount := r.in, r.values, r.in.ModelMount
-	params := sqlgen.InsertModelRevisionParams{
-		ModelDeploymentID: r.id, RevisionNumber: r.number, DeploymentRevisionID: uuid.NullUUID{UUID: r.deploymentRevision, Valid: true},
-		ImageID: &v.image, ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts, Environ: v.environ,
-		ModelVfolderID: &mount.VFolderID, ModelMountDestination: deployment.DefaultModelMountDestination,
-		ModelMountSubpath: text(mount.Subpath), ModelMountPermission: deployment.MountReadOnly,
-		RuntimeVariantID: v.variant, ModelDefinitionPath: text(mount.DefinitionPath), RevisionPresetID: v.preset,
-	}
-	if mount.Destination != nil && *mount.Destination != "" {
-		params.ModelMountDestination = *mount.Destination
-	}
-	if mount.Permission != nil {
-		params.ModelMountPermission = *mount.Permission
-	}
-	definition, err := deployment.StoredDefinition(v.definitions...)
+	in, v := r.in, r.values
+	params, err := modelRevisionParams(r)
 	if err != nil {
-		return uuid.Nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("modelDefinition is an object whose models are a list of objects")
+		return uuid.Nil, err
 	}
-	params.ModelDefinitionOverride = definition
 	id, err := s.q.InsertModelRevision(ctx, tx, params)
 	if err != nil {
 		return uuid.Nil, db.TranslateError(err, typ, op)
 	}
 	for _, sl := range v.slots {
-		var q pgtype.Numeric
-		if err := q.Scan(sl.Quantity); err != nil {
-			return uuid.Nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("a slot quantity is a number")
+		q, err := slotNumeric(typ, op, sl.Quantity)
+		if err != nil {
+			return uuid.Nil, err
 		}
 		if err := s.q.InsertModelRevisionSlot(ctx, tx, sqlgen.InsertModelRevisionSlotParams{RevisionID: id, ResourceSlotTypeID: sl.TypeID, Quantity: q}); err != nil {
 			return uuid.Nil, db.TranslateError(err, typ, op)
 		}
 	}
 	for _, m := range in.Mounts {
-		permission := deployment.MountReadOnly
-		if m.Permission != nil {
-			permission = *m.Permission
-		}
 		folder := m.VFolderID
 		if err := s.q.InsertModelRevisionMount(ctx, tx, sqlgen.InsertModelRevisionMountParams{
-			RevisionID: id, VfolderID: &folder, MountDestination: text(m.Destination), MountPermission: permission, Subpath: text(m.Subpath),
+			RevisionID: id, VfolderID: &folder, MountDestination: text(m.Destination), MountPermission: mountPermission(m.Permission), Subpath: text(m.Subpath),
 		}); err != nil {
 			return uuid.Nil, db.TranslateError(err, typ, op)
 		}
