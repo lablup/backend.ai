@@ -19,6 +19,9 @@ import (
 // hold gigabytes.
 const maxExpandedSize = 4 << 20
 
+// maxEntries is the most keys and table headers of a TOML document in all.
+const maxEntries = 10_000
+
 // maxDepth is the most levels a definition is nested, counting the parts of a TOML key, and
 // maxKeys the most keys of one mapping. A decoder takes quadratic time for the keys of a mapping,
 // and a walk of the decoded value goes as deep as the file.
@@ -117,15 +120,17 @@ func checkTOML(data []byte) error {
 	var p unstable.Parser
 	p.Reset(data)
 	root := &keyTree{}
-	table := root
+	c := tomlCheck{table: root}
 	for p.NextExpression() {
 		e := p.Expression()
 		var err error
 		header := e.Kind == unstable.Table || e.Kind == unstable.ArrayTable
 		if header {
-			table, err = root.path(e.Key())
+			if err = c.count(); err == nil {
+				c.table, err = root.path(e.Key())
+			}
 		} else if e.Kind == unstable.KeyValue {
-			err = checkKeyValue(table, e)
+			err = c.keyValue(c.table, e)
 		}
 		if err != nil {
 			return err
@@ -137,23 +142,40 @@ func checkTOML(data []byte) error {
 	return nil
 }
 
-func checkKeyValue(table *keyTree, kv *unstable.Node) error {
+// tomlCheck is the walk of a TOML document: the table of the last header, and the keys and table
+// headers read so far.
+type tomlCheck struct {
+	table   *keyTree
+	entries int
+}
+
+func (c *tomlCheck) count() error {
+	if c.entries++; c.entries > maxEntries {
+		return fmt.Errorf("the definition has over %d keys and tables", maxEntries)
+	}
+	return nil
+}
+
+func (c *tomlCheck) keyValue(table *keyTree, kv *unstable.Node) error {
+	if err := c.count(); err != nil {
+		return err
+	}
 	at, err := table.path(kv.Key())
 	if err != nil {
 		return err
 	}
-	return checkValue(at, kv.Value())
+	return c.value(at, kv.Value())
 }
 
-// checkValue walks the arrays and inline tables of a value; an array is a level too.
-func checkValue(at *keyTree, v *unstable.Node) error {
+// value walks the arrays and inline tables of a value; an array is a level too.
+func (c *tomlCheck) value(at *keyTree, v *unstable.Node) error {
 	if v.Kind == unstable.Array {
 		element, err := at.child(nil)
 		if err != nil {
 			return err
 		}
 		for it := v.Children(); it.Next(); {
-			if err := checkValue(element, it.Node()); err != nil {
+			if err := c.value(element, it.Node()); err != nil {
 				return err
 			}
 		}
@@ -161,7 +183,7 @@ func checkValue(at *keyTree, v *unstable.Node) error {
 	if v.Kind == unstable.InlineTable {
 		for it := v.Children(); it.Next(); {
 			if it.Node().Kind == unstable.KeyValue {
-				if err := checkKeyValue(at, it.Node()); err != nil {
+				if err := c.keyValue(at, it.Node()); err != nil {
 					return err
 				}
 			}

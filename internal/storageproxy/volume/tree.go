@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 )
 
 // The error domains of the file requests of the clients. SpaceErrorDomain is a full volume or quota.
@@ -178,7 +179,7 @@ func fileError(op errcode.Operation, err error) error {
 		// The client is gone or the server stops: not a failure of the server, so not a 5xx.
 		return conflict(op, "the request was cancelled before the operation ended").Wrap(err)
 	case isNotExist(err):
-		return errcode.NewSystem(FileErrorDomain, op, errcode.NotFound).WithMsg("the path does not exist").Wrap(err)
+		return errcode.NewSystem(FileErrorDomain, op, errcode.NotFound).WithMsg(vfolder.PathMissingMessage).Wrap(err)
 	case isNotDirectory(err):
 		return invalidPath(op, "the path is not a directory or goes through a symbolic link")
 	case isPermission(err):

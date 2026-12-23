@@ -25,9 +25,11 @@ import (
 // CreateModel makes a model deployment and the deployment it owns in one transaction: the
 // deployment as Create makes it, the model deployment of the same id with its permission graph
 // node in the project, the first model revision and the deployment revision made from it. The
-// gate is the CREATE of model deployments in the project, with the references of Create. After
-// the commit it wakes the worker, which deploys the revision.
-func (s *Store) CreateModel(ctx context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error) {
+// gate is the CREATE of model deployments in the project, with the references of Create. file is
+// the model definition file the caller read for ModelFileRequest; a runtime variant that reads
+// the file and got none read is a conflict. After the commit it wakes the worker, which deploys
+// the revision.
+func (s *Store) CreateModel(ctx context.Context, in deployment.CreateInput, file deployment.ModelFile) (deployment.ModelDeployment, error) {
 	if err := in.ValidateModel(); err != nil {
 		return deployment.ModelDeployment{}, err
 	}
@@ -35,7 +37,7 @@ func (s *Store) CreateModel(ctx context.Context, in deployment.CreateInput) (dep
 	if !ok {
 		return deployment.ModelDeployment{}, errcode.NewEntity(modeldeployment.Kind{}.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	m, err := pipeline.Write(ctx, s.std.Pipeline, createModelWrite{base: createWrite{s: s, in: in, user: actor.ID}})
+	m, err := pipeline.Write(ctx, s.std.Pipeline, createModelWrite{base: createWrite{s: s, in: in, user: actor.ID}, file: file})
 	if err != nil {
 		return deployment.ModelDeployment{}, err
 	}
@@ -46,6 +48,7 @@ func (s *Store) CreateModel(ctx context.Context, in deployment.CreateInput) (dep
 // createModelWrite is the write of CreateModel. base holds what it shares with Create.
 type createModelWrite struct {
 	base createWrite
+	file deployment.ModelFile
 }
 
 func (w createModelWrite) Requirement() rbac.Requirement {
@@ -55,7 +58,7 @@ func (w createModelWrite) Requirement() rbac.Requirement {
 func (w createModelWrite) References() []rbac.Requirement { return w.base.References() }
 
 func (w createModelWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelDeployment, error) {
-	owned := &ownedRevision{}
+	owned := &ownedRevision{file: w.file}
 	s, in, user := w.base.s, w.base.in, w.base.user
 	d, err := row.Create(ctx, s.std.Graph, tx, createSpec{s: s, in: in, user: user, owned: owned})
 	if err != nil {
@@ -73,6 +76,8 @@ func (createModelWrite) AuditTargets(m deployment.ModelDeployment) []entity.Runt
 // the values after the preset and the defaults, and the deployment revision made from them.
 // createSpec.Insert fills it.
 type ownedRevision struct {
+	// file is the model definition file of the model folder, read before the transaction.
+	file               deployment.ModelFile
 	values             revisionValues
 	deploymentRevision uuid.UUID
 }
@@ -180,9 +185,21 @@ func (s *Store) serveModel(ctx context.Context, tx pgx.Tx, op errcode.Operation,
 	case !found:
 		return r, errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg("the runtime variant does not exist")
 	}
+	definitions := v.definitions
+	fileMissing := false
+	if variant.ReadsVfolderConfigFiles {
+		switch {
+		case !r.file.Asked:
+			return r, errcode.NewEntity(deployment.Type(), op, errcode.Conflict).
+				WithMsg("the runtime variant or the revision preset changed while the request was read; send it again")
+		case r.file.Err != nil:
+			return r, r.file.Err
+		}
+		definitions, fileMissing = r.file.Between(definitions, r.in.HasModelDefinition()), r.file.Definition == nil
+	}
 	src := deployment.ModelSources{
-		ServedName: r.dep.String(), DeploymentName: r.name, VariantName: variant.Name, ReadsFiles: variant.ReadsVfolderConfigFiles,
-		Definitions: append([]json.RawMessage{variant.DefaultModelDefinition}, v.definitions...),
+		ServedName: r.dep.String(), DeploymentName: r.name, VariantName: variant.Name, FileMissing: fileMissing,
+		Definitions: append([]json.RawMessage{variant.DefaultModelDefinition}, definitions...),
 		Startup:     v.startup, Bootstrap: v.bootstrap, Values: v.presets, Environ: v.environ, Destination: mount.Destination,
 	}
 	if variant.MetricsPort.Valid {

@@ -29,7 +29,7 @@ const (
 	// with an error that is not a refusal of the request.
 	BadGateway Kind = "bad-gateway"
 	// Unavailable is a feature the installation does not have set up, such as a metric store with
-	// no address.
+	// no address, or an outside service a request cannot be served without for now.
 	Unavailable Kind = "unavailable"
 	Internal    Kind = "internal"
 )

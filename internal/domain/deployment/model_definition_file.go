@@ -111,3 +111,34 @@ func unquote(v json.RawMessage) json.RawMessage {
 	}
 	return v
 }
+
+// ModelFileRequest is what the read of the model definition file of a new revision needs. Needed
+// is false for a runtime variant that does not read the file of the model folder.
+type ModelFileRequest struct {
+	Needed bool
+	Folder ModelFolder
+}
+
+// ModelFile is what the read of the model definition file of a model folder gave.
+type ModelFile struct {
+	// Asked is set when the file was looked for.
+	Asked bool
+	// Definition is the normalized definition of the file; nil for a folder with none.
+	Definition json.RawMessage
+	// Err is why the file could not be used. It answers a revision whose runtime variant reads
+	// the file.
+	Err error
+}
+
+// Between returns definitions, from the lowest priority to the highest, with the file over the
+// ones of the preset and under the one of the request, which is the last when requested is set.
+func (f ModelFile) Between(definitions []json.RawMessage, requested bool) []json.RawMessage {
+	if f.Definition == nil {
+		return definitions
+	}
+	at := len(definitions)
+	if requested {
+		at--
+	}
+	return slices.Insert(slices.Clone(definitions), at, f.Definition)
+}

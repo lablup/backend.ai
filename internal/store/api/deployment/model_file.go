@@ -1,0 +1,74 @@
+package deploymentstore
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+// ModelFileRequest returns what the read of the model definition file of CreateModel needs, with
+// the gate and the references of CreateModel, so nothing of a folder the acting user cannot use is
+// read. It makes no external call and records no audit entry. CreateModel checks everything again.
+func (s *Store) ModelFileRequest(ctx context.Context, in deployment.CreateInput) (deployment.ModelFileRequest, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, modelFileRead{create: createModelWrite{base: createWrite{s: s, in: in}}})
+}
+
+// modelFileRead is the read of ModelFileRequest.
+type modelFileRead struct {
+	create createModelWrite
+}
+
+func (r modelFileRead) Requirement() rbac.Requirement { return r.create.Requirement() }
+
+func (r modelFileRead) References() []rbac.Requirement { return r.create.References() }
+
+func (modelFileRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r modelFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelFileRequest, error) {
+	return r.create.base.s.modelFileOf(ctx, tx, r.create.base.in.Revision)
+}
+
+// modelFileOf is the model definition file a revision of the request reads. A preset, a runtime
+// variant or a folder that cannot be used needs no file here: the write refuses the request.
+func (s *Store) modelFileOf(ctx context.Context, tx pgx.Tx, in deployment.RevisionInput) (deployment.ModelFileRequest, error) {
+	var none deployment.ModelFileRequest
+	typ, op := deployment.Type(), errcode.Create
+	variantID, mount := in.RuntimeVariantID, in.ModelMount
+	if variantID == nil && in.PresetID != nil {
+		preset, found, err := db.Optional(s.q.GetRevisionPreset(ctx, tx, *in.PresetID))
+		if err != nil {
+			return none, db.TranslateError(err, typ, op)
+		}
+		if found {
+			variantID = &preset.RuntimeVariantID
+		}
+	}
+	if variantID == nil || mount == nil {
+		return none, nil
+	}
+	variant, found, err := db.Optional(s.q.GetRuntimeVariantDefinition(ctx, tx, *variantID))
+	if err != nil {
+		return none, db.TranslateError(err, typ, op)
+	}
+	if !found || !variant.ReadsVfolderConfigFiles {
+		return none, nil
+	}
+	out := deployment.ModelFileRequest{Needed: true, Folder: deployment.ModelFolder{VFolderID: mount.VFolderID}}
+	if mount.DefinitionPath != nil {
+		out.Folder.DefinitionPath = *mount.DefinitionPath
+	}
+	folder, found, err := db.Optional(s.q.GetModelFolder(ctx, tx, mount.VFolderID))
+	if err != nil {
+		return none, db.TranslateError(err, typ, op)
+	}
+	if found {
+		out.Folder.VolumeName, out.Folder.QuotaScopeID, out.Folder.RelativePath = folder.VolumeName, folder.QuotaScopeID, folder.RelativePath
+	}
+	return out, nil
+}
