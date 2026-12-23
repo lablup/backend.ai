@@ -26,6 +26,13 @@
 // The Storage Proxy api has no key: it checks the form of a body with Parser.ParseRequest and
 // passes a state through unchanged with Parser.ParseState.
 //
+// The usage file of a volume (`.bai/usage/usage.json`, UsageFileName) holds the bytes of each
+// quota scope (Usage). The Storage Proxy worker signs it with SignUsage under its own context, and
+// the Manager worker verifies it with Verifier.VerifyUsage against ExpectedUsage, the Storage Proxy
+// and the volume it asked. A file has at most MaxUsageScopes quota scopes and MaxUsageSize bytes.
+// The api passes it through unparsed (`readUsage`). UsageOperationID names a computation
+// `refresh_usage:<volume name>:<time>`.
+//
 // Resubmission, which the Storage Proxy api answers. The unit is the file name
 // `<operation id>.<attempt>`:
 //
