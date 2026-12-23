@@ -97,6 +97,10 @@ func TestGlobalSearchRegistries(t *testing.T) {
 			t.Errorf("count only = %+v", counted)
 		}
 	})
+	t.Run("an empty or-list is a bad request", func(t *testing.T) {
+		_, err := e.store.Registries().GlobalSearch(e.admin, domain.RegistrySearchInput{Filter: domain.RegistryFilter{Or: []domain.RegistryFilter{}}})
+		wantCode(t, err, "domain_search_bad-request")
+	})
 	t.Run("only a superadmin may search", func(t *testing.T) {
 		_, err := e.store.Registries().GlobalSearch(e.user, domain.RegistrySearchInput{})
 		wantCode(t, err, "domain_search_forbidden")

@@ -14,12 +14,17 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// filterSpecs are the Specs of the domains and the relations, enough to render a filter.
+// filterSpecs are Specs of the domains and the relations, enough to render a filter.
 func filterSpecs(t *testing.T) (domains, relations *search.Spec) {
 	t.Helper()
 	domains, err := search.NewSpec(search.SpecOptions{Table: schema.Domains, Entity: domain.Type(), ID: schema.DomainsID, CreatedAt: schema.DomainsCreatedAt})
@@ -34,8 +39,27 @@ func filterSpecs(t *testing.T) (domains, relations *search.Spec) {
 	return domains, relations
 }
 
+// noWake is a Waker that does nothing.
+type noWake struct{}
+
+func (noWake) Notify(entity.Type) {}
+
+// storeSpec is the Spec of a store built with no database.
+func storeSpec(t *testing.T) *search.Spec {
+	t.Helper()
+	store, err := domainstore.New(domainstore.Deps{
+		Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: &recorder{},
+		Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: noWake{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, _ := domainstore.SpecOf(store)
+	return spec
+}
+
 func TestFilterColumns(t *testing.T) {
-	spec, _ := filterSpecs(t)
+	spec := storeSpec(t)
 	id, at, has := uuid.Must(uuid.NewV7()), time.Unix(0, 0), true
 	name, notName := &query.StringFilter{Equals: new("a")}, &query.StringFilter{NotEquals: new("a")}
 	labels := query.EntityLabelRelationFilter{Exists: &has}
