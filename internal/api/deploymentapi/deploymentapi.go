@@ -33,13 +33,25 @@ type Ops interface {
 	Models
 }
 
-// Models creates and reads model deployments and their model revisions.
+// Models runs the operations of model deployments and their model revisions.
 type Models interface {
 	CreateModel(ctx context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error)
 	GetModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error)
 	BulkGetModel(ctx context.Context, ids []modeldeployment.ModelDeploymentID) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error)
 	SearchModelRevisions(ctx context.Context, id modeldeployment.ModelDeploymentID, page query.Page, skip query.Skip) (query.Result[deployment.ModelRevision], error)
 	BulkGetModelRevision(ctx context.Context, ids []deployment.ModelRevisionID) (query.Partial[deployment.ModelRevisionID, deployment.ModelRevision], error)
+	ModelChanges
+}
+
+// ModelChanges changes model deployments.
+type ModelChanges interface {
+	AddModelRevision(ctx context.Context, in deployment.AddModelRevisionInput) (deployment.ModelRevision, error)
+	ActivateModelRevision(ctx context.Context, in deployment.ActivateModelInput) (deployment.ModelDeployment, error)
+	UpdateModel(ctx context.Context, id modeldeployment.ModelDeploymentID, in deployment.ModelUpdateInput) (deployment.ModelDeployment, error)
+	PartialBulkUpdateModel(ctx context.Context, items []deployment.ModelUpdateItem) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error)
+	TerminateModel(ctx context.Context, id modeldeployment.ModelDeploymentID, in deployment.TerminateInput) (deployment.ModelDeployment, error)
+	PartialBulkTerminateModel(ctx context.Context, in deployment.BulkTerminateModelInput) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error)
+	PurgeModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error)
 }
 
 // Creator creates a deployment and changes its target revision.

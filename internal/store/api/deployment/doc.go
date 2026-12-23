@@ -46,9 +46,28 @@
 //     definition (deployment.ServeModel) and keeps no model column. The caller reads the model
 //     definition file of the model folder with no transaction open: ModelFileRequest decides the
 //     permission of CreateModel and returns what to read, and CreateModel takes what was read.
+//     AddModelRevision does the same after ModelRevisionFileRequest, and AddRevision after
+//     RevisionFileRequest for a revision of an owned deployment.
 //     The file goes between the definition of the preset and the one of the request, in the
 //     deployment revision only. Its error answers the request when the runtime variant read in
 //     the write reads the file, and a variant that does with no file read is a conflict.
+//   - AddModelRevision writes a model revision and the deployment revision made from it as
+//     AddRevision writes one, both numbered under the lock of the deployment.
+//     ActivateModelRevision is ActivateRevision of the deployment revision of the model revision;
+//     one whose deployment revision was removed is a conflict.
+//   - UpdateModel, PartialBulkUpdateModel, TerminateModel and PartialBulkTerminateModel change
+//     the deployment the model deployment owns, with the permissions of the model deployment.
+//   - PurgeModel deletes a terminated deployment with its model deployment, its session groups
+//     and both graph nodes. A deployment that is not terminated is a conflict. A terminated
+//     alert not sent yet at the purge goes out without the values of the deleted rows, such as
+//     the deployment name.
+//   - Through the deployment methods, a deployment a model deployment owns refuses an update of
+//     its name, strategy, strategy settings, revision history limit and deploying timeout
+//     (deployment.CheckOwnedUpdate) and a revision that names no model; a revision that names
+//     one adds a model revision. Its activation and termination are the same as those of the
+//     model deployment. A general deployment refuses a revision that names a model, unless one
+//     of its revisions has a model column (runtime variant, model folder or model definition):
+//     that is a model deployment that is not migrated, and it behaves as before.
 //   - GetModel, BulkGetModel, SearchModelRevisions and BulkGetModelRevision are the READ of
 //     model deployments. The current model revision of a model deployment is the one the
 //     current deployment revision of the primary replica group was made from.

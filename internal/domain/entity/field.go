@@ -10,7 +10,7 @@ import (
 type FieldKind interface{ FieldType() Type }
 
 // DanglingFieldKind is a field kind whose rows outlive their target, so a row has no owner
-// entity. A permission may name it and gives READ only.
+// entity. It has no permission type: the READ of the entity a row records decides.
 type DanglingFieldKind interface {
 	FieldKind
 	Dangling()

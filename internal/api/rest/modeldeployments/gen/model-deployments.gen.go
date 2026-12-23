@@ -8,7 +8,9 @@ package gen
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -98,6 +100,54 @@ func (e VFolderMountPermission) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// ActivateModelRevisionInput Input of the activation of a model revision.
+type ActivateModelRevisionInput struct {
+	// RevisionId UUID of a model revision of the model deployment.
+	RevisionId openapi_types.UUID `json:"revision_id" validate:"required"`
+}
+
+// AddModelRevisionInput A new model revision of a model deployment. The values are filled and merged as those of the first model revision.
+type AddModelRevisionInput struct {
+	// Activate Whether the deployment revision made from the model revision becomes the target revision of the deployment in the same transaction. Default `false`.
+	Activate *bool `json:"activate,omitempty"`
+
+	// ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
+	ClusterMode *ClusterMode `json:"cluster_mode,omitempty"`
+
+	// ClusterSize Number of nodes, 1 or more.
+	ClusterSize *int `json:"cluster_size,omitempty" validate:"omitnil,min=1"`
+
+	// Environ Any JSON value.
+	Environ *JSON `json:"environ,omitempty"`
+
+	// ImageId UUID of the image. The caller needs the read permission of the image.
+	ImageId *openapi_types.UUID `json:"image_id,omitempty"`
+
+	// ModelDefinition Any JSON value.
+	ModelDefinition *JSON `json:"model_definition,omitempty"`
+
+	// ModelMountConfig The model folder of a revision and where it is mounted.
+	ModelMountConfig ModelMountConfigInput `json:"model_mount_config" validate:"required"`
+
+	// Mounts The extra folders to mount.
+	Mounts *[]DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
+
+	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.
+	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
+
+	// ResourceOpts Any JSON value.
+	ResourceOpts *JSON `json:"resource_opts,omitempty"`
+
+	// ResourceSlots The resources of the revision.
+	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
+
+	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
+
+	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used.
+	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 }
 
 // ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
@@ -370,6 +420,48 @@ type PageInput struct {
 	Offset *int `json:"offset,omitempty"`
 }
 
+// PartialBulkFailure One entity a partial bulk operation named and did not process.
+type PartialBulkFailure struct {
+	// Id ID of the entity the failed item named.
+	Id openapi_types.UUID `json:"id"`
+
+	// Message Reason the item failed.
+	Message string `json:"message"`
+}
+
+// PartialBulkModelDeploymentPayload Result of a partial bulk operation on model deployments. An item that could not be processed is in `failed` and is not an error of the request.
+type PartialBulkModelDeploymentPayload struct {
+	// Failed The items not processed, each with the reason.
+	Failed []PartialBulkFailure `json:"failed"`
+
+	// Successes The model deployments processed, as they stand after the request.
+	Successes []ModelDeployment `json:"successes"`
+}
+
+// PartialBulkTerminateModelDeploymentInput Input of the termination of several model deployments, each answered for separately.
+type PartialBulkTerminateModelDeploymentInput struct {
+	// Force Terminate without waiting for the resources to be released. Default `false`.
+	Force *bool `json:"force,omitempty"`
+
+	// Ids UUIDs of the model deployments to terminate. At least one and at most 100, and a model deployment at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// PartialBulkUpdateModelDeploymentInput Input of the update of several model deployments, each answered for separately.
+type PartialBulkUpdateModelDeploymentInput struct {
+	// Items The model deployments to update. At least one and at most 100, and a model deployment at most once.
+	Items []PartialBulkUpdateModelDeploymentItemInput `json:"items" validate:"min=1,max=100,unique=Id,dive"`
+}
+
+// PartialBulkUpdateModelDeploymentItemInput One model deployment of a partial bulk update with its fields.
+type PartialBulkUpdateModelDeploymentItemInput struct {
+	// Id UUID of the model deployment to update.
+	Id openapi_types.UUID `json:"id" validate:"required"`
+
+	// Input Input of the update of a model deployment. A field left out stays as it is, and changing `strategy` needs `strategy_settings`.
+	Input *UpdateModelDeploymentInput `json:"input" validate:"required"`
+}
+
 // PresetTarget Where a runtime variant preset value goes: `ENV` (an environment variable) or `ARGS` (a command line argument).
 type PresetTarget string
 
@@ -436,26 +528,89 @@ type SearchModelRevisionsOfModelDeploymentInput struct {
 	Offset *int `json:"offset,omitempty"`
 }
 
+// TerminateModelDeploymentInput Input of the termination of a model deployment.
+type TerminateModelDeploymentInput struct {
+	// Force Terminate without waiting for the resources to be released. It needs the permission to purge. Default `false`.
+	Force *bool `json:"force,omitempty"`
+}
+
+// UpdateModelDeploymentInput Input of the update of a model deployment. A field left out stays as it is, and changing `strategy` needs `strategy_settings`.
+type UpdateModelDeploymentInput struct {
+	// DeployingTimeoutSeconds Seconds a deployment may take before it is rolled back, 1 or more.
+	DeployingTimeoutSeconds *int `json:"deploying_timeout_seconds,omitempty" validate:"omitnil,min=1"`
+
+	// Name New name. 1 to 256 characters, not only spaces.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
+
+	// RevisionHistoryLimit Number of revisions to keep, 1 or more.
+	RevisionHistoryLimit *int `json:"revision_history_limit,omitempty" validate:"omitnil,min=1"`
+
+	// Strategy Deployment strategy, a name `deploymentStrategies` returns.
+	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
+
+	// StrategySettings Any JSON value.
+	StrategySettings *JSON `json:"strategy_settings,omitempty"`
+}
+
 // VFolderMountPermission How a vfolder is mounted: none (not at all), read_only or read_write.
 type VFolderMountPermission string
 
 // CreateModelDeploymentJSONRequestBody defines body for CreateModelDeployment for application/json ContentType.
 type CreateModelDeploymentJSONRequestBody = CreateModelDeploymentInput
 
+// PartialBulkTerminateModelDeploymentJSONRequestBody defines body for PartialBulkTerminateModelDeployment for application/json ContentType.
+type PartialBulkTerminateModelDeploymentJSONRequestBody = PartialBulkTerminateModelDeploymentInput
+
+// PartialBulkUpdateModelDeploymentJSONRequestBody defines body for PartialBulkUpdateModelDeployment for application/json ContentType.
+type PartialBulkUpdateModelDeploymentJSONRequestBody = PartialBulkUpdateModelDeploymentInput
+
+// UpdateModelDeploymentJSONRequestBody defines body for UpdateModelDeployment for application/json ContentType.
+type UpdateModelDeploymentJSONRequestBody = UpdateModelDeploymentInput
+
+// ActivateModelRevisionJSONRequestBody defines body for ActivateModelRevision for application/json ContentType.
+type ActivateModelRevisionJSONRequestBody = ActivateModelRevisionInput
+
+// AddModelRevisionJSONRequestBody defines body for AddModelRevision for application/json ContentType.
+type AddModelRevisionJSONRequestBody = AddModelRevisionInput
+
 // SearchModelRevisionsOfModelDeploymentJSONRequestBody defines body for SearchModelRevisionsOfModelDeployment for application/json ContentType.
 type SearchModelRevisionsOfModelDeploymentJSONRequestBody = SearchModelRevisionsOfModelDeploymentInput
+
+// TerminateModelDeploymentJSONRequestBody defines body for TerminateModelDeployment for application/json ContentType.
+type TerminateModelDeploymentJSONRequestBody = TerminateModelDeploymentInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(w http.ResponseWriter, r *http.Request)
+	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.
+	// (POST /v2/model-deployments/partial-bulk-terminate)
+	PartialBulkTerminateModelDeployment(w http.ResponseWriter, r *http.Request)
+	// PartialBulkUpdateModelDeployment Update several model deployments. Each item is answered for separately.
+	// (POST /v2/model-deployments/partial-bulk-update)
+	PartialBulkUpdateModelDeployment(w http.ResponseWriter, r *http.Request)
 	// GetModelDeployment Get a model deployment.
 	// (GET /v2/model-deployments/{model_deployment_id})
 	GetModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID)
+	// UpdateModelDeployment Update a model deployment. A field left out stays as it is.
+	// (PATCH /v2/model-deployments/{model_deployment_id})
+	UpdateModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID)
+	// ActivateModelRevision Activate the deployment revision of a model revision.
+	// (POST /v2/model-deployments/{model_deployment_id}/activate-revision)
+	ActivateModelRevision(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID)
+	// PurgeModelDeployment Delete a model deployment and the deployment it owns at once.
+	// (POST /v2/model-deployments/{model_deployment_id}/purge)
+	PurgeModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID)
+	// AddModelRevision Add a model revision and the deployment revision made from it.
+	// (POST /v2/model-deployments/{model_deployment_id}/revisions)
+	AddModelRevision(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID)
 	// SearchModelRevisionsOfModelDeployment List the model revisions of one model deployment, revision number descending. With no limit the page has 10 model revisions.
 	// (POST /v2/model-deployments/{model_deployment_id}/revisions/search)
 	SearchModelRevisionsOfModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID)
+	// TerminateModelDeployment Request the termination of the deployment a model deployment owns. The request does not wait for the worker.
+	// (POST /v2/model-deployments/{model_deployment_id}/terminate)
+	TerminateModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -472,6 +627,34 @@ func (siw *ServerInterfaceWrapper) CreateModelDeployment(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateModelDeployment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkTerminateModelDeployment operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkTerminateModelDeployment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkTerminateModelDeployment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkUpdateModelDeployment operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkUpdateModelDeployment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkUpdateModelDeployment(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -507,6 +690,110 @@ func (siw *ServerInterfaceWrapper) GetModelDeployment(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateModelDeployment operation middleware
+func (siw *ServerInterfaceWrapper) UpdateModelDeployment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "model_deployment_id" -------------
+	var modelDeploymentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "model_deployment_id", r.PathValue("model_deployment_id"), &modelDeploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "model_deployment_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateModelDeployment(w, r, modelDeploymentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ActivateModelRevision operation middleware
+func (siw *ServerInterfaceWrapper) ActivateModelRevision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "model_deployment_id" -------------
+	var modelDeploymentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "model_deployment_id", r.PathValue("model_deployment_id"), &modelDeploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "model_deployment_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ActivateModelRevision(w, r, modelDeploymentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeModelDeployment operation middleware
+func (siw *ServerInterfaceWrapper) PurgeModelDeployment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "model_deployment_id" -------------
+	var modelDeploymentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "model_deployment_id", r.PathValue("model_deployment_id"), &modelDeploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "model_deployment_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeModelDeployment(w, r, modelDeploymentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddModelRevision operation middleware
+func (siw *ServerInterfaceWrapper) AddModelRevision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "model_deployment_id" -------------
+	var modelDeploymentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "model_deployment_id", r.PathValue("model_deployment_id"), &modelDeploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "model_deployment_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddModelRevision(w, r, modelDeploymentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SearchModelRevisionsOfModelDeployment operation middleware
 func (siw *ServerInterfaceWrapper) SearchModelRevisionsOfModelDeployment(w http.ResponseWriter, r *http.Request) {
 
@@ -524,6 +811,32 @@ func (siw *ServerInterfaceWrapper) SearchModelRevisionsOfModelDeployment(w http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SearchModelRevisionsOfModelDeployment(w, r, modelDeploymentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TerminateModelDeployment operation middleware
+func (siw *ServerInterfaceWrapper) TerminateModelDeployment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "model_deployment_id" -------------
+	var modelDeploymentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "model_deployment_id", r.PathValue("model_deployment_id"), &modelDeploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "model_deployment_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TerminateModelDeployment(w, r, modelDeploymentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -655,7 +968,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments", wrapper.CreateModelDeployment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}", wrapper.GetModelDeployment)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}", wrapper.UpdateModelDeployment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}/activate-revision", wrapper.ActivateModelRevision)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}/purge", wrapper.PurgeModelDeployment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}/revisions", wrapper.AddModelRevision)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}/revisions/search", wrapper.SearchModelRevisionsOfModelDeployment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}/terminate", wrapper.TerminateModelDeployment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/partial-bulk-terminate", wrapper.PartialBulkTerminateModelDeployment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/partial-bulk-update", wrapper.PartialBulkUpdateModelDeployment)
 
 	return m
 }
@@ -738,6 +1058,78 @@ func (response CreateModelDeployment409ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type PartialBulkTerminateModelDeploymentRequestObject struct {
+	Body *PartialBulkTerminateModelDeploymentJSONRequestBody
+}
+
+type PartialBulkTerminateModelDeploymentResponseObject interface {
+	VisitPartialBulkTerminateModelDeploymentResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkTerminateModelDeployment202JSONResponse PartialBulkModelDeploymentPayload
+
+func (response PartialBulkTerminateModelDeployment202JSONResponse) VisitPartialBulkTerminateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkTerminateModelDeployment400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkTerminateModelDeployment400ApplicationProblemPlusJSONResponse) VisitPartialBulkTerminateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateModelDeploymentRequestObject struct {
+	Body *PartialBulkUpdateModelDeploymentJSONRequestBody
+}
+
+type PartialBulkUpdateModelDeploymentResponseObject interface {
+	VisitPartialBulkUpdateModelDeploymentResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkUpdateModelDeployment200JSONResponse PartialBulkModelDeploymentPayload
+
+func (response PartialBulkUpdateModelDeployment200JSONResponse) VisitPartialBulkUpdateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateModelDeployment400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkUpdateModelDeployment400ApplicationProblemPlusJSONResponse) VisitPartialBulkUpdateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetModelDeploymentRequestObject struct {
 	ModelDeploymentId openapi_types.UUID `json:"model_deployment_id"`
 }
@@ -784,6 +1176,293 @@ func (response GetModelDeployment404ApplicationProblemPlusJSONResponse) VisitGet
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateModelDeploymentRequestObject struct {
+	ModelDeploymentId openapi_types.UUID `json:"model_deployment_id"`
+	Body              *UpdateModelDeploymentJSONRequestBody
+}
+
+type UpdateModelDeploymentResponseObject interface {
+	VisitUpdateModelDeploymentResponse(w http.ResponseWriter) error
+}
+
+type UpdateModelDeployment200JSONResponse ModelDeployment
+
+func (response UpdateModelDeployment200JSONResponse) VisitUpdateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateModelDeployment400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateModelDeployment400ApplicationProblemPlusJSONResponse) VisitUpdateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateModelDeployment403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateModelDeployment403ApplicationProblemPlusJSONResponse) VisitUpdateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateModelDeployment404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateModelDeployment404ApplicationProblemPlusJSONResponse) VisitUpdateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateModelDeployment409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateModelDeployment409ApplicationProblemPlusJSONResponse) VisitUpdateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModelRevisionRequestObject struct {
+	ModelDeploymentId openapi_types.UUID `json:"model_deployment_id"`
+	Body              *ActivateModelRevisionJSONRequestBody
+}
+
+type ActivateModelRevisionResponseObject interface {
+	VisitActivateModelRevisionResponse(w http.ResponseWriter) error
+}
+
+type ActivateModelRevision200JSONResponse ModelDeployment
+
+func (response ActivateModelRevision200JSONResponse) VisitActivateModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModelRevision403ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateModelRevision403ApplicationProblemPlusJSONResponse) VisitActivateModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModelRevision404ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateModelRevision404ApplicationProblemPlusJSONResponse) VisitActivateModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModelRevision409ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateModelRevision409ApplicationProblemPlusJSONResponse) VisitActivateModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeModelDeploymentRequestObject struct {
+	ModelDeploymentId openapi_types.UUID `json:"model_deployment_id"`
+}
+
+type PurgeModelDeploymentResponseObject interface {
+	VisitPurgeModelDeploymentResponse(w http.ResponseWriter) error
+}
+
+type PurgeModelDeployment200JSONResponse ModelDeployment
+
+func (response PurgeModelDeployment200JSONResponse) VisitPurgeModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeModelDeployment403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeModelDeployment403ApplicationProblemPlusJSONResponse) VisitPurgeModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeModelDeployment404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeModelDeployment404ApplicationProblemPlusJSONResponse) VisitPurgeModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeModelDeployment409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeModelDeployment409ApplicationProblemPlusJSONResponse) VisitPurgeModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddModelRevisionRequestObject struct {
+	ModelDeploymentId openapi_types.UUID `json:"model_deployment_id"`
+	Body              *AddModelRevisionJSONRequestBody
+}
+
+type AddModelRevisionResponseObject interface {
+	VisitAddModelRevisionResponse(w http.ResponseWriter) error
+}
+
+type AddModelRevision201JSONResponse ModelRevision
+
+func (response AddModelRevision201JSONResponse) VisitAddModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddModelRevision400ApplicationProblemPlusJSONResponse Problem
+
+func (response AddModelRevision400ApplicationProblemPlusJSONResponse) VisitAddModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddModelRevision403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddModelRevision403ApplicationProblemPlusJSONResponse) VisitAddModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddModelRevision404ApplicationProblemPlusJSONResponse Problem
+
+func (response AddModelRevision404ApplicationProblemPlusJSONResponse) VisitAddModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddModelRevision409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddModelRevision409ApplicationProblemPlusJSONResponse) VisitAddModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -853,17 +1532,89 @@ func (response SearchModelRevisionsOfModelDeployment404ApplicationProblemPlusJSO
 	return err
 }
 
+type TerminateModelDeploymentRequestObject struct {
+	ModelDeploymentId openapi_types.UUID `json:"model_deployment_id"`
+	Body              *TerminateModelDeploymentJSONRequestBody
+}
+
+type TerminateModelDeploymentResponseObject interface {
+	VisitTerminateModelDeploymentResponse(w http.ResponseWriter) error
+}
+
+type TerminateModelDeployment202JSONResponse ModelDeployment
+
+func (response TerminateModelDeployment202JSONResponse) VisitTerminateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateModelDeployment403ApplicationProblemPlusJSONResponse Problem
+
+func (response TerminateModelDeployment403ApplicationProblemPlusJSONResponse) VisitTerminateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateModelDeployment404ApplicationProblemPlusJSONResponse Problem
+
+func (response TerminateModelDeployment404ApplicationProblemPlusJSONResponse) VisitTerminateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(ctx context.Context, request CreateModelDeploymentRequestObject) (CreateModelDeploymentResponseObject, error)
+	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.
+	// (POST /v2/model-deployments/partial-bulk-terminate)
+	PartialBulkTerminateModelDeployment(ctx context.Context, request PartialBulkTerminateModelDeploymentRequestObject) (PartialBulkTerminateModelDeploymentResponseObject, error)
+	// PartialBulkUpdateModelDeployment Update several model deployments. Each item is answered for separately.
+	// (POST /v2/model-deployments/partial-bulk-update)
+	PartialBulkUpdateModelDeployment(ctx context.Context, request PartialBulkUpdateModelDeploymentRequestObject) (PartialBulkUpdateModelDeploymentResponseObject, error)
 	// GetModelDeployment Get a model deployment.
 	// (GET /v2/model-deployments/{model_deployment_id})
 	GetModelDeployment(ctx context.Context, request GetModelDeploymentRequestObject) (GetModelDeploymentResponseObject, error)
+	// UpdateModelDeployment Update a model deployment. A field left out stays as it is.
+	// (PATCH /v2/model-deployments/{model_deployment_id})
+	UpdateModelDeployment(ctx context.Context, request UpdateModelDeploymentRequestObject) (UpdateModelDeploymentResponseObject, error)
+	// ActivateModelRevision Activate the deployment revision of a model revision.
+	// (POST /v2/model-deployments/{model_deployment_id}/activate-revision)
+	ActivateModelRevision(ctx context.Context, request ActivateModelRevisionRequestObject) (ActivateModelRevisionResponseObject, error)
+	// PurgeModelDeployment Delete a model deployment and the deployment it owns at once.
+	// (POST /v2/model-deployments/{model_deployment_id}/purge)
+	PurgeModelDeployment(ctx context.Context, request PurgeModelDeploymentRequestObject) (PurgeModelDeploymentResponseObject, error)
+	// AddModelRevision Add a model revision and the deployment revision made from it.
+	// (POST /v2/model-deployments/{model_deployment_id}/revisions)
+	AddModelRevision(ctx context.Context, request AddModelRevisionRequestObject) (AddModelRevisionResponseObject, error)
 	// SearchModelRevisionsOfModelDeployment List the model revisions of one model deployment, revision number descending. With no limit the page has 10 model revisions.
 	// (POST /v2/model-deployments/{model_deployment_id}/revisions/search)
 	SearchModelRevisionsOfModelDeployment(ctx context.Context, request SearchModelRevisionsOfModelDeploymentRequestObject) (SearchModelRevisionsOfModelDeploymentResponseObject, error)
+	// TerminateModelDeployment Request the termination of the deployment a model deployment owns. The request does not wait for the worker.
+	// (POST /v2/model-deployments/{model_deployment_id}/terminate)
+	TerminateModelDeployment(ctx context.Context, request TerminateModelDeploymentRequestObject) (TerminateModelDeploymentResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -939,6 +1690,68 @@ func (sh *strictHandler) CreateModelDeployment(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// PartialBulkTerminateModelDeployment operation middleware
+func (sh *strictHandler) PartialBulkTerminateModelDeployment(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkTerminateModelDeploymentRequestObject
+
+	var body PartialBulkTerminateModelDeploymentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkTerminateModelDeployment(ctx, request.(PartialBulkTerminateModelDeploymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkTerminateModelDeployment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkTerminateModelDeploymentResponseObject); ok {
+		if err := validResponse.VisitPartialBulkTerminateModelDeploymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkUpdateModelDeployment operation middleware
+func (sh *strictHandler) PartialBulkUpdateModelDeployment(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkUpdateModelDeploymentRequestObject
+
+	var body PartialBulkUpdateModelDeploymentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkUpdateModelDeployment(ctx, request.(PartialBulkUpdateModelDeploymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkUpdateModelDeployment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkUpdateModelDeploymentResponseObject); ok {
+		if err := validResponse.VisitPartialBulkUpdateModelDeploymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetModelDeployment operation middleware
 func (sh *strictHandler) GetModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID) {
 	var request GetModelDeploymentRequestObject
@@ -958,6 +1771,131 @@ func (sh *strictHandler) GetModelDeployment(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetModelDeploymentResponseObject); ok {
 		if err := validResponse.VisitGetModelDeploymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateModelDeployment operation middleware
+func (sh *strictHandler) UpdateModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID) {
+	var request UpdateModelDeploymentRequestObject
+
+	request.ModelDeploymentId = modelDeploymentId
+
+	var body UpdateModelDeploymentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateModelDeployment(ctx, request.(UpdateModelDeploymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateModelDeployment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateModelDeploymentResponseObject); ok {
+		if err := validResponse.VisitUpdateModelDeploymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ActivateModelRevision operation middleware
+func (sh *strictHandler) ActivateModelRevision(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID) {
+	var request ActivateModelRevisionRequestObject
+
+	request.ModelDeploymentId = modelDeploymentId
+
+	var body ActivateModelRevisionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ActivateModelRevision(ctx, request.(ActivateModelRevisionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ActivateModelRevision")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ActivateModelRevisionResponseObject); ok {
+		if err := validResponse.VisitActivateModelRevisionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeModelDeployment operation middleware
+func (sh *strictHandler) PurgeModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID) {
+	var request PurgeModelDeploymentRequestObject
+
+	request.ModelDeploymentId = modelDeploymentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeModelDeployment(ctx, request.(PurgeModelDeploymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeModelDeployment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeModelDeploymentResponseObject); ok {
+		if err := validResponse.VisitPurgeModelDeploymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddModelRevision operation middleware
+func (sh *strictHandler) AddModelRevision(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID) {
+	var request AddModelRevisionRequestObject
+
+	request.ModelDeploymentId = modelDeploymentId
+
+	var body AddModelRevisionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddModelRevision(ctx, request.(AddModelRevisionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddModelRevision")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddModelRevisionResponseObject); ok {
+		if err := validResponse.VisitAddModelRevisionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -991,6 +1929,42 @@ func (sh *strictHandler) SearchModelRevisionsOfModelDeployment(w http.ResponseWr
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SearchModelRevisionsOfModelDeploymentResponseObject); ok {
 		if err := validResponse.VisitSearchModelRevisionsOfModelDeploymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TerminateModelDeployment operation middleware
+func (sh *strictHandler) TerminateModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID) {
+	var request TerminateModelDeploymentRequestObject
+
+	request.ModelDeploymentId = modelDeploymentId
+
+	var body TerminateModelDeploymentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TerminateModelDeployment(ctx, request.(TerminateModelDeploymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TerminateModelDeployment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TerminateModelDeploymentResponseObject); ok {
+		if err := validResponse.VisitTerminateModelDeploymentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

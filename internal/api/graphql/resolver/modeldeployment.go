@@ -6,11 +6,14 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // The GraphQL type names of a model deployment and a model revision, the type names of their
@@ -22,6 +25,11 @@ const (
 
 func modelDeploymentID(id uuid.UUID) modeldeployment.ModelDeploymentID {
 	return entity.NewID[modeldeployment.Kind](id)
+}
+
+// modelDeploymentIDOf is modelDeploymentID where an argument of a resolver has its name.
+func modelDeploymentIDOf(id uuid.UUID) modeldeployment.ModelDeploymentID {
+	return modelDeploymentID(id)
 }
 
 func modelRevisionID(id uuid.UUID) deployment.ModelRevisionID {
@@ -102,4 +110,50 @@ func (r *Resolver) modelRevisionNodes(ctx context.Context, keys []nodeKey) ([]ge
 	return loadRows(ctx, keys, modelRevisionID, r.Deployments.BulkGetModelRevision,
 		func(v deployment.ModelRevision) deployment.ModelRevisionID { return v.ID },
 		func(v deployment.ModelRevision) gen.Node { return modelRevisionNode(v) })
+}
+
+// addModelRevisionInput converts the input of a new model revision through the input of a
+// deployment revision: the fields they share mean the same.
+func addModelRevisionInput(id uuid.UUID, in gen.AddModelRevisionInput) (deployment.AddModelRevisionInput, error) {
+	out := deployment.AddModelRevisionInput{ModelDeploymentID: modelDeploymentID(id)}
+	rev, err := deploymentRevisionInput(errcode.Update, gen.InitialDeploymentRevisionInput{
+		RevisionPresetID: in.RevisionPresetID, RuntimeVariantID: in.RuntimeVariantID, ImageID: in.ImageID, ClusterMode: in.ClusterMode,
+		ClusterSize: in.ClusterSize, ResourceSlots: in.ResourceSlots, ResourceOpts: in.ResourceOpts, Environ: in.Environ,
+		PresetValues: in.PresetValues, ModelMountConfig: in.ModelMountConfig, ModelDefinition: in.ModelDefinition, Mounts: in.Mounts,
+	})
+	if err != nil {
+		return out, err
+	}
+	rev.Activate = in.Activate != nil && *in.Activate
+	out.Revision = rev
+	return out, nil
+}
+
+// modelUpdateInput converts an update input through the one of a deployment.
+func modelUpdateInput(in gen.UpdateModelDeploymentInput) (deployment.ModelUpdateInput, error) {
+	d, err := deploymentUpdateInput(gen.UpdateDeploymentInput{
+		Name: in.Name, Strategy: in.Strategy, StrategySettings: in.StrategySettings,
+		RevisionHistoryLimit: in.RevisionHistoryLimit, DeployingTimeoutSeconds: in.DeployingTimeoutSeconds,
+	})
+	if err != nil {
+		return deployment.ModelUpdateInput{}, err
+	}
+	return deployment.ModelUpdateInput{
+		Name: d.Name, Strategy: d.Strategy, StrategySettings: d.StrategySettings,
+		RevisionHistoryLimit: d.RevisionHistoryLimit, DeployingTimeoutSecs: d.DeployingTimeoutSecs,
+	}, nil
+}
+
+func modelDeploymentPayload(res query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment]) *gen.PartialBulkModelDeploymentPayload {
+	out := &gen.PartialBulkModelDeploymentPayload{
+		Successes: make([]*gen.ModelDeployment, 0, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, m := range res.Successes {
+		out.Successes = append(out.Successes, modelDeploymentNode(m))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: deploymentapi.FailureMessage(f.Err)})
+	}
+	return out
 }

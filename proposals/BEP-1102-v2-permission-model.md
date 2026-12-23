@@ -15,7 +15,7 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Decision of dangling fields | Does not exist yet (`internal/domain/permission/matrix.go`) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | (no issue yet) |
+| Decision of dangling fields | Audit logs, transition history and metrics have no permission type and are read with READ on the parent entity (`internal/domain/permission/matrix.go`). Session and node log reads do not exist yet (BEP-1103) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | BAI-2617 |
 
 ## Non-goals
 

@@ -25,6 +25,9 @@ type updateSpec struct {
 	// values are compared in the transaction of the update, with the row it locked. An item of
 	// a bulk update that is rolled back later can still set it: the worker wakes once more.
 	woke *bool
+	// model is set for the update of the model deployment, which changes the fields an update
+	// of an owned deployment through the deployment API may not.
+	model bool
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployment.Deployment], error) {
@@ -34,6 +37,11 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 	}
 	if !found || deployment.DesiredState(cur.DesiredState) == deployment.DesiredTerminated {
 		return row.Updated[deployment.Deployment]{}, nil
+	}
+	if cur.ManagedBy.Valid && !u.model {
+		if err := deployment.CheckOwnedUpdate(u.in); err != nil {
+			return row.Updated[deployment.Deployment]{}, err
+		}
 	}
 	if u.in.ChangesStrategy() {
 		strategy, settings := u.in.EffectiveStrategy(cur.Strategy, cur.StrategySettings)

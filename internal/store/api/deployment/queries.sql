@@ -206,8 +206,8 @@ WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'ready';
 
 -- name: LockDeploymentForRevision :one
 -- The deployment row is held, so the revision numbers of one deployment are given one after the other.
-SELECT d.id, d.desired_state, d.revision_history_limit, d.target_revision_id, d.resource_group_id,
-    d.open_to_public, d.route_port, rg.current_revision_id
+SELECT d.id, d.name, d.managed_by, d.desired_state, d.revision_history_limit, d.target_revision_id,
+    d.resource_group_id, d.open_to_public, d.route_port, rg.current_revision_id
 FROM deployments d
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = @id
@@ -532,7 +532,7 @@ VALUES (@revision_id, @runtime_variant_preset_id, @preset_target, @value_type, @
 -- name: GetModelDeployments :many
 -- The current revision is the model revision the current deployment revision of the primary replica group was
 -- made from.
-SELECT m.id, m.created_at, r.id AS current_revision_id
+SELECT m.id, m.created_at, d.desired_state, r.id AS current_revision_id
 FROM model_deployments m
 JOIN deployments d ON d.id = m.id
 LEFT JOIN replica_groups g ON g.id = d.primary_replica_group_id
@@ -559,3 +559,42 @@ SELECT v.model_revision_id, v.runtime_variant_preset_id, v.preset_target, v.valu
 FROM model_revision_preset_values v
 WHERE v.model_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY v.model_revision_id, v.id;
+
+-- name: HasModelColumnRevision :one
+-- Whether a revision of the deployment has a model column: a model deployment that is not migrated yet.
+SELECT EXISTS (
+    SELECT 1 FROM deployment_revisions v
+    WHERE v.deployment_id = @deployment_id
+        AND (v.runtime_variant_id IS NOT NULL OR v.model_vfolder_id IS NOT NULL OR v.model_definition IS NOT NULL)
+) AS found;
+
+-- name: NextModelRevisionNumber :one
+-- The caller holds the lock of the deployment of the model deployment.
+SELECT COALESCE(MAX(v.revision_number), 0)::int + 1 AS revision_number
+FROM model_revisions v
+WHERE v.model_deployment_id = @model_deployment_id;
+
+-- name: GetModelRevisionTarget :one
+SELECT v.deployment_revision_id
+FROM model_revisions v
+WHERE v.id = @id AND v.model_deployment_id = @model_deployment_id;
+
+-- name: LockModelDeployment :one
+-- The deployment row of the model deployment is held until the end of the transaction.
+SELECT d.state
+FROM model_deployments m
+JOIN deployments d ON d.id = m.id
+WHERE m.id = @id
+FOR UPDATE OF d;
+
+-- name: ListReplicaGroupSessionGroups :many
+SELECT g.session_group_id
+FROM replica_groups g
+WHERE g.deployment_id = @deployment_id;
+
+-- name: DeleteDeployment :execrows
+-- The revisions, the replica groups, the replicas and the model deployment go with the row.
+DELETE FROM deployments WHERE id = @id;
+
+-- name: DeleteSessionGroups :exec
+DELETE FROM session_groups WHERE id = ANY(@ids::uuid[]);

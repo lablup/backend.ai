@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
@@ -28,6 +29,8 @@ type ModelDeployment struct {
 	ID                modeldeployment.ModelDeploymentID
 	CurrentRevisionID *ModelRevisionID
 	CreatedAt         time.Time
+	// DesiredState is the one of the deployment it owns; the API does not show it.
+	DesiredState DesiredState
 }
 
 // ModelRevision is a model revision as the layers exchange it. DeploymentRevisionID is nil
@@ -107,4 +110,138 @@ func BulkGetModelRevisionOperation() rbac.BulkOp {
 // ModelNotFound is a model deployment or a model revision that does not exist.
 func ModelNotFound(op errcode.Operation) error {
 	return errcode.NewEntity(modeldeployment.Kind{}.Type(), op, errcode.NotFound)
+}
+
+// AddModelRevisionInput is the input of a new model revision.
+type AddModelRevisionInput struct {
+	ModelDeploymentID modeldeployment.ModelDeploymentID
+	Revision          RevisionInput
+}
+
+// Validate checks the revision as the one of a deployment, with a model folder.
+func (in AddModelRevisionInput) Validate() error {
+	if err := in.Revision.Validate(errcode.Update); err != nil {
+		return err
+	}
+	return in.Revision.ValidateModelRevision(errcode.Update)
+}
+
+// ValidateModelRevision checks what a model revision needs of a revision request: a model
+// folder, and none of the values the model definition gives.
+func (in RevisionInput) ValidateModelRevision(op errcode.Operation) error {
+	if in.ModelMount == nil {
+		return invalid(op, "modelMountConfig is needed for a model revision")
+	}
+	if len(in.Ports) > 0 || in.HealthCheck != nil || in.MetricsEndpoint != nil {
+		return invalid(op, "the ports, the health check and the metrics endpoint of a model revision come from its model definition")
+	}
+	return nil
+}
+
+// ActivateModelInput is the input of the activation of a model revision.
+type ActivateModelInput struct {
+	ModelDeploymentID modeldeployment.ModelDeploymentID
+	RevisionID        ModelRevisionID
+}
+
+// ModelUpdateInput is the input of the update of a model deployment. A field left out stays.
+type ModelUpdateInput struct {
+	Name                 patch.Value[string]
+	Strategy             patch.Value[string]
+	StrategySettings     patch.Value[json.RawMessage]
+	RevisionHistoryLimit patch.Value[int32]
+	DeployingTimeoutSecs patch.Value[int32]
+}
+
+// Deployment is the update of the deployment the model deployment owns.
+func (in ModelUpdateInput) Deployment() UpdateInput {
+	return UpdateInput{
+		Name: in.Name, Strategy: in.Strategy, StrategySettings: in.StrategySettings,
+		RevisionHistoryLimit: in.RevisionHistoryLimit, DeployingTimeoutSecs: in.DeployingTimeoutSecs,
+	}
+}
+
+// Validate checks the input.
+func (in ModelUpdateInput) Validate() error { return in.Deployment().Validate() }
+
+// IsEmpty reports whether the input changes nothing.
+func (in ModelUpdateInput) IsEmpty() bool { return in.Deployment().IsEmpty() }
+
+// ModelUpdateItem is one model deployment of a partial bulk update.
+type ModelUpdateItem struct {
+	ID    modeldeployment.ModelDeploymentID
+	Input ModelUpdateInput
+}
+
+// ItemID returns ID.
+func (it ModelUpdateItem) ItemID() modeldeployment.ModelDeploymentID { return it.ID }
+
+// ItemInput returns Input.
+func (it ModelUpdateItem) ItemInput() ModelUpdateInput { return it.Input }
+
+// BulkTerminateModelInput is the input of a partial bulk termination of model deployments.
+type BulkTerminateModelInput struct {
+	IDs   []modeldeployment.ModelDeploymentID
+	Force bool
+}
+
+// CheckOwnedUpdate refuses an update through the deployment API of a field of an owned
+// deployment that the model deployment API changes.
+func CheckOwnedUpdate(in UpdateInput) error {
+	if in.Name.IsOmitted() && in.Strategy.IsOmitted() && in.StrategySettings.IsOmitted() &&
+		in.RevisionHistoryLimit.IsOmitted() && in.DeployingTimeoutSecs.IsOmitted() {
+		return nil
+	}
+	return Conflict(errcode.Update, "the deployment belongs to a model deployment: change its name, strategy, strategy settings, revision history limit and deploying timeout with the model deployment API")
+}
+
+// CheckPurgeableModel refuses the purge of a model deployment whose deployment is not
+// terminated.
+func CheckPurgeableModel(state State) error {
+	if state != StateTerminated {
+		return errcode.NewEntity(modeldeployment.Kind{}.Type(), errcode.Purge, errcode.Conflict).WithMsg("the deployment is not terminated")
+	}
+	return nil
+}
+
+// UpdateModelOperation is the update of one model deployment.
+func UpdateModelOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: modelOperation(rbac.PermissionUpdate, "update_model_deployment", errcode.Update)}
+}
+
+// PartialBulkUpdateModelOperation is the partial bulk update of model deployments.
+func PartialBulkUpdateModelOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: modelOperation(rbac.PermissionUpdate, "partial_bulk_update_model_deployments", errcode.Update)}
+}
+
+// AddModelRevisionOperation is the add of a model revision.
+func AddModelRevisionOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: modelOperation(rbac.PermissionUpdate, "add_model_revision", errcode.Update)}
+}
+
+// ActivateModelRevisionOperation is the activation of a model revision.
+func ActivateModelRevisionOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: modelOperation(rbac.PermissionUpdate, "activate_model_revision", errcode.Update)}
+}
+
+// TerminateModelOperation is the termination request of one model deployment. A forced one
+// needs the permission to hard delete.
+func TerminateModelOperation(force bool) rbac.SingleOp {
+	if force {
+		return rbac.SingleOp{Operation: modelOperation(rbac.PermissionHardDelete, "force_terminate_model_deployment", errcode.Purge)}
+	}
+	return rbac.SingleOp{Operation: modelOperation(rbac.PermissionSoftDelete, "terminate_model_deployment", errcode.SoftDelete)}
+}
+
+// PartialBulkTerminateModelOperation is the partial bulk termination request.
+func PartialBulkTerminateModelOperation(force bool) rbac.BulkOp {
+	if force {
+		return rbac.BulkOp{Operation: modelOperation(rbac.PermissionHardDelete, "partial_bulk_force_terminate_model_deployments", errcode.Purge)}
+	}
+	return rbac.BulkOp{Operation: modelOperation(rbac.PermissionSoftDelete, "partial_bulk_terminate_model_deployments", errcode.SoftDelete)}
+}
+
+// PurgeModelOperation is the purge of one model deployment.
+func PurgeModelOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: modelOperation(rbac.PermissionHardDelete, "purge_model_deployment", errcode.Purge)}
 }

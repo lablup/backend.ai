@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -379,44 +380,117 @@ func (w addRevisionWrite) References() []rbac.Requirement {
 
 func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (addedRevision, error) {
 	typ, op, s := deployment.Type(), errcode.Update, w.s
-	cur, found, err := db.Optional(s.q.LockDeploymentForRevision(ctx, tx, w.in.DeploymentID))
+	cur, err := s.lockForRevision(ctx, tx, w.in.DeploymentID)
+	if err != nil {
+		return addedRevision{}, err
+	}
+	// A deployment a model deployment owns takes a model revision only. A general one takes a
+	// model only while it is a model deployment that is not migrated: it has a revision with a
+	// model column.
+	owned, namesModel := cur.ManagedBy.Valid, w.in.Revision.NamesModel()
 	switch {
-	case err != nil:
-		return addedRevision{}, db.TranslateError(err, typ, op)
-	case !found:
-		return addedRevision{}, deployment.NotFound(op)
+	case owned && !namesModel:
+		return addedRevision{}, deployment.Conflict(op, "the deployment belongs to a model deployment: a revision of it names a model")
+	case owned:
+		if err := w.in.Revision.ValidateModelRevision(op); err != nil {
+			return addedRevision{}, err
+		}
+	case namesModel:
+		legacy, err := s.q.HasModelColumnRevision(ctx, tx, w.in.DeploymentID)
+		if err != nil {
+			return addedRevision{}, db.TranslateError(err, typ, op)
+		}
+		if !legacy {
+			return addedRevision{}, deployment.Conflict(op, "a general deployment takes no model: create a model deployment")
+		}
 	}
-	if err := deployment.CheckActivatable(op, deployment.DesiredState(cur.DesiredState)); err != nil {
-		return addedRevision{}, err
-	}
-	rv, err := s.resolveRevision(ctx, tx, op, w.in.Revision)
+	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, model: owned})
 	if err != nil {
 		return addedRevision{}, err
 	}
-	id, err := s.insertRevision(ctx, tx, op, newRevision{dep: w.in.DeploymentID, group: cur.ResourceGroupID, in: w.in.Revision, v: rv})
-	if err != nil {
-		return addedRevision{}, err
-	}
-	if w.in.Revision.Activate {
-		if err := s.checkActivation(ctx, tx, activationOf{
-			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
-			serving:  []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID},
-			revision: id,
-		}); err != nil {
-			return addedRevision{}, err
-		}
-		if err := s.setTarget(ctx, tx, w.in.DeploymentID, id); err != nil {
-			return addedRevision{}, err
-		}
-	}
-	if _, err := s.q.PruneRevisions(ctx, tx, sqlgen.PruneRevisionsParams{DeploymentID: w.in.DeploymentID, Keep: cur.RevisionHistoryLimit}); err != nil {
-		return addedRevision{}, db.TranslateError(err, typ, op)
-	}
-	v, err := s.readRevision(ctx, tx, id, op)
+	v, err := s.readRevision(ctx, tx, added.revision, op)
 	if err != nil {
 		return addedRevision{}, err
 	}
 	return addedRevision{revision: v, activated: w.in.Revision.Activate}, nil
+}
+
+// lockForRevision locks the deployment, whose termination is not requested, so that its
+// revision numbers are given one after the other.
+func (s *Store) lockForRevision(ctx context.Context, tx pgx.Tx, id entity.DeploymentID) (sqlgen.LockDeploymentForRevisionRow, error) {
+	op := errcode.Update
+	cur, found, err := db.Optional(s.q.LockDeploymentForRevision(ctx, tx, id))
+	switch {
+	case err != nil:
+		return cur, db.TranslateError(err, deployment.Type(), op)
+	case !found:
+		return cur, deployment.NotFound(op)
+	}
+	return cur, deployment.CheckActivatable(op, deployment.DesiredState(cur.DesiredState))
+}
+
+// revisionWrite is a revision to add to a locked deployment. model adds a model revision and
+// makes the deployment revision from it.
+type revisionWrite struct {
+	cur   sqlgen.LockDeploymentForRevisionRow
+	in    deployment.RevisionInput
+	model bool
+}
+
+// writtenRevision is the ids of what writeRevision wrote; modelRevision is zero without a
+// model revision.
+type writtenRevision struct {
+	revision      uuid.UUID
+	modelRevision uuid.UUID
+}
+
+// writeRevision writes the revision, activates it when asked and removes the revisions past
+// revision_history_limit.
+func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (writtenRevision, error) {
+	typ, op, cur := deployment.Type(), errcode.Update, w.cur
+	var out writtenRevision
+	rv, err := s.resolveRevision(ctx, tx, op, w.in)
+	if err != nil {
+		return out, err
+	}
+	next := newRevision{dep: cur.ID, name: cur.Name, group: cur.ResourceGroupID, in: w.in, v: rv}
+	if w.model {
+		if next, err = s.serveModel(ctx, tx, op, next); err != nil {
+			return out, err
+		}
+	}
+	if out.revision, err = s.insertRevision(ctx, tx, op, next); err != nil {
+		return out, err
+	}
+	if w.model {
+		model := entity.NewID[modeldeployment.Kind](cur.ID.UUID())
+		number, err := s.q.NextModelRevisionNumber(ctx, tx, model)
+		if err != nil {
+			return out, db.TranslateError(err, typ, op)
+		}
+		out.modelRevision, err = s.insertModelRevision(ctx, tx, modelRevisionRow{
+			op: op, id: model, number: number, deploymentRevision: out.revision, in: w.in, values: rv,
+		})
+		if err != nil {
+			return out, err
+		}
+	}
+	if w.in.Activate {
+		if err := s.checkActivation(ctx, tx, activationOf{
+			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
+			serving:  []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID},
+			revision: out.revision,
+		}); err != nil {
+			return out, err
+		}
+		if err := s.setTarget(ctx, tx, cur.ID, out.revision); err != nil {
+			return out, err
+		}
+	}
+	if _, err := s.q.PruneRevisions(ctx, tx, sqlgen.PruneRevisionsParams{DeploymentID: cur.ID, Keep: cur.RevisionHistoryLimit}); err != nil {
+		return out, db.TranslateError(err, typ, op)
+	}
+	return out, nil
 }
 
 func (w addRevisionWrite) AuditTargets(addedRevision) []entity.RuntimeID {

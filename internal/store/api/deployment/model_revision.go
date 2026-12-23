@@ -107,13 +107,17 @@ func (s *Store) BulkGetModelRevision(ctx context.Context, ids []deployment.Model
 			}
 			return out, nil
 		},
-		load: func(ctx context.Context, tx pgx.Tx, ids []deployment.ModelRevisionID) (map[deployment.ModelRevisionID]deployment.ModelRevision, error) {
-			return byID[deployment.ModelRevisionID, deployment.ModelRevision]{
-				rows: s.modelRevisionSearch, col: schema.ModelRevisionsID, cols: modelRevisionColumns(), uuidOf: uuidOf,
-				keyOf: func(v deployment.ModelRevision) deployment.ModelRevisionID { return v.ID },
-			}.load(ctx, tx, ids)
-		},
+		load: s.loadModelRevisions,
 	})
+}
+
+// loadModelRevisions reads the model revisions of ids.
+func (s *Store) loadModelRevisions(ctx context.Context, tx pgx.Tx, ids []deployment.ModelRevisionID) (map[deployment.ModelRevisionID]deployment.ModelRevision, error) {
+	return byID[deployment.ModelRevisionID, deployment.ModelRevision]{
+		rows: s.modelRevisionSearch, col: schema.ModelRevisionsID, cols: modelRevisionColumns(),
+		uuidOf: func(id deployment.ModelRevisionID) uuid.UUID { return id.UUID() },
+		keyOf:  func(v deployment.ModelRevision) deployment.ModelRevisionID { return v.ID },
+	}.load(ctx, tx, ids)
 }
 
 // fillModelRevisions sets the slots, the mounts and the preset values of the model revisions.
