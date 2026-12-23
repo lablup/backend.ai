@@ -211,6 +211,7 @@ type Writer[T any] interface {
 
 - Deleting a group row removes its components, their dependencies and the deployment tokens the group issued by cascade (`migrations/0089_deployment_groups.sql`). The purge of a project and of a user waits while a group row is left.
 - The foreign key of `depends_on_component_id` is checked at the commit. An immediate check can fail in the middle of the cascade of a group delete. The delete of a component another depends on therefore fails at the commit, not at the statement, so a request is rejected with 409 only if the store reads the dependencies before it deletes.
+- `store/common/migrate/deployment_groups_test.go` checks the constraints and the cascade.
 
 ## The API calls a store through capability bundles
 

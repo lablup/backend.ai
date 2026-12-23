@@ -211,6 +211,7 @@ type Writer[T any] interface {
 
 - group row 를 삭제하면 component, 의존, group 이 발급한 배포 토큰이 cascade 로 삭제됩니다(`migrations/0089_deployment_groups.sql`). project 와 user 의 purge 는 group row 가 남아 있으면 기다립니다.
 - `depends_on_component_id` 의 FK 는 commit 시점에 검사합니다. 즉시 검사는 group 삭제의 cascade 도중에 실패할 수 있습니다. 다른 component 가 의존하는 component 의 삭제는 문장이 아니라 commit 에서 실패하므로, 요청을 409 로 거부하려면 삭제 전에 의존을 조회해야 합니다.
+- 제약과 cascade 의 검사는 `store/common/migrate/deployment_groups_test.go` 에 있습니다.
 
 ## API 는 capability 묶음으로 store 를 호출한다
 

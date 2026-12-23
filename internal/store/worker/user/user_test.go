@@ -112,6 +112,26 @@ func TestPurgeWaitsForASessionGroupThatAReplicaGroupNames(t *testing.T) {
 	}
 }
 
+func TestPurgeWaitsForADeploymentGroup(t *testing.T) {
+	pool := dbtest.New(t)
+	s, err := workeruser.New(pool, notifier(t, pool))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	domain := newDomain(t, pool)
+	owner := newUser(t, pool, domain)
+	project := newProject(t, pool, domain)
+	exec(t, pool, `INSERT INTO deployment_groups (project_id, owner_id, name, state, terminated_at) VALUES ($1, $2, $3, 'terminated', now())`, project, owner, "g"+tail())
+	res, err := s.Purge(ctx, []entity.UserID{entity.NewID[entity.UserKind](owner)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Purged) != 0 || len(res.WithChildren) != 1 {
+		t.Fatalf("purged = %v, with children = %v, want the user to wait", res.Purged, res.WithChildren)
+	}
+}
+
 func TestRequestChildrenWakesTheProjectMachine(t *testing.T) {
 	pool := dbtest.New(t)
 	s, err := workeruser.New(pool, notifier(t, pool))

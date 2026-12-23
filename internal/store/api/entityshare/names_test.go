@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -117,5 +118,26 @@ func TestTargetNameOfASessionTemplateSharedWithAProject(t *testing.T) {
 	})
 	if err != nil || got.TargetName == nil || *got.TargetName != "es-template" {
 		t.Fatalf("Create = %+v, %v; want the name es-template", got, err)
+	}
+}
+
+func TestTargetNameOfADeploymentGroup(t *testing.T) {
+	f := newFixture(t)
+	var projectID, groupID uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT id FROM projects WHERE name = 'es-project'`).Scan(&projectID); err != nil {
+		t.Fatal(err)
+	}
+	err := f.pool.QueryRow(t.Context(), `INSERT INTO deployment_groups (project_id, owner_id, name, state)
+		VALUES ($1, $2, 'es-group', 'ready') RETURNING id`, projectID, f.sharer.UUID()).Scan(&groupID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := entity.RuntimeID{Type: deploymentgroup.Kind{}.Type(), UUID: groupID}
+	addNode(t, f.pool, target)
+	got, err := f.store.Create(actorCtx(f.sharer, rbac.Superadmin), entityshare.CreateInput{
+		Target: target, Recipient: entityshare.Recipient{User: &f.recipient},
+	})
+	if err != nil || got.TargetName == nil || *got.TargetName != "es-group" {
+		t.Fatalf("Create = %+v, %v; want the name es-group", got, err)
 	}
 }
