@@ -397,8 +397,8 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 			t.Errorf("role %s = %q, want %q", name, got, want)
 		}
 	}
-	// 0043: the READ of the session and the agent comes with the READ of the metric types.
-	wantText(t, db, "agent:1,agent:2,agent_metric:1,session:1,session_metric:1",
+	// 0043: the READ of the session and the agent comes with the READ of the metric types, which 0087 deletes.
+	wantText(t, db, "agent:1,agent:2,session:1",
 		`SELECT string_agg(entity_type || ':' || permission, ',' ORDER BY entity_type, permission) FROM public.role_permission_presets WHERE role_preset_id = '0192a1b2-0000-7000-8000-0000000000c1'`)
 	// 0044: the login of an existing domain takes its id and one of a domain that is gone keeps none.
 	wantText(t, db, uDomain, `SELECT domain_id::text FROM public.login_history WHERE result = 'success'`)
