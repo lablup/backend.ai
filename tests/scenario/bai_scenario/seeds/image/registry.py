@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import override
+from typing import Any, override
 
 from ai.backend.common.container_registry import ContainerRegistryType
 from ai.backend.common.data.entity.container_registry import ContainerRegistryID
@@ -31,6 +31,7 @@ class TestSeedContainerRegistry(TestSeedRow[ContainerRegistryData]):
     registry_type: ContainerRegistryType = ContainerRegistryType.DOCKER
     is_global: bool = True
     project: str | None = None
+    extra: dict[str, Any] | None = None
 
     @override
     def kind(self) -> str:
@@ -60,6 +61,7 @@ class TestSeedContainerRegistry(TestSeedRow[ContainerRegistryData]):
             registry_name=name,
             is_global=self.is_global,
             project=self.project,
+            extra=self.extra,
         )
 
 

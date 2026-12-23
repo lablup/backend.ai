@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from typing import Any, Final
 
 from ai.backend.common.container_registry import AllowedGroupsModel
+from ai.backend.common.contexts.user import current_user
 from ai.backend.common.data.entity.container_registry import (
     ContainerRegistryID,
     ContainerRegistryName,
@@ -69,6 +71,7 @@ from ai.backend.manager.models.container_registry.searchable_fields import (
 from ai.backend.manager.models.container_registry.searchers import ContainerRegistrySearcher
 from ai.backend.manager.models.container_registry.updaters import ContainerRegistryUpdater
 from ai.backend.manager.models.specs.searcher import GlobalSearcher, ScopedSearcher
+from ai.backend.manager.placeholders import SECRET_KEY_PLACEHOLDER
 from ai.backend.manager.repositories.base.querier import BatchQuerier
 from ai.backend.manager.services.container_registry.actions.bulk_get import (
     BulkGetContainerRegistriesAction,
@@ -103,6 +106,16 @@ from ai.backend.manager.services.rbac.actions.relation.create import CreateRelat
 from ai.backend.manager.services.rbac.actions.relation.purge import PurgeRelationAction
 from ai.backend.manager.services.rbac.processors import RbacProcessors
 from ai.backend.manager.types import OptionalState, TriState
+
+# The `extra` keys that hold a secret: the ECR keys, also under the names of the example fixture,
+# and the Harbor webhook auth header. Add a new secret key here, or every reader receives it.
+_SECRET_EXTRA_KEYS: Final[frozenset[str]] = frozenset({
+    "access_key",
+    "secret_access_key",
+    "access_token",
+    "secret_access_token",
+    "webhook_auth_header",
+})
 
 
 def _pagination_spec() -> PaginationSpec:
@@ -477,9 +490,10 @@ class ContainerRegistryAdapter(BaseAdapter):
             for item in result.items
         ]
 
-    @staticmethod
-    def _data_to_dto(data: ContainerRegistryData) -> ContainerRegistryNode:
-        """Convert data layer type to Pydantic DTO."""
+    @classmethod
+    def _data_to_dto(cls, data: ContainerRegistryData) -> ContainerRegistryNode:
+        """Convert data layer type to Pydantic DTO; only a superadmin gets `extra` as stored."""
+        user = current_user()
         return ContainerRegistryNode(
             id=data.id,
             entity_id=data.entity_id(),
@@ -490,8 +504,24 @@ class ContainerRegistryAdapter(BaseAdapter):
             username=data.username,
             ssl_verify=data.ssl_verify,
             is_global=data.is_global,
-            extra=data.extra,
+            extra=(
+                data.extra
+                if user is not None and user.is_superadmin
+                else cls._with_extra_secrets_masked(data.extra)
+            ),
         )
+
+    @staticmethod
+    def _with_extra_secrets_masked(extra: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Mask the values of the `extra` keys that hold a secret."""
+        if extra is None:
+            return None
+        return {
+            key: (
+                SECRET_KEY_PLACEHOLDER if key in _SECRET_EXTRA_KEYS and value is not None else value
+            )
+            for key, value in extra.items()
+        }
 
     async def lookup_by_name_and_registry_project(
         self,
