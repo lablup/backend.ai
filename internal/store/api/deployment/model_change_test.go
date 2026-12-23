@@ -280,7 +280,7 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 	add := deployment.AddRevisionInput{DeploymentID: m.dep, Revision: m.in.Revision}
 	add.Revision.Activate = true
 	rev, err := e.store.AddRevision(e.admin, add, noFile())
-	if err != nil || rev.RevisionNumber != 2 || rev.ModelMount != nil || e.targetRevision(t, m.dep) != rev.ID {
+	if err != nil || rev.RevisionNumber != 2 || rev.ModelMount == nil || e.targetRevision(t, m.dep) != rev.ID {
 		t.Fatalf("revision = %+v, %v", rev, err)
 	}
 	items := e.modelRevisions(t, m.id)
@@ -306,7 +306,7 @@ func TestAGeneralDeploymentTakesNoModel(t *testing.T) {
 	general, err := e.store.Create(e.admin, deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
 		Revision: deployment.RevisionInput{ImageID: &image},
-	})
+	}, deployment.ModelFile{})
 	if err != nil {
 		t.Fatal(err)
 	}

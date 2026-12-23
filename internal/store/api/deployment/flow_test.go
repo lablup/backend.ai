@@ -55,9 +55,9 @@ func TestCreateWritesTheDeploymentItsFirstRevisionAndTheGroups(t *testing.T) {
 	e := newEnv(t)
 	in := deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
-		Revision: e.revisionInput(t, e.image(t), e.modelFolder(t)),
+		Revision: revisionOfPorts(e.image(t)),
 	}
-	got, err := e.store.Create(e.admin, in)
+	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +350,7 @@ func TestCreateOfAGeneralDeploymentKeepsThePortsTheHealthCheckAndTheMetricsEndpo
 			HealthCheck:     &deployment.HealthCheckInput{Port: 8000},
 			MetricsEndpoint: &deployment.MetricsEndpoint{Port: 9100, Path: "/metrics"},
 		},
-	})
+	}, deployment.ModelFile{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +399,7 @@ func TestCreateOfAModelDeploymentNeedsTheRuntimeVariantAndTheModelFolder(t *test
 		_, err := e.store.Create(e.admin, deployment.CreateInput{
 			ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
 			Name: "web", Revision: rev,
-		})
+		}, deployment.ModelFile{})
 		if !errors.Is(err, errcode.InvalidInput) {
 			t.Fatalf("%s = %v, want InvalidInput", name, err)
 		}

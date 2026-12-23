@@ -164,13 +164,10 @@ func TestAddedRevisionsOfAModelDeploymentTakeTheFile(t *testing.T) {
 
 	// A model deployment that is not migrated asks for the file: the add migrates it first. The
 	// request migrates nothing.
-	legacy, err := e.store.Create(e.admin, deployment.CreateInput{
+	legacy := e.oldModel(t, deployment.CreateInput{
 		ProjectID: m.in.ProjectID, ResourceGroupID: m.in.ResourceGroupID, Name: "legacy",
-		Revision: e.revisionInput(t, image, folder),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+		Revision: deployment.RevisionInput{ImageID: &image},
+	}, folder)
 	got, err := e.store.RevisionFileRequest(e.admin, deployment.AddRevisionInput{DeploymentID: legacy.ID, Revision: e.revisionInput(t, image, folder)})
 	if err != nil || !got.Needed {
 		t.Fatalf("legacy request = %+v, %v", got, err)

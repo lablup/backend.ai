@@ -382,7 +382,7 @@ func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	web, err := e.store.Create(e.admin, plain.Create)
+	web, err := e.store.Create(e.admin, plain.Create, deployment.ModelFile{})
 	if err != nil {
 		t.Fatal(err)
 	}

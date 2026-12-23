@@ -328,3 +328,17 @@ func TestServeModelTakesAnEmptyMountDestinationAsTheDefault(t *testing.T) {
 		t.Errorf("destination = %q, startup = %q, environ = %s", got.Destination, *got.Startup, got.Environ)
 	}
 }
+
+func TestServeModelRefusesAStartupCommandOfTheRequestOverTheDefinedOne(t *testing.T) {
+	startup := "mine"
+	_, err := deployment.ServeModel(errcode.Create, deployment.ModelSources{
+		Startup: &startup, StartupRequested: true, Definitions: definitions(`{"models":[{"service":{"port":8000,"start_command":"theirs"}}]}`),
+	})
+	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "startupCommand") {
+		t.Errorf("ServeModel = %v, want InvalidInput that names startupCommand", err)
+	}
+	got := serve(t, deployment.ModelSources{Startup: &startup, StartupRequested: true, Definitions: definitions(`{"models":[{"service":{"port":8000}}]}`)})
+	if *got.Startup != inFolder(startup) {
+		t.Errorf("startup = %q", *got.Startup)
+	}
+}
