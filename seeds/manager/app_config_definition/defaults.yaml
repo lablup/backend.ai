@@ -4,3 +4,4 @@ items:
   - config_name: userConfig
   - config_name: domainConfig
   - config_name: publicConfigByDomain
+  - config_name: publicConfig

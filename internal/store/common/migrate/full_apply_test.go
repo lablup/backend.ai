@@ -362,7 +362,7 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 	wantCounts(t, db, map[string]int{
 		"users": 6, "projects": 2, "roles": 4, "role user relations": 2, "login sessions": 0, "login history": 3,
 		"audit logs": 3, "error logs": 2, "notification channels": 2, "notification rules": 1,
-		"app config definitions": 5, "app config fragments": 1, "retention policies": 3,
+		"app config definitions": 6, "app config fragments": 1, "retention policies": 3,
 	}, map[string]string{
 		"users":                  `SELECT count(*) FROM public.users`,
 		"projects":               `SELECT count(*) FROM public.projects WHERE name IN ('off', 'gone')`,
@@ -387,7 +387,8 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 	wantText(t, db, "1", `SELECT count(*)::text FROM public.virtual_entities v JOIN public.roles r ON r.id = v.entity_id
 		WHERE v.entity_type = 'role' AND r.name = 'domain_admin-`+uDomain[:8]+`'`)
 	// 0073: the three definitions of the WebUI come after the two of main.
-	wantText(t, db, "domainConfig,limits,publicConfigByDomain,theme,userConfig", `SELECT string_agg(name, ',' ORDER BY name) FROM public.app_config_definitions`)
+	// 0093: publicConfig.
+	wantText(t, db, "domainConfig,limits,publicConfig,publicConfigByDomain,theme,userConfig", `SELECT string_agg(name, ',' ORDER BY name) FROM public.app_config_definitions`)
 	// 0042: the status becomes the state and the flags.
 	wantText(t, db, "ready/true/true,ready/false/true,ready/true/false,deleted/true/true,purging/true/true,purging/true/true",
 		`SELECT string_agg(state || '/' || is_active || '/' || email_verified, ',' ORDER BY username = 'active' DESC, id) FROM public.users`)

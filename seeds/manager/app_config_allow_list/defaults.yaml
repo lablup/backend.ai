@@ -13,3 +13,6 @@ items:
   - config_name: publicConfigByDomain
     scope_type: public
     rank: 100
+  - config_name: publicConfig
+    scope_type: public
+    rank: 100

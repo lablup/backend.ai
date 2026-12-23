@@ -194,8 +194,8 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("second run = %d: %s", code, errOut.String())
 	}
-	if n := strings.Count(out.String(), ": unchanged"); n != 6+3+4+len(mp.categories)+len(mp.presets) || strings.Count(out.String(), ": created") != 0 {
-		t.Fatalf("unchanged lines = %d in %q, want 6 presets, 3 definitions, 4 allow list items and every metric row", n, out.String())
+	if n := strings.Count(out.String(), ": unchanged"); n != 6+4+5+len(mp.categories)+len(mp.presets) || strings.Count(out.String(), ": created") != 0 {
+		t.Fatalf("unchanged lines = %d in %q, want 6 presets, 4 definitions, 5 allow list items and every metric row", n, out.String())
 	}
 	if n := count(`SELECT count(*) FROM metric_presets`); n != len(mp.presets) {
 		t.Fatalf("metric presets = %d, want %d", n, len(mp.presets))
@@ -210,14 +210,14 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if n := count(`SELECT count(*) FROM virtual_entities WHERE entity_type IN ('metric_preset', 'metric_preset_category')`); n != 0 {
 		t.Fatalf("metric preset nodes = %d, want 0", n)
 	}
-	if count(`SELECT count(*) FROM app_config_definitions`) != 3 || count(`SELECT count(*) FROM app_config_allow_list`) != 4 {
-		t.Fatal("want 3 definitions and 4 allow list items")
+	if count(`SELECT count(*) FROM app_config_definitions`) != 4 || count(`SELECT count(*) FROM app_config_allow_list`) != 5 {
+		t.Fatal("want 4 definitions and 5 allow list items")
 	}
 	if n := count(`SELECT count(*) FROM resource_slot_types WHERE slot_name = 'mem' AND number_format_binary`); n != 1 {
 		t.Fatalf("binary mem slot types = %d, want 1", n)
 	}
 	for _, kind := range []string{"app_config_definition", "app_config_allow_list"} {
-		if n := count(`SELECT count(*) FROM virtual_entities WHERE entity_type = '` + kind + `'`); n != map[string]int{"app_config_definition": 3, "app_config_allow_list": 4}[kind] {
+		if n := count(`SELECT count(*) FROM virtual_entities WHERE entity_type = '` + kind + `'`); n != map[string]int{"app_config_definition": 4, "app_config_allow_list": 5}[kind] {
 			t.Fatalf("%s nodes = %d", kind, n)
 		}
 	}
@@ -301,8 +301,8 @@ func TestAppConfigSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(seeds.definitions) != 3 || len(seeds.allowList) != 4 {
-		t.Fatalf("definitions = %d, allow list items = %d, want 3 and 4", len(seeds.definitions), len(seeds.allowList))
+	if len(seeds.definitions) != 4 || len(seeds.allowList) != 5 {
+		t.Fatalf("definitions = %d, allow list items = %d, want 4 and 5", len(seeds.definitions), len(seeds.allowList))
 	}
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "app_config_allow_list"), 0o755); err != nil {
