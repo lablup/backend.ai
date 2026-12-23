@@ -53,6 +53,8 @@ func TestGroupFactTargets(t *testing.T) {
 			group(deployment.DeploymentGroupReady, deployment.DesiredReady, late, waiting), deployment.PhaseFailComponents, []string{"db"}},
 		"a ready group keeps one that was ready": {
 			group(deployment.DeploymentGroupReady, deployment.DesiredReady, wasReady, waiting), deployment.PhaseFailComponents, nil},
+		"a creating group keeps one that was ready": {
+			group(deployment.DeploymentGroupCreating, deployment.DesiredReady, wasReady, waiting), deployment.PhaseFailGroupCreating, nil},
 		"the dependents end first": {
 			group(deployment.DeploymentGroupTerminating, deployment.DesiredTerminated, made, dependent), deployment.PhaseEndComponents, []string{"api"}},
 		"a dependency ends after its dependents": {
@@ -82,6 +84,18 @@ func TestGroupFactDue(t *testing.T) {
 	} {
 		if got := c.group.Due(c.phase); got != c.want {
 			t.Errorf("%s: due = %v", name, got)
+		}
+	}
+}
+
+func TestGroupFactDueIsFalseWithinTheBackoff(t *testing.T) {
+	g := deployment.GroupFact{State: deployment.DeploymentGroupCreating, Desired: deployment.DesiredTerminated}
+	for _, phase := range []string{deployment.PhaseBeginTerminating, deployment.PhaseFinishTerminating, deployment.PhaseFinishGroupCreating,
+		deployment.PhaseFailGroupCreating, deployment.PhaseCreateComponents, deployment.PhaseMarkReady, deployment.PhaseFailComponents,
+		deployment.PhaseEndComponents} {
+		g.BackedOff = true
+		if g.Due(phase) {
+			t.Errorf("%s is due within the backoff", phase)
 		}
 	}
 }
