@@ -187,6 +187,9 @@ func (w tokenPurge) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (d
 }
 
 func (s *Store) deleteToken(ctx context.Context, tx pgx.Tx, id deployment.AccessTokenID) (deployment.AccessToken, error) {
+	if err := s.checkTokenNotOfDeploymentGroup(ctx, tx, id); err != nil {
+		return deployment.AccessToken{}, err
+	}
 	row, err := s.q.DeleteAccessToken(ctx, tx, id.UUID())
 	if err != nil {
 		return deployment.AccessToken{}, db.TranslateError(err, deployment.Type(), errcode.Purge)
