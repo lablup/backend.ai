@@ -296,7 +296,7 @@ async def prepare_vfolder_mounts(
 
     # Reached by the session's project or its owner, shares included; the rest come only
     # through another project the owner joined.
-    session_vfolder_ids = set(
+    project_or_owner_vfolder_ids = set(
         await conn.scalars(
             sa.select(VFolderRow.id).where(
                 VFolderRow.id.in_([row["id"] for row in accessible_vfolders]),
@@ -445,11 +445,13 @@ async def prepare_vfolder_mounts(
         # - The scope search returns only the auto-mounts of the session's project and owner,
         #   and registering one requires its vfolder to be in that project or in the owner's
         #   personal project.
-        is_cross_project = (
-            is_project_vfolder and vfolder["id"] not in session_vfolder_ids and not is_auto_mount
+        is_outside_project_or_owner = (
+            is_project_vfolder
+            and vfolder["id"] not in project_or_owner_vfolder_ids
+            and not is_auto_mount
         )
         is_model_store_vfolder = is_project_vfolder and vfolder["group"] in model_store_project_ids
-        if is_cross_project:
+        if is_outside_project_or_owner:
             if is_model_store_vfolder and vfolder["usage_mode"] == VFolderUsageMode.MODEL:
                 pass  # Allow cross-project MODEL_STORE model vfolders (read-only)
             else:
@@ -505,7 +507,7 @@ async def prepare_vfolder_mounts(
                 if not kernel_path.is_absolute():
                     kernel_path = PurePosixPath("/home/work", kernel_path_raw)
             mount_opts = requested_mount_options.get(requested_key, VFolderMountOptions())
-            if is_cross_project and is_model_store_vfolder:
+            if is_outside_project_or_owner and is_model_store_vfolder:
                 mount_perm = MountPermission.READ_ONLY
             else:
                 match mount_opts.permission:
