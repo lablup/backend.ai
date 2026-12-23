@@ -3594,7 +3594,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The termination of the deployment is requested.
+          description: 'The termination of the deployment is requested, or a model deployment owns it and the name, strategy, strategy settings, revision history limit or deploying timeout is changed: use the model deployment API.'
       summary: Update a deployment. A field left out stays as it is.
       tags:
         - deployments
@@ -4090,7 +4090,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The termination of the deployment is requested.
+          description: The termination of the deployment is requested, a general deployment is given a revision with a model, or a deployment a model deployment owns is given one without. A revision of an owned deployment with ports, health_check or metrics_endpoint answers 400.
       summary: Add a revision to a deployment.
       tags:
         - deployments
