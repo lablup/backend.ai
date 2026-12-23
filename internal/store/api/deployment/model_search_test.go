@@ -3,6 +3,7 @@ package deploymentstore_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -202,11 +203,14 @@ func TestMySearchModelsHasTheDeploymentsTheUserOwns(t *testing.T) {
 	}
 }
 
-// statements counts the queries of a pool.
+// statements counts the queries of a pool, without the savepoint a bulk read opens and releases
+// for each item.
 type statements struct{ n atomic.Int32 }
 
-func (s *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
-	s.n.Add(1)
+func (s *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if !strings.HasPrefix(q.SQL, "savepoint ") && !strings.HasPrefix(q.SQL, "release savepoint ") {
+		s.n.Add(1)
+	}
 	return ctx
 }
 
