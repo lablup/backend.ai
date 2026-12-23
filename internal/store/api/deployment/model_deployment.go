@@ -263,12 +263,16 @@ func (r modelRows) Read(ctx context.Context, tx pgx.Tx, id modeldeployment.Model
 	if len(rows) == 0 {
 		return deployment.ModelDeployment{}, deployment.ModelNotFound(op)
 	}
-	out := deployment.ModelDeployment{ID: rows[0].ID, CreatedAt: rows[0].CreatedAt.Time, DesiredState: deployment.DesiredState(rows[0].DesiredState)}
-	if c := rows[0].CurrentRevisionID; c.Valid {
+	return toModelDeployment(rows[0]), nil
+}
+
+func toModelDeployment(r sqlgen.GetModelDeploymentsRow) deployment.ModelDeployment {
+	out := deployment.ModelDeployment{ID: r.ID, CreatedAt: r.CreatedAt.Time, DesiredState: deployment.DesiredState(r.DesiredState)}
+	if c := r.CurrentRevisionID; c.Valid {
 		id := entity.NewFieldID[deployment.ModelRevisionKind](c.UUID)
 		out.CurrentRevisionID = &id
 	}
-	return out, nil
+	return out
 }
 
 // GetModel returns a model deployment with the READ of it, read from the primary. A read

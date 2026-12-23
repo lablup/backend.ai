@@ -5,6 +5,8 @@
 //
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with deploymentRows, the row interfaces of the table.
+//   - deploymentRows implements standard.BulkRows, so BulkGet reads its rows and their current
+//     revisions in one statement.
 //   - deploymentRows implements standard.Filler, which sets the current revision of each
 //     deployment of a search page.
 //   - currentRevisionId is the current_revision_id of the primary replica group.
@@ -71,6 +73,11 @@
 //   - GetModel, BulkGetModel, SearchModelRevisions and BulkGetModelRevision are the READ of
 //     model deployments. The current model revision of a model deployment is the one the
 //     current deployment revision of the primary replica group was made from.
+//   - A search and an aggregate of model deployments are decided by the READ of model
+//     deployments. A model deployment is in the domain, project or user scope of the deployment
+//     of the same id (a user scope is the deployments the user owns). Its filter, order and
+//     group fields are its own id and creation time, the columns of that deployment, and the
+//     current model revision. A deployment with no model_deployments row is not listed.
 //   - managed_by is written by CreateModel only and is read only. A scoped search
 //     and aggregate show a deployment with no model_deployments row for the READ of deployments
 //     and one with a row for the READ of model deployments in the scope. A global search and

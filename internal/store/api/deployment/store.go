@@ -55,6 +55,10 @@ type Store struct {
 
 	modelRevisionSearch searchOf[deployment.ModelRevision]
 
+	modelSpec     *search.Spec
+	modelSearcher *search.Searcher[deployment.ModelDeployment]
+	modelOrders   search.OrderMap[deployment.OrderField]
+
 	tokenSpec   *search.Spec
 	tokenSearch searchOf[deployment.AccessToken]
 	tokenOrders search.OrderMap[deployment.AccessTokenOrder]
@@ -127,6 +131,9 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	if err := s.initModelRevisions(); err != nil {
+		return nil, err
+	}
+	if err := s.initModels(); err != nil {
 		return nil, err
 	}
 	if err := s.initRevisions(); err != nil {

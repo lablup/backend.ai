@@ -1897,6 +1897,38 @@ type ComplexityRoot struct {
 		Revisions         func(childComplexity int, limit *int, offset *int) int
 	}
 
+	ModelDeploymentAggregate struct {
+		Groups func(childComplexity int) int
+		Total  func(childComplexity int) int
+	}
+
+	ModelDeploymentAggregateGroup struct {
+		Count func(childComplexity int) int
+		Key   func(childComplexity int) int
+	}
+
+	ModelDeploymentAggregateScope struct {
+		DomainID  func(childComplexity int) int
+		ProjectID func(childComplexity int) int
+		UserID    func(childComplexity int) int
+	}
+
+	ModelDeploymentAggregateValues struct {
+		Count func(childComplexity int) int
+	}
+
+	ModelDeploymentGroupKey struct {
+		CreatedAt    func(childComplexity int) int
+		DesiredState func(childComplexity int) int
+		State        func(childComplexity int) int
+		Strategy     func(childComplexity int) int
+	}
+
+	ModelDeploymentPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	ModelMountConfig struct {
 		DefinitionPath   func(childComplexity int) int
 		MountDestination func(childComplexity int) int
@@ -3328,6 +3360,8 @@ type ComplexityRoot struct {
 		AdminMetricPresetCategories              func(childComplexity int, filter *AdminMetricPresetCategoryFilter, orderBy []*MetricPresetCategoryOrderBy, limit *int, offset *int) int
 		AdminMetricPresets                       func(childComplexity int, filter *AdminMetricPresetFilter, orderBy []*MetricPresetOrderBy, limit *int, offset *int) int
 		AdminModelCards                          func(childComplexity int, filter *AdminModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
+		AdminModelDeploymentAggregate            func(childComplexity int, filter *AdminModelDeploymentFilter, groupBy *ModelDeploymentGroupBy, orderBy []*ModelDeploymentAggregateOrderBy, limit *int) int
+		AdminModelDeployments                    func(childComplexity int, filter *AdminModelDeploymentFilter, orderBy []*ModelDeploymentOrderBy, limit *int, offset *int) int
 		AdminNetworks                            func(childComplexity int, filter *AdminNetworkFilter, orderBy []*NetworkOrderBy, limit *int, offset *int) int
 		AdminNotificationChannels                func(childComplexity int, filter *AdminNotificationChannelFilter, orderBy []*NotificationChannelOrderBy, limit *int, offset *int) int
 		AdminNotificationRules                   func(childComplexity int, filter *AdminNotificationRuleFilter, orderBy []*NotificationRuleOrderBy, limit *int, offset *int) int
@@ -3449,6 +3483,7 @@ type ComplexityRoot struct {
 		MyLoginHistories                         func(childComplexity int, filter *ScopedLoginHistoryFilter, orderBy []*LoginHistoryOrderBy, limit *int, offset *int) int
 		MyLoginSessions                          func(childComplexity int, filter *ScopedLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) int
 		MyMetricCharts                           func(childComplexity int, filter *ScopedMetricChartFilter, orderBy []*MetricChartOrderBy, limit *int, offset *int) int
+		MyModelDeployments                       func(childComplexity int, filter *ScopedModelDeploymentFilter, orderBy []*ModelDeploymentOrderBy, limit *int, offset *int) int
 		MyProjects                               func(childComplexity int, filter *ScopedProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) int
 		MyRoleUsers                              func(childComplexity int, filter *ScopedRoleUserFilter, orderBy []*RoleUserOrderBy, limit *int, offset *int) int
 		MySSHKeys                                func(childComplexity int, filter *ScopedSSHKeyFilter, orderBy []*SSHKeyOrderBy, limit *int, offset *int) int
@@ -3521,6 +3556,8 @@ type ComplexityRoot struct {
 		ScopedLoginSessions                      func(childComplexity int, scope LoginSessionScope, filter *ScopedLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) int
 		ScopedMetricCharts                       func(childComplexity int, scope MetricChartScope, filter *ScopedMetricChartFilter, orderBy []*MetricChartOrderBy, limit *int, offset *int) int
 		ScopedModelCards                         func(childComplexity int, scope ModelCardScope, filter *ScopedModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
+		ScopedModelDeploymentAggregates          func(childComplexity int, scope []*ModelDeploymentAggregateScopeInput, filter *ScopedModelDeploymentFilter, groupBy *ModelDeploymentGroupBy, orderBy []*ModelDeploymentAggregateOrderBy, limit *int) int
+		ScopedModelDeployments                   func(childComplexity int, scope ModelDeploymentScope, filter *ScopedModelDeploymentFilter, orderBy []*ModelDeploymentOrderBy, limit *int, offset *int) int
 		ScopedNetworks                           func(childComplexity int, scope NetworkScope, filter *ScopedNetworkFilter, orderBy []*NetworkOrderBy, limit *int, offset *int) int
 		ScopedPermissions                        func(childComplexity int, scope PermissionScope, filter *ScopedPermissionFilter, orderBy []*PermissionOrderBy, limit *int, offset *int) int
 		ScopedProjectFairShares                  func(childComplexity int, scope ProjectFairShareScope, filter *ScopedProjectFairShareFilter, orderBy []*ProjectFairShareOrderBy, limit *int, offset *int) int
@@ -4215,6 +4252,13 @@ type ComplexityRoot struct {
 	}
 
 	ScopedDeploymentAggregate struct {
+		Error  func(childComplexity int) int
+		Groups func(childComplexity int) int
+		Scope  func(childComplexity int) int
+		Total  func(childComplexity int) int
+	}
+
+	ScopedModelDeploymentAggregate struct {
 		Error  func(childComplexity int) int
 		Groups func(childComplexity int) int
 		Scope  func(childComplexity int) int
@@ -12342,6 +12386,96 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ModelDeployment.Revisions(childComplexity, args["limit"].(*int), args["offset"].(*int)), true
+
+	case "ModelDeploymentAggregate.groups":
+		if e.ComplexityRoot.ModelDeploymentAggregate.Groups == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentAggregate.Groups(childComplexity), true
+	case "ModelDeploymentAggregate.total":
+		if e.ComplexityRoot.ModelDeploymentAggregate.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentAggregate.Total(childComplexity), true
+
+	case "ModelDeploymentAggregateGroup.count":
+		if e.ComplexityRoot.ModelDeploymentAggregateGroup.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentAggregateGroup.Count(childComplexity), true
+	case "ModelDeploymentAggregateGroup.key":
+		if e.ComplexityRoot.ModelDeploymentAggregateGroup.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentAggregateGroup.Key(childComplexity), true
+
+	case "ModelDeploymentAggregateScope.domainId":
+		if e.ComplexityRoot.ModelDeploymentAggregateScope.DomainID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentAggregateScope.DomainID(childComplexity), true
+	case "ModelDeploymentAggregateScope.projectId":
+		if e.ComplexityRoot.ModelDeploymentAggregateScope.ProjectID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentAggregateScope.ProjectID(childComplexity), true
+	case "ModelDeploymentAggregateScope.userId":
+		if e.ComplexityRoot.ModelDeploymentAggregateScope.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentAggregateScope.UserID(childComplexity), true
+
+	case "ModelDeploymentAggregateValues.count":
+		if e.ComplexityRoot.ModelDeploymentAggregateValues.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentAggregateValues.Count(childComplexity), true
+
+	case "ModelDeploymentGroupKey.createdAt":
+		if e.ComplexityRoot.ModelDeploymentGroupKey.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentGroupKey.CreatedAt(childComplexity), true
+	case "ModelDeploymentGroupKey.desiredState":
+		if e.ComplexityRoot.ModelDeploymentGroupKey.DesiredState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentGroupKey.DesiredState(childComplexity), true
+	case "ModelDeploymentGroupKey.state":
+		if e.ComplexityRoot.ModelDeploymentGroupKey.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentGroupKey.State(childComplexity), true
+	case "ModelDeploymentGroupKey.strategy":
+		if e.ComplexityRoot.ModelDeploymentGroupKey.Strategy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentGroupKey.Strategy(childComplexity), true
+
+	case "ModelDeploymentPage.items":
+		if e.ComplexityRoot.ModelDeploymentPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentPage.Items(childComplexity), true
+	case "ModelDeploymentPage.totalCount":
+		if e.ComplexityRoot.ModelDeploymentPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelDeploymentPage.TotalCount(childComplexity), true
 
 	case "ModelMountConfig.definitionPath":
 		if e.ComplexityRoot.ModelMountConfig.DefinitionPath == nil {
@@ -20996,6 +21130,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminModelCards(childComplexity, args["filter"].(*AdminModelCardFilter), args["orderBy"].([]*ModelCardOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminModelDeploymentAggregate":
+		if e.ComplexityRoot.Query.AdminModelDeploymentAggregate == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminModelDeploymentAggregate_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminModelDeploymentAggregate(childComplexity, args["filter"].(*AdminModelDeploymentFilter), args["groupBy"].(*ModelDeploymentGroupBy), args["orderBy"].([]*ModelDeploymentAggregateOrderBy), args["limit"].(*int)), true
+	case "Query.adminModelDeployments":
+		if e.ComplexityRoot.Query.AdminModelDeployments == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminModelDeployments_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminModelDeployments(childComplexity, args["filter"].(*AdminModelDeploymentFilter), args["orderBy"].([]*ModelDeploymentOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminNetworks":
 		if e.ComplexityRoot.Query.AdminNetworks == nil {
 			break
@@ -22278,6 +22434,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MyMetricCharts(childComplexity, args["filter"].(*ScopedMetricChartFilter), args["orderBy"].([]*MetricChartOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.myModelDeployments":
+		if e.ComplexityRoot.Query.MyModelDeployments == nil {
+			break
+		}
+
+		args, err := ec.field_Query_myModelDeployments_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MyModelDeployments(childComplexity, args["filter"].(*ScopedModelDeploymentFilter), args["orderBy"].([]*ModelDeploymentOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.myProjects":
 		if e.ComplexityRoot.Query.MyProjects == nil {
 			break
@@ -23030,6 +23197,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ScopedModelCards(childComplexity, args["scope"].(ModelCardScope), args["filter"].(*ScopedModelCardFilter), args["orderBy"].([]*ModelCardOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.scopedModelDeploymentAggregates":
+		if e.ComplexityRoot.Query.ScopedModelDeploymentAggregates == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedModelDeploymentAggregates_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedModelDeploymentAggregates(childComplexity, args["scope"].([]*ModelDeploymentAggregateScopeInput), args["filter"].(*ScopedModelDeploymentFilter), args["groupBy"].(*ModelDeploymentGroupBy), args["orderBy"].([]*ModelDeploymentAggregateOrderBy), args["limit"].(*int)), true
+	case "Query.scopedModelDeployments":
+		if e.ComplexityRoot.Query.ScopedModelDeployments == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedModelDeployments_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedModelDeployments(childComplexity, args["scope"].(ModelDeploymentScope), args["filter"].(*ScopedModelDeploymentFilter), args["orderBy"].([]*ModelDeploymentOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.scopedNetworks":
 		if e.ComplexityRoot.Query.ScopedNetworks == nil {
 			break
@@ -26180,6 +26369,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ScopedDeploymentAggregate.Total(childComplexity), true
+
+	case "ScopedModelDeploymentAggregate.error":
+		if e.ComplexityRoot.ScopedModelDeploymentAggregate.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScopedModelDeploymentAggregate.Error(childComplexity), true
+	case "ScopedModelDeploymentAggregate.groups":
+		if e.ComplexityRoot.ScopedModelDeploymentAggregate.Groups == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScopedModelDeploymentAggregate.Groups(childComplexity), true
+	case "ScopedModelDeploymentAggregate.scope":
+		if e.ComplexityRoot.ScopedModelDeploymentAggregate.Scope == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScopedModelDeploymentAggregate.Scope(childComplexity), true
+	case "ScopedModelDeploymentAggregate.total":
+		if e.ComplexityRoot.ScopedModelDeploymentAggregate.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScopedModelDeploymentAggregate.Total(childComplexity), true
 
 	case "ScopedResourceAllocationAggregate.error":
 		if e.ComplexityRoot.ScopedResourceAllocationAggregate.Error == nil {
@@ -29863,6 +30077,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminMetricPresetCategoryFilter", ec.unmarshalInputAdminMetricPresetCategoryFilter),
 			graphql.NewInputUnmarshaler("AdminMetricPresetFilter", ec.unmarshalInputAdminMetricPresetFilter),
 			graphql.NewInputUnmarshaler("AdminModelCardFilter", ec.unmarshalInputAdminModelCardFilter),
+			graphql.NewInputUnmarshaler("AdminModelDeploymentFilter", ec.unmarshalInputAdminModelDeploymentFilter),
 			graphql.NewInputUnmarshaler("AdminNetworkFilter", ec.unmarshalInputAdminNetworkFilter),
 			graphql.NewInputUnmarshaler("AdminNotificationChannelFilter", ec.unmarshalInputAdminNotificationChannelFilter),
 			graphql.NewInputUnmarshaler("AdminNotificationRuleFilter", ec.unmarshalInputAdminNotificationRuleFilter),
@@ -30217,7 +30432,15 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ModelCardOrderBy", ec.unmarshalInputModelCardOrderBy),
 			graphql.NewInputUnmarshaler("ModelCardResourceRequirementInput", ec.unmarshalInputModelCardResourceRequirementInput),
 			graphql.NewInputUnmarshaler("ModelCardScope", ec.unmarshalInputModelCardScope),
+			graphql.NewInputUnmarshaler("ModelDeploymentAggregateOrderBy", ec.unmarshalInputModelDeploymentAggregateOrderBy),
+			graphql.NewInputUnmarshaler("ModelDeploymentAggregateScopeInput", ec.unmarshalInputModelDeploymentAggregateScopeInput),
+			graphql.NewInputUnmarshaler("ModelDeploymentFilter", ec.unmarshalInputModelDeploymentFilter),
+			graphql.NewInputUnmarshaler("ModelDeploymentGroupBy", ec.unmarshalInputModelDeploymentGroupBy),
+			graphql.NewInputUnmarshaler("ModelDeploymentOrderBy", ec.unmarshalInputModelDeploymentOrderBy),
+			graphql.NewInputUnmarshaler("ModelDeploymentScope", ec.unmarshalInputModelDeploymentScope),
 			graphql.NewInputUnmarshaler("ModelMountConfigInput", ec.unmarshalInputModelMountConfigInput),
+			graphql.NewInputUnmarshaler("ModelRevisionFilter", ec.unmarshalInputModelRevisionFilter),
+			graphql.NewInputUnmarshaler("ModelRevisionRelationFilter", ec.unmarshalInputModelRevisionRelationFilter),
 			graphql.NewInputUnmarshaler("MyHeldPermissionsInput", ec.unmarshalInputMyHeldPermissionsInput),
 			graphql.NewInputUnmarshaler("NetworkFilter", ec.unmarshalInputNetworkFilter),
 			graphql.NewInputUnmarshaler("NetworkOrderBy", ec.unmarshalInputNetworkOrderBy),
@@ -30565,6 +30788,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ScopedLoginSessionFilter", ec.unmarshalInputScopedLoginSessionFilter),
 			graphql.NewInputUnmarshaler("ScopedMetricChartFilter", ec.unmarshalInputScopedMetricChartFilter),
 			graphql.NewInputUnmarshaler("ScopedModelCardFilter", ec.unmarshalInputScopedModelCardFilter),
+			graphql.NewInputUnmarshaler("ScopedModelDeploymentFilter", ec.unmarshalInputScopedModelDeploymentFilter),
 			graphql.NewInputUnmarshaler("ScopedNetworkFilter", ec.unmarshalInputScopedNetworkFilter),
 			graphql.NewInputUnmarshaler("ScopedPermissionFilter", ec.unmarshalInputScopedPermissionFilter),
 			graphql.NewInputUnmarshaler("ScopedProjectFairShareFilter", ec.unmarshalInputScopedProjectFairShareFilter),
@@ -48195,6 +48419,331 @@ input CreateModelDeploymentInput {
 }
 
 """
+Added in 27.01.0. One page of model deployments.
+"""
+type ModelDeploymentPage {
+  """
+  The model deployments of the page.
+  """
+  items: [ModelDeployment!]!
+  """
+  Number of model deployments that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The scopes whose model deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+"""
+input ModelDeploymentScope {
+  """
+  UUIDs of domains. At least one and at most 100, and a domain at most once.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of projects. At least one and at most 100, and a project at most once.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of users. At least one and at most 100, and a user at most once.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Filter on a model revision. The conditions that are set apply together.
+"""
+input ModelRevisionFilter {
+  """
+  UUID of the model folder.
+  """
+  modelVfolderId: UUIDFilter = null
+  """
+  UUID of the runtime variant.
+  """
+  runtimeVariantId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. Condition on the current model revision of a model deployment. The operators that are set apply together. ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` take a filter with at least one condition, and an empty one is rejected as invalid input. A model deployment has at most one current model revision, and none until the worker has deployed one.
+"""
+input ModelRevisionRelationFilter {
+  """
+  The current model revision matches.
+  """
+  some: ModelRevisionFilter = null
+  """
+  The current model revision, if any, matches. A model deployment with none satisfies it; use ` + "`" + `exists` + "`" + ` to ask for one.
+  """
+  every: ModelRevisionFilter = null
+  """
+  No current model revision matches.
+  """
+  none: ModelRevisionFilter = null
+  """
+  ` + "`" + `true` + "`" + ` for a model deployment with a current model revision, ` + "`" + `false` + "`" + ` for one with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a model deployment and of its deployment. The conditions that are set apply together. ` + "`" + `entityId` + "`" + ` and ` + "`" + `createdAt` + "`" + ` are those of the model deployment; the others are those of its deployment.
+"""
+input ModelDeploymentFilter {
+  entityId: UUIDFilter = null
+  """
+  Name of the deployment.
+  """
+  name: StringFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  ownerId: UUIDFilter = null
+  desiredState: DeploymentDesiredStateEnumFilter = null
+  state: DeploymentStateEnumFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  desiredReplicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  url: StringFilter = null
+  """
+  Matches the model deployments whose deployment has a tag satisfying the condition.
+  """
+  tags: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a model deployment: the fields of ` + "`" + `ModelDeploymentFilter` + "`" + `, ` + "`" + `currentRevision` + "`" + `, ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminModelDeploymentFilter {
+  entityId: UUIDFilter = null
+  """
+  Name of the deployment.
+  """
+  name: StringFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  ownerId: UUIDFilter = null
+  desiredState: DeploymentDesiredStateEnumFilter = null
+  state: DeploymentStateEnumFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  desiredReplicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  url: StringFilter = null
+  """
+  Matches the model deployments whose deployment has a tag satisfying the condition.
+  """
+  tags: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  """
+  The model revision of the current revision of the deployment. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `; each of ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` needs at least one condition.
+  """
+  currentRevision: ModelRevisionRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a model deployment: the fields of ` + "`" + `ModelDeploymentFilter` + "`" + `, ` + "`" + `currentRevision` + "`" + `, ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input ScopedModelDeploymentFilter {
+  entityId: UUIDFilter = null
+  """
+  Name of the deployment.
+  """
+  name: StringFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  ownerId: UUIDFilter = null
+  desiredState: DeploymentDesiredStateEnumFilter = null
+  state: DeploymentStateEnumFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  desiredReplicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  url: StringFilter = null
+  """
+  Matches the model deployments whose deployment has a tag satisfying the condition.
+  """
+  tags: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  """
+  The model revision of the current revision of the deployment. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `; each of ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` needs at least one condition.
+  """
+  currentRevision: ModelRevisionRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the model deployment search. Set exactly one field. In a list of these, the list order is the priority. ` + "`" + `createdAt` + "`" + ` is that of the model deployment; the others are those of its deployment.
+"""
+input ModelDeploymentOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State CreatedAt UpdatedAt TerminatedAt,excluded_with=State CreatedAt UpdatedAt TerminatedAt")
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt TerminatedAt,excluded_with=Name CreatedAt UpdatedAt TerminatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State UpdatedAt TerminatedAt,excluded_with=Name State UpdatedAt TerminatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State CreatedAt TerminatedAt,excluded_with=Name State CreatedAt TerminatedAt")
+  terminatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State CreatedAt UpdatedAt,excluded_with=Name State CreatedAt UpdatedAt")
+}
+
+"""
+Added in 27.01.0. The fields the model deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order ` + "`" + `state` + "`" + `, ` + "`" + `desiredState` + "`" + `, ` + "`" + `strategy` + "`" + `, ` + "`" + `createdAt` + "`" + `. ` + "`" + `createdAt` + "`" + ` is that of the model deployment; the others are those of its deployment.
+"""
+input ModelDeploymentGroupBy {
+  state: EnumGroup = null
+  desiredState: EnumGroup = null
+  strategy: StringGroup = null
+  createdAt: DateTimeGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the model deployments aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. ` + "`" + `state` + "`" + `, ` + "`" + `desiredState` + "`" + `, ` + "`" + `strategy` + "`" + `, ` + "`" + `createdAt` + "`" + ` order by the group key (a field that is not in ` + "`" + `groupBy` + "`" + ` is rejected) and ` + "`" + `count` + "`" + ` by the number of rows of a group.
+"""
+input ModelDeploymentAggregateOrderBy @oneOf {
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DesiredState Strategy CreatedAt Count,excluded_with=DesiredState Strategy CreatedAt Count")
+  desiredState: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State Strategy CreatedAt Count,excluded_with=State Strategy CreatedAt Count")
+  strategy: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt Count,excluded_with=State DesiredState CreatedAt Count")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State DesiredState Strategy Count,excluded_with=State DesiredState Strategy Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State DesiredState Strategy CreatedAt,excluded_with=State DesiredState Strategy CreatedAt")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in ` + "`" + `groupBy` + "`" + `. A field that is not in ` + "`" + `groupBy` + "`" + ` and a field whose value is none are both null. A date key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type ModelDeploymentGroupKey {
+  state: DeploymentState
+  desiredState: DeploymentDesiredState
+  strategy: String
+  createdAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the model deployments of the whole result.
+"""
+type ModelDeploymentAggregateValues {
+  """
+  Number of model deployments. It equals the ` + "`" + `totalCount` + "`" + ` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the model deployments aggregate: its key and the values of its rows.
+"""
+type ModelDeploymentAggregateGroup {
+  key: ModelDeploymentGroupKey!
+  """
+  Number of model deployments of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the model deployments aggregate.
+"""
+type ModelDeploymentAggregate {
+  """
+  The values of every row that matches the filter. A ` + "`" + `limit` + "`" + ` cuts the groups and not the total.
+  """
+  total: ModelDeploymentAggregateValues!
+  """
+  The groups, in the order requested. Empty with no ` + "`" + `groupBy` + "`" + `.
+  """
+  groups: [ModelDeploymentAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. One scope of a scoped aggregate. Set exactly one field.
+"""
+input ModelDeploymentAggregateScopeInput @oneOf {
+  """
+  UUID of a domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=ProjectID UserID,excluded_with=ProjectID UserID")
+  """
+  UUID of a project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID UserID,excluded_with=DomainID UserID")
+  """
+  UUID of a user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID ProjectID,excluded_with=DomainID ProjectID")
+}
+
+"""
+Added in 27.01.0. The scope an answer of a scoped aggregate is for. Exactly one field is set.
+"""
+type ModelDeploymentAggregateScope {
+  """
+  UUID of a domain.
+  """
+  domainId: UUID
+  """
+  UUID of a project.
+  """
+  projectId: UUID
+  """
+  UUID of a user.
+  """
+  userId: UUID
+}
+
+"""
+Added in 27.01.0. The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed.
+"""
+type ScopedModelDeploymentAggregate {
+  """
+  The scope.
+  """
+  scope: ModelDeploymentAggregateScope!
+  """
+  Reason the scope could not be answered. ` + "`" + `null` + "`" + ` when it was.
+  """
+  error: String
+  """
+  The values of every row of the scope that matches the filter. ` + "`" + `null` + "`" + ` when ` + "`" + `error` + "`" + ` is set.
+  """
+  total: ModelDeploymentAggregateValues
+  """
+  The groups, in the order requested. Empty with no ` + "`" + `groupBy` + "`" + ` or an ` + "`" + `error` + "`" + `.
+  """
+  groups: [ModelDeploymentAggregateGroup!]!
+}
+
+"""
 Added in 27.01.0. A new model revision of a model deployment. The values are filled and merged as those of the first model revision.
 """
 input AddModelRevisionInput {
@@ -48355,6 +48904,26 @@ extend type Query {
   Added in 27.01.0. Get a model deployment by its UUID.
   """
   modelDeployment(id: UUID!): ModelDeployment
+  """
+  Added in 27.01.0. Search model deployments (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending. A deployment that has not been migrated to a model deployment is not listed.
+  """
+  adminModelDeployments(filter: AdminModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
+  """
+  Added in 27.01.0. Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending. A deployment that has not been migrated to a model deployment is not listed.
+  """
+  scopedModelDeployments(scope: ModelDeploymentScope!, filter: ScopedModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
+  """
+  Added in 27.01.0. Search the model deployments of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending. A deployment that has not been migrated to a model deployment is not listed.
+  """
+  myModelDeployments(filter: ScopedModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
+  """
+  Added in 27.01.0. Aggregate model deployments in total and by group (a superadmin or a monitor, as ` + "`" + `adminModelDeployments` + "`" + `). ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100. A deployment that has not been migrated to a model deployment is not listed.
+  """
+  adminModelDeploymentAggregate(filter: AdminModelDeploymentFilter = null, groupBy: ModelDeploymentGroupBy = null, orderBy: [ModelDeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ModelDeploymentAggregate!
+  """
+  Added in 27.01.0. Aggregate the model deployments of each scope named, as ` + "`" + `scopedModelDeployments` + "`" + `. The answers are in the order of ` + "`" + `scope` + "`" + `, and a scope the caller may not read has an ` + "`" + `error` + "`" + ` and no values. The other arguments are those of ` + "`" + `adminModelDeploymentAggregate` + "`" + `. ` + "`" + `scope` + "`" + ` takes at least one and at most 100 scopes.
+  """
+  scopedModelDeploymentAggregates(scope: [ModelDeploymentAggregateScopeInput!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedModelDeploymentFilter = null, groupBy: ModelDeploymentGroupBy = null, orderBy: [ModelDeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedModelDeploymentAggregate!]!
 }
 
 extend type Mutation {
@@ -69399,6 +69968,70 @@ func (ec *executionContext) childFields_ModelDeployment(ctx context.Context, fie
 	return nil, fmt.Errorf("no field named %q was found under type ModelDeployment", field.Name)
 }
 
+func (ec *executionContext) childFields_ModelDeploymentAggregate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "total":
+		return ec.fieldContext_ModelDeploymentAggregate_total(ctx, field)
+	case "groups":
+		return ec.fieldContext_ModelDeploymentAggregate_groups(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModelDeploymentAggregate", field.Name)
+}
+
+func (ec *executionContext) childFields_ModelDeploymentAggregateGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "key":
+		return ec.fieldContext_ModelDeploymentAggregateGroup_key(ctx, field)
+	case "count":
+		return ec.fieldContext_ModelDeploymentAggregateGroup_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModelDeploymentAggregateGroup", field.Name)
+}
+
+func (ec *executionContext) childFields_ModelDeploymentAggregateScope(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "domainId":
+		return ec.fieldContext_ModelDeploymentAggregateScope_domainId(ctx, field)
+	case "projectId":
+		return ec.fieldContext_ModelDeploymentAggregateScope_projectId(ctx, field)
+	case "userId":
+		return ec.fieldContext_ModelDeploymentAggregateScope_userId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModelDeploymentAggregateScope", field.Name)
+}
+
+func (ec *executionContext) childFields_ModelDeploymentAggregateValues(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "count":
+		return ec.fieldContext_ModelDeploymentAggregateValues_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModelDeploymentAggregateValues", field.Name)
+}
+
+func (ec *executionContext) childFields_ModelDeploymentGroupKey(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "state":
+		return ec.fieldContext_ModelDeploymentGroupKey_state(ctx, field)
+	case "desiredState":
+		return ec.fieldContext_ModelDeploymentGroupKey_desiredState(ctx, field)
+	case "strategy":
+		return ec.fieldContext_ModelDeploymentGroupKey_strategy(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_ModelDeploymentGroupKey_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModelDeploymentGroupKey", field.Name)
+}
+
+func (ec *executionContext) childFields_ModelDeploymentPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_ModelDeploymentPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_ModelDeploymentPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModelDeploymentPage", field.Name)
+}
+
 func (ec *executionContext) childFields_ModelMountConfig(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "vfolderId":
@@ -72537,6 +73170,20 @@ func (ec *executionContext) childFields_ScopedDeploymentAggregate(ctx context.Co
 		return ec.fieldContext_ScopedDeploymentAggregate_groups(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ScopedDeploymentAggregate", field.Name)
+}
+
+func (ec *executionContext) childFields_ScopedModelDeploymentAggregate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "scope":
+		return ec.fieldContext_ScopedModelDeploymentAggregate_scope(ctx, field)
+	case "error":
+		return ec.fieldContext_ScopedModelDeploymentAggregate_error(ctx, field)
+	case "total":
+		return ec.fieldContext_ScopedModelDeploymentAggregate_total(ctx, field)
+	case "groups":
+		return ec.fieldContext_ScopedModelDeploymentAggregate_groups(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ScopedModelDeploymentAggregate", field.Name)
 }
 
 func (ec *executionContext) childFields_ScopedResourceAllocationAggregate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

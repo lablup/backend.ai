@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -47,6 +48,24 @@ func (r deploymentRows) Read(ctx context.Context, tx pgx.Tx, id entity.Deploymen
 		return deployment.Deployment{}, db.TranslateError(err, deployment.Type(), op)
 	}
 	return toDeployment(got), nil
+}
+
+// ReadMany is Read of several rows in one statement, the read of BulkGet.
+func (r deploymentRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []entity.DeploymentID, op errcode.Operation) (map[entity.DeploymentID]deployment.Deployment, error) {
+	list := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		list[i] = id.UUID()
+	}
+	got, err := r.s.q.GetDeployments(ctx, tx, list)
+	if err != nil {
+		return nil, db.TranslateError(err, deployment.Type(), op)
+	}
+	out := make(map[entity.DeploymentID]deployment.Deployment, len(got))
+	for _, row := range got {
+		d := toDeployment(sqlgen.GetDeploymentRow(row))
+		out[d.ID] = d
+	}
+	return out, nil
 }
 
 func (deploymentRows) Updatable(cur deployment.Deployment) error {
