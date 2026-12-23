@@ -28,7 +28,7 @@ type PortlessRevision struct {
 func (r PortlessRevision) NeedsFile() bool { return r.ReadsFiles && !hasDefinition(r.Stored) }
 
 // LayersWithFile returns the definitions of a revision that NeedsFile with the definition of the
-// file, from the lowest priority to the highest.
+// file, from the lowest priority to the highest. A nil file adds no value.
 func (r PortlessRevision) LayersWithFile(file json.RawMessage) []DefinitionLayer {
 	return []DefinitionLayer{{Raw: r.Default}, {Raw: file}, {Raw: r.Override}}
 }
