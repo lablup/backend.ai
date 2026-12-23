@@ -7,11 +7,12 @@
 //	<text> | go run ./tools/doclint check --spec <file> --stdin
 //
 // The checks are frontmatter (knowledge document schema, names, paths, links), bilingual
-// (document pairs), words (words the registry rejects), bep-length (proposal limits) and
-// agents-lines (rule document length). Their criteria are in doclint.yaml and in the glossary
+// (document pairs), words (words the registry rejects), bep-length (proposal limits),
+// agents-lines (rule document length) and guide-chars (characters per line and per file of the
+// guide documents). Their criteria are in doclint.yaml and in the glossary
 // registry. A check runs when the spec has its part: knowledge for frontmatter, pairs for
-// bilingual, words, bep for bep-length and agents for agents-lines. --only with a check whose
-// part is missing is an error.
+// bilingual, words, bep for bep-length, agents for agents-lines and guides for guide-chars.
+// --only with a check whose part is missing is an error.
 //
 // --spec reads the criteria from the file instead of doclint.yaml at the root. The paths of
 // files in it are relative to the file. --stdin checks the words of the standard input as one
@@ -53,6 +54,7 @@ func checks() []check {
 		{"words", "words", func(s *spec.Spec) bool { return s.Words != nil }, runWords},
 		{"bep-length", "bep", func(s *spec.Spec) bool { return s.BEP != nil }, runBEPLength},
 		{"agents-lines", "agents", func(s *spec.Spec) bool { return s.Agents != nil }, runAgentsLines},
+		{"guide-chars", "guides", func(s *spec.Spec) bool { return s.Guides != nil }, runGuideChars},
 	}
 }
 

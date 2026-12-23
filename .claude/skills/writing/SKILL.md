@@ -95,7 +95,8 @@ go run ./tools/doclint check --base origin/v2    # the lines the branch adds
 
 | Key | Meaning |
 |---|---|
-| `documents`, `agents`, `bep`, `knowledge`, `pairs`, `words` | Each part is optional. A check runs when its part is present; `--only` for a missing part is an error. `documents` is required by every check except `--stdin` |
+| `documents`, `agents`, `bep`, `knowledge`, `pairs`, `words`, `guides` | Each part is optional. A check runs when its part is present; `--only` for a missing part is an error. `documents` is required by every check except `--stdin` |
+| `guides` | `paths`, and `max_line_chars` and/or `max_file_chars` in characters. The line limit skips code blocks, and covers the added lines with `--base` or `--staged` |
 | `documents.language` | The language of a document without the translation suffix: `en` (default), `ko`, or `hangul` (a line with a Hangul syllable follows the Korean rules) |
 | `words.registry` | Stands for `rules: [<registry>/rules.yaml]` and `terms: <registry>/terms`. Do not use it with `rules` or `terms` |
 | `words.rules`, `words.terms` | The rule files, read in path order, and the directory of the term files. The same expression in two files is an error; `korean` and `english` are in exactly one file |
