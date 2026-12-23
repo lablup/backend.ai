@@ -779,6 +779,30 @@ class TestAutoMountVFolderResolution:
         "case",
         [
             _SessionMountsCase(
+                name="personal-project",
+                folders=[_Folder(".local", _Project.PERSONAL, VFolderOwnershipType.GROUP)],
+                session_project=_Project.PERSONAL,
+            ),
+        ],
+        ids=lambda case: case.name,
+    )
+    async def test_mounts_the_local_folder_of_a_personal_project_whole(
+        self, resolving_session_mounts: _ResolvingSessionMounts
+    ) -> None:
+        resolving = resolving_session_mounts
+
+        mounts_by_role = await resolving.repository._resolve_vfolder_mounts_by_role(
+            resolving.draft, None
+        )
+
+        (local_mount,) = mounts_by_role["main"]
+        assert local_mount.kernel_path == PurePosixPath("/home/work/.local")
+        assert local_mount.vfsubpath == PurePosixPath(".")
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _SessionMountsCase(
                 name="superadmin-requests-a-folder-of-another-project-it-has-not-joined",
                 folders=[_Folder("data", _Project.NOT_JOINED, VFolderOwnershipType.GROUP)],
                 requested_mounts=[_RequestedMount("data", "/home/work/data")],
