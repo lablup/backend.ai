@@ -4259,6 +4259,185 @@ components:
             - $ref: '#/components/schemas/AgentStatus'
           nullable: true
       type: object
+    AgentMetricLabel:
+      description: A label of a series.
+      properties:
+        key:
+          description: Name of the label.
+          type: string
+        value:
+          description: Value of the label.
+          type: string
+      required:
+        - key
+        - value
+      type: object
+    AgentMetricLabelValues:
+      description: Values of one label of node metrics.
+      properties:
+        values:
+          description: Values of one label of node metrics.
+          items:
+            type: string
+          type: array
+      required:
+        - values
+      type: object
+    AgentMetricLabelValuesInput:
+      description: A list of the values of one label of node metrics over the whole system.
+      properties:
+        data_source_id:
+          description: The default one when left out. An agent scope takes only the one the agent sends to.
+          format: uuid
+          type: string
+        end:
+          description: End of the time the series are read in. Now when left out.
+          format: date-time
+          type: string
+        label:
+          description: 'The label: `gpu`, `UUID`, `modelName`, `device` or `mountpoint`.'
+          maxLength: 64
+          minLength: 1
+          type: string
+        start:
+          description: Start of the time the series are read in. One hour before `end` when left out.
+          format: date-time
+          type: string
+      required:
+        - label
+      type: object
+    AgentMetricNames:
+      description: Metric names of node metrics.
+      properties:
+        names:
+          description: Metric names of node metrics.
+          items:
+            type: string
+          type: array
+      required:
+        - names
+      type: object
+    AgentMetricNamesInput:
+      description: The time and the data source of a list of the metric names of node metrics over the whole system.
+      properties:
+        data_source_id:
+          description: The default one when left out. An agent scope takes only the one the agent sends to.
+          format: uuid
+          type: string
+        end:
+          description: End of the time the series are read in. Now when left out.
+          format: date-time
+          type: string
+        start:
+          description: Start of the time the series are read in. One hour before `end` when left out.
+          format: date-time
+          type: string
+      type: object
+    AgentMetricQueryInput:
+      description: A PromQL query of node metrics. With `time_range` it is a range query, and without it a query at `time`, or now.
+      properties:
+        data_source_id:
+          description: The data source to query. The default one when left out.
+          format: uuid
+          type: string
+        query:
+          description: The PromQL query.
+          minLength: 1
+          type: string
+        time:
+          description: The time of a query at one time.
+          format: date-time
+          type: string
+        time_range:
+          $ref: '#/components/schemas/AgentMetricTimeRangeInput'
+      required:
+        - query
+      type: object
+    AgentMetricResult:
+      description: The result of a query.
+      properties:
+        result:
+          description: The series.
+          items:
+            $ref: '#/components/schemas/AgentMetricSeries'
+          type: array
+        result_type:
+          description: Type of the result.
+          type: string
+        status:
+          description: Status of the query.
+          type: string
+      required:
+        - status
+        - result_type
+        - result
+      type: object
+    AgentMetricScope:
+      description: 'The scope a query of node metrics reads. Set exactly one field: the id of the agent or resource group.'
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        agent_id:
+          description: UUID of an agent.
+          format: uuid
+          type: string
+        resource_group_id:
+          description: UUID of a resource group.
+          format: uuid
+          type: string
+      type: object
+    AgentMetricSeries:
+      description: One series of a result.
+      properties:
+        metric:
+          description: The labels of the series.
+          items:
+            $ref: '#/components/schemas/AgentMetricLabel'
+          type: array
+        values:
+          description: The points of the series.
+          items:
+            $ref: '#/components/schemas/AgentMetricValue'
+          type: array
+      required:
+        - metric
+        - values
+      type: object
+    AgentMetricTimeRangeInput:
+      description: The time range of a range query.
+      properties:
+        end:
+          description: End of the range.
+          format: date-time
+          type: string
+        start:
+          description: Start of the range.
+          format: date-time
+          type: string
+        step:
+          description: Resolution of the query, in the Prometheus duration format, such as `60s`.
+          maxLength: 32
+          minLength: 1
+          type: string
+      required:
+        - start
+        - end
+        - step
+      type: object
+    AgentMetricValue:
+      description: One point of a series.
+      properties:
+        timestamp:
+          description: Unix time of the point.
+          format: double
+          type: number
+        value:
+          description: The value, as text to keep the precision.
+          type: string
+      required:
+        - timestamp
+        - value
+      type: object
     AgentOrderBy:
       description: Order of the agent search. Set exactly one property. In a list of these, the list order is the priority.
       maxProperties: 1
@@ -26643,6 +26822,75 @@ components:
               description: 'The sessions that have a current kernel on the agent. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an agent whose only sessions are unreadable.'
           type: object
       description: 'Filter for the scoped search of an agent: the properties of AgentFilter, the relations, and AND, OR, NOT.'
+    ScopedAgentMetricLabelValuesInput:
+      description: A list of the values of one label of node metrics in one scope.
+      properties:
+        data_source_id:
+          description: The default one when left out. An agent scope takes only the one the agent sends to.
+          format: uuid
+          type: string
+        end:
+          description: End of the time the series are read in. Now when left out.
+          format: date-time
+          type: string
+        label:
+          description: 'The label: `gpu`, `UUID`, `modelName`, `device` or `mountpoint`.'
+          maxLength: 64
+          minLength: 1
+          type: string
+        scope:
+          $ref: '#/components/schemas/AgentMetricScope'
+        start:
+          description: Start of the time the series are read in. One hour before `end` when left out.
+          format: date-time
+          type: string
+      required:
+        - scope
+        - label
+      type: object
+    ScopedAgentMetricNamesInput:
+      description: The time and the data source of a list of the metric names of node metrics in one scope.
+      properties:
+        data_source_id:
+          description: The default one when left out. An agent scope takes only the one the agent sends to.
+          format: uuid
+          type: string
+        end:
+          description: End of the time the series are read in. Now when left out.
+          format: date-time
+          type: string
+        scope:
+          $ref: '#/components/schemas/AgentMetricScope'
+        start:
+          description: Start of the time the series are read in. One hour before `end` when left out.
+          format: date-time
+          type: string
+      required:
+        - scope
+      type: object
+    ScopedAgentMetricQueryInput:
+      description: A PromQL query of node metrics over one scope.
+      properties:
+        data_source_id:
+          description: The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
+          format: uuid
+          type: string
+        query:
+          description: The PromQL query.
+          minLength: 1
+          type: string
+        scope:
+          $ref: '#/components/schemas/AgentMetricScope'
+        time:
+          description: The time of a query at one time.
+          format: date-time
+          type: string
+        time_range:
+          $ref: '#/components/schemas/AgentMetricTimeRangeInput'
+      required:
+        - scope
+        - query
+      type: object
     ScopedAgentResourceAggregate:
       description: The answer of the scoped aggregate of agent resources for one scope. A scope the caller may not read is answered with `error` and no `total`.
       properties:
@@ -28675,6 +28923,52 @@ components:
               description: 'The sessions of the group. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match a session group whose only sessions are unreadable.'
           type: object
       description: 'Filter for the scoped search of a session group: the properties of SessionGroupFilter, the relations, and AND, OR, NOT.'
+    ScopedSessionMetricLabelValuesInput:
+      description: A list of the values of one label of session metrics in one scope.
+      properties:
+        data_source_id:
+          description: The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+          format: uuid
+          type: string
+        end:
+          description: End of the time the series are read in. Now when left out.
+          format: date-time
+          type: string
+        label:
+          description: 'The label: `container_metric_name` or `value_type`.'
+          maxLength: 64
+          minLength: 1
+          type: string
+        scope:
+          $ref: '#/components/schemas/SessionMetricScope'
+        start:
+          description: Start of the time the series are read in. One hour before `end` when left out.
+          format: date-time
+          type: string
+      required:
+        - scope
+        - label
+      type: object
+    ScopedSessionMetricNamesInput:
+      description: The time and the data source of a list of the metric names of session metrics in one scope.
+      properties:
+        data_source_id:
+          description: The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+          format: uuid
+          type: string
+        end:
+          description: End of the time the series are read in. Now when left out.
+          format: date-time
+          type: string
+        scope:
+          $ref: '#/components/schemas/SessionMetricScope'
+        start:
+          description: Start of the time the series are read in. One hour before `end` when left out.
+          format: date-time
+          type: string
+      required:
+        - scope
+      type: object
     ScopedSessionMetricQueryInput:
       description: A PromQL query of session metrics over one scope.
       properties:
@@ -30003,6 +30297,67 @@ components:
       required:
         - key
         - value
+      type: object
+    SessionMetricLabelValues:
+      description: Values of one label of session metrics.
+      properties:
+        values:
+          description: Values of one label of session metrics.
+          items:
+            type: string
+          type: array
+      required:
+        - values
+      type: object
+    SessionMetricLabelValuesInput:
+      description: A list of the values of one label of session metrics over the whole system.
+      properties:
+        data_source_id:
+          description: The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+          format: uuid
+          type: string
+        end:
+          description: End of the time the series are read in. Now when left out.
+          format: date-time
+          type: string
+        label:
+          description: 'The label: `container_metric_name` or `value_type`.'
+          maxLength: 64
+          minLength: 1
+          type: string
+        start:
+          description: Start of the time the series are read in. One hour before `end` when left out.
+          format: date-time
+          type: string
+      required:
+        - label
+      type: object
+    SessionMetricNames:
+      description: Metric names of session metrics.
+      properties:
+        names:
+          description: Metric names of session metrics.
+          items:
+            type: string
+          type: array
+      required:
+        - names
+      type: object
+    SessionMetricNamesInput:
+      description: The time and the data source of a list of the metric names of session metrics over the whole system.
+      properties:
+        data_source_id:
+          description: The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+          format: uuid
+          type: string
+        end:
+          description: End of the time the series are read in. Now when left out.
+          format: date-time
+          type: string
+        start:
+          description: Start of the time the series are read in. One hour before `end` when left out.
+          format: date-time
+          type: string
       type: object
     SessionMetricQueryInput:
       description: A PromQL query of session metrics. With `time_range` it is a range query, and without it a query at `time`, or now.
@@ -36266,6 +36621,336 @@ info:
   version: v2
 openapi: 3.0.3
 paths:
+  /v2/agent-metrics/label-values:
+    post:
+      operationId: adminListAgentMetricLabelValues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMetricLabelValuesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMetricLabelValues'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: List the values of one label of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+      tags:
+        - agent-metrics
+  /v2/agent-metrics/names:
+    post:
+      operationId: adminListAgentMetricNames
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMetricNamesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMetricNames'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: List the metric names of node metrics over the whole system (a superadmin or a monitor), at most 10000.
+      tags:
+        - agent-metrics
+  /v2/agent-metrics/query:
+    post:
+      operationId: adminQueryAgentMetric
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMetricQueryInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMetricResult'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the node metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: Query node metrics with PromQL over the whole system (a superadmin or a monitor).
+      tags:
+        - agent-metrics
+  /v2/agent-metrics/scoped/label-values:
+    post:
+      operationId: scopedListAgentMetricLabelValues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedAgentMetricLabelValuesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMetricLabelValues'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: List the values of one label of node metrics in one scope, at most 10000.
+      tags:
+        - agent-metrics
+  /v2/agent-metrics/scoped/names:
+    post:
+      operationId: scopedListAgentMetricNames
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedAgentMetricNamesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMetricNames'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: List the metric names of node metrics in one scope, at most 10000.
+      tags:
+        - agent-metrics
+  /v2/agent-metrics/scoped/query:
+    post:
+      operationId: scopedQueryAgentMetric
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedAgentMetricQueryInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMetricResult'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the node metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: Query node metrics with PromQL in one scope. The server adds the labels of the scope to every series selector.
+      tags:
+        - agent-metrics
   /v2/agent-resources/aggregate:
     post:
       operationId: adminAggregateAgentResources
@@ -56721,6 +57406,116 @@ paths:
       summary: Search session groups (a superadmin, a monitor or a role with the global read of session groups). A group a replica group owns is included.
       tags:
         - session-groups
+  /v2/session-metrics/label-values:
+    post:
+      operationId: adminListSessionMetricLabelValues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionMetricLabelValuesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionMetricLabelValues'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: List the values of one label of session metrics over the whole system (a superadmin or a monitor), at most 10000.
+      tags:
+        - session-metrics
+  /v2/session-metrics/names:
+    post:
+      operationId: adminListSessionMetricNames
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionMetricNamesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionMetricNames'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: List the metric names of session metrics over the whole system (a superadmin or a monitor), at most 10000.
+      tags:
+        - session-metrics
   /v2/session-metrics/query:
     post:
       operationId: adminQuerySessionMetric
@@ -56774,6 +57569,116 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: No metric data source is usable.
       summary: Query session metrics with PromQL over the whole system (a superadmin or a monitor).
+      tags:
+        - session-metrics
+  /v2/session-metrics/scoped/label-values:
+    post:
+      operationId: scopedListSessionMetricLabelValues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSessionMetricLabelValuesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionMetricLabelValues'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: List the values of one label of session metrics in one scope, at most 10000.
+      tags:
+        - session-metrics
+  /v2/session-metrics/scoped/names:
+    post:
+      operationId: scopedListSessionMetricNames
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSessionMetricNamesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionMetricNames'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the metrics of the scope.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: List the metric names of session metrics in one scope, at most 10000.
       tags:
         - session-metrics
   /v2/session-metrics/scoped/query:

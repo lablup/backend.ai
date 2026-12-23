@@ -1839,6 +1839,92 @@ type AgentGroupKey struct {
 	Architecture    *string      `json:"architecture,omitempty"`
 }
 
+// Added in 27.01.0. A label of a series.
+type AgentMetricLabel struct {
+	// Name of the label.
+	Key string `json:"key"`
+	// Value of the label.
+	Value string `json:"value"`
+}
+
+// Added in 27.01.0. A list of the values of one label of node metrics.
+type AgentMetricLabelValuesInput struct {
+	// The label: `gpu`, `UUID`, `modelName`, `device` or `mountpoint`.
+	Label string `json:"label" validate:"min=1,max=64"`
+	// Start of the time the series are read in. One hour before `end` when left out.
+	Start *time.Time `json:"start,omitempty"`
+	// End of the time the series are read in. Now when left out.
+	End *time.Time `json:"end,omitempty"`
+	// The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
+	DataSourceID *uuid.UUID `json:"dataSourceId,omitempty"`
+}
+
+// Added in 27.01.0. The time and the data source of a list of the metric names of node metrics.
+type AgentMetricNamesInput struct {
+	// Start of the time the series are read in. One hour before `end` when left out.
+	Start *time.Time `json:"start,omitempty"`
+	// End of the time the series are read in. Now when left out.
+	End *time.Time `json:"end,omitempty"`
+	// The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
+	DataSourceID *uuid.UUID `json:"dataSourceId,omitempty"`
+}
+
+// Added in 27.01.0. A PromQL query of node metrics. With `timeRange` it is a range query, and without it a query at `time`, or now.
+type AgentMetricQueryInput struct {
+	// The PromQL query.
+	Query string `json:"query" validate:"min=1"`
+	// The time of a query at one time.
+	Time *time.Time `json:"time,omitempty"`
+	// The time range.
+	TimeRange *AgentMetricTimeRangeInput `json:"timeRange,omitempty"`
+	// The data source to query. The default one when left out. An agent scope takes only the one the agent sends to.
+	DataSourceID *uuid.UUID `json:"dataSourceId,omitempty"`
+}
+
+// Added in 27.01.0. The result of a query.
+type AgentMetricResult struct {
+	// Status of the query.
+	Status string `json:"status"`
+	// Type of the result.
+	ResultType string `json:"resultType"`
+	// The series.
+	Result []*AgentMetricSeries `json:"result"`
+}
+
+// Added in 27.01.0. The scope a query of node metrics reads. Set exactly one field: the id of the agent or resource group.
+type AgentMetricScope struct {
+	// UUID of an agent.
+	AgentID *uuid.UUID `json:"agentId,omitempty" validate:"required_without_all=ResourceGroupID,excluded_with=ResourceGroupID"`
+	// UUID of a resource group.
+	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty" validate:"required_without_all=AgentID,excluded_with=AgentID"`
+}
+
+// Added in 27.01.0. One series of a result.
+type AgentMetricSeries struct {
+	// The labels of the series.
+	Metric []*AgentMetricLabel `json:"metric"`
+	// The points of the series.
+	Values []*AgentMetricValue `json:"values"`
+}
+
+// Added in 27.01.0. The time range of a range query.
+type AgentMetricTimeRangeInput struct {
+	// Start of the range.
+	Start time.Time `json:"start"`
+	// End of the range.
+	End time.Time `json:"end"`
+	// Resolution of the query, in the Prometheus duration format, such as `60s`.
+	Step string `json:"step" validate:"min=1,max=32"`
+}
+
+// Added in 27.01.0. One point of a series.
+type AgentMetricValue struct {
+	// Unix time of the point.
+	Timestamp float64 `json:"timestamp"`
+	// The value, as text to keep the precision.
+	Value string `json:"value"`
+}
+
 // Added in 27.01.0. Order of the agent search. Set exactly one field. In a list of these, the list order is the priority.
 type AgentOrderBy struct {
 	Name           *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt FirstContactAt,excluded_with=CreatedAt FirstContactAt"`
@@ -14753,6 +14839,28 @@ type SessionMetricLabel struct {
 	Key string `json:"key"`
 	// Value of the label.
 	Value string `json:"value"`
+}
+
+// Added in 27.01.0. A list of the values of one label of session metrics.
+type SessionMetricLabelValuesInput struct {
+	// The label: `container_metric_name` or `value_type`.
+	Label string `json:"label" validate:"min=1,max=64"`
+	// Start of the time the series are read in. One hour before `end` when left out.
+	Start *time.Time `json:"start,omitempty"`
+	// End of the time the series are read in. Now when left out.
+	End *time.Time `json:"end,omitempty"`
+	// The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	DataSourceID *uuid.UUID `json:"dataSourceId,omitempty"`
+}
+
+// Added in 27.01.0. The time and the data source of a list of the metric names of session metrics.
+type SessionMetricNamesInput struct {
+	// Start of the time the series are read in. One hour before `end` when left out.
+	Start *time.Time `json:"start,omitempty"`
+	// End of the time the series are read in. Now when left out.
+	End *time.Time `json:"end,omitempty"`
+	// The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	DataSourceID *uuid.UUID `json:"dataSourceId,omitempty"`
 }
 
 // Added in 27.01.0. A PromQL query of session metrics. With `timeRange` it is a range query, and without it a query at `time`, or now.

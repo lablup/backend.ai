@@ -692,16 +692,16 @@ sql:
   - {<<: *store, queries: internal/store/api/schedulingprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/schedulingprofile/internal/sqlgen}}}
   # sessiongroup
   - {<<: *store, queries: internal/store/api/sessiongroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiongroup/internal/sqlgen}}}
-  # sessionmetric
+  # metricquery
   # Written without the aliases of the first entry: each use of &go counts toward the alias limit
   # of the yaml parser of sqlc, which one more would pass. It lists the columns its queries read.
   - engine: postgresql
     schema: migrations
-    queries: internal/store/api/sessionmetric/queries.sql
+    queries: internal/store/api/metricquery/queries.sql
     gen:
       go:
         package: sqlgen
-        out: internal/store/api/sessionmetric/internal/sqlgen
+        out: internal/store/api/metricquery/internal/sqlgen
         sql_package: pgx/v5
         emit_methods_with_db_argument: true
         emit_empty_slices: true
