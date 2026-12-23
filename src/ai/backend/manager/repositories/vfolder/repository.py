@@ -2181,7 +2181,7 @@ class VfolderRepository:
         user_email: str,
     ) -> None:
         """
-        Change ownership of a user vfolder to another user.
+        Change ownership of a personal vfolder to another user.
         Validates user exists with allowed host access, updates owner,
         and removes related invitations/permissions for the new owner.
         """
@@ -2217,22 +2217,34 @@ class VfolderRepository:
                 user_uuid=user_info.uuid,
             )
 
-        # Step 2: Check vfolder host is accessible by new owner and get old owner
+        # Step 2: Check vfolder host is accessible by new owner and get old owner.
+        # A project folder of a personal project names no user, so its owner is the project's.
         async with self._db.begin_readonly_session() as session:
             conn = await session.connection()
             db_query = (
                 sa
-                .select(vfolders.c.host, vfolders.c.user)
+                .select(
+                    vfolders.c.host,
+                    sa.func.coalesce(vfolders.c.user, ProjectRow.creator_id).label("owner"),
+                )
                 .select_from(vfolders)
+                .outerjoin(
+                    ProjectRow,
+                    (ProjectRow.id == vfolders.c.group) & (ProjectRow.type == ProjectType.PERSONAL),
+                )
                 .where(
                     (vfolders.c.id == vfolder_id)
-                    & (vfolders.c.ownership_type == VFolderOwnershipType.USER)
+                    & (
+                        (vfolders.c.ownership_type == VFolderOwnershipType.USER)
+                        | ProjectRow.id.is_not(None)
+                    )
                 )
             )
             row = (await conn.execute(db_query)).first()
-            folder_host = row.host if row else None
-            old_owner_uuid = row.user if row else None
-        if folder_host not in allowed_hosts_by_user:
+        if row is None:
+            raise VFolderNotFound(f"No personal vfolder has the id '{vfolder_id}'.")
+        old_owner_uuid = row.owner
+        if row.host not in allowed_hosts_by_user:
             raise VFolderOperationFailed(
                 "User to migrate vfolder needs an access to the storage host."
             )
@@ -2248,10 +2260,7 @@ class VfolderRepository:
                     sa
                     .update(vfolders)
                     .values(user=user_info.uuid, group=new_owner_project)
-                    .where(
-                        (vfolders.c.id == vfolder_id)
-                        & (vfolders.c.ownership_type == VFolderOwnershipType.USER)
-                    )
+                    .where(vfolders.c.id == vfolder_id)
                 )
                 await conn.execute(update_query)
 
