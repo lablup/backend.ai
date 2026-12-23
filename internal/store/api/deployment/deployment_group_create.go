@@ -329,7 +329,7 @@ func (r deploymentGroupFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline
 		if c.Kind != deployment.ComponentModelDeployment {
 			continue
 		}
-		req, err := r.create.s.modelFileOf(ctx, tx, c.Create.Revision)
+		req, err := r.create.s.modelFileOf(ctx, tx, errcode.Create, c.Create.Revision)
 		if err != nil {
 			return nil, err
 		}

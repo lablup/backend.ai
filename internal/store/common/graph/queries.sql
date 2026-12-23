@@ -165,3 +165,50 @@ JOIN scope_bindings AS sb ON sb.virtual_entity_id = em.virtual_entity_id
 JOIN virtual_entities AS governor ON governor.id = sb.scope_entity_id
 WHERE governor.entity_type = @scope_type AND governor.entity_id = @scope_id
   AND member.entity_type = @member_type AND member.entity_id = ANY(@member_ids::uuid[]);
+
+-- name: MoveGraphShareMemberships :exec
+UPDATE entity_memberships SET virtual_entity_id = @to_node_id::uuid
+WHERE virtual_entity_id = @from_node_id::uuid AND member_entity_id IN (
+    SELECT id FROM virtual_entities WHERE entity_type = @share_type);
+
+-- name: MoveGraphShareBindings :exec
+UPDATE scope_bindings SET scope_entity_id = @to_node_id::uuid
+WHERE scope_entity_id = @from_node_id::uuid AND virtual_entity_id IN (
+    SELECT id FROM virtual_entities WHERE entity_type = @share_type);
+
+-- name: DeleteGraphLends :exec
+DELETE FROM entity_memberships WHERE member_entity_id = @node_id::uuid AND capped;
+
+-- name: MirrorGraphMemberships :exec
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped, source_auth_provider_id)
+SELECT m.virtual_entity_id, @to_node_id::uuid, m.capped, m.source_auth_provider_id
+FROM entity_memberships m
+WHERE m.member_entity_id = @from_node_id::uuid AND m.virtual_entity_id <> @from_node_id::uuid
+ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
+
+-- name: MirrorGraphCaps :exec
+INSERT INTO entity_membership_caps (membership_id, permission, all_fields)
+SELECT t.id, c.permission, c.all_fields
+FROM entity_memberships s
+JOIN entity_memberships t ON t.virtual_entity_id = s.virtual_entity_id AND t.member_entity_id = @to_node_id::uuid
+JOIN entity_membership_caps c ON c.membership_id = s.id
+WHERE s.member_entity_id = @from_node_id::uuid AND s.virtual_entity_id <> @from_node_id::uuid
+ON CONFLICT (membership_id, permission) DO NOTHING;
+
+-- name: MirrorGraphCapFields :exec
+INSERT INTO entity_membership_fields (cap_id, path)
+SELECT tc.id, f.path
+FROM entity_memberships s
+JOIN entity_memberships t ON t.virtual_entity_id = s.virtual_entity_id AND t.member_entity_id = @to_node_id::uuid
+JOIN entity_membership_caps c ON c.membership_id = s.id
+JOIN entity_membership_caps tc ON tc.membership_id = t.id AND tc.permission = c.permission
+JOIN entity_membership_fields f ON f.cap_id = c.id
+WHERE s.member_entity_id = @from_node_id::uuid AND s.virtual_entity_id <> @from_node_id::uuid
+ON CONFLICT (cap_id, path) DO NOTHING;
+
+-- name: MirrorGraphBindings :exec
+INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+SELECT @to_node_id::uuid, b.scope_entity_id, b.permission_cap
+FROM scope_bindings b
+WHERE b.virtual_entity_id = @from_node_id::uuid AND b.scope_entity_id <> @from_node_id::uuid
+ON CONFLICT (virtual_entity_id, scope_entity_id) DO NOTHING;

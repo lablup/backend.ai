@@ -6,7 +6,7 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with deploymentRows, the row interfaces of the table.
 //   - deploymentRows implements standard.BulkRows, so BulkGet reads its rows and their current
-//     revisions in one statement.
+//     revisions in one statement. modelRows implements it for BulkGetModel.
 //   - deploymentRows implements standard.Filler, which sets the current revision of each
 //     deployment of a search page.
 //   - currentRevisionId is the current_revision_id of the primary replica group.
@@ -67,9 +67,17 @@
 //     its name, strategy, strategy settings, revision history limit and deploying timeout
 //     (deployment.CheckOwnedUpdate) and a revision that names no model; a revision that names
 //     one adds a model revision. Its activation and termination are the same as those of the
-//     model deployment. A general deployment refuses a revision that names a model, unless one
-//     of its revisions has a model column (runtime variant, model folder or model definition):
-//     that is a model deployment that is not migrated, and it behaves as before.
+//     model deployment. A general deployment refuses a revision that names a model.
+//   - A model deployment that is not migrated is a deployment with no owner that has a revision
+//     with a model column (runtime variant, model folder or model definition). AddRevision of a
+//     revision that names a model, ActivateRevision, Terminate and PartialBulkTerminate migrate
+//     it first in their transaction (internal/store/common/modelmigration) and then run as for a
+//     deployment a model deployment owns, so a failure leaves it as it was. The gate decides
+//     before the migration, with the permissions of the deployment; the migration gives the
+//     model deployment the same ones, and a role has the same bits of both (migration 0090). A
+//     request the gate refuses migrates nothing. RevisionFileRequest asks for the model
+//     definition file of such a deployment as for an owned one. Every other write and every read
+//     leave it as it is until the worker job migrates it (internal/worker/modelmigration).
 //   - GetModel, BulkGetModel, SearchModelRevisions and BulkGetModelRevision are the READ of
 //     model deployments. The current model revision of a model deployment is the one the
 //     current deployment revision of the primary replica group was made from.

@@ -73,7 +73,7 @@ func (w terminateWrite) Requirement() rbac.Requirement {
 }
 
 func (w terminateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (terminated, error) {
-	return w.s.terminate(ctx, tx, w.id, w.force)
+	return w.s.migrateAndTerminate(ctx, tx, w.id, w.force)
 }
 
 type bulkTerminateWrite struct {
@@ -93,7 +93,7 @@ func (bulkTerminateWrite) Targets(id entity.DeploymentID) []entity.RuntimeID {
 }
 
 func (w bulkTerminateWrite) Write(ctx context.Context, tx pgx.Tx, id entity.DeploymentID) (terminated, error) {
-	return w.s.terminate(ctx, tx, id, w.force)
+	return w.s.migrateAndTerminate(ctx, tx, id, w.force)
 }
 
 // terminate writes the request in the transaction. A deployment whose termination is already

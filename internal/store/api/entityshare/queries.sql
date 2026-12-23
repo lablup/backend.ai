@@ -58,6 +58,10 @@ SELECT type FROM projects WHERE id = @id;
 -- name: SelectPersonalProject :one
 SELECT id FROM projects WHERE creator_id = @user_id AND type = 'personal';
 
+-- name: LockSharedDeployment :many
+-- A migration of the deployment moves its shares under the FOR UPDATE of this row.
+SELECT id FROM deployments WHERE id = @id FOR SHARE;
+
 -- name: SelectModelDeploymentExists :one
 SELECT EXISTS (SELECT 1 FROM model_deployments WHERE id = @id);
 

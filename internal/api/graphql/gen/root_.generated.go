@@ -40223,7 +40223,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A general deployment answers a conflict to a revision with a model, except one that is not migrated and already has a revision with a model. A revision of a deployment a model deployment owns adds a model revision: it answers a conflict without a model, and invalid input with ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + ` or ` + "`" + `metricsEndpoint` + "`" + `; it reads the model definition file of the model folder as ` + "`" + `createModelDeployment` + "`" + ` does, with the same errors.
+  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A general deployment answers a conflict to a revision with a model. A model deployment that is not migrated yet (it has a revision with a model and no owner) is migrated first and then takes the revision as one a model deployment owns. A revision of a deployment a model deployment owns adds a model revision: it answers a conflict without a model, and invalid input with ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + ` or ` + "`" + `metricsEndpoint` + "`" + `; it reads the model definition file of the model folder as ` + "`" + `createModelDeployment` + "`" + ` does, with the same errors.
   """
   addDeploymentRevision(deploymentId: UUID!, input: AddDeploymentRevisionInput!): DeploymentRevision!
 }
@@ -48311,7 +48311,7 @@ type ModelRevisionPage {
 }
 
 """
-Added in 27.01.0. The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset and ` + "`" + `modelDefinition` + "`" + `, merged in that order.
+Added in 27.01.0. The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and ` + "`" + `modelDefinition` + "`" + `, merged in that order.
 """
 input InitialModelRevisionInput {
   """

@@ -3550,7 +3550,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: 'The termination of the deployment is requested, a general deployment is given a revision with a model (one that is not migrated and already has a revision with a model is the exception), or a deployment a model deployment owns is given one without. A revision of an owned deployment with ports, health_check or metrics_endpoint answers 400. A revision of an owned deployment answers 409 too when the runtime variant or the revision preset changed while the request was read.'
+          description: 'The termination of the deployment is requested, a general deployment is given a revision with a model, or a deployment a model deployment owns is given one without. A model deployment that is not migrated yet is migrated first and then answers as an owned one. A revision of an owned deployment with ports, health_check or metrics_endpoint answers 400. A revision of an owned deployment answers 409 too when the runtime variant or the revision preset changed while the request was read.'
         '503':
           content:
             'application/problem+json':

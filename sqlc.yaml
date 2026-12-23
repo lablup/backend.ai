@@ -383,6 +383,12 @@ sql:
         <<: *go
         out: internal/store/api/audit/internal/sqlgen
   - <<: *store
+    queries: internal/store/common/modelmigration/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/modelmigration/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/history/queries.sql
     gen:
       go:

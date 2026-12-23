@@ -141,7 +141,7 @@ type ModelRevisionPage {
 }
 
 """
-Added in 27.01.0. The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset and `modelDefinition`, merged in that order.
+Added in 27.01.0. The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `modelDefinition`, merged in that order.
 """
 input InitialModelRevisionInput {
   """

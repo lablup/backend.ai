@@ -92,6 +92,9 @@ func TestAModelRevisionWithNoPortYetIsOpenedAndActivated(t *testing.T) {
 	id := e.insert(t, fixture{name: "web"})
 	current := e.revision(t, id, 1)
 	next := e.revision(t, id, 2)
+	// A revision of main names a runtime variant; the activation migrates the deployment.
+	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = $2 WHERE deployment_id = $1`, id.UUID(), e.variant)
+	e.provisionIn(t, id.Runtime(), entity.NewID[entity.ProjectKind](e.project).Runtime())
 	group := e.replicaGroup(t, id, current)
 	e.exec(t, `UPDATE deployments SET primary_replica_group_id = $2, target_revision_id = $3 WHERE id = $1`, id.UUID(), group, current)
 	if _, err := e.store.Update(e.admin, id, deployment.UpdateInput{OpenToPublic: patch.Set(true)}); err != nil {

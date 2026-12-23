@@ -179,11 +179,11 @@ func (e *env) insert(t *testing.T, f fixture) entity.DeploymentID {
 	return entity.NewID[entity.DeploymentKind](id)
 }
 
-// revision adds a revision of a deployment.
+// revision adds a revision of a deployment that names no model.
 func (e *env) revision(t *testing.T, deploymentID entity.DeploymentID, number int) uuid.UUID {
 	t.Helper()
-	return e.scan(t, `INSERT INTO deployment_revisions (deployment_id, revision_number, runtime_variant_id, termination_grace_period)
-		VALUES ($1, $2, $3, 0) RETURNING id`, deploymentID.UUID(), number, e.variant)
+	return e.scan(t, `INSERT INTO deployment_revisions (deployment_id, revision_number, termination_grace_period)
+		VALUES ($1, $2, 0) RETURNING id`, deploymentID.UUID(), number)
 }
 
 // replicaGroup adds a replica group of a deployment with a current revision and a session

@@ -381,29 +381,29 @@ func (w addRevisionWrite) References() []rbac.Requirement {
 }
 
 func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (addedRevision, error) {
-	typ, op, s := deployment.Type(), errcode.Update, w.s
+	op, s := errcode.Update, w.s
 	cur, err := s.lockForRevision(ctx, tx, w.in.DeploymentID)
 	if err != nil {
 		return addedRevision{}, err
 	}
-	// A deployment a model deployment owns takes a model revision only. A general one takes a
-	// model only while it is a model deployment that is not migrated: it has a revision with a
-	// model column.
+	// A deployment a model deployment owns takes a model revision only. A model deployment that
+	// is not migrated is migrated first, and then takes it as one a model deployment owns. A
+	// general deployment takes no model.
 	owned, namesModel := cur.ManagedBy.Valid, w.in.Revision.NamesModel()
+	if !owned && namesModel {
+		if owned, err = s.migrateModel(ctx, tx, w.in.DeploymentID); err != nil {
+			return addedRevision{}, err
+		}
+		if !owned {
+			return addedRevision{}, deployment.Conflict(op, "a general deployment takes no model: create a model deployment")
+		}
+	}
 	switch {
 	case owned && !namesModel:
 		return addedRevision{}, deployment.Conflict(op, "the deployment belongs to a model deployment: a revision of it names a model")
 	case owned:
 		if err := w.in.Revision.ValidateModelRevision(op); err != nil {
 			return addedRevision{}, err
-		}
-	case namesModel:
-		legacy, err := s.q.HasModelColumnRevision(ctx, tx, w.in.DeploymentID)
-		if err != nil {
-			return addedRevision{}, db.TranslateError(err, typ, op)
-		}
-		if !legacy {
-			return addedRevision{}, deployment.Conflict(op, "a general deployment takes no model: create a model deployment")
 		}
 	}
 	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, model: owned, file: w.file})

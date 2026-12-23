@@ -377,7 +377,7 @@ type CreateModelDeploymentInput struct {
 	// AgentIds UUIDs of the agents to link. They have to be in the resource group.
 	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty" validate:"omitnil,unique"`
 
-	// InitialRevision The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset and `model_definition`, merged in that order.
+	// InitialRevision The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.
 	InitialRevision *InitialModelRevisionInput `json:"initial_revision" validate:"required"`
 
 	// Name Name. 1 to 256 characters, not only spaces.
@@ -540,7 +540,7 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
-// InitialModelRevisionInput The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset and `model_definition`, merged in that order.
+// InitialModelRevisionInput The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.
 type InitialModelRevisionInput struct {
 	// ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
 	ClusterMode *ClusterMode `json:"cluster_mode,omitempty"`

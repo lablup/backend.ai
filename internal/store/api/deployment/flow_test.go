@@ -141,9 +141,9 @@ func TestAddRevisionPrunesPastTheHistoryLimit(t *testing.T) {
 	id := e.insert(t, fixture{name: "web"})
 	first := e.revision(t, id, 1)
 	e.exec(t, `UPDATE deployments SET target_revision_id = $2, revision_history_limit = 2 WHERE id = $1`, id.UUID(), first)
-	image, folder := e.image(t), e.modelFolder(t)
+	image := e.image(t)
 	for range 3 {
-		if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: e.revisionInput(t, image, folder)}, noFile()); err != nil {
+		if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: deployment.RevisionInput{ImageID: &image}}, noFile()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -326,16 +326,14 @@ func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {
 // message.
 func TestAddRevisionChecksTheResourceOptionsMergedWithThePreset(t *testing.T) {
 	e := newEnv(t)
-	id := e.insert(t, fixture{name: "web"})
-	first := e.revision(t, id, 1)
-	e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, id.UUID(), first)
+	m := e.unmigratedModel(t)
 	image, folder := e.image(t), e.modelFolder(t)
 	preset := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts)
 		VALUES ($1, 'old', 1, $2, '{"swap": "1g"}') RETURNING id`, e.variant, image.UUID())
 	in := e.revisionInput(t, image, folder)
 	presetID := entity.NewID[entity.DeploymentPresetKind](preset)
 	in.PresetID = &presetID
-	_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: in}, noFile())
+	_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: m.dep, Revision: in}, noFile())
 	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "swap") {
 		t.Fatalf("AddRevision = %v, want InvalidInput that names swap", err)
 	}

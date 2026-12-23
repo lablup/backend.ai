@@ -187,5 +187,5 @@ func (r componentFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	if c.Kind != deployment.ComponentModelDeployment {
 		return deployment.ModelFileRequest{}, nil
 	}
-	return r.add.s.modelFileOf(ctx, tx, c.Create.Revision)
+	return r.add.s.modelFileOf(ctx, tx, errcode.Update, c.Create.Revision)
 }

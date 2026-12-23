@@ -162,7 +162,8 @@ func TestAddedRevisionsOfAModelDeploymentTakeTheFile(t *testing.T) {
 		t.Fatalf("owned revision = %v, %v", rev.Ports, err)
 	}
 
-	// A model deployment that is not migrated reads no file.
+	// A model deployment that is not migrated asks for the file: the add migrates it first. The
+	// request migrates nothing.
 	legacy, err := e.store.Create(e.admin, deployment.CreateInput{
 		ProjectID: m.in.ProjectID, ResourceGroupID: m.in.ResourceGroupID, Name: "legacy",
 		Revision: e.revisionInput(t, image, folder),
@@ -171,7 +172,8 @@ func TestAddedRevisionsOfAModelDeploymentTakeTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := e.store.RevisionFileRequest(e.admin, deployment.AddRevisionInput{DeploymentID: legacy.ID, Revision: e.revisionInput(t, image, folder)})
-	if err != nil || got.Needed {
+	if err != nil || !got.Needed {
 		t.Fatalf("legacy request = %+v, %v", got, err)
 	}
+	e.wantMigrated(t, legacy.ID, false)
 }

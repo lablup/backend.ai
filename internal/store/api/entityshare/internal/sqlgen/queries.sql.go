@@ -266,6 +266,31 @@ func (q *Queries) LockOwnEdge(ctx context.Context, db DBTX, arg LockOwnEdgeParam
 	return items, nil
 }
 
+const lockSharedDeployment = `-- name: LockSharedDeployment :many
+SELECT id FROM deployments WHERE id = $1 FOR SHARE
+`
+
+// A migration of the deployment moves its shares under the FOR UPDATE of this row.
+func (q *Queries) LockSharedDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, lockSharedDeployment, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const replaceEntityShareOffer = `-- name: ReplaceEntityShareOffer :one
 UPDATE entity_shares
 SET sharer_user_id = $1, permission_cap = $2,

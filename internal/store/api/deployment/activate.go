@@ -49,6 +49,9 @@ func (w activateWrite) Requirement() rbac.Requirement {
 }
 
 func (w activateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (activated, error) {
+	if _, err := w.s.migrateModel(ctx, tx, w.in.DeploymentID); err != nil {
+		return activated{}, err
+	}
 	return w.s.activate(ctx, tx, w.in)
 }
 
