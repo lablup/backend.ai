@@ -35,7 +35,7 @@ func (f *fakeModels) GetModel(context.Context, modeldeployment.ModelDeploymentID
 	return f.model, nil
 }
 
-func (f *fakeModels) SearchModelRevisions(context.Context, modeldeployment.ModelDeploymentID, query.Page) (query.Result[deployment.ModelRevision], error) {
+func (f *fakeModels) SearchModelRevisions(context.Context, modeldeployment.ModelDeploymentID, query.Page, query.Skip) (query.Result[deployment.ModelRevision], error) {
 	revision := deployment.ModelRevision{ModelDeploymentID: f.model.ID, RevisionNumber: 1}
 	return query.Result[deployment.ModelRevision]{Items: []deployment.ModelRevision{revision}, Total: 1}, nil
 }

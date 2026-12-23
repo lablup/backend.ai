@@ -60,7 +60,7 @@ func TestCreateModelWritesTheModelRevisionAndTheDeploymentRevision(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := "serve /models --max-len 10"
+	command := "cd /models && {\nserve /models --max-len 10\n}"
 	if rev.StartupCommand == nil || *rev.StartupCommand != command || rev.BootstrapScript == nil || *rev.BootstrapScript != "mkdir -p -- /tmp/x" {
 		t.Fatalf("command = %v, bootstrap = %v", rev.StartupCommand, rev.BootstrapScript)
 	}
@@ -80,7 +80,7 @@ func TestCreateModelWritesTheModelRevisionAndTheDeploymentRevision(t *testing.T)
 		t.Fatalf("environ = %q, %v", environ, err)
 	}
 
-	page, err := e.store.SearchModelRevisions(e.admin, got.ID, query.Page{})
+	page, err := e.store.SearchModelRevisions(e.admin, got.ID, query.Page{}, query.Skip{})
 	if err != nil || page.Total != 1 || len(page.Items) != 1 {
 		t.Fatalf("revisions = %+v, %v", page, err)
 	}
@@ -89,7 +89,7 @@ func TestCreateModelWritesTheModelRevisionAndTheDeploymentRevision(t *testing.T)
 		t.Fatalf("model revision = %+v", m)
 	}
 	if m.RuntimeVariantID == nil || m.ModelMount.Destination != "/models" || len(m.PresetValues) != 2 || string(m.Environ) != `{"A": "1"}` || m.ModelDefinitionOverride != nil {
-		t.Fatalf("model revision keeps the inputs: %+v environ %s", m, m.Environ)
+		t.Fatalf("model revision keeps the values: %+v environ %s", m, m.Environ)
 	}
 	bulk, err := e.store.BulkGetModelRevision(e.admin, []deployment.ModelRevisionID{m.ID, entity.NewFieldID[deployment.ModelRevisionKind](uuid.Must(uuid.NewV7()))})
 	if err != nil || len(bulk.Successes) != 1 || len(bulk.Failed) != 1 {
@@ -166,7 +166,7 @@ func TestModelDeploymentPermissions(t *testing.T) {
 	}
 
 	id := entity.NewID[entity.DeploymentKind](got.ID.UUID())
-	page, err := e.store.SearchModelRevisions(e.admin, got.ID, query.Page{})
+	page, err := e.store.SearchModelRevisions(e.admin, got.ID, query.Page{}, query.Skip{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestModelDeploymentPermissions(t *testing.T) {
 	wantKind(t, err, errcode.Forbidden)
 	_, err = e.store.Get(other, id)
 	wantKind(t, err, errcode.Forbidden)
-	_, err = e.store.SearchModelRevisions(other, got.ID, query.Page{})
+	_, err = e.store.SearchModelRevisions(other, got.ID, query.Page{}, query.Skip{})
 	wantKind(t, err, errcode.Forbidden)
 	if res, err := e.store.BulkGetModelRevision(other, revisions); err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 {
 		t.Fatalf("model revisions = %+v, %v", res, err)
@@ -212,5 +212,34 @@ func TestCreateModelIsOneTransaction(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM virtual_entities`); n != nodes || e.wake.n.Load() != 0 {
 		t.Errorf("graph nodes = %d, want %d; notifications = %d", n, nodes, e.wake.n.Load())
+	}
+}
+
+// The model revision keeps what the revision preset filled, so a purge of the preset takes
+// nothing of it.
+func TestCreateModelKeepsTheValuesOfThePreset(t *testing.T) {
+	e := newEnv(t)
+	in := e.modelInput(t)
+	mode := e.preset(t, "env", "MODE")
+	preset := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts, model_definition)
+		VALUES ($1, 'kept', 1, $2, '{}', '{"models":[{"service":{"port":8001}}]}') RETURNING id`, e.variant, in.Revision.ImageID.UUID())
+	e.exec(t, `INSERT INTO deployment_revision_preset_values (deployment_revision_preset_id, runtime_variant_preset_id, value) VALUES ($1, $2, 'fast')`, preset, mode.UUID())
+	id := entity.NewID[entity.DeploymentPresetKind](preset)
+	in.Revision = deployment.RevisionInput{PresetID: &id, ModelMount: in.Revision.ModelMount}
+	got, err := e.store.CreateModel(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `DELETE FROM deployment_revision_presets WHERE id = $1`, preset)
+	page, err := e.store.SearchModelRevisions(e.admin, got.ID, query.Page{}, query.Skip{})
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("revisions = %+v, %v", page, err)
+	}
+	m := page.Items[0]
+	if m.RevisionPresetID != nil || m.RuntimeVariantID == nil || m.RuntimeVariantID.UUID() != e.variant || m.ImageID == nil {
+		t.Fatalf("model revision = %+v", m)
+	}
+	if len(m.PresetValues) != 1 || m.PresetValues[0].Value != "fast" || string(m.ModelDefinitionOverride) != `{"models": [{"service": {"port": 8001}}]}` {
+		t.Fatalf("values = %+v, definition = %s", m.PresetValues, m.ModelDefinitionOverride)
 	}
 }
