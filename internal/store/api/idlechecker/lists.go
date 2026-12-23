@@ -85,7 +85,7 @@ func (r scopeListRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) 
 		Query: search.Query{
 			Where: search.And(
 				search.Eq(schema.IdleCheckerBindingsScopeType, string(in.ScopeType)),
-				bindingFilterCond(in.Filter),
+				r.s.bindingFilters.Cond(in.Filter),
 			),
 			Order:   order,
 			Page:    in.Page,
@@ -115,18 +115,21 @@ func (b bindingScope) ParentOf(v idlechecker.Binding) scopeKey {
 	return scopeKey{typ: b.typ, id: v.ScopeID}
 }
 
-func bindingFilterCond(f idlechecker.BindingFilter) search.Cond {
-	var cs []search.Cond
-	if f.Enabled != nil {
-		cs = append(cs, search.Eq(schema.IdleCheckerBindingsEnabled, *f.Enabled))
+// newBindingFilters declares the filter of the bindings.
+func newBindingFilters() search.FilterSpec[idlechecker.BindingFilter] {
+	type F = idlechecker.BindingFilter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			func(f F) search.Cond {
+				if f.Enabled == nil {
+					return search.Cond{}
+				}
+				return search.Eq(schema.IdleCheckerBindingsEnabled, *f.Enabled)
+			},
+			search.TimeField(schema.IdleCheckerBindingsCreatedAt, func(f F) *query.TimeFilter { return f.CreatedAt }),
+			search.TimeField(schema.IdleCheckerBindingsUpdatedAt, func(f F) *query.TimeFilter { return f.UpdatedAt }),
+		},
 	}
-	if f.CreatedAt != nil {
-		cs = append(cs, search.Time(schema.IdleCheckerBindingsCreatedAt, *f.CreatedAt))
-	}
-	if f.UpdatedAt != nil {
-		cs = append(cs, search.Time(schema.IdleCheckerBindingsUpdatedAt, *f.UpdatedAt))
-	}
-	return search.And(cs...)
 }
 
 func bindingColumns() []schema.AnyCol {

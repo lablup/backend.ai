@@ -218,7 +218,7 @@ func (s *Store) searchQuery(in resourcepreset.SearchInput) (search.Query, error)
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: s.filters.Cond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
 // searchColumns are the columns scanner reads, in order.
@@ -229,53 +229,32 @@ func searchColumns() []schema.AnyCol {
 	}
 }
 
-// filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f resourcepreset.Filter) search.Cond {
-	var cs []search.Cond
-	if f.EntityID != nil {
-		cs = append(cs, idCond(schema.ResourcePresetsID, *f.EntityID, false))
+// newFilters declares the filter of the resource presets.
+func newFilters() search.FilterSpec[resourcepreset.Filter] {
+	type F = resourcepreset.Filter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(schema.ResourcePresetsID, func(f F) *query.UUIDFilter { return f.EntityID }),
+			search.StringField(schema.ResourcePresetsName, func(f F) *query.StringFilter { return f.Name }),
+			func(f F) search.Cond {
+				if f.ResourceGroupID == nil {
+					return search.Cond{}
+				}
+				return nullableIDCond(schema.ResourcePresetsResourceGroupID, *f.ResourceGroupID)
+			},
+			search.TimeField(schema.ResourcePresetsCreatedAt, func(f F) *query.TimeFilter { return f.CreatedAt }),
+			search.LabelsField(resourcepreset.Type(), func(f F) *query.EntityLabelRelationFilter { return f.Labels }),
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
 	}
-	if f.Name != nil {
-		cs = append(cs, search.Match(schema.ResourcePresetsName, *f.Name))
-	}
-	if f.ResourceGroupID != nil {
-		cs = append(cs, idCond(schema.ResourcePresetsResourceGroupID, *f.ResourceGroupID, true))
-	}
-	if f.CreatedAt != nil {
-		cs = append(cs, search.Time(schema.ResourcePresetsCreatedAt, *f.CreatedAt))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(resourcepreset.Type(), *f.Labels))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
-	}
-	return search.And(cs...)
 }
 
-func filterConds(fs []resourcepreset.Filter) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = filterCond(f)
-	}
-	return out
-}
-
-// idCond turns a UUID filter on the id column col into a condition. A nullable column takes
-// a not operator that matches the rows with no value too.
-func idCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter, nullable bool) search.Cond {
-	not := func(c search.Cond) search.Cond {
-		if nullable {
-			return search.NotOrNull(col, c)
-		}
-		return search.Not(c)
-	}
+// nullableIDCond turns a UUID filter on an id column that may be NULL into a condition. A not
+// operator matches the rows with no value too.
+func nullableIDCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) search.Cond {
+	not := func(c search.Cond) search.Cond { return search.NotOrNull(col, c) }
 	eqs := func(ids []uuid.UUID) []search.Cond {
 		out := make([]search.Cond, len(ids))
 		for i, id := range ids {
@@ -328,7 +307,7 @@ func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 		return query.AggregateResult{}, err
 	}
 	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{
-		Where:  filterCond(r.in.Filter),
+		Where:  r.s.filters.Cond(r.in.Filter),
 		Groups: groups,
 		Order:  order,
 		Limit:  r.in.Limit,

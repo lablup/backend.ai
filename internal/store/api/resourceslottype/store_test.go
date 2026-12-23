@@ -6,10 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourceslottype"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourceslottypestore "github.com/lablup/backend.ai/internal/store/api/resourceslottype"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 )
@@ -168,8 +170,8 @@ func TestBulk(t *testing.T) {
 	if len(res.Successes) != 1 || len(res.Failed) != 1 || res.Successes[0].Rank != 7 {
 		t.Fatalf("PartialBulkUpdate = %+v", res)
 	}
-	if _, err := e.store.PartialBulkPurge(e.admin, []entity.ResourceSlotTypeID{a.ID, a.ID}); !errors.Is(err, errcode.InvalidInput) {
-		t.Fatalf("a repeated id = %v, want InvalidInput", err)
+	if _, err := e.store.PartialBulkPurge(e.admin, nil); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("no id = %v, want InvalidInput", err)
 	}
 	purged, err := e.store.PartialBulkPurge(e.admin, []entity.ResourceSlotTypeID{a.ID, b.ID})
 	if err != nil || len(purged.Successes) != 2 {
@@ -178,7 +180,7 @@ func TestBulk(t *testing.T) {
 }
 
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
-	e := newEnv(t)
-	spec, all := resourceslottypestore.SpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, maps.Clone(all))
+	pool := dbtest.ReadOnly(t)
+	spec, all := resourceslottypestore.SpecOf(buildStore(t, pool, rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})))
+	searchtest.CheckOrderIndexes(t, pool, spec, maps.Clone(all))
 }

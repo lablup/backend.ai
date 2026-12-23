@@ -36,6 +36,7 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[resourceslottype.ResourceSlotType]
 	orders   search.OrderMap[resourceslottype.OrderField]
+	filters  search.FilterSpec[resourceslottype.Filter]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -68,6 +69,7 @@ func New(d Deps) (*Store, error) {
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),
+		filters:  newFilters(),
 		orders: search.OrderMap[resourceslottype.OrderField]{
 			resourceslottype.OrderCreatedAt: search.Col(schema.ResourceSlotTypesCreatedAt),
 			resourceslottype.OrderSlotName:  search.Col(schema.ResourceSlotTypesSlotName),

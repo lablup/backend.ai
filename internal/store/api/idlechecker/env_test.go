@@ -52,15 +52,9 @@ func userCtxWithID(role rbac.SystemRole) (context.Context, entity.UserID) {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u)), user
 }
 
-// newEnv builds the store on a test database; the test is skipped under -short.
-func newEnv(t *testing.T) *env {
+// buildStore builds the store on pool.
+func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *idlecheckerstore.Store {
 	t.Helper()
-	pool := dbtest.New(t)
-	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	registry, err := idlechecker.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +71,19 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return store
+}
+
+// newEnv builds the store on a test database; the test is skipped under -short.
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
+	store := buildStore(t, pool, gate)
 	return &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), global: gate.GlobalID()}
 }
 

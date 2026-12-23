@@ -9,3 +9,6 @@ import (
 func SpecOf(s *Store) (*search.Spec, search.OrderMap[resourceslottype.OrderField]) {
 	return s.spec, s.orders
 }
+
+// NewFilters builds the filter declaration, which needs no database.
+func NewFilters() search.FilterSpec[resourceslottype.Filter] { return newFilters() }

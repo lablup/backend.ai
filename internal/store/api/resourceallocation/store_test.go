@@ -130,6 +130,13 @@ func TestSearchFiltersAndOrders(t *testing.T) {
 	if res.Items[0].Used == nil || *res.Items[0].Used != "2" {
 		t.Fatalf("Search used = %v, want 2", res.Items[0].Used)
 	}
+	var freedAt time.Time
+	if err := e.pool.QueryRow(t.Context(), `SELECT freed_at FROM resource_allocations WHERE freed_at IS NOT NULL`).Scan(&freedAt); err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Items[0].FreedAt; got == nil || !got.Equal(freedAt) || res.Items[1].FreedAt != nil {
+		t.Fatalf("Search freedAt = %v, %v; want %v of the freed row and none of the row in use", got, res.Items[1].FreedAt, freedAt)
+	}
 	group := e.groupA
 	res, err = e.store.Search(e.admin, resourceallocation.SearchInput{
 		Filter: resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{Equals: &group}, SlotName: &query.StringFilter{Equals: &name}},
@@ -253,9 +260,16 @@ func TestScopedAggregatesAnswerEachScope(t *testing.T) {
 }
 
 func TestOrderIndexes(t *testing.T) {
-	e := newEnv(t)
-	spec, orders := SpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	pool := dbtest.ReadOnly(t)
+	store, err := New(Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
+		Audit: noAudit{}, Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, orders := SpecOf(store)
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
 
 // The aggregate of a user, a project and a domain counts the rows of the kernels of their
@@ -318,44 +332,5 @@ func TestASlotNameFilterIsNotCut(t *testing.T) {
 	name := "cpu"
 	if _, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{SlotName: &query.StringFilter{Equals: &name}}}); err != nil {
 		t.Fatalf("Search by one slot name: %v", err)
-	}
-}
-
-func TestSearchByFreedAtNotEqualsKeepsTheAllocationsInUse(t *testing.T) {
-	e := newEnv(t)
-	epoch := time.Unix(0, 0)
-	freed, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{
-		FreedAt: &query.TimeFilter{After: &epoch},
-	}})
-	if err != nil || len(freed.Items) != 1 || freed.Items[0].FreedAt == nil {
-		t.Fatalf("Search of the freed rows = %+v, %v; want 1", freed, err)
-	}
-	res, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{
-		FreedAt: &query.TimeFilter{NotEquals: freed.Items[0].FreedAt},
-	}})
-	if err != nil || res.Total != 3 {
-		t.Fatalf("Search by freedAt notEquals = %+v, %v; want the 3 rows in use", res, err)
-	}
-	for _, a := range res.Items {
-		if a.FreedAt != nil {
-			t.Errorf("freed row in the result: %+v", a)
-		}
-	}
-}
-
-func TestSearchByUsedNotEqualsKeepsTheAllocationsWithoutAUsage(t *testing.T) {
-	e := newEnv(t)
-	one := query.Decimal("1")
-	for name, c := range map[string]struct {
-		filter query.DecimalFilter
-		want   int
-	}{
-		"equals":     {query.DecimalFilter{Equals: &one}, 1},
-		"not equals": {query.DecimalFilter{NotEquals: &one}, 3},
-	} {
-		res, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{Used: &c.filter}})
-		if err != nil || res.Total != c.want {
-			t.Errorf("%s: search = %+v, %v, want %d rows", name, res, err, c.want)
-		}
 	}
 }

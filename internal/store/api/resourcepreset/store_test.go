@@ -4,11 +4,13 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcepreset"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcepresetstore "github.com/lablup/backend.ai/internal/store/api/resourcepreset"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 )
@@ -153,7 +155,7 @@ func TestAggregateByGroup(t *testing.T) {
 }
 
 func TestOrderIndexes(t *testing.T) {
-	e := newEnv(t)
-	spec, orders := resourcepresetstore.SpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	pool := dbtest.ReadOnly(t)
+	spec, orders := resourcepresetstore.SpecOf(buildStore(t, pool, rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }

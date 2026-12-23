@@ -71,15 +71,9 @@ func grantPublicRead(t *testing.T, pool *pgxpool.Pool, public entity.RuntimeID, 
 	}
 }
 
-// newEnv builds the store on a test database; the test is skipped under -short.
-func newEnv(t *testing.T) *env {
+// buildStore builds the store on pool.
+func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *resourcepresetstore.Store {
 	t.Helper()
-	pool := dbtest.New(t)
-	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	store, err := resourcepresetstore.New(resourcepresetstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      gate,
@@ -90,6 +84,19 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return store
+}
+
+// newEnv builds the store on a test database; the test is skipped under -short.
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
+	store := buildStore(t, pool, gate)
 	reader, readerID := userCtxWithID(rbac.User)
 	grantPublicRead(t, pool, gate.PublicID(), readerID)
 	return &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), reader: reader, public: gate.PublicID()}

@@ -3,9 +3,6 @@ package idlecheckerstore
 import (
 	"context"
 
-	"github.com/google/uuid"
-
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
@@ -27,75 +24,25 @@ func (s *Store) searchQuery(in idlechecker.SearchInput) (search.Query, error) {
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: s.filters.Cond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
-// filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f idlechecker.Filter) search.Cond {
-	var cs []search.Cond
-	if f.EntityID != nil {
-		cs = append(cs, uuidCond(*f.EntityID))
+// newFilters declares the filter of the idle checkers.
+func newFilters() search.FilterSpec[idlechecker.Filter] {
+	type F = idlechecker.Filter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(schema.IdleCheckersID, func(f F) *query.UUIDFilter { return f.EntityID }),
+			search.StringField(schema.IdleCheckersName, func(f F) *query.StringFilter { return f.Name }),
+			search.StringField(schema.IdleCheckersType, func(f F) *query.StringFilter { return f.Type }),
+			search.TimeField(schema.IdleCheckersCreatedAt, func(f F) *query.TimeFilter { return f.CreatedAt }),
+			search.TimeField(schema.IdleCheckersUpdatedAt, func(f F) *query.TimeFilter { return f.UpdatedAt }),
+			search.LabelsField(idlechecker.Type(), func(f F) *query.EntityLabelRelationFilter { return f.Labels }),
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
 	}
-	if f.Name != nil {
-		cs = append(cs, search.Match(schema.IdleCheckersName, *f.Name))
-	}
-	if f.Type != nil {
-		cs = append(cs, search.Match(schema.IdleCheckersType, *f.Type))
-	}
-	if f.CreatedAt != nil {
-		cs = append(cs, search.Time(schema.IdleCheckersCreatedAt, *f.CreatedAt))
-	}
-	if f.UpdatedAt != nil {
-		cs = append(cs, search.Time(schema.IdleCheckersUpdatedAt, *f.UpdatedAt))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(idlechecker.Type(), *f.Labels))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
-	}
-	return search.And(cs...)
-}
-
-func filterConds(fs []idlechecker.Filter) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = filterCond(f)
-	}
-	return out
-}
-
-// uuidCond turns a UUID filter on the id column into a condition.
-func uuidCond(f query.UUIDFilter) search.Cond {
-	col := schema.IdleCheckersID
-	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, search.Eq(col, entity.NewID[entity.IdleCheckerKind](*f.Equals)))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, entity.NewID[entity.IdleCheckerKind](*f.NotEquals))))
-	}
-	if f.In != nil {
-		cs = append(cs, search.Or(uuidConds(f.In)...))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(f.NotIn)...)))
-	}
-	return search.And(cs...)
-}
-
-func uuidConds(ids []uuid.UUID) []search.Cond {
-	out := make([]search.Cond, len(ids))
-	for i, id := range ids {
-		out[i] = search.Eq(schema.IdleCheckersID, entity.NewID[entity.IdleCheckerKind](id))
-	}
-	return out
 }
 
 // searchColumns are the columns scanner reads, in order.

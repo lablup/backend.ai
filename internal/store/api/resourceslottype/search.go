@@ -3,7 +3,6 @@ package resourceslottypestore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -57,77 +56,41 @@ func (s *Store) searchQuery(in resourceslottype.SearchInput) (search.Query, erro
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: s.filters.Cond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
-// filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f resourceslottype.Filter) search.Cond {
-	var cs []search.Cond
-	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.ResourceSlotTypesID, *f.EntityID))
+// newFilters declares the filter of the resource slot types.
+func newFilters() search.FilterSpec[resourceslottype.Filter] {
+	type F = resourceslottype.Filter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(schema.ResourceSlotTypesID, func(f F) *query.UUIDFilter { return f.EntityID }),
+			search.StringField(schema.ResourceSlotTypesSlotName, func(f F) *query.StringFilter { return f.SlotName }),
+			func(f F) search.Cond {
+				if f.SlotType == nil {
+					return search.Cond{}
+				}
+				return kindCond(*f.SlotType)
+			},
+			search.StringField(schema.ResourceSlotTypesDisplayName, func(f F) *query.StringFilter { return f.DisplayName }),
+			func(f F) search.Cond {
+				if f.Enabled == nil {
+					return search.Cond{}
+				}
+				return search.Eq(schema.ResourceSlotTypesEnabled, *f.Enabled)
+			},
+			func(f F) search.Cond {
+				if f.Required == nil {
+					return search.Cond{}
+				}
+				return search.Eq(schema.ResourceSlotTypesRequired, *f.Required)
+			},
+			search.LabelsField(resourceslottype.Type(), func(f F) *query.EntityLabelRelationFilter { return f.Labels }),
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
 	}
-	if f.SlotName != nil {
-		cs = append(cs, search.Match(schema.ResourceSlotTypesSlotName, *f.SlotName))
-	}
-	if f.SlotType != nil {
-		cs = append(cs, kindCond(*f.SlotType))
-	}
-	if f.DisplayName != nil {
-		cs = append(cs, search.Match(schema.ResourceSlotTypesDisplayName, *f.DisplayName))
-	}
-	if f.Enabled != nil {
-		cs = append(cs, search.Eq(schema.ResourceSlotTypesEnabled, *f.Enabled))
-	}
-	if f.Required != nil {
-		cs = append(cs, search.Eq(schema.ResourceSlotTypesRequired, *f.Required))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(resourceslottype.Type(), *f.Labels))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
-	}
-	return search.And(cs...)
-}
-
-func filterConds(fs []resourceslottype.Filter) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = filterCond(f)
-	}
-	return out
-}
-
-// uuidCond turns a UUID filter on the id column into a condition.
-func uuidCond(col schema.Col[entity.ResourceSlotTypeID], f query.UUIDFilter) search.Cond {
-	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, search.Eq(col, entity.NewID[entity.ResourceSlotTypeKind](*f.Equals)))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, entity.NewID[entity.ResourceSlotTypeKind](*f.NotEquals))))
-	}
-	if f.In != nil {
-		cs = append(cs, search.Or(uuidConds(col, f.In)...))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn)...)))
-	}
-	return search.And(cs...)
-}
-
-func uuidConds(col schema.Col[entity.ResourceSlotTypeID], ids []uuid.UUID) []search.Cond {
-	out := make([]search.Cond, len(ids))
-	for i, id := range ids {
-		out[i] = search.Eq(col, entity.NewID[entity.ResourceSlotTypeKind](id))
-	}
-	return out
 }
 
 // kindCond turns an enum filter on the slot type column into a condition.
@@ -216,7 +179,7 @@ func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 		return query.AggregateResult{}, err
 	}
 	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{
-		Where:  filterCond(in.Filter),
+		Where:  r.s.filters.Cond(in.Filter),
 		Groups: groups,
 		Order:  order,
 		Limit:  in.Limit,

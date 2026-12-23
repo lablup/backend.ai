@@ -14,3 +14,8 @@ func SpecOf(s *Store) (*search.Spec, search.OrderMap[idlechecker.OrderField]) {
 func BindingSpecOf(s *Store) (*search.Spec, search.OrderMap[idlechecker.BindingOrderField]) {
 	return s.bindingSpec, s.bindingOrders
 }
+
+// NewFilters and NewBindingFilters build the filter declarations, which need no database.
+func NewFilters() search.FilterSpec[idlechecker.Filter] { return newFilters() }
+
+func NewBindingFilters() search.FilterSpec[idlechecker.BindingFilter] { return newBindingFilters() }
