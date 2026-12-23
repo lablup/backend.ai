@@ -69,6 +69,8 @@ func TestGroupFactTargets(t *testing.T) {
 func TestGroupFactDue(t *testing.T) {
 	ready := deployment.ComponentFact{State: deployment.ComponentCreated, Ready: true, Live: true}
 	removed := deployment.ComponentFact{State: deployment.ComponentTerminating}
+	lost := deployment.ComponentFact{State: deployment.ComponentCreated, WasReady: true, Live: true}
+	unmade := deployment.ComponentFact{State: deployment.ComponentWaiting}
 	group := func(state deployment.DeploymentGroupState, c ...deployment.ComponentFact) deployment.GroupFact {
 		return deployment.GroupFact{State: state, Desired: deployment.DesiredReady, Components: c}
 	}
@@ -77,10 +79,12 @@ func TestGroupFactDue(t *testing.T) {
 		phase string
 		want  bool
 	}{
-		"every component is ready":                 {group(deployment.DeploymentGroupCreating, ready, removed), deployment.PhaseFinishGroupCreating, true},
-		"a group with no component is ready":       {group(deployment.DeploymentGroupCreating), deployment.PhaseFinishGroupCreating, true},
-		"a removed component keeps it terminating": {group(deployment.DeploymentGroupTerminating, removed), deployment.PhaseFinishTerminating, false},
-		"a live deployment keeps it terminating":   {group(deployment.DeploymentGroupTerminating, ready), deployment.PhaseFinishTerminating, false},
+		"every component is ready":                        {group(deployment.DeploymentGroupCreating, ready, removed), deployment.PhaseFinishGroupCreating, true},
+		"one that was ready does not hold the group back": {group(deployment.DeploymentGroupCreating, ready, lost), deployment.PhaseFinishGroupCreating, true},
+		"one not made holds it back":                      {group(deployment.DeploymentGroupCreating, lost, unmade), deployment.PhaseFinishGroupCreating, false},
+		"a group with no component is ready":              {group(deployment.DeploymentGroupCreating), deployment.PhaseFinishGroupCreating, true},
+		"a removed component keeps it terminating":        {group(deployment.DeploymentGroupTerminating, removed), deployment.PhaseFinishTerminating, false},
+		"a live deployment keeps it terminating":          {group(deployment.DeploymentGroupTerminating, ready), deployment.PhaseFinishTerminating, false},
 	} {
 		if got := c.group.Due(c.phase); got != c.want {
 			t.Errorf("%s: due = %v", name, got)
