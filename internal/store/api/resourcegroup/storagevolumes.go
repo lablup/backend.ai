@@ -34,6 +34,8 @@ type StorageVolumeLists = query.Partial[entity.ResourceGroupID, resourcegroup.St
 // volumes. The relation writes no permission graph edge. Get it with Store.StorageVolumes.
 type StorageVolumeStore struct {
 	s        *Store
+	spec     *search.Spec
+	filters  search.FilterSpec[resourcegroup.StorageVolumeFilter]
 	searcher *search.Searcher[resourcegroup.StorageVolumeRelation]
 }
 
@@ -46,7 +48,7 @@ func newStorageVolumeStore(s *Store) (*StorageVolumeStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &StorageVolumeStore{s: s, searcher: search.New(spec, storageVolumeScanner{})}, nil
+	return &StorageVolumeStore{s: s, spec: spec, filters: newVolumeFilters(), searcher: search.New(spec, storageVolumeScanner{})}, nil
 }
 
 // Link relates one resource group and one storage volume. The permission is asked of both
@@ -255,8 +257,8 @@ func (r volumeRows) Searcher() *search.Searcher[resourcegroup.StorageVolumeRelat
 	return r.v.searcher
 }
 
-func (volumeRows) SearchQuery(in resourcegroup.StorageVolumeSearchInput) (search.Query, error) {
-	return search.Query{Where: volumeFilterCond(in.Filter), Page: in.Page, Columns: volumeColumns(), Skip: in.Skip}, nil
+func (r volumeRows) SearchQuery(in resourcegroup.StorageVolumeSearchInput) (search.Query, error) {
+	return search.Query{Where: r.v.filters.Cond(in.Filter), Page: in.Page, Columns: volumeColumns(), Skip: in.Skip}, nil
 }
 
 func volumeColumns() []schema.AnyCol {
@@ -307,7 +309,7 @@ func (l volumeListRead) Targets(ctx context.Context, tx pgx.Tx, parents []entity
 }
 
 func (l volumeListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.ResourceGroupID, readable pipeline.Readable) ([]resourcegroup.StorageVolumeList, error) {
-	where := volumeFilterCond(l.in.Filter)
+	where := l.v.filters.Cond(l.in.Filter)
 	if !readable.All {
 		ids := make([]entity.StorageVolumeID, 0, len(readable.IDs))
 		for _, rt := range readable.IDs {
@@ -355,38 +357,18 @@ func (volumeGroup) ParentOf(r resourcegroup.StorageVolumeRelation) entity.Resour
 	return r.ResourceGroupID
 }
 
-// volumeFilterCond turns a filter of the relations into a condition: the conditions that are
-// set apply together.
-func volumeFilterCond(f resourcegroup.StorageVolumeFilter) search.Cond {
-	var cs []search.Cond
-	if f.ResourceGroupID != nil {
-		cs = append(cs, uuidCond(schema.ResourceGroupStorageVolumeRelationsResourceGroupID, *f.ResourceGroupID))
+// newVolumeFilters declares the filter of the relations of resource groups and storage volumes.
+func newVolumeFilters() search.FilterSpec[resourcegroup.StorageVolumeFilter] {
+	type F = resourcegroup.StorageVolumeFilter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(schema.ResourceGroupStorageVolumeRelationsResourceGroupID, func(f F) *query.UUIDFilter { return f.ResourceGroupID }),
+			search.UUIDField(schema.ResourceGroupStorageVolumeRelationsStorageVolumeID, func(f F) *query.UUIDFilter { return f.StorageVolumeID }),
+			boolField(schema.ResourceGroupStorageVolumeRelationsEnabled, func(f F) *bool { return f.Enabled }),
+			boolField(schema.ResourceGroupStorageVolumeRelationsIsDefault, func(f F) *bool { return f.IsDefault }),
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
 	}
-	if f.StorageVolumeID != nil {
-		cs = append(cs, uuidCond(schema.ResourceGroupStorageVolumeRelationsStorageVolumeID, *f.StorageVolumeID))
-	}
-	if f.Enabled != nil {
-		cs = append(cs, search.Eq(schema.ResourceGroupStorageVolumeRelationsEnabled, *f.Enabled))
-	}
-	if f.IsDefault != nil {
-		cs = append(cs, search.Eq(schema.ResourceGroupStorageVolumeRelationsIsDefault, *f.IsDefault))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(volumeFilterConds(f.And)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(volumeFilterConds(f.Or)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(volumeFilterConds(f.Not)...)))
-	}
-	return search.And(cs...)
-}
-
-func volumeFilterConds(fs []resourcegroup.StorageVolumeFilter) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = volumeFilterCond(f)
-	}
-	return out
 }

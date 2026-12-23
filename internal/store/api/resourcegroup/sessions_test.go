@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -137,7 +138,7 @@ func TestListSessionsAppliesTheFilterOrderAndPageToEachResourceGroup(t *testing.
 }
 
 func TestListSessionsOrdersAreServedByAnIndex(t *testing.T) {
-	e := newEnv(t)
-	spec, orders := resourcegroupstore.SessionSpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	pool := dbtest.ReadOnly(t)
+	spec, orders := resourcegroupstore.SessionSpecOf(declaringStore(t, pool))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }

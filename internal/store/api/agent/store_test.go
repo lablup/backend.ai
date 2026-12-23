@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -17,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 )
@@ -191,15 +193,15 @@ func TestResourcesOfAgents(t *testing.T) {
 }
 
 func TestOrderIndexes(t *testing.T) {
-	e := newEnv(t)
-	spec, orders := agentstore.SpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	pool := dbtest.ReadOnly(t)
+	spec, orders := agentstore.SpecOf(buildStore(t, pool, rbacstore.Singletons{}))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
 
 func TestResourceOrderIndexes(t *testing.T) {
-	e := newEnv(t)
-	spec, orders := agentstore.ResourceSpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	pool := dbtest.ReadOnly(t)
+	spec, orders := agentstore.ResourceSpecOf(buildStore(t, pool, rbacstore.Singletons{}))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
 
 // holdBy inserts an unfinished session of the default resource group that holds the agent: by a
@@ -405,9 +407,9 @@ func TestMoveIgnoresADesignationOfTheSameGroup(t *testing.T) {
 }
 
 func TestSessionOrderIndexes(t *testing.T) {
-	e := newEnv(t)
-	spec, orders := agentstore.SessionSpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	pool := dbtest.ReadOnly(t)
+	spec, orders := agentstore.SessionSpecOf(buildStore(t, pool, rbacstore.Singletons{}))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
 
 // The sessions of an agent are the sessions with a current kernel on it, and a user without the

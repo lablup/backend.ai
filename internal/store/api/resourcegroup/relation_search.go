@@ -50,7 +50,7 @@ func (relationRows[K]) SearchOp() rbac.GlobalOp { return resourcegroup.SearchRel
 func (b relationRows[K]) Searcher() *search.Searcher[resourcegroup.Relation[K]] { return b.r.searcher }
 
 func (b relationRows[K]) SearchQuery(in resourcegroup.RelationSearchInput[K]) (search.Query, error) {
-	return search.Query{Where: b.r.filterCond(in.Filter), Page: in.Page, Columns: b.r.columns(), Skip: in.Skip}, nil
+	return search.Query{Where: b.r.filters.Cond(in.Filter), Page: in.Page, Columns: b.r.columns(), Skip: in.Skip}, nil
 }
 
 // relationListRead is the read of RelationStore.List.
@@ -82,7 +82,7 @@ func (l relationListRead[K]) Targets(ctx context.Context, tx pgx.Tx, parents []e
 
 func (l relationListRead[K]) Read(ctx context.Context, tx pgx.Tx, parents []entity.ResourceGroupID, readable pipeline.Readable) ([]resourcegroup.RelationList[K], error) {
 	r, in := l.r, l.in
-	where := r.filterCond(in.Filter)
+	where := r.filters.Cond(in.Filter)
 	if !readable.All {
 		ids := make([]entity.ID[K], 0, len(readable.IDs))
 		for _, rt := range readable.IDs {
@@ -118,39 +118,18 @@ func (r *RelationStore[K]) columns() []schema.AnyCol {
 	return []schema.AnyCol{r.scope, r.group}
 }
 
-// filterCond turns a filter of the relations into a condition: the conditions that are set
-// apply together.
-func (r *RelationStore[K]) filterCond(f resourcegroup.RelationFilter[K]) search.Cond {
-	return relationCond(r.scope, r.group, f)
-}
-
-// relationCond turns a filter on the relation table with the columns scope and group into a
-// condition: the conditions that are set apply together.
-func relationCond[K resourcegroup.ScopeKind](scope schema.Col[entity.ID[K]], group schema.Col[entity.ResourceGroupID], f resourcegroup.RelationFilter[K]) search.Cond {
-	var cs []search.Cond
-	if f.ScopeID != nil {
-		cs = append(cs, uuidCond(scope, *f.ScopeID))
+// newRelationFilters declares the filter of the relations of one scope kind.
+func newRelationFilters[K resourcegroup.ScopeKind](scope schema.Col[entity.ID[K]], group schema.Col[entity.ResourceGroupID]) search.FilterSpec[resourcegroup.RelationFilter[K]] {
+	type F = resourcegroup.RelationFilter[K]
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(scope, func(f F) *query.UUIDFilter { return f.ScopeID }),
+			search.UUIDField(group, func(f F) *query.UUIDFilter { return f.ResourceGroupID }),
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
 	}
-	if f.ResourceGroupID != nil {
-		cs = append(cs, uuidCond(group, *f.ResourceGroupID))
-	}
-	nested := func(fs []resourcegroup.RelationFilter[K]) []search.Cond {
-		out := make([]search.Cond, len(fs))
-		for i, n := range fs {
-			out[i] = relationCond(scope, group, n)
-		}
-		return out
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(nested(f.And)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(nested(f.Or)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(nested(f.Not)...)))
-	}
-	return search.And(cs...)
 }
 
 // scopeRelationIn registers the relation of a resource group to the scopes of the kind of t: the
@@ -161,9 +140,7 @@ func scopeRelationIn[K resourcegroup.ScopeKind](t relationTable[K], limited bool
 	if limited {
 		link.Where = search.In(t.scope, ids)
 	}
-	return search.NewRelation(func(f resourcegroup.RelationFilter[K]) search.Cond {
-		return relationCond(t.scope, t.group, f)
-	}, link)
+	return search.NewRelation(newRelationFilters(t.scope, t.group).Cond, link)
 }
 
 // relationScanner reads a row of a relation table.

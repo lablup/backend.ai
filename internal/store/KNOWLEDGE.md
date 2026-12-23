@@ -257,7 +257,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - The termination request of an entity with no soft delete is a temporary exception of `deployment` until `standard` has a function for it. A `pipeline.Writer` type in its store writes `desired_state` and calls the history record and the wakeup directly. When `standard` has the function, switch to it.
 - An order field on a nullable column maps it with `search.NullableCol`; with `search.Col` a descending order puts the NULL rows first.
 - A store test checks the index of each order field with `searchtest.CheckOrderIndexes` and leaves no field out. A new order field comes with its index in a migration.
-- A store declares the column of each filter field in a `search.FilterSpec` built in its constructor, which turns the filter with its And, Or and Not into a `Cond`; `searchtest.CheckFilterColumns` checks the declaration without a database (`storagegroupstore`).
+- A store declares the column of each filter field in a `search.FilterSpec` built in its constructor, which turns the filter with its And, Or and Not into a `Cond`; `searchtest.CheckFilterColumns` checks the declaration without a database (`storagegroupstore`). A declaration with a limit that differs per request (the readable ids of a relation filter) is built per request (`agentstore`).
 - The check tells a column that may be NULL from one that may not only when the case uses a not operator (`NotEquals`): with `Equals`, `Match` and `MatchNullable` make the same SQL.
 
 ## An entity implements one set of row interfaces

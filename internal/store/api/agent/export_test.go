@@ -18,3 +18,6 @@ func ResourceSpecOf(s *Store) (*search.Spec, search.OrderMap[agent.ResourceOrder
 func SessionSpecOf(s *Store) (*search.Spec, search.OrderMap[session.OrderField]) {
 	return s.sessionSpec, s.sessionOrders
 }
+
+// NewFilters builds the filter declaration of a global search, which needs no database.
+func NewFilters() search.FilterSpec[agent.Filter] { return newFilters(readable{}) }
