@@ -151,7 +151,7 @@ v2 가 로그인 세션과 토큰으로 인증하고, 공개키 서명 없이 �
 | 사용 기록 | `last_used_at` 을 기록하는 간격은 서버 설정(기본 1분) | |
 | 이름 | 사용자 안에서 취소하지 않은 토큰끼리 유일. 만료된 토큰도 취소하기 전에는 이름을 차지함 | |
 
-운영 DB 의 migration 은 `manager migrate up` 으로 적용합니다. 동시에 실행한 명령은 DB 의 advisory lock 으로 차례대로 적용하고, 대기는 `--lock-wait`(기본 30분)까지이며 그때까지 lock 을 얻지 못하면 실패합니다. 일부 migration 은 Manager 와 Worker 를 멈춘 상태에서 적용해야 하며 `migrations/AGENTS.md` 를 따릅니다.
+운영 DB 의 migration 은 `manager migrate up` 으로 적용합니다. 동시에 실행한 명령은 DB 의 advisory lock 으로 차례대로 적용하고, 대기는 `--lock-wait`(기본 30분)까지이며 그때까지 lock 을 얻지 못하면 실패합니다. 일부 migration 은 Manager 와 Worker 를 멈춘 상태에서 적용해야 하며 `migrations/docs/upgrade.md` 를 따릅니다.
 
 ## 참고
 
