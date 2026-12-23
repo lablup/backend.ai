@@ -10,6 +10,7 @@ The graph rows have the shape the Python write ops write (`graph_write.py`, `ent
 | `Writer.ProvisionPresetRole(ctx, tx, ps, t)` | none (v2) | the role of one active preset in the scope `ps.Scope`, whatever the scope type of the preset is, as `ProvisionPresetRoles` makes it; no-op when the scope holds a role of the preset. The role of a preset made for the public singleton, which a create makes at once |
 | `Writer.Teardown(ctx, tx, id)` | `_teardown` | the node (relations go by foreign key), the labels, and the nodes of the roles and shares the cascade takes. No-op without a node |
 | `Writer.TeardownAll(ctx, tx, ids)` | `_teardown` for each | `Teardown` for each id, without duplicates |
+| `Writer.Mirror(ctx, tx, from, to)` | none (v2) | `ProvisionGlobal(to)`, then `to` gets the own and share rows of `from` with their caps and cap fields, and the govern rows of `from`, its self rows left out. `from` keeps its rows. For the migration of a model deployment |
 
 The relation and share functions (`relation.go`) are the scope-edge primitives of `row`:
 

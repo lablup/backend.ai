@@ -356,6 +356,84 @@ func (q *Queries) InsertScopeBindings(ctx context.Context, db DBTX, arg InsertSc
 	return err
 }
 
+const mirrorGraphBindings = `-- name: MirrorGraphBindings :exec
+INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+SELECT $1::uuid, b.scope_entity_id, b.permission_cap
+FROM scope_bindings b
+WHERE b.virtual_entity_id = $2::uuid AND b.scope_entity_id <> $2::uuid
+ON CONFLICT (virtual_entity_id, scope_entity_id) DO NOTHING
+`
+
+type MirrorGraphBindingsParams struct {
+	ToNodeID   uuid.UUID
+	FromNodeID uuid.UUID
+}
+
+func (q *Queries) MirrorGraphBindings(ctx context.Context, db DBTX, arg MirrorGraphBindingsParams) error {
+	_, err := db.Exec(ctx, mirrorGraphBindings, arg.ToNodeID, arg.FromNodeID)
+	return err
+}
+
+const mirrorGraphCapFields = `-- name: MirrorGraphCapFields :exec
+INSERT INTO entity_membership_fields (cap_id, path)
+SELECT tc.id, f.path
+FROM entity_memberships s
+JOIN entity_memberships t ON t.virtual_entity_id = s.virtual_entity_id AND t.member_entity_id = $1::uuid
+JOIN entity_membership_caps c ON c.membership_id = s.id
+JOIN entity_membership_caps tc ON tc.membership_id = t.id AND tc.permission = c.permission
+JOIN entity_membership_fields f ON f.cap_id = c.id
+WHERE s.member_entity_id = $2::uuid AND s.virtual_entity_id <> $2::uuid
+ON CONFLICT (cap_id, path) DO NOTHING
+`
+
+type MirrorGraphCapFieldsParams struct {
+	ToNodeID   uuid.UUID
+	FromNodeID uuid.UUID
+}
+
+func (q *Queries) MirrorGraphCapFields(ctx context.Context, db DBTX, arg MirrorGraphCapFieldsParams) error {
+	_, err := db.Exec(ctx, mirrorGraphCapFields, arg.ToNodeID, arg.FromNodeID)
+	return err
+}
+
+const mirrorGraphCaps = `-- name: MirrorGraphCaps :exec
+INSERT INTO entity_membership_caps (membership_id, permission, all_fields)
+SELECT t.id, c.permission, c.all_fields
+FROM entity_memberships s
+JOIN entity_memberships t ON t.virtual_entity_id = s.virtual_entity_id AND t.member_entity_id = $1::uuid
+JOIN entity_membership_caps c ON c.membership_id = s.id
+WHERE s.member_entity_id = $2::uuid AND s.virtual_entity_id <> $2::uuid
+ON CONFLICT (membership_id, permission) DO NOTHING
+`
+
+type MirrorGraphCapsParams struct {
+	ToNodeID   uuid.UUID
+	FromNodeID uuid.UUID
+}
+
+func (q *Queries) MirrorGraphCaps(ctx context.Context, db DBTX, arg MirrorGraphCapsParams) error {
+	_, err := db.Exec(ctx, mirrorGraphCaps, arg.ToNodeID, arg.FromNodeID)
+	return err
+}
+
+const mirrorGraphMemberships = `-- name: MirrorGraphMemberships :exec
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped, source_auth_provider_id)
+SELECT m.virtual_entity_id, $1::uuid, m.capped, m.source_auth_provider_id
+FROM entity_memberships m
+WHERE m.member_entity_id = $2::uuid AND m.virtual_entity_id <> $2::uuid
+ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING
+`
+
+type MirrorGraphMembershipsParams struct {
+	ToNodeID   uuid.UUID
+	FromNodeID uuid.UUID
+}
+
+func (q *Queries) MirrorGraphMemberships(ctx context.Context, db DBTX, arg MirrorGraphMembershipsParams) error {
+	_, err := db.Exec(ctx, mirrorGraphMemberships, arg.ToNodeID, arg.FromNodeID)
+	return err
+}
+
 const selectGraphNode = `-- name: SelectGraphNode :one
 SELECT id
 FROM virtual_entities
