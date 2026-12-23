@@ -164,7 +164,7 @@ Then
   - successes[0].username = None
   - successes[0].ssl_verify = True
   - successes[0].is_global = True
-  - successes[0].extra = None
+  - successes[0].extra = {'access_key': 'scenario-access-key', 'secret_access_key': 'scenario-secret-access-key', 'webhook_auth_header': 'scenario-webhook-auth-header', 'region': 'us-east-1'}
   - successes[1].id: same as the id of the container registry seeded in advance
   - successes[1].entity_id: same as the id of the container registry seeded in advance
   - successes[1].url = 'https://other-1.scenario.local'
@@ -383,9 +383,10 @@ When
 
 Then
 
-- the container registries seeded in advance come back in the requested order, and the entry for the id that does not exist is not checked
+- the container registries seeded in advance come back in the requested order, and the entry for the id that does not exist is not checked. The registry credentials are left out
   - length = 3
   - [0].registry_name = 'wanted-1'
+  - [0].extra = {'region': 'us-east-1'}
   - [1]: skipped: the response a superadmin gets for an id that does not exist is not decided yet
   - [2].registry_name = 'other-1'
 
@@ -546,8 +547,10 @@ When
 
 Then
 
-- only the registries related to the project are left
+- only the registries related to the project are left, without the registry credentials
   - items = ['related-1', 'related-2']
+  - items[0].extra = {'region': 'us-east-1'}
+  - items[1].extra = {'region': 'us-east-1'}
   - total_count = 2
   - has_next_page = False
   - has_previous_page = False
@@ -656,7 +659,7 @@ When
 
 Then
 
-- only the registries related to the project are left
+- only the registries related to the project are left, without the registry credentials
   - items = []
   - total_count = 0
   - has_next_page = False

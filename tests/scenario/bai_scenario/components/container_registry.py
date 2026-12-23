@@ -65,6 +65,17 @@ from bai_scenario.seeds.seeder import Laid, TestSeeder, TestSeedNest
 MISSING_ENTITY_ID = uuid.UUID("00000000-0000-0000-0000-0000000000ff")
 """어떤 행에도 대응하지 않는 ID."""
 
+EXTRA_WITH_CREDENTIALS = {
+    "access_key": "scenario-access-key",
+    "secret_access_key": "scenario-secret-access-key",
+    "webhook_auth_header": "scenario-webhook-auth-header",
+    "region": "us-east-1",
+}
+"""자격증명과 비밀이 아닌 설정이 함께 든 extra."""
+
+EXTRA_WITHOUT_CREDENTIALS = {"region": "us-east-1"}
+"""superadmin 전용이 아닌 조회가 `EXTRA_WITH_CREDENTIALS` 에서 반환하는 부분."""
+
 
 @dataclass(frozen=True)
 class AProjectAndACaller:
@@ -276,7 +287,9 @@ class ManyRegistriesAndSomeone(Given[TestSeedingSession, ManyRegistriesAndACalle
     @override
     async def lay(self, seeding: TestSeedingSession) -> ManyRegistriesAndACaller:
         domain = await seeding.creating(TestSeedDomain(name_hint="home"))
-        wanted = await seeding.creating(TestSeedContainerRegistry(name_hint="wanted"))
+        wanted = await seeding.creating(
+            TestSeedContainerRegistry(name_hint="wanted", extra=EXTRA_WITH_CREDENTIALS)
+        )
         other = await seeding.creating(
             TestSeedContainerRegistry(
                 name_hint="other",
@@ -1052,7 +1065,9 @@ class RegistriesOfAProjectAndSomeone(Given[TestSeedingSession, RegistriesOfAProj
         policy = await seeding.once(TestSeedProjectPolicy())
         project = await seeding.creating_from_two(TestSeedProject(name_hint="team"), home, policy)
         related = [
-            await seeding.creating(TestSeedContainerRegistry(name_hint="related"))
+            await seeding.creating(
+                TestSeedContainerRegistry(name_hint="related", extra=EXTRA_WITH_CREDENTIALS)
+            )
             for _ in range(self.related)
         ]
         for one in related:

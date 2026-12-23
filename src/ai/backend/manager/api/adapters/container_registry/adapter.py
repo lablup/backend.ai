@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from typing import Final
 
 from ai.backend.common.container_registry import AllowedGroupsModel
 from ai.backend.common.data.entity.container_registry import (
@@ -104,6 +105,9 @@ from ai.backend.manager.services.rbac.actions.relation.purge import PurgeRelatio
 from ai.backend.manager.services.rbac.processors import RbacProcessors
 from ai.backend.manager.types import OptionalState, TriState
 
+# The `extra` keys known to hold no secret: the GitLab and GitHub scanner settings and the ECR region.
+_NON_SECRET_EXTRA_KEYS: Final[frozenset[str]] = frozenset({"api_endpoint", "entity_type", "region"})
+
 
 def _pagination_spec() -> PaginationSpec:
     """How a page of registries is cut, in either mode. The order runs by id."""
@@ -200,7 +204,7 @@ class ContainerRegistryAdapter(BaseAdapter):
             )
         )
         return ScopedSearchContainerRegistriesPayload(
-            items=[self._data_to_dto(item) for item in action_result.items],
+            items=[self._data_to_reader_dto(item) for item in action_result.items],
             total_count=action_result.total_count,
             has_next_page=action_result.has_next_page,
             has_previous_page=action_result.has_previous_page,
@@ -471,7 +475,7 @@ class ContainerRegistryAdapter(BaseAdapter):
             BulkGetContainerRegistriesAction(ids=list(ids))
         )
         return [
-            self._data_to_dto(item.value)
+            self._data_to_reader_dto(item.value)
             if item.value is not None
             else self.batch_load_failure(item.error)
             for item in result.items
@@ -492,6 +496,18 @@ class ContainerRegistryAdapter(BaseAdapter):
             is_global=data.is_global,
             extra=data.extra,
         )
+
+    @classmethod
+    def _data_to_reader_dto(cls, data: ContainerRegistryData) -> ContainerRegistryNode:
+        """Convert for a call that READ permission opens, not the superadmin role.
+
+        `extra` also holds registry credentials, so only the keys known to be safe are returned.
+        """
+        node = cls._data_to_dto(data)
+        if data.extra is None:
+            return node
+        extra = {key: value for key, value in data.extra.items() if key in _NON_SECRET_EXTRA_KEYS}
+        return node.model_copy(update={"extra": extra})
 
     async def lookup_by_name_and_registry_project(
         self,
