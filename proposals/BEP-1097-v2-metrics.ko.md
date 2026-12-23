@@ -47,7 +47,7 @@
 | session id 목록 | 상한은 서버 설정. 넘으면 400. 저장소의 `extra_filters` 로 한 번 더 제한 |
 | 비용 한도 | 조회 기간, step, 범위 selector 와 subquery 의 기간, 응답 크기, 사용자의 동시 실행 수. 저장소에 실행 시간, series 수, sample 수 한도 |
 | metric preset | 이름, category, 순서, 대상, PromQL, 단위, 기본 차트 표시. superadmin 이 관리하고 인증한 사용자가 목록을 읽음. 노드 CPU, 메모리, 파일시스템, 디스크, 네트워크의 node-exporter preset 을 기본 포함하고, 기본 preset 의 id 는 고정. 기본 차트는 category 의 지표가 수집되는 scope 에만 표시 |
-| 사용자 차트(`metric_chart`) | 만든 사용자가 owner 인 field(BEP-1102). 대상 종류, 대상 id(없으면 그 종류 전부), 이름, PromQL, 단위, 순서 |
+| 사용자 차트(`metric_chart`) | 만든 사용자가 owner 인 field(BEP-1102). 대상 종류, 대상 id(없으면 그 종류 전부), 지표(`session_metric`, `agent_metric`. `agent_metric` 은 agent, resource group 대상만), 이름, PromQL, 단위, 순서 |
 
 기각한 대안: 등록한 metric preset 만 실행(BEP-1050). `sum`, `histogram_quantile` 같은 조합마다 등록이 필요하고, preset 이 RBAC entity 가 되어 데이터의 권한과 preset 의 권한이 겹칩니다.
 
