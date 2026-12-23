@@ -301,6 +301,11 @@ func TestDeploymentGroupFailsWhenAComponentIsLate(t *testing.T) {
 	w.backdate(t, id)
 	w.pass(t)
 	w.check(t, w.groupState(t, id), "failed", "group")
+	n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure' AND phase = $2 AND error_code = 'dependency_timeout'`,
+		id.UUID(), deployment.PhaseFailGroupCreating)
+	if n != 1 {
+		t.Fatalf("failure rows of the timeout = %d, want 1", n)
+	}
 	// The deployment made stays; model and web wait for db, which did not finish in time.
 	w.check(t, w.componentText(t, id, "db", "c.state || d.desired_state"), "failedready", "db")
 

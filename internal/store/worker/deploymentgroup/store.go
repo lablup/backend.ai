@@ -203,7 +203,7 @@ func (s *Store) move(ctx context.Context, tx pgx.Tx, m groupMove, groups []deplo
 		switch phase := m.q.Phase; phase {
 		case deployment.PhaseFailGroupCreating:
 			late := g.Targets(phase)
-			change.Result, change.ErrorCode = history.ResultFailure, "dependency_timeout"
+			change.Result, change.Phase, change.ErrorCode = history.ResultFailure, phase, "dependency_timeout"
 			change.Message = fmt.Sprintf("the component %q was not ready within the dependency timeout", late[0].Name)
 			components = append(components, late...)
 		case deployment.PhaseFinishGroupCreating, deployment.PhaseFinishTerminating:
