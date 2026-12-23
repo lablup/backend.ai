@@ -124,6 +124,9 @@ SELECT 'credential'::text AS entity_type, t.id::uuid AS entity_id, t.name::text 
 FROM credentials t JOIN pairs p ON p.entity_type = 'credential' AND p.entity_id = t.id
 WHERE t.state <> 'purging'
 UNION ALL
+SELECT 'deployment_group'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM deployment_groups t JOIN pairs p ON p.entity_type = 'deployment_group' AND p.entity_id = t.id
+UNION ALL
 SELECT 'deployment_preset'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM deployment_revision_presets t JOIN pairs p ON p.entity_type = 'deployment_preset' AND p.entity_id = t.id
 UNION ALL

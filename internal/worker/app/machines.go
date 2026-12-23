@@ -76,6 +76,7 @@ func machineSlots() []machineSlot {
 		containerRegistryNamespaceMachine(),
 		credentialMachine(),
 		deploymentMachine(),
+		deploymentGroupSlot{},
 		imageMachine(),
 		networkMachine(),
 		sessionMachine(),

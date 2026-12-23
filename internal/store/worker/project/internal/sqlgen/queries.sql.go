@@ -370,6 +370,7 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
     )
     AND NOT (
         EXISTS (SELECT 1 FROM deployments c WHERE c.project_id = p.id)
+        OR EXISTS (SELECT 1 FROM deployment_groups c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM model_cards c WHERE c.project_id = p.id)
@@ -418,6 +419,7 @@ FROM projects p
 WHERE p.id = ANY($1::uuid[])
     AND (
         EXISTS (SELECT 1 FROM deployments c WHERE c.project_id = p.id)
+        OR EXISTS (SELECT 1 FROM deployment_groups c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.project_id = p.id)
         OR EXISTS (SELECT 1 FROM model_cards c WHERE c.project_id = p.id)
