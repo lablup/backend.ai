@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 )
@@ -77,7 +78,11 @@ func TestRealReplicaSessionsAreRefusedOrScheduled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions, err := workersession.New(h.pool, wake)
+	secrets, err := secretcol.Config{}.Pool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := workersession.New(h.pool, wake, secrets)
 	if err != nil {
 		t.Fatal(err)
 	}

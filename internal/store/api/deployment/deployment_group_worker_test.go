@@ -1,0 +1,527 @@
+package deploymentstore_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/secret"
+	"github.com/lablup/backend.ai/internal/domain/worker"
+	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/routine"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
+	workerdeploymentgroup "github.com/lablup/backend.ai/internal/store/worker/deploymentgroup"
+	deploymentgroupmachine "github.com/lablup/backend.ai/internal/worker/machines/deploymentgroup"
+)
+
+// groupWorker is the worker of the deployment groups of an env.
+type groupWorker struct {
+	e       *env
+	ctx     context.Context
+	store   *workerdeploymentgroup.Store
+	machine *deploymentgroupmachine.Machine
+	secrets *secret.Pool
+}
+
+func (e *env) worker(t *testing.T) *groupWorker {
+	t.Helper()
+	wake, err := wakeup.New(e.pool, wakeup.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := base64.StdEncoding.EncodeToString(make([]byte, secret.KeySize))
+	secrets, err := secretcol.Config{
+		WriteProviderType: secret.ProviderConfig,
+		ConfigProvider:    &secret.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": key}},
+	}.Pool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := workerdeploymentgroup.New(workerdeploymentgroup.Deps{
+		Pool: e.pool, Wake: wake, Secrets: secrets, Deployments: workerdeployment.NewComponentDeployments()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine, err := deploymentgroupmachine.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &groupWorker{e: e, ctx: requestctx.WithActor(t.Context(), requestctx.WorkerActor()), store: store, machine: machine, secrets: secrets}
+}
+
+// pass runs every Step, then every Action, of the Machine once on its candidates.
+func (w *groupWorker) pass(t *testing.T) {
+	t.Helper()
+	b := reconcile.Backoff{Base: time.Second, Max: time.Minute}
+	run := func(ids []entity.RuntimeID, match func(worker.Row[deployment.DeploymentGroupState, deployment.DesiredState]) bool,
+		apply func(context.Context, []worker.Row[deployment.DeploymentGroupState, deployment.DesiredState]) ([]reconcile.Result, error),
+	) {
+		rows, err := w.machine.Current(w.ctx, ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows = slices.DeleteFunc(rows, func(r worker.Row[deployment.DeploymentGroupState, deployment.DesiredState]) bool { return !match(r) })
+		if len(rows) == 0 {
+			return
+		}
+		if _, err := apply(w.ctx, rows); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, s := range w.machine.Steps() {
+		ids, err := s.Candidates(w.ctx, b, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr := s.Transition()
+		run(ids, func(r worker.Row[deployment.DeploymentGroupState, deployment.DesiredState]) bool {
+			return r.State == tr.From && r.Desired == tr.Desired
+		}, s.Apply)
+	}
+	for _, a := range w.machine.Actions() {
+		ids, err := a.Candidates(w.ctx, b, nil, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run(ids, func(r worker.Row[deployment.DeploymentGroupState, deployment.DesiredState]) bool {
+			return r.State == a.State()
+		}, a.Apply)
+	}
+}
+
+// componentText reads the column of expr of a component joined to its deployment.
+func (w *groupWorker) componentText(t *testing.T, id deploymentgroup.DeploymentGroupID, name, expr string) string {
+	t.Helper()
+	var out string
+	err := w.e.pool.QueryRow(t.Context(), `SELECT COALESCE((`+expr+`)::text, '') FROM deployment_group_components c
+		LEFT JOIN deployments d ON d.id = c.deployment_id WHERE c.deployment_group_id = $1 AND c.name = $2`, id.UUID(), name).Scan(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// components are the states of the components and whether each has a deployment, as
+// "name:state[+]".
+func (w *groupWorker) components(t *testing.T, id deploymentgroup.DeploymentGroupID) string {
+	t.Helper()
+	var out string
+	err := w.e.pool.QueryRow(t.Context(), `SELECT COALESCE(string_agg(c.name || ':' || c.state || CASE WHEN d.id IS NULL THEN '' ELSE '+' END, ' ' ORDER BY c.name), '')
+		FROM deployment_group_components c LEFT JOIN deployments d ON d.id = c.deployment_id WHERE c.deployment_group_id = $1`, id.UUID()).Scan(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func (w *groupWorker) groupState(t *testing.T, id deploymentgroup.DeploymentGroupID) string {
+	t.Helper()
+	var out string
+	if err := w.e.pool.QueryRow(t.Context(), `SELECT state FROM deployment_groups WHERE id = $1`, id.UUID()).Scan(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// serve makes the deployment of the component ready with a running replica of its revision
+// that passes the health check, and a URL when url is set. No code writes the URL or the
+// health of a replica yet.
+func (w *groupWorker) serve(t *testing.T, id deploymentgroup.DeploymentGroupID, name, url string) {
+	t.Helper()
+	dep := w.componentText(t, id, name, "d.id")
+	w.e.exec(t, `UPDATE deployments SET state = 'ready', url = NULLIF($2, '') WHERE id = $1`, dep, url)
+	w.e.exec(t, `UPDATE replica_groups g SET current_revision_id = d.target_revision_id FROM deployments d WHERE d.id = $1 AND g.id = d.primary_replica_group_id`, dep)
+	replica := w.e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+		SELECT id, primary_replica_group_id, target_revision_id, 'running', now(), 'active' FROM deployments WHERE id = $1 RETURNING id`, dep)
+	w.e.exec(t, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at)
+		VALUES ('health_check', $1::text, 'replica', $1, 'healthy', now())`, replica)
+}
+
+// end stands for the deployment Machine: the deployment whose termination is requested ends.
+func (w *groupWorker) end(t *testing.T, id deploymentgroup.DeploymentGroupID, name string) {
+	t.Helper()
+	w.e.exec(t, `UPDATE deployments SET state = 'terminated', terminated_at = now() WHERE id = $1`, w.componentText(t, id, name, "d.id"))
+}
+
+// ending are the components whose deployment is asked to terminate and lives.
+func (w *groupWorker) ending(t *testing.T, id deploymentgroup.DeploymentGroupID) string {
+	t.Helper()
+	var out string
+	err := w.e.pool.QueryRow(t.Context(), `SELECT COALESCE(string_agg(c.name, ' ' ORDER BY c.name), '') FROM deployment_group_components c
+		JOIN deployments d ON d.id = c.deployment_id WHERE c.deployment_group_id = $1 AND d.desired_state = 'terminated' AND d.state <> 'terminated'`, id.UUID()).Scan(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func (w *groupWorker) check(t *testing.T, got, want, what string) {
+	t.Helper()
+	if got != want {
+		t.Fatalf("%s = %q, want %q", what, got, want)
+	}
+}
+
+// chain creates the group db <- model <- web, web also on db.
+func (e *env) chain(t *testing.T) deploymentgroup.DeploymentGroupID {
+	t.Helper()
+	in := e.groupOf(t, "svc", e.plainComponent(t, "db", []int32{5432}), e.modelComponent(t, "model", "db"), e.plainComponent(t, "web", nil, "model", "db"))
+	return e.createGroup(t, in, modelFiles("model")).ID
+}
+
+func TestDeploymentGroupIsCreatedInTheOrderOfItsDependenciesAndEndsInReverse(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker(t)
+	id := e.chain(t)
+
+	w.pass(t)
+	w.pass(t)
+	w.check(t, w.components(t, id), "db:created+ model:waiting web:waiting", "components")
+	// A dependency with no URL is not ready.
+	w.serve(t, id, "db", "")
+	w.pass(t)
+	w.check(t, w.components(t, id), "db:created+ model:waiting web:waiting", "components")
+	e.exec(t, `UPDATE deployments SET url = 'http://db.example.com' WHERE id = $1`, w.componentText(t, id, "db", "d.id"))
+	w.pass(t)
+	w.check(t, w.components(t, id), "db:created+ model:created+ web:waiting", "components")
+	w.serve(t, id, "model", "http://model.example.com")
+	w.pass(t)
+	w.check(t, w.components(t, id), "db:created+ model:created+ web:created+", "components")
+	w.check(t, w.groupState(t, id), "creating", "group")
+	// Nothing depends on web, so it is ready with no URL.
+	w.serve(t, id, "web", "")
+	w.pass(t)
+	w.check(t, w.groupState(t, id), "ready", "group")
+	w.checkTokens(t, id, 3)
+
+	if _, err := e.store.TerminateDeploymentGroup(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t)
+	w.check(t, w.groupState(t, id), "terminating", "group")
+	w.pass(t)
+	w.check(t, w.ending(t, id), "web", "ending")
+	w.end(t, id, "web")
+	w.pass(t)
+	w.check(t, w.ending(t, id), "model", "ending")
+	w.end(t, id, "model")
+	w.pass(t)
+	w.check(t, w.ending(t, id), "db", "ending")
+	w.check(t, w.groupState(t, id), "terminating", "group")
+	w.end(t, id, "db")
+	w.pass(t)
+	w.check(t, w.groupState(t, id), "terminated", "group")
+	w.check(t, w.components(t, id), "db:terminated+ model:terminated+ web:terminated+", "components")
+}
+
+// checkTokens checks the token of each dependency: encrypted in the dependency with its row id,
+// and only the hash of its secret with the token row of the deployment depended on.
+func (w *groupWorker) checkTokens(t *testing.T, id deploymentgroup.DeploymentGroupID, want int) {
+	t.Helper()
+	col, err := secretcol.NewRowBound(w.secrets, schema.DeploymentGroupDependenciesToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := w.e.pool.Query(t.Context(), `SELECT e.id, e.token, k.id, k.token_hash, k.expires_at IS NULL AND k.deployment_group_id = $1 AND k.deployment_id = t.deployment_id
+		FROM deployment_group_dependencies e
+		JOIN deployment_group_components c ON c.id = e.component_id
+		JOIN deployment_group_components t ON t.id = e.depends_on_component_id
+		JOIN deployment_access_tokens k ON k.id = e.access_token_id
+		WHERE c.deployment_group_id = $1`, id.UUID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		id, token uuid.UUID
+		stored    string
+		hash      []byte
+		ok        bool
+	}
+	var got []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.stored, &r.token, &r.hash, &r.ok); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != want {
+		t.Fatalf("tokens = %d, want %d", len(got), want)
+	}
+	for _, r := range got {
+		plain, err := col.DecryptFor(t.Context(), r.id, r.stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prefix, text, _ := strings.Cut(plain, ".")
+		hash := sha256.Sum256([]byte(text))
+		if !r.ok || prefix != r.token.String() || string(hash[:]) != string(r.hash) || strings.Contains(r.stored, text) {
+			t.Fatalf("token row %s does not match its dependency", r.token)
+		}
+	}
+}
+
+// backdate puts the creation and the state changes of the components of the group past the
+// dependency timeout.
+func (w *groupWorker) backdate(t *testing.T, id deploymentgroup.DeploymentGroupID) {
+	t.Helper()
+	w.e.exec(t, `UPDATE deployment_group_components SET created_at = now() - interval '1 day', state_changed_at = now() - interval '1 day'
+		WHERE deployment_group_id = $1`, id.UUID())
+}
+
+func TestDeploymentGroupFailsWhenAComponentIsLate(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker(t)
+	id := e.chain(t)
+	w.pass(t)
+	w.backdate(t, id)
+	w.pass(t)
+	w.check(t, w.groupState(t, id), "failed", "group")
+	// The deployment made stays; model and web wait for db, which did not finish in time.
+	w.check(t, w.componentText(t, id, "db", "c.state || d.desired_state"), "failedready", "db")
+
+	if _, err := e.store.TerminateDeploymentGroup(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t)
+	w.pass(t)
+	w.check(t, w.ending(t, id), "db", "ending")
+	w.end(t, id, "db")
+	w.pass(t)
+	w.check(t, w.groupState(t, id), "terminated", "group")
+}
+
+// ready creates the group db <- api and runs it until it is ready.
+func (e *env) ready(t *testing.T, w *groupWorker) deploymentgroup.DeploymentGroupID {
+	t.Helper()
+	in := e.groupOf(t, "svc", e.plainComponent(t, "db", []int32{5432}), e.plainComponent(t, "api", nil, "db"))
+	id := e.createGroup(t, in, nil).ID
+	w.pass(t)
+	w.serve(t, id, "db", "http://db.example.com")
+	w.pass(t)
+	w.serve(t, id, "api", "")
+	w.pass(t)
+	w.check(t, w.groupState(t, id), "ready", "group")
+	return id
+}
+
+func TestDeploymentGroupReadyKeepsItsStateWhenAnAddedComponentIsLate(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker(t)
+	id := e.ready(t, w)
+	_, err := e.store.AddDeploymentGroupComponent(e.admin, deployment.AddDeploymentGroupComponentInput{
+		GroupID: id, Component: e.plainComponent(t, "extra", nil, "db")}, deployment.ModelFile{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A component that was ready stays so however long ago it was added.
+	w.backdate(t, id)
+	e.exec(t, `UPDATE deployments SET state = 'deploying' WHERE id = $1`, w.componentText(t, id, "api", "d.id"))
+	w.pass(t)
+	w.pass(t)
+	w.check(t, w.components(t, id), "api:created+ db:created+ extra:failed+", "components")
+	w.check(t, w.groupState(t, id), "ready", "group")
+}
+
+func TestDeploymentGroupRemovesAComponentAfterItsDeploymentEnded(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker(t)
+	id := e.ready(t, w)
+	dep := w.componentText(t, id, "api", "d.id")
+	if _, err := e.store.RemoveDeploymentGroupComponent(e.admin, deployment.RemoveDeploymentGroupComponentInput{GroupID: id, Name: "api"}); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t)
+	w.check(t, w.ending(t, id), "api", "ending")
+	// The token the component received stays until its deployment ended.
+	w.checkTokens(t, id, 1)
+	w.end(t, id, "api")
+	w.pass(t)
+	w.check(t, w.components(t, id), "db:created+", "components")
+	if n := e.count(t, `SELECT count(*) FROM deployment_access_tokens WHERE deployment_group_id = $1`, id.UUID()); n != 0 {
+		t.Fatalf("%d tokens are left", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM deployments WHERE id = $1`, dep); n != 1 {
+		t.Fatalf("the deployment of the removed component: %d rows", n)
+	}
+}
+
+// createRoutine runs run as a routine.
+type createRoutine struct {
+	name string
+	run  func(context.Context) error
+}
+
+func (r createRoutine) Name() string { return r.name }
+
+func (r createRoutine) Run(ctx context.Context) error { return r.run(ctx) }
+
+func TestDeploymentGroupConcurrentCreationMakesEachComponentOnce(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker(t)
+	in := e.groupOf(t, "svc", e.plainComponent(t, "a", nil), e.plainComponent(t, "b", nil), e.plainComponent(t, "c", nil))
+	id := e.createGroup(t, in, nil).ID
+	g, _ := routine.NewGroup(w.ctx)
+	for i := range 4 {
+		g.Go(createRoutine{name: fmt.Sprint("create-", i), run: func(ctx context.Context) error {
+			_, err := w.store.CreateComponents(ctx, deployment.DeploymentGroupCreating, []deploymentgroup.DeploymentGroupID{id})
+			return err
+		}})
+	}
+	if err := g.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	w.check(t, w.components(t, id), "a:created+ b:created+ c:created+", "components")
+	if n := e.count(t, `SELECT count(*) FROM deployments WHERE project_id = $1`, e.project); n != 3 {
+		t.Fatalf("deployments = %d, want 3", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure'`, id.UUID()); n != 0 {
+		t.Fatalf("failures = %d", n)
+	}
+}
+
+func TestDeploymentGroupMakesNothingAfterItsTerminationIsRequested(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker(t)
+	id := e.chain(t)
+	if _, err := e.store.TerminateDeploymentGroup(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	created, err := w.store.CreateComponents(w.ctx, deployment.DeploymentGroupCreating, []deploymentgroup.DeploymentGroupID{id})
+	if err != nil || len(created.Done) != 0 || len(created.Failed) != 0 {
+		t.Fatalf("created = %+v, %v", created, err)
+	}
+	w.pass(t)
+	w.pass(t)
+	w.check(t, w.components(t, id), "db:terminated model:terminated web:terminated", "components")
+	w.check(t, w.groupState(t, id), "terminated", "group")
+}
+
+// graphRows are the nodes of the id, the scopes each is in and the scopes that govern it,
+// without the ids of the nodes.
+func (e *env) graphRows(t *testing.T, id uuid.UUID) []any {
+	t.Helper()
+	var raw []byte
+	err := e.pool.QueryRow(t.Context(), `SELECT COALESCE(jsonb_agg(r), '[]') FROM (
+		SELECT 'member' AS edge, v.entity_type, s.entity_type AS scope_type, s.entity_id AS scope_id, m.capped::text AS value
+		FROM virtual_entities v
+		JOIN entity_memberships m ON m.member_entity_id = v.id
+		JOIN virtual_entities s ON s.id = m.virtual_entity_id
+		WHERE v.entity_id = $1
+		UNION ALL
+		SELECT 'binding', v.entity_type, s.entity_type, s.entity_id, b.permission_cap::text
+		FROM virtual_entities v
+		JOIN scope_bindings b ON b.virtual_entity_id = v.id
+		JOIN virtual_entities s ON s.id = b.scope_entity_id
+		WHERE v.entity_id = $1) r`, id).Scan(&raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// sameDeployment compares every row of the deployment a component made with those of the
+// standalone creation of the same input.
+func (e *env) sameDeployment(t *testing.T, made, alone uuid.UUID) {
+	t.Helper()
+	// compare writes the id of made in its rows as the other one.
+	compare := func(what string, a, b []any) {
+		t.Helper()
+		raw, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var renamed []any
+		if err := json.Unmarshal([]byte(strings.ReplaceAll(string(raw), made.String(), alone.String())), &renamed); err != nil {
+			t.Fatal(err)
+		}
+		same(t, what, renamed, b)
+	}
+	table := func(name, owner string, a, b uuid.UUID, ignored ...string) {
+		t.Helper()
+		compare(name, e.wholeRows(t, rowsOf{table: name, owner: owner, id: a, ignored: ignored}),
+			e.wholeRows(t, rowsOf{table: name, owner: owner, id: b, ignored: ignored}))
+	}
+	// The one the test creates alone is renamed, so that both may be in the project.
+	table("deployments", "id", made, alone, "name", "state_changed_at", "primary_replica_group_id", "target_revision_id")
+	table("replica_groups", "deployment_id", made, alone, "session_group_id", "state_changed_at")
+	session := `SELECT session_group_id FROM replica_groups WHERE deployment_id = $1`
+	table("session_groups", "id", e.scan(t, session, made), e.scan(t, session, alone))
+	table("agent_deployment_relations", "deployment_id", made, alone)
+	table("deployment_revisions", "deployment_id", made, alone)
+	revision := `SELECT id FROM deployment_revisions WHERE deployment_id = $1`
+	a, b := e.scan(t, revision, made), e.scan(t, revision, alone)
+	for _, name := range []string{"deployment_revision_resource_slots", "deployment_revision_mounts",
+		"deployment_revision_runtime_variant_preset_values", "deployment_revision_ports"} {
+		table(name, "deployment_revision_id", a, b)
+	}
+	table("model_deployments", "id", made, alone)
+	table("model_revisions", "model_deployment_id", made, alone, "deployment_revision_id")
+	model := `SELECT COALESCE((SELECT id FROM model_revisions WHERE model_deployment_id = $1), $1)`
+	a, b = e.scan(t, model, made), e.scan(t, model, alone)
+	for _, name := range []string{"model_revision_resource_slots", "model_revision_mounts", "model_revision_preset_values"} {
+		table(name, "model_revision_id", a, b)
+	}
+	compare("graph", e.graphRows(t, made), e.graphRows(t, alone))
+	history := func(id uuid.UUID) []any {
+		var raw []byte
+		err := e.pool.QueryRow(t.Context(), `SELECT jsonb_agg(jsonb_build_object('type', target_type, 'category', category,
+			'from', from_state, 'to', to_state, 'result', result)) FROM transition_history WHERE target_id = $1`, id).Scan(&raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	compare("history", history(made), history(alone))
+}
+
+func TestDeploymentGroupComponentDeploymentsEqualStandaloneOnes(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker(t)
+	model, plain := e.specInputs(t)
+	id := e.createGroup(t, e.groupOf(t, "svc", model, plain), definitionFile()).ID
+
+	served, err := e.store.CreateModel(e.admin, model.Create, definitionFile()["model"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	web, err := e.store.Create(e.admin, plain.Create)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE deployments SET name = 'alone-' || name WHERE id = ANY($1)`, []uuid.UUID{served.ID.UUID(), web.ID.UUID()})
+	w.pass(t)
+	w.check(t, w.components(t, id), "model:created+ web:created+", "components")
+
+	for name, alone := range map[string]uuid.UUID{"model": served.ID.UUID(), "web": web.ID.UUID()} {
+		made := uuid.MustParse(w.componentText(t, id, name, "d.id"))
+		w.check(t, w.componentText(t, id, name, "d.name"), name, "name")
+		e.sameDeployment(t, made, alone)
+	}
+}
