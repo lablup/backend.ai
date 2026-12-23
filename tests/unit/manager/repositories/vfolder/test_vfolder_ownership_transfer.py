@@ -39,7 +39,7 @@ from ai.backend.manager.data.vfolder.types import (
     VFolderOperationStatus,
     VFolderOwnershipType,
 )
-from ai.backend.manager.errors.storage import VFolderNotFound
+from ai.backend.manager.errors.storage import VFolderAlreadyExists, VFolderNotFound
 from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.entity_share.row import EntityShareRow
@@ -452,7 +452,6 @@ class TestVFolderOwnershipTransferRBACCleanup:
         db_with_cleanup: ExtendedAsyncSAEngine,
         vfolder_repository: VfolderRepository,
         test_domain: DomainFixtureData,
-        test_group: uuid.UUID,
         old_owner: UserWithKeypair,
         new_owner: UserWithKeypair,
     ) -> None:
@@ -478,7 +477,7 @@ class TestVFolderOwnershipTransferRBACCleanup:
                 creator=user_a_email,
                 ownership_type=VFolderOwnershipType.USER,
                 user=user_a_id,
-                group=test_group,
+                group=await repo.get_personal_project_id(user_a_id),
                 unmanaged_path=None,
                 cloneable=False,
                 status=VFolderOperationStatus.READY,
@@ -511,7 +510,6 @@ class TestVFolderOwnershipTransferRBACCleanup:
         db_with_cleanup: ExtendedAsyncSAEngine,
         vfolder_repository: VfolderRepository,
         test_domain: DomainFixtureData,
-        test_group: uuid.UUID,
         old_owner: UserWithKeypair,
         new_owner: UserWithKeypair,
     ) -> None:
@@ -539,7 +537,7 @@ class TestVFolderOwnershipTransferRBACCleanup:
                 creator=user_a_email,
                 ownership_type=VFolderOwnershipType.USER,
                 user=user_a_id,
-                group=test_group,
+                group=await repo.get_personal_project_id(user_a_id),
                 unmanaged_path=None,
                 cloneable=False,
                 status=VFolderOperationStatus.READY,
@@ -574,7 +572,6 @@ class TestVFolderOwnershipTransferRBACCleanup:
         db_with_cleanup: ExtendedAsyncSAEngine,
         vfolder_repository: VfolderRepository,
         test_domain: DomainFixtureData,
-        test_group: uuid.UUID,
         old_owner: UserWithKeypair,
         new_owner: UserWithKeypair,
     ) -> None:
@@ -603,7 +600,7 @@ class TestVFolderOwnershipTransferRBACCleanup:
                 creator=user_a_email,
                 ownership_type=VFolderOwnershipType.USER,
                 user=user_a_id,
-                group=test_group,
+                group=await repo.get_personal_project_id(user_a_id),
                 unmanaged_path=None,
                 cloneable=False,
                 status=VFolderOperationStatus.READY,
@@ -648,7 +645,6 @@ class TestVFolderOwnershipTransferRBACCleanup:
         db_with_cleanup: ExtendedAsyncSAEngine,
         vfolder_repository: VfolderRepository,
         test_domain: DomainFixtureData,
-        test_group: uuid.UUID,
         old_owner: UserWithKeypair,
         new_owner: UserWithKeypair,
     ) -> None:
@@ -674,7 +670,7 @@ class TestVFolderOwnershipTransferRBACCleanup:
                 creator=user_a_email,
                 ownership_type=VFolderOwnershipType.USER,
                 user=user_a_id,
-                group=test_group,
+                group=await repo.get_personal_project_id(user_a_id),
                 unmanaged_path=None,
                 cloneable=False,
                 status=VFolderOperationStatus.READY,
@@ -708,7 +704,6 @@ class TestVFolderOwnershipTransferRBACCleanup:
         db_with_cleanup: ExtendedAsyncSAEngine,
         vfolder_repository: VfolderRepository,
         test_domain: DomainFixtureData,
-        test_group: uuid.UUID,
         old_owner: UserWithKeypair,
         new_owner: UserWithKeypair,
     ) -> None:
@@ -734,7 +729,7 @@ class TestVFolderOwnershipTransferRBACCleanup:
                 creator=user_a_email,
                 ownership_type=VFolderOwnershipType.USER,
                 user=user_a_id,
-                group=test_group,
+                group=await repo.get_personal_project_id(user_a_id),
                 unmanaged_path=None,
                 cloneable=False,
                 status=VFolderOperationStatus.READY,
@@ -763,14 +758,18 @@ class TestVFolderOwnershipTransferRBACCleanup:
         assert statuses == [EntityShareStatus.REVOKED]
 
     async def _create_project_vfolder(
-        self, db: ExtendedAsyncSAEngine, domain_name: str, project_id: uuid.UUID, creator: str
+        self,
+        db: ExtendedAsyncSAEngine,
+        domain_name: str,
+        project_id: uuid.UUID,
+        creator: str,
     ) -> uuid.UUID:
         vfolder_id = uuid.uuid4()
         async with db.begin_session() as db_sess:
             db_sess.add(
                 VFolderRow(
                     id=vfolder_id,
-                    name=f"test-vfolder-{vfolder_id.hex[:8]}",
+                    name="test-vfolder",
                     domain_name=domain_name,
                     usage_mode=VFolderUsageMode.GENERAL,
                     default_mount_permission=VFolderMountPolicy.READ_WRITE,
@@ -839,3 +838,29 @@ class TestVFolderOwnershipTransferRBACCleanup:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             row = await db_sess.get_one(VFolderRow, vfolder_id)
             assert (row.user, row.group) == (None, test_group)
+
+    async def test_name_taken_in_new_owners_project_is_refused(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        vfolder_repository: VfolderRepository,
+        test_domain: DomainFixtureData,
+        old_owner: UserWithKeypair,
+        new_owner: UserWithKeypair,
+    ) -> None:
+        repo = vfolder_repository
+        old_project = await repo.get_personal_project_id(old_owner.user_id)
+        new_project = await repo.get_personal_project_id(new_owner.user_id)
+        vfolder_id = await self._create_project_vfolder(
+            db_with_cleanup, test_domain.domain_name, old_project, old_owner.email
+        )
+        await self._create_project_vfolder(
+            db_with_cleanup, test_domain.domain_name, new_project, new_owner.email
+        )
+
+        with pytest.raises(VFolderAlreadyExists):
+            await repo.change_vfolder_ownership(vfolder_id, new_owner.email)
+
+        assert await _membership_cap(db_with_cleanup, vfolder_id, old_owner.user_id) == (
+            True,
+            None,
+        )

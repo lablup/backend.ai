@@ -67,6 +67,7 @@ from ai.backend.manager.errors.repository import (
 from ai.backend.manager.errors.resource import PersonalProjectNotFound, ProjectNotFound
 from ai.backend.manager.errors.storage import (
     InsufficientStoragePermission,
+    VFolderAlreadyExists,
     VFolderDeletionNotAllowed,
     VFolderFilterStatusFailed,
     VFolderHasLinkedModelCard,
@@ -141,6 +142,7 @@ from ai.backend.manager.models.vfolder.queriers import (
     VFolderUserMountPolicyQuerier,
 )
 from ai.backend.manager.models.vfolder.row import (
+    VFOLDER_NAME_IN_PROJECT_INDEX,
     VFolderRow,
     VFolderUserMountPolicyRow,
     vfolders,
@@ -2217,33 +2219,20 @@ class VfolderRepository:
                 user_uuid=user_info.uuid,
             )
 
-        # Step 2: Check vfolder host is accessible by new owner and get old owner,
-        # who is the personal project's when the vfolder names no user
+        # Step 2: Check vfolder host is accessible by new owner and get old owner
         async with self._db.begin_readonly_session() as session:
             conn = await session.connection()
             db_query = (
                 sa
-                .select(
-                    vfolders.c.host,
-                    sa.func.coalesce(vfolders.c.user, ProjectRow.creator_id).label("owner"),
-                )
+                .select(vfolders.c.host, ProjectRow.creator_id)
                 .select_from(vfolders)
-                .outerjoin(
-                    ProjectRow,
-                    (ProjectRow.id == vfolders.c.group) & (ProjectRow.type == ProjectType.PERSONAL),
-                )
-                .where(
-                    (vfolders.c.id == vfolder_id)
-                    & (
-                        (vfolders.c.ownership_type == VFolderOwnershipType.USER)
-                        | ProjectRow.id.is_not(None)
-                    )
-                )
+                .join(ProjectRow, ProjectRow.id == vfolders.c.group)
+                .where((vfolders.c.id == vfolder_id) & (ProjectRow.type == ProjectType.PERSONAL))
             )
             row = (await conn.execute(db_query)).first()
         if row is None:
             raise VFolderNotFound(f"No personal vfolder has the id '{vfolder_id}'.")
-        old_owner_uuid = row.owner
+        old_owner_uuid = row.creator_id
         if row.host not in allowed_hosts_by_user:
             raise VFolderOperationFailed(
                 "User to migrate vfolder needs an access to the storage host."
@@ -2264,7 +2253,14 @@ class VfolderRepository:
                 )
                 await conn.execute(update_query)
 
-        await execute_with_retry(_update)
+        try:
+            await execute_with_retry(_update)
+        except sa.exc.IntegrityError as e:
+            if VFOLDER_NAME_IN_PROJECT_INDEX not in str(e.orig):
+                raise
+            raise VFolderAlreadyExists(
+                "The new owner already has a vfolder with the same name."
+            ) from e
 
         # Step 4: Delete related invitations and permissions for new owner
         async def _delete_related_rows() -> None:
