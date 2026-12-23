@@ -1,8 +1,10 @@
 package deploymentstore_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -75,7 +77,7 @@ func (e *env) createGroup(t *testing.T, in deployment.CreateDeploymentGroupInput
 
 func (e *env) setGroupState(t *testing.T, id deploymentgroup.DeploymentGroupID, state deployment.DeploymentGroupState) {
 	t.Helper()
-	e.exec(t, `UPDATE deployment_groups SET state = $2, terminated_at = CASE WHEN $2 = 'terminated' THEN now() END WHERE id = $1`, id.UUID(), string(state))
+	e.exec(t, `UPDATE deployment_groups SET state = $2::text, terminated_at = CASE WHEN $2::text = 'terminated' THEN now() END WHERE id = $1`, id.UUID(), string(state))
 }
 
 // deployComponent stands for the worker: the component named gets the deployment dep.
@@ -162,42 +164,42 @@ func (e *env) spec(t *testing.T, id deploymentgroup.DeploymentGroupID, name stri
 	return out
 }
 
-const deploymentAsSpec = `SELECT jsonb_build_object('Name', name, 'DomainID', domain_id, 'ProjectID', project_id,
-	'ResourceGroupID', resource_group_id, 'CreatorID', creator_id, 'OwnerID', owner_id, 'Tags', tags, 'ReplicaCount', replica_count,
-	'OpenToPublic', open_to_public, 'RoutePort', route_port, 'Strategy', strategy, 'StrategySettings', strategy_settings,
-	'RevisionHistoryLimit', revision_history_limit, 'ManagedBy', managed_by,
-	'AgentIDs', (SELECT jsonb_agg(a.agent_id) FROM deployment_agents a WHERE a.deployment_id = d.id))
-	FROM deployments d WHERE id = $1`
+// columns is a row by column name.
+type columns = map[string]any
 
-const revisionAsSpec = `SELECT jsonb_build_object('ImageID', image_id, 'ClusterMode', cluster_mode, 'ClusterSize', cluster_size,
-	'ResourceOpts', resource_opts, 'Environ', environ, 'RuntimeVariantID', runtime_variant_id, 'RevisionPresetID', revision_preset_id,
-	'ModelMount', jsonb_build_object('VFolderID', model_vfolder_id, 'Destination', model_mount_destination,
-		'Subpath', model_mount_subpath, 'Permission', model_mount_permission, 'DefinitionPath', model_definition_path),
-	'ModelDefinitionOverride', model_definition_override, 'StartupCommand', startup_command, 'BootstrapScript', bootstrap_script,
-	'CallbackURL', callback_url, 'TerminationGracePeriod', termination_grace_period,
-	'Mounts', (SELECT jsonb_agg(jsonb_build_object('VFolderID', m.vfolder_id, 'Destination', m.mount_destination,
-		'Permission', m.mount_permission, 'Subpath', m.subpath)) FROM deployment_revision_mounts m WHERE m.deployment_revision_id = r.id),
-	'PresetValues', (SELECT jsonb_agg(jsonb_build_object('RuntimeVariantPresetID', v.runtime_variant_preset_id, 'PresetTarget', v.preset_target,
-		'ValueType', v.value_type, 'Key', v.key, 'Value', v.value)) FROM deployment_revision_runtime_variant_preset_values v WHERE v.deployment_revision_id = r.id),
-	'Ports', (SELECT jsonb_agg(jsonb_build_object('Port', p.port, 'Protocol', p.protocol) ORDER BY p.position) FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.id),
-	'HealthCheck', CASE WHEN health_check_port IS NOT NULL THEN jsonb_build_object('Port', health_check_port, 'Path', health_check_path,
-		'Interval', health_check_interval, 'MaxRetries', health_check_max_retries, 'InitialDelay', health_check_initial_delay,
-		'MaxWaitTime', health_check_max_wait_time, 'ExpectedStatusCode', health_check_expected_status_code) END,
-	'MetricsEndpoint', CASE WHEN metrics_port IS NOT NULL THEN jsonb_build_object('Port', metrics_port, 'Path', metrics_path) END)
-	FROM deployment_revisions r WHERE deployment_id = $1`
+// rowsOf names the rows of table that belong to id by the column owner; ignored are the columns
+// left out of them besides the ids and the times.
+type rowsOf struct {
+	table, owner string
+	id           any
+	ignored      []string
+}
 
-const modelRevisionAsSpec = `SELECT jsonb_build_object('ImageID', image_id, 'ClusterMode', cluster_mode, 'ClusterSize', cluster_size,
-	'ResourceOpts', resource_opts, 'Environ', environ, 'RuntimeVariantID', runtime_variant_id, 'RevisionPresetID', revision_preset_id,
-	'ModelMount', jsonb_build_object('VFolderID', model_vfolder_id, 'Destination', model_mount_destination,
-		'Subpath', model_mount_subpath, 'Permission', model_mount_permission, 'DefinitionPath', model_definition_path),
-	'ModelDefinitionOverride', model_definition_override,
-	'Mounts', (SELECT jsonb_agg(jsonb_build_object('VFolderID', m.vfolder_id, 'Destination', m.mount_destination,
-		'Permission', m.mount_permission, 'Subpath', m.subpath)) FROM model_revision_mounts m WHERE m.model_revision_id = r.id),
-	'PresetValues', (SELECT jsonb_agg(jsonb_build_object('RuntimeVariantPresetID', v.runtime_variant_preset_id, 'PresetTarget', v.preset_target,
-		'ValueType', v.value_type, 'Key', v.key, 'Value', v.value)) FROM model_revision_preset_values v WHERE v.model_revision_id = r.id))
-	FROM model_revisions r WHERE model_deployment_id = $1`
+// wholeRows returns every column of the rows, without the ids and the
+// times, so a column the standalone creation comes to write and the spec does not
+// hold fails the comparison.
+func (e *env) wholeRows(t *testing.T, of rowsOf) []any {
+	t.Helper()
+	skip := append([]string{"id", "created_at", "updated_at", of.owner}, of.ignored...)
+	rows, err := e.pool.Query(t.Context(), `SELECT to_jsonb(r) - $2::text[] FROM `+of.table+` r WHERE `+of.owner+` = $1`, of.id, skip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := make([]any, len(out))
+	for i, raw := range out {
+		if err := json.Unmarshal(raw, &items[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return items
+}
 
-// comparable drops what is empty, so that a null column and a field left out are the same.
+// comparable drops what is empty, so that a null column and a field left out are the same, reads
+// a number written as text and orders each list.
 func comparable(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
@@ -215,6 +217,11 @@ func comparable(v any) any {
 		for _, item := range x {
 			out = append(out, comparable(item))
 		}
+		slices.SortFunc(out, func(a, b any) int {
+			x, _ := json.Marshal(a)
+			y, _ := json.Marshal(b)
+			return bytes.Compare(x, y)
+		})
 		if len(out) > 0 {
 			return out
 		}
@@ -229,44 +236,146 @@ func comparable(v any) any {
 	return nil
 }
 
-func (e *env) sameAsRow(t *testing.T, got any, sql string, id uuid.UUID) {
+// same compares what the spec says the rows hold with the rows.
+func same(t *testing.T, what string, spec, rows any) {
 	t.Helper()
-	var row []byte
-	if err := e.pool.QueryRow(t.Context(), sql, id).Scan(&row); err != nil {
-		t.Fatal(err)
+	normal := func(v any) (any, []byte) {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return comparable(out), raw
 	}
-	spec, err := json.Marshal(got)
-	if err != nil {
-		t.Fatal(err)
+	a, specJSON := normal(spec)
+	b, rowJSON := normal(rows)
+	if !reflect.DeepEqual(a, b) {
+		t.Errorf("%s: spec = %s\nrows = %s", what, specJSON, rowJSON)
 	}
-	var a, b any
-	if err := json.Unmarshal(spec, &a); err != nil {
-		t.Fatal(err)
+}
+
+// revisionColumns are the columns a deployment revision and a model revision share.
+func revisionColumns(r deployment.DeploymentGroupRevisionSpec) columns {
+	m := r.ModelMount
+	return columns{
+		"image_id": r.ImageID, "cluster_mode": r.ClusterMode, "cluster_size": r.ClusterSize, "resource_opts": r.ResourceOpts,
+		"environ": r.Environ, "runtime_variant_id": r.RuntimeVariantID, "revision_preset_id": r.RevisionPresetID,
+		"model_vfolder_id": m.VFolderID, "model_mount_destination": m.Destination, "model_mount_subpath": m.Subpath,
+		"model_mount_permission": m.Permission, "model_definition_path": m.DefinitionPath,
+		"model_definition_override": r.ModelDefinitionOverride,
 	}
-	if err := json.Unmarshal(row, &b); err != nil {
-		t.Fatal(err)
+}
+
+// revisionTables names the tables of the children of a revision row.
+type revisionTables struct {
+	prefix, owner, values string
+	id                    uuid.UUID
+}
+
+// sameChildren compares the slots, mounts and preset values of a revision.
+func (e *env) sameChildren(t *testing.T, r deployment.DeploymentGroupRevisionSpec, in revisionTables) {
+	t.Helper()
+	var slots, mounts, values []columns
+	for _, s := range r.Slots {
+		slots = append(slots, columns{"resource_slot_type_id": s.TypeID, "quantity": s.Quantity})
 	}
-	if !reflect.DeepEqual(comparable(a), comparable(b)) {
-		t.Errorf("spec = %s\nrow  = %s", spec, row)
+	for _, m := range r.Mounts {
+		mounts = append(mounts, columns{"vfolder_id": m.VFolderID, "mount_destination": m.Destination, "mount_permission": m.Permission, "subpath": m.Subpath})
+	}
+	for _, v := range r.PresetValues {
+		values = append(values, columns{"runtime_variant_preset_id": v.RuntimeVariantPresetID, "preset_target": v.PresetTarget, "value_type": v.ValueType, "key": v.Key, "value": v.Value})
+	}
+	same(t, in.prefix+" slots", slots, e.wholeRows(t, rowsOf{table: in.prefix + "_resource_slots", owner: in.owner, id: in.id}))
+	same(t, in.prefix+" mounts", mounts, e.wholeRows(t, rowsOf{table: in.prefix + "_mounts", owner: in.owner, id: in.id}))
+	same(t, in.prefix+" preset values", values, e.wholeRows(t, rowsOf{table: in.values, owner: in.owner, id: in.id}))
+}
+
+func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id uuid.UUID) {
+	t.Helper()
+	d := spec.Deployment
+	// The columns left out are the state of a running deployment and the defaults no creation
+	// writes.
+	same(t, "deployment", []columns{{
+		"name": d.Name, "domain_id": d.DomainID, "project_id": d.ProjectID, "resource_group_id": d.ResourceGroupID,
+		"creator_id": d.CreatorID, "owner_id": d.OwnerID, "tags": d.Tags, "replica_count": d.ReplicaCount,
+		"open_to_public": d.OpenToPublic, "route_port": d.RoutePort, "strategy": d.Strategy, "strategy_settings": d.StrategySettings,
+		"revision_history_limit": d.RevisionHistoryLimit, "managed_by": d.ManagedBy,
+	}}, e.wholeRows(t, rowsOf{table: "deployments", owner: "id", id: id, ignored: []string{"desired_state", "state", "state_changed_at",
+		"primary_replica_group_id", "target_revision_id", "deploying_timeout_seconds", "agent_selection_policy"}}))
+	var agents []columns
+	for _, a := range d.AgentIDs {
+		agents = append(agents, columns{"agent_id": a})
+	}
+	same(t, "agents", agents, e.wholeRows(t, rowsOf{table: "deployment_agents", owner: "deployment_id", id: id}))
+
+	r := spec.Revision
+	want := revisionColumns(r)
+	want["resource_group_id"], want["startup_command"], want["bootstrap_script"] = d.ResourceGroupID, r.StartupCommand, r.BootstrapScript
+	want["callback_url"], want["termination_grace_period"] = r.CallbackURL, r.TerminationGracePeriod
+	if h := r.HealthCheck; h != nil {
+		want["health_check_port"], want["health_check_path"], want["health_check_interval"] = h.Port, h.Path, h.Interval
+		want["health_check_max_retries"], want["health_check_initial_delay"] = h.MaxRetries, h.InitialDelay
+		want["health_check_max_wait_time"], want["health_check_expected_status_code"] = h.MaxWaitTime, h.ExpectedStatusCode
+	}
+	if m := r.MetricsEndpoint; m != nil {
+		want["metrics_port"], want["metrics_path"] = m.Port, m.Path
+	}
+	same(t, "revision", []columns{want}, e.wholeRows(t, rowsOf{table: "deployment_revisions", owner: "deployment_id", id: id, ignored: []string{"revision_number"}}))
+	revision := e.scan(t, `SELECT id FROM deployment_revisions WHERE deployment_id = $1`, id)
+	e.sameChildren(t, r, revisionTables{prefix: "deployment_revision", owner: "deployment_revision_id",
+		values: "deployment_revision_runtime_variant_preset_values", id: revision})
+	var ports []columns
+	for i, p := range r.Ports {
+		ports = append(ports, columns{"position": i, "port": p.Port, "protocol": p.Protocol})
+	}
+	same(t, "ports", ports, e.wholeRows(t, rowsOf{table: "deployment_revision_ports", owner: "deployment_revision_id", id: revision}))
+
+	if m := spec.ModelRevision; m != nil {
+		same(t, "model revision", []columns{revisionColumns(*m)},
+			e.wholeRows(t, rowsOf{table: "model_revisions", owner: "model_deployment_id", id: id,
+				ignored: []string{"revision_number", "deployment_revision_id"}}))
+		model := e.scan(t, `SELECT id FROM model_revisions WHERE model_deployment_id = $1`, id)
+		e.sameChildren(t, *m, revisionTables{prefix: "model_revision", owner: "model_revision_id", values: "model_revision_preset_values", id: model})
 	}
 }
 
 // The stored values of a component are the ones the rows of the standalone creation of the same
-// input hold.
+// input hold. Every value of the input differs from its default.
 func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
 	e := newEnv(t)
-	count, callback := int32(3), "https://example.com/done"
+	count, limit, port, strategy := int32(3), int32(4), int32(8000), deployment.StrategyBlueGreen
+	callback, startup, bootstrap, destination, subpath := "https://example.com/done", "sleep 1", "echo ready", "/data", "sub"
+	slot := "test.slot" + suffix()
+	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count')`, slot)
+	agent := entity.NewID[entity.AgentKind](e.scan(t, `INSERT INTO agents (name, resource_group_id, version, architecture)
+		VALUES ($1, $2, '1', 'x86_64') RETURNING id`, "a"+suffix(), e.group))
+	slots := []deployment.SlotInput{{SlotName: slot, Quantity: "1.5"}}
+
 	model := e.modelComponent(t, "model")
-	model.Create.ReplicaCount = &count
-	model.Create.Tags = []string{"a", "b"}
-	model.Create.Revision.Environ = json.RawMessage(`{"KEY":"value"}`)
-	model.Create.Revision.CallbackURL = &callback
-	model.Create.Revision.PresetValues = []deployment.PresetValueInput{{RuntimeVariantPresetID: e.preset(t, "env", "TUNE"), Value: "1x"}}
+	preset := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts, environ)
+		VALUES ($1, 'spec', 1, $2, '{"shmem":"1g"}', '{"FROM_PRESET":"yes"}') RETURNING id`, e.variant, model.Create.Revision.ImageID.UUID())
+	presetID := entity.NewID[entity.DeploymentPresetKind](preset)
+	extra := []deployment.MountInput{{VFolderID: e.modelFolder(t), Destination: &destination, Subpath: &subpath}}
+	in := &model.Create
+	in.ReplicaCount, in.RevisionHistoryLimit, in.RoutePort, in.Strategy = &count, &limit, &port, &strategy
+	in.StrategySettings = json.RawMessage(`{"auto_promote":true,"promote_delay_seconds":30}`)
+	in.Tags, in.AgentIDs = []string{"a", "b"}, []entity.AgentID{agent}
+	in.Revision.PresetID, in.Revision.Slots, in.Revision.Mounts = &presetID, slots, extra
+	in.Revision.Environ = json.RawMessage(`{"KEY":"value"}`)
+	in.Revision.CallbackURL = &callback
+	in.Revision.PresetValues = []deployment.PresetValueInput{{RuntimeVariantPresetID: e.preset(t, "env", "TUNE"), Value: "1x"}}
+
 	plain := e.plainComponent(t, "web", []int32{8000, 8001})
-	plain.Create.Revision.HealthCheck = &deployment.HealthCheckInput{}
-	extra := e.modelFolder(t)
-	destination := "/data"
-	plain.Create.Revision.Mounts = []deployment.MountInput{{VFolderID: extra, Destination: &destination}}
+	chosen := int32(8001)
+	in = &plain.Create
+	in.ReplicaCount, in.RevisionHistoryLimit, in.RoutePort, in.Strategy = &count, &limit, &chosen, &strategy
+	in.StrategySettings, in.AgentIDs = json.RawMessage(`{"auto_promote":true}`), []entity.AgentID{agent}
+	in.Revision.Slots, in.Revision.Mounts = slots, extra
+	in.Revision.HealthCheck = &deployment.HealthCheckInput{Port: 8001}
+	in.Revision.StartupCommand, in.Revision.BootstrapScript = &startup, &bootstrap
 
 	group := e.createGroup(t, e.groupOf(t, "svc", model, plain), modelFiles("model"))
 	served, err := e.store.CreateModel(e.admin, model.Create, noFile())
@@ -279,19 +388,29 @@ func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
 	}
 
 	got := e.spec(t, group.ID, "model")
-	if got.Version != deployment.DeploymentGroupSpecVersion || got.ModelRevision == nil {
+	if got.Version != deployment.DeploymentGroupSpecVersion || got.ModelRevision == nil || len(got.Revision.Slots) != 1 || len(got.ModelRevision.PresetValues) == 0 {
 		t.Fatalf("spec = %+v", got)
 	}
-	e.sameAsRow(t, got.Deployment, deploymentAsSpec, served.ID.UUID())
-	e.sameAsRow(t, got.Revision, revisionAsSpec, served.ID.UUID())
-	e.sameAsRow(t, got.ModelRevision, modelRevisionAsSpec, served.ID.UUID())
+	// The served name of the deployment of a component is the id it will have.
+	id := entity.DeploymentID{}
+	if err := e.pool.QueryRow(t.Context(), `SELECT deployment_id FROM deployment_group_components WHERE deployment_group_id = $1 AND name = 'model'`, group.ID.UUID()).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	replaced, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = deployment.DeploymentGroupSpec{}
+	if err := json.Unmarshal(bytes.ReplaceAll(replaced, []byte(id.String()), []byte(served.ID.String())), &got); err != nil {
+		t.Fatal(err)
+	}
+	e.sameAsRows(t, got, served.ID.UUID())
 
 	got = e.spec(t, group.ID, "web")
 	if got.ModelRevision != nil {
 		t.Fatalf("spec = %+v", got)
 	}
-	e.sameAsRow(t, got.Deployment, deploymentAsSpec, web.ID.UUID())
-	e.sameAsRow(t, got.Revision, revisionAsSpec, web.ID.UUID())
+	e.sameAsRows(t, got, web.ID.UUID())
 }
 
 type recordedAudit struct{ entries []audit.Entry }
@@ -574,5 +693,70 @@ func TestAModelDeploymentAndATokenOfADeploymentGroup(t *testing.T) {
 	e.setGroupState(t, group.ID, deployment.DeploymentGroupTerminated)
 	if _, err := e.store.PurgeModel(e.admin, served.id); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The ports of a dependency are the ones of the active revisions of its deployment, and of the
+// stored values while it has none.
+func TestADependencyOnADeployedComponentTakesThePortsOfItsActiveRevisions(t *testing.T) {
+	e := newEnv(t)
+	group := e.createGroup(t, e.groupOf(t, "svc", e.plainComponent(t, "db", []int32{5432})), nil)
+	e.setGroupState(t, group.ID, deployment.DeploymentGroupReady)
+	dep := e.insert(t, fixture{name: "db"})
+	revision := e.revision(t, dep, 1)
+	e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, dep.UUID(), revision)
+	e.deployComponent(t, group.ID, "db", dep)
+	add := func(name string) error {
+		in := deployment.AddDeploymentGroupComponentInput{GroupID: group.ID, Component: e.plainComponent(t, name, nil, "db")}
+		_, err := e.store.AddDeploymentGroupComponent(e.admin, in, deployment.ModelFile{})
+		return err
+	}
+	wantKind(t, add("first"), errcode.InvalidInput)
+	e.exec(t, `INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol) VALUES ($1, 0, 8000, 'http')`, revision)
+	if err := add("second"); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `DELETE FROM deployment_revision_ports WHERE deployment_revision_id = $1`, revision)
+	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = $2 WHERE id = $1`, revision, e.variant)
+	if err := add("third"); err != nil {
+		t.Fatalf("a revision whose ports are not filled yet: %v", err)
+	}
+}
+
+func TestTerminationOfAGroupNeedsTheSoftDeleteOfTheKindsWithNoDeployment(t *testing.T) {
+	e := newEnv(t)
+	group := e.createGroup(t, e.groupOf(t, "svc", e.plainComponent(t, "db", nil), e.modelComponent(t, "model")), modelFiles("model"))
+	all := map[entity.Type]rbac.Permission{
+		deploymentgroup.Kind{}.Type(): rbac.PermissionSoftDelete, deployment.Type(): rbac.PermissionSoftDelete,
+		modeldeployment.Kind{}.Type(): rbac.PermissionSoftDelete,
+	}
+	for _, typ := range []entity.Type{deployment.Type(), modeldeployment.Kind{}.Type()} {
+		grants := maps.Clone(all)
+		delete(grants, typ)
+		_, err := e.store.TerminateDeploymentGroup(e.grantedUser(t, grants), group.ID)
+		wantKind(t, err, errcode.Forbidden)
+	}
+	if _, err := e.store.TerminateDeploymentGroup(e.grantedUser(t, all), group.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheSettledEnvironOfAComponentSetsNoNameOfAGroup(t *testing.T) {
+	e := newEnv(t)
+	fromPreset := e.modelComponent(t, "model")
+	preset := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts, environ)
+		VALUES ($1, 'env', 1, $2, '{}', '{"BACKENDAI_COMPONENT_DB_URL":"x"}') RETURNING id`, e.variant, fromPreset.Create.Revision.ImageID.UUID())
+	id := entity.NewID[entity.DeploymentPresetKind](preset)
+	fromPreset.Create.Revision.PresetID = &id
+	fromValue := e.modelComponent(t, "model")
+	fromValue.Create.Revision.PresetValues = []deployment.PresetValueInput{{RuntimeVariantPresetID: e.preset(t, "env", "BACKENDAI_COMPONENT_DB_URL"), Value: "x"}}
+	for name, c := range map[string]deployment.DeploymentGroupComponentInput{"preset": fromPreset, "preset value": fromValue} {
+		_, err := e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "svc", c), modelFiles("model"))
+		if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+			t.Errorf("%s: err = %v, want invalid input", name, err)
+		}
+	}
+	if n := e.groupRows(t); n != 0 {
+		t.Fatalf("%d rows are left", n)
 	}
 }

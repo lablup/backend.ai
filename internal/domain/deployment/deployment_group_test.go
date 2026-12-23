@@ -109,6 +109,27 @@ func TestDeploymentGroupDeploymentComponentNamesNoModel(t *testing.T) {
 	}
 }
 
+func TestCheckDependencyRevisions(t *testing.T) {
+	ported := deployment.RevisionPorts{Ports: []deployment.Port{{Port: 8000, Protocol: deployment.PortHTTP}}}
+	bare := deployment.RevisionPorts{}
+	// A model revision whose ports are not filled yet is taken, as the route rules take it.
+	pending := deployment.RevisionPorts{NamesModel: true}
+	for name, c := range map[string]struct {
+		serving []deployment.RevisionPorts
+		ok      bool
+	}{
+		"ports":                  {[]deployment.RevisionPorts{ported}, true},
+		"ports not filled":       {[]deployment.RevisionPorts{pending}, true},
+		"no port":                {[]deployment.RevisionPorts{bare}, false},
+		"one revision with none": {[]deployment.RevisionPorts{ported, bare}, false},
+		"no active revision":     {nil, false},
+	} {
+		if err := deployment.CheckDependencyRevisions(errcode.Update, "a", c.serving); (err == nil) != c.ok {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
 func TestDeploymentGroupStates(t *testing.T) {
 	for _, c := range []struct {
 		state           deployment.DeploymentGroupState
