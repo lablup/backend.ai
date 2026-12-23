@@ -297,6 +297,7 @@ overrides:
       - {column: storage_policies.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID}}
       - {column: storage_profiles.default_storage_volume_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageVolumeID, pointer: true}}
       - {column: storage_profiles.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID}}
+      - {column: storage_volume_quota_scope_usages.storage_volume_id, go_type: *storage_volume_id}
       - {column: storage_volumes.id, go_type: *storage_volume_id}
       - {column: storage_volumes.storage_backend_id, go_type: &storage_backend_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageBackendID, pointer: true}}
       - {column: storage_volumes.storage_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageGroupID, pointer: true}}
@@ -781,6 +782,8 @@ sql:
   - {<<: *store, queries: internal/store/worker/session/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/session/internal/sqlgen}}}
   # worker storageproxy
   - {<<: *store, queries: internal/store/worker/storageproxy/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/storageproxy/internal/sqlgen}}}
+  # worker volume usage
+  - {<<: *store, queries: internal/store/worker/volumeusage/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/volumeusage/internal/sqlgen}}}
   # worker vfolder
   - {<<: *store, queries: internal/store/worker/vfolder/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/vfolder/internal/sqlgen}}}
   # worker project
