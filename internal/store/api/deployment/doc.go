@@ -52,7 +52,9 @@
 //   - UpdateModel, PartialBulkUpdateModel, TerminateModel and PartialBulkTerminateModel change
 //     the deployment the model deployment owns, with the permissions of the model deployment.
 //   - PurgeModel deletes a terminated deployment with its model deployment, its session groups
-//     and both graph nodes. A deployment that is not terminated is a conflict.
+//     and both graph nodes. A deployment that is not terminated is a conflict. A terminated
+//     alert not sent yet at the purge goes out without the values of the deleted rows, such as
+//     the deployment name.
 //   - Through the deployment methods, a deployment a model deployment owns refuses an update of
 //     its name, strategy, strategy settings, revision history limit and deploying timeout
 //     (deployment.CheckOwnedUpdate) and a revision that names no model; a revision that names
