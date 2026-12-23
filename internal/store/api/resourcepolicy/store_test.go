@@ -176,6 +176,9 @@ func TestUpdate(t *testing.T) {
 	}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("an unknown slot = %v, want InvalidInput", err)
 	}
+	if _, err := e.store.Update(e.user, created.ID, resourcepolicy.UpdateInput{MaxTier: patch.Set(1)}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("update by a user = %v, want Forbidden", err)
+	}
 }
 
 // A policy that a domain points at cannot be purged; one that nothing points at is purged with its slot rows.
