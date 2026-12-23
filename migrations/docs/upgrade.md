@@ -1,0 +1,83 @@
+# Upgrading a database
+
+What an operator needs to know that the header comment of the SQL file does not say. Read the header comment of each file that is applied too.
+
+## Before the run
+
+- `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`.
+- `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
+- `0024` to `0031` change table names, columns and permission graph entity types.
+- An old binary reads `auth_providers.role_cap` and `create_role`, which `0079` drops.
+- `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
+
+## After the run
+
+- `0046` moves `notification_channels.config` to `settings` and `secret`. `secret` is plaintext JSON until the secret re-encryption encrypts it.
+- `0069`: a `users.totp_key` stored as plain text stays readable until the re-encryption pass encrypts it. No registration is reset.
+- `0086` names in a `NOTICE` each `query_template` that may not be PromQL, or may not mean the same. It does not stop. Check those presets.
+
+## Table grants and keys (`0059`)
+
+- `storage_proxy_worker_keys`: grant `SELECT` and `INSERT` to the DB role of the worker only.
+- A grant on all tables to the DB role of the API server must leave `storage_proxy_worker_keys` out.
+- `storage_proxy_attempts`: grant `SELECT`, `INSERT` and `UPDATE` to the DB role of the worker.
+- Install a key with `worker storage-proxy-key put --proxy <storage proxy id> --version <n> --key-file <path>` (base64, 32 bytes or more).
+- A version that exists is rejected, so a rotation adds the next version. `worker storage-proxy-key list` prints the versions.
+- `manager secrets reencrypt` does not cover `storage_proxy_worker_keys`.
+- After the key encryption keys of the worker rotate, `put` each key again under a new version number, or keep the old key encryption key in the worker config until the keys are replaced.
+
+## Data that stops a migration
+
+The list is not complete. A migration that stops names what it found.
+
+| Migration | Stops on | To pass |
+|---|---|---|
+| `0024` | A host that does not hold `proxy:volume`, one volume name on two proxies, a JSON value or a status with no counterpart | |
+| `0027` | A Reservoir revision that main stored with the id of the remote artifact | Delete the revision and scan the registry again |
+| `0028` | A vfolder of a user whose `group` is empty or not the personal project, a mount permission or a status with no counterpart | |
+| `0029` | An `extra` key or a login with no place in v2, or a login over the size of the credential settings | |
+| `0029` | Rows of one `registry_name` that differ in `url`, `type`, `ssl_verify` or server settings, a repeated `(registry_name, namespace)`, a `type` that main does not have | |
+| `0029` | A row that points at a registry node by a foreign key that cannot be deferred | Remove the rows |
+| `0034`, `0036`, `0038` | A slot that `resource_slot_types` does not have (policy, default kernel, preset) | |
+| `0034` | A quantity that is not a number or is `10^18` or more, a user without a keypair when no keypair policy is the default | |
+| `0034`, `0035` | A policy name made from more than one policy of main, or over 256 characters | |
+| `0036` | A scheduler or an agent selector that is not registered | |
+| `0036`, `0039` | A fair share weight of 0 or less | |
+| `0038` | A preset slot of null | |
+| `0042` to `0046` | A value the conversion cannot map | |
+| `0047` to `0051` | Rows the file cannot convert (the count and up to 20 ids) | |
+| `0079` | A ready admin user whose domain has no ready `domain_admin` role and cannot get one | See below |
+
+For `0079`, do one of these and run it again:
+
+- Run `manager seed apply` when the preset `domain_admin` is missing.
+- Restore the deleted role (`state = 'ready'`, `deleted_at = NULL`).
+- Add the missing `virtual_entities` row of type `domain`.
+- Set `users.role` to `user` for the listed users. They lose the rights of the domain admin.
+
+## Conversions that cannot be undone
+
+| Migration | Change |
+|---|---|
+| `0025` | `object_storage` and `vfs_storage` become `artifact_storage` in the graph, the permissions and the presets. The audit log keeps the old names |
+| `0027` | The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry |
+| `0029` | READ permission rows on registries of the roles and presets of the public scope are deleted |
+| `0034` | `max_concurrent_sessions`, `max_concurrent_sftp_sessions`, `max_containers_per_session` and `max_pending_session_count` of 0 or less become no limit (NULL) |
+| `0034` | `max_network_count` below 0 becomes no limit (NULL) |
+| `0035` | `max_vfolder_count` and `max_quota_scope_size` of 0 or less become no limit (NULL) |
+| `0034` | `max_concurrent_logins`, `max_session_count_per_model_session` and `max_customized_image_count` keep 0 (none allowed), and a negative value becomes 0 |
+| `0034`, `0036` | A slot map that is not an object holds no slot, and a slot with a null value is skipped |
+| `0034` | A user takes the policy of the first keypair by `is_default DESC, is_active DESC, created_at, access_key` |
+| `0035` | The allowed hosts of a keypair policy go to the users that have an active or default keypair with it |
+| `0036` | Handler settings the scheduling profile does not hold, `default_failure_policy` and `default_kernel_execution_spec.starts_at` are not moved (`NOTICE`) |
+| `0038` | A preset of a deleted resource group goes with its node, edges, labels, shares and the roles scoped to it |
+| `0039` | The decayed usage of a slot that `resource_slot_types` does not have is dropped from a fair share |
+| `0041` | The rows of an old policy that became no policy are dropped. A label of one key on one policy keeps the keypair policy value |
+| `0042` | `dotfiles`, `association_groups_users` and `users.status_info` are dropped |
+| `0044` | The login sessions of main are deleted |
+| `0045`, `0046` | A fragment with no owner scope, a label with no entity node and a notification rule with no channel are deleted |
+| `0046` | `audit_logs.lookup_kind`, `lookup_key` and `error_logs.is_read` are dropped, and a `triggered_by` that is not a UUID becomes NULL |
+| `0047` to `0051` | A row the spec drops goes with its node, the roles scoped to it, its shares and its labels (`NOTICE`) |
+| `0053` | A filter label `agent_id` of an idle checker becomes `backendai_agent_id`, with the id of the agent as its value |
+| `0069` | The old `login_failures` rows are deleted. `failed_rejected_by_hook` in `login_history` becomes `failed_rejected_by_policy` |
