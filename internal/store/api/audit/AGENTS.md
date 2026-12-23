@@ -2,7 +2,8 @@
 
 `audit.Store` (`audit.New()`) is the `audit.Recorder`. `Record(ctx, tx, entry)` takes everything from the `audit.Entry` and writes `audit_logs` and `audit_log_scopes` in the transaction of the operation. `store/api/pipeline` builds the entry (`store/api/AGENTS.md`).
 
-- The entry carries the operation, the `ActionKind`, the action id (a uuid v7, one per run; the entries of a bulk run share it), the start time, the duration, the actor, the request id, the client address, the targets, the scopes, the result and the description. A missing kind, action id, actor, request id or client address is an error.
+- The entry carries the operation, the `ActionKind`, the action id, the start time, the duration, the actor, the request id, the client address, the targets, the scopes, the result and the description.
+- The action id is a uuid v7, one per run; the entries of a bulk run share it. A missing kind, action id, actor, request id or client address is an error.
 - One row per target. With no target, one row with no entity: `entity_type` is the entity type of the operation, and none for a relation. Every row of the entry gets a row in `audit_log_scopes` for each distinct scope.
 - `audit_logs.action_name` is `rbac.Operation.ActionName` (`internal/domain/rbac/AGENTS.md`).
 - `audit_logs.operation` is the `ActionOperationType` value of the Python manager, from `rbac.Operation.CodeOperation`:

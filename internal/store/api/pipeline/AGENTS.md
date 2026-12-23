@@ -2,6 +2,8 @@
 
 The steps and the requirement table of each function are in `store/api/AGENTS.md`. This file holds the gate forms a `Writer` or `Reader` adds to its requirement. The role writes of a user that joins a scope or changes its domain are `Roster` (`roster.go`), described in `store/api/AGENTS.md`.
 
+## Gate forms
+
 | Need | Form |
 |---|---|
 | One of several requirements passes (the target READ or the global READ; one of the candidates) | `rbac.AnyOfRequirement{Op, Options}` |
@@ -9,28 +11,115 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 | The user does the operation for itself, so a request that acts as another user is rejected (`denied` audit entry, Forbidden) | `OwnActor` on the `Writer` |
 | One field of the input needs more (only a superadmin sets it) | `rbac.SuperadminRequirement` in `References()`, returned only when the input sets the field |
 | A request names a field row by id alone | `rbac.FieldOwnerRequirement` with `FieldOwnerResolver` on the `Writer` or `Reader` |
-| A request names a field row by id alone and the row has several candidate owners (one candidate or the global READ passes) | `rbac.FieldOwnerCandidatesRequirement{Op, Global}` with `FieldOwnerResolver` on the `Reader`, which returns the candidates |
+| A request names a field row by id alone and the row has several candidate owners | `rbac.FieldOwnerCandidatesRequirement{Op, Global}` with `FieldOwnerResolver` on the `Reader`, which returns the candidates |
 | A bulk request names field rows by id alone | `rbac.BulkFieldOwners` with `BulkFieldOwnerResolver[K]` on the `BulkWriter` or `BulkReader` |
-| A top-level search of the entities the acting user may read, with no parent scope (the registries a user may read) | `ReadReadable` with `ReadableReader[T]`: a superadmin and a monitor get every entity (`Gate.Unrestricted`), any other caller the `Candidates` that `Gate.Bulk` allows, and none is an empty answer. No `Requirement`, no audit entry. `Candidates` must be a bounded set (the gate decides every one): for a large table list the ids page by page (`store/api/project/readable.go` `idSearcher`) and narrow them with the filter of the search |
+
+## Reads and writes with no gate decision
+
+| Need | Form |
+|---|---|
+| A top-level search of the entities the acting user may read, with no parent scope (the registries a user may read) | `ReadReadable` with `ReadableReader[T]` |
 | A read of rows before the login | `ReadPublicSearch` with `PublicSearch[T]` |
 | A read before the login that is not a search of rows | `ReadPublic` with `PublicReader[T]` |
-| A read of a catalog with no permission, for every signed-in user (metric presets, the names of data sources) | `ReadSignedIn` with `SignedInReader[T]`, `ReadSignedInBulk` with `SignedInBulkReader[K, T]`; a standard operation goes through `standard.SignedInGet`, `SignedInBulkGet` or `SignedInSearch` |
-| A write of a caller with no acting user that proves itself in the body (the secret of a webhook), or a manager command whose proof is the access to the database (`manager seed apply`, `manager token issue`), or a creation at start-up (the default data source, `datasourcestore.Store.EnsureDefault`) | `WriteAsWorker` with `WorkerWriter[T]` |
-| A write of the login path: the login method plugin verified the identity, so the caller has no acting user and no gate decision applies, and the write is a link of an identity or the creation of a user | `WriteAsLogin` with `LoginWriter[T]` |
+| A read of a catalog with no permission, for every signed-in user (metric presets, the names of data sources) | `ReadSignedIn` with `SignedInReader[T]`, `ReadSignedInBulk` with `SignedInBulkReader[K, T]`. A standard operation uses `standard.SignedInGet`, `SignedInBulkGet` or `SignedInSearch` |
+| A write of a caller with no acting user that proves itself in the body (the secret of a webhook) | `WriteAsWorker` with `WorkerWriter[T]` |
+| A manager command whose proof is the access to the database (`manager seed apply`, `manager token issue`) | `WriteAsWorker` with `WorkerWriter[T]` |
+| A creation at start-up (the default data source, `datasourcestore.Store.EnsureDefault`) | `WriteAsWorker` with `WorkerWriter[T]` |
+| A write of the login path (a link of an identity, the creation of a user): the login method plugin verified the identity, so the caller has no acting user | `WriteAsLogin` with `LoginWriter[T]` |
 | The work of the operation is a call to an outside service (the send of a test message) | `Read` with the write permission as its requirement; the call runs after `Read` returns |
 
 - An entity store does not call `Gate` for a reference. It lists the requirement in `References()`, so the rejection is audited and the transaction is the one of the gate.
-- `AnyOfRequirement`: the options are tried in order. A rejection moves on to the next option, any other error stops, and when every option rejects the error is the rejection of the first. An option is a Single, Global, Scope, Relation or Superadmin requirement. No option is `InvalidInput`. The entry of a write has the shape and the targets of the option that passed, or of the first when none passes; `Op` is the operation of the entry.
-- `FieldOwnerCandidatesRequirement`: `FieldOwners` returns every candidate (none is allowed) and `NotFound` for a row that does not exist. `Gate.Bulk` decides the bit on all; one allowed candidate passes. Otherwise `Gate.Global` decides `Global`; a row with no candidate passes through it only. A caller that passes neither gets `InvalidInput`; one that passes `Global` gets the `NotFound` of a row that does not exist. It is a read: not an option of `AnyOfRequirement`, not a reference, no write shape.
-- `References()`: every requirement must pass after the main one, in order; the error of the first that does not is the error of the call, and the entry of a write is a rejection. The entry names the targets of the main requirement only. A field requirement is not a reference. A bulk operation has none.
-- `FieldOwnerResolver.FieldOwners(ctx, tx)` runs in the transaction before the gate and returns the owner of each row. A row that does not exist is an `errcode.NotFound` error. `Gate.Bulk` decides the bit on every owner. A rejected owner and a missing row are the same `InvalidInput` for a caller that is not a superadmin; a superadmin gets the `NotFound`. The audit entry of a write records a rejected owner as a rejection and a missing row as a failure. The requirement is fixed before the read: `Requirement()` returns it without the owners. A write names the owners as the targets of its entry. The owner is found by the entity's own function (a column of the row); the `entity_fields` table is not read.
+
+## ReadReadable
+
+- A superadmin and a monitor get every entity (`Gate.Unrestricted`), any other caller the `Candidates` that `Gate.Bulk` allows; none is an empty answer.
+- It has no `Requirement` and records no audit entry.
+- `Candidates` must be a bounded set because the gate decides every one. For a large table list the ids page by page (`store/api/project/readable.go` `idSearcher`) and narrow them with the filter of the search.
+
+## Requirement forms
+
+### AnyOfRequirement
+
+- The options are tried in order. A rejection moves on to the next, any other error stops, and when every option rejects the error is the rejection of the first.
+- An option is a Single, Global, Scope, Relation or Superadmin requirement. No option is `InvalidInput`.
+- The entry of a write has the shape and the targets of the option that passed, or of the first when none passes; `Op` is the operation of the entry.
+
+### FieldOwnerCandidatesRequirement
+
+- `FieldOwners` returns every candidate (none is allowed) and `NotFound` for a row that does not exist.
+- `Gate.Bulk` decides the bit on all; one allowed candidate passes. Otherwise `Gate.Global` decides `Global`; a row with no candidate passes through it only.
+- A caller that passes neither gets `InvalidInput`; one that passes `Global` gets the `NotFound` of a row that does not exist.
+- It is a read: not an option of `AnyOfRequirement`, not a reference, no write shape.
+
+### References
+
+- Every requirement must pass after the main one, in order; the error of the first that does not is the error of the call, and the entry of a write is a rejection.
+- The entry names the targets of the main requirement only.
+- A field requirement is not a reference. A bulk operation has none.
+
+### FieldOwnerResolver
+
+- `FieldOwners(ctx, tx)` runs in the transaction before the gate and returns the owner of each row. A row that does not exist is an `errcode.NotFound` error.
+- `Gate.Bulk` decides the bit on every owner.
+- A rejected owner and a missing row are the same `InvalidInput` for a caller that is not a superadmin; a superadmin gets the `NotFound`.
+- The audit entry of a write records a rejected owner as a rejection and a missing row as a failure. A write names the owners as the targets of its entry.
+- `Requirement()` returns the requirement without the owners: it is fixed before the read.
+- The entity's own function finds the owner (a column of the row); the `entity_fields` table is not read.
+
+### BulkFieldOwners
+
+- `FieldOwners(ctx, tx, items)` returns one owner per item in item order, the zero `entity.RuntimeID` for a row that does not exist. `Targets` is not called.
+- A missing row is not given to the gate: it fails like a rejected item, and its entry names no target. A superadmin runs every body and gets the miss from it.
+
+### Superadmin and audit details
+
 - `SuperadminRequirement` as the requirement of a write adds ` (superadmin only)` to the entry description when the writer has no `AuditDetailer`.
-- `BulkFieldOwners`: `FieldOwners(ctx, tx, items)` returns one owner per item in item order, the zero `entity.RuntimeID` for a row that does not exist. `Targets` is not called. A missing row (the zero `entity.RuntimeID`) is not given to the gate: it fails like a rejected item, and its entry names no target. A superadmin runs every body and gets the miss from it.
-- `AuditDetailer` and `ItemAuditDetailer[K]` (`AuditItemDetail(item)`) work on `WriteBulk`: the description of the entry of each item ends with ` (<run detail>, <item detail>)`, for a success, a rejection and a failure.
-- `PublicSearch{Searcher, Op, Target, Query}` is the form of a public read of rows: the statement is `Searcher.Scoped` with `Public.Scope` as the only scope, so the caller sets `Query.Where`, order and page and cannot reach another scope. An entity store implements `PublicReader` itself only for a read that is not a search of rows.
-- `ReadSignedIn` needs an actor and makes no permission decision: its operation is a READ, it records nothing and it runs in the read transaction of `Read`. It is for a catalog open to everyone, whose rows have no owner and no scope. `ReadSignedInBulk` puts a failed item in `Failed`, like `ReadBulk`.
-- `ReadPublic` needs no actor, makes no gate decision and records nothing. Its operation is a READ. It runs in a `REPEATABLE READ READ ONLY` transaction on the pool picked without write positions. A `PublicReader` of its own gets `Public.Scope`, the public singleton, and returns the rows of that scope only: no condition comes from the request. List its route in the `openPaths()` of the slot of the entity, `"<METHOD> /api/..."`: `newHandler` serves it without authentication. Only a route with a method and no path variable (`{`) can be open. The method and the whole path match: `HEAD`, a trailing slash and a percent-encoded path are authenticated.
-- `WriteAsWorker` needs no actor and runs the body in a read-write transaction with the worker as the actor of the context. It makes no gate decision and records no audit entry, so the proof is read first with `ReadPublic` and only a match calls `WriteAsWorker`; the history rows it writes name the worker and are the trace. Route it as an open path in the `openPaths()` of the slot, like `ReadPublic`. A manager command (`manager seed apply` with `Store.Seed`, `manager token issue` with `Store.Issue`) calls it with no HTTP route: the access to the database is the proof. `Store.Seed` checks the request (the fields, the permission matrix) in the body; `Store.Issue` checks the fields before `WriteAsWorker` and the user in the body. The role preset and the user token have no history row, so these commands leave no history or audit trace.
-- `WriteAsLogin` is `WriteAsWorker` plus a record, with the steps position, tx, body, audit: `LoginWriter.Record` names the user the login is about and a `LoginAudit` for each change of entities the body made (a user it created, an identity it linked, a membership the sync added or removed). The pipeline writes the entries in the transaction of the body (requester and acted-as user are the user of the record, `Success (<Detail>)`) and, after the commit, the write position of that user and the permission position when the body changed the permission graph (`graph.WithChangeMark`). A store never writes an audit entry itself. The actor is the worker, as for the history rows. A login that changed nothing has no entry and records the write position only. The body runs with no savepoint, so an error rolls everything back and leaves no entry: a login that must commit although it fails (a count of failures) returns the failure as a value of `T`.
+- `AuditDetailer` and `ItemAuditDetailer[K]` (`AuditItemDetail(item)`) work on `WriteBulk`: the description of each item's entry ends with ` (<run detail>, <item detail>)`, for a success, a rejection and a failure.
+
+## Public and signed-in reads
+
+- `PublicSearch{Searcher, Op, Target, Query}` runs `Searcher.Scoped` with `Public.Scope` as the only scope. The caller sets `Query.Where`, order and page and cannot reach another scope.
+- An entity store implements `PublicReader` itself only for a read that is not a search of rows. Such a reader returns the rows of `Public.Scope` only: no condition comes from the request.
+- `ReadPublic` needs no actor, makes no gate decision and records nothing. Its operation is a READ. It runs in a `REPEATABLE READ READ ONLY` transaction on the pool picked without write positions.
+- List a `ReadPublic` route in the `openPaths()` of the slot of the entity, `"<METHOD> /api/..."`: `newHandler` serves it without authentication.
+- Only a route with a method and no path variable (`{`) can be open. The method and the whole path match: `HEAD`, a trailing slash and a percent-encoded path are authenticated.
+- `ReadSignedIn` needs an actor and makes no permission decision: its operation is a READ, it records nothing and it runs in the read transaction of `Read`.
+- `ReadSignedIn` is for a catalog open to everyone, whose rows have no owner and no scope.
+- `ReadSignedInBulk` puts a failed item in `Failed`, like `ReadBulk`.
+
+## WriteAsWorker
+
+- It needs no actor and runs the body in a read-write transaction with the worker as the actor of the context.
+- It makes no gate decision and records no audit entry, so read the proof first with `ReadPublic` and call `WriteAsWorker` only on a match. The history rows it writes name the worker and are the trace.
+- Route it as an open path in the `openPaths()` of the slot, like `ReadPublic`.
+- A manager command (`Store.Seed` of `manager seed apply`, `Store.Issue` of `manager token issue`) calls it with no HTTP route.
+- `Store.Seed` checks the request (the fields, the permission matrix) in the body; `Store.Issue` checks the fields before `WriteAsWorker` and the user in the body.
+- The role preset and the user token have no history row, so these commands leave no history or audit trace.
+
+## WriteAsLogin
+
+- It is `WriteAsWorker` plus a record, with the steps position, tx, body, audit.
+- `LoginWriter.Record` names the user the login is about and a `LoginAudit` for each change of entities the body made (a user it created, an identity it linked, a membership the sync added or removed).
+- The pipeline writes the entries in the transaction of the body. Requester and acted-as user are the user of the record, the description is `Success (<Detail>)`.
+- After the commit it records the write position of that user, and the permission position when the body changed the permission graph (`graph.WithChangeMark`).
+- A store never writes an audit entry itself.
+- A login that changed nothing has no entry and records the write position only.
+- The body runs with no savepoint, so an error rolls everything back and leaves no entry. A login that must commit although it fails (a count of failures) returns the failure as a value of `T`.
+
+## Read with a write permission
+
 - `Read` with a write permission records no audit entry and a rejection is not recorded. An operation that has to leave a trace of the call records it in its own write.
-- `checktx.With(ctx)` (package `pipeline/checktx`) is the context of a read that checks its input and runs no statement. The reads that open a transaction with `readTx` (`Read`, `ReadPublic`, `ReadSignedIn`, `ReadSignedInBulk`, `ReadBulk`, `ReadNested`, `ReadScopeEach`, `ReadReadable`, `ReadUnder`, which runs `ReadScopeEach`) and `ReadStream`, which opens it with `streamTx`, open none, and the body gets a `checktx.Tx` whose statements fail with `checktx.Err()`. `Read` and `ReadStream` make no gate decision under it (a `ScopeRequirement` grants its scopes); the gate of `ReadBulk`, `ReadNested`, `ReadScopeEach`, `ReadReadable` and `ReadUnder` is decided in the body, so it fails with `checktx.Err()` at its first statement. A write (`writeTx`) fails with `checktx.Err()` before its body. The search frame calls `checktx.Reached(ctx)` when it has built a statement (`Mark.Reached`), so a caller tells a request that reached the search statement from one whose body ran a statement of its own first. Only a test calls `checktx.With`; forbidigo rejects it elsewhere. The check stops at the first search statement of a request: the conditions of a store that builds a second search frame after the first (the history search) are not checked. An operation whose store runs a statement before its search is listed in `readsBeforeCheck` of the schema input test, which skips only its results that end with `checktx.Err()` before the mark. `checktx` is the only `any` boundary of the package tree (the arguments of the pgx methods).
+
+## checktx
+
+`checktx.With(ctx)` (package `pipeline/checktx`) is the context of a read that checks its input and runs no statement.
+
+- The reads that open a transaction with `readTx` or `streamTx` (`ReadStream`) open none under it, and the body gets a `checktx.Tx` whose statements fail with `checktx.Err()`.
+- `Read` and `ReadStream` make no gate decision under it (a `ScopeRequirement` grants its scopes).
+- The gate of `ReadBulk`, `ReadNested`, `ReadScopeEach`, `ReadReadable` and `ReadUnder` is decided in the body, so it fails with `checktx.Err()` at its first statement.
+- A write (`writeTx`) fails with `checktx.Err()` before its body.
+- The search frame calls `checktx.Reached(ctx)` when it has built a statement (`Mark.Reached`), so a caller tells a request that reached the search statement from one whose body ran a statement of its own first.
+- Only a test calls `checktx.With`; forbidigo rejects it elsewhere.
+- The check stops at the first search statement of a request: the conditions of a store that builds a second search frame after the first (the history search) are not checked.
+- List an operation whose store runs a statement before its search in `readsBeforeCheck` of the schema input test. The test skips only its results that end with `checktx.Err()` before the mark.
+- `checktx` is the only `any` boundary of the package tree (the arguments of the pgx methods).
