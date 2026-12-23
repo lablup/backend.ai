@@ -33,8 +33,14 @@ type Ops interface {
 	Models
 }
 
-// Models creates and reads model deployments and their model revisions.
+// Models creates, reads, searches and aggregates model deployments and reads their model
+// revisions.
 type Models interface {
+	GlobalSearchModels(ctx context.Context, in deployment.ModelSearchInput) (query.Result[deployment.ModelDeployment], error)
+	ScopedSearchModels(ctx context.Context, scope deployment.Scope, in deployment.ModelSearchInput) (query.Result[deployment.ModelDeployment], error)
+	MySearchModels(ctx context.Context, in deployment.ModelSearchInput) (query.Result[deployment.ModelDeployment], error)
+	GlobalAggregateModels(ctx context.Context, in deployment.ModelAggregateInput) (query.AggregateResult, error)
+	ScopedAggregateModels(ctx context.Context, scopes []deployment.Scope, in deployment.ModelAggregateInput) ([]deployment.ScopedAggregate, error)
 	CreateModel(ctx context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error)
 	GetModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error)
 	BulkGetModel(ctx context.Context, ids []modeldeployment.ModelDeploymentID) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error)
