@@ -2,7 +2,7 @@ import abc
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable, Iterator, MutableMapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping, MutableMapping
 from datetime import UTC, datetime
 from typing import (
     Any,
@@ -324,6 +324,16 @@ class AbstractStorage(metaclass=abc.ABCMeta):
     ) -> None:
         pass
 
+    @abc.abstractmethod
+    async def update_session(
+        self,
+        request: web.Request,
+        response: web.StreamResponse,
+        values: Mapping[str, Any],
+        session_extension: int | None = None,
+    ) -> None:
+        """Set `values` on the stored session and save it, unless the session is empty."""
+
     def load_cookie(self, request: web.Request) -> str | None:
         # TODO: Remove explicit type annotation when aiohttp 3.8 is out
         cookie: str | None = request.cookies.get(self._cookie_name)
@@ -403,3 +413,17 @@ class SimpleCookieStorage(AbstractStorage):
         self.save_cookie(
             response, cookie_data, max_age=session.max_age, expiration_dt=session.expiration_dt
         )
+
+    @override
+    async def update_session(
+        self,
+        request: web.Request,
+        response: web.StreamResponse,
+        values: Mapping[str, Any],
+        session_extension: int | None = None,
+    ) -> None:
+        session = await self.load_session(request)
+        if session.empty:
+            return
+        session.update(values)
+        await self.save_session(request, response, session, session_extension)

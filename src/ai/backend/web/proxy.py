@@ -770,15 +770,17 @@ async def websocket_handler(
                     web_socket_proxy = WebSocketProxy(up_conn.raw_websocket, down_conn)
                     await web_socket_proxy.proxy()
                     if should_save_session:
-                        if "api_endpoints" not in session:
-                            session["api_endpoints"] = {}
-                        session["api_endpoints"][app] = acquired.endpoint
                         storage = request.get(STORAGE_KEY)
                         if storage is None:
                             raise RuntimeError("Session storage is not available in the request.")
                         config = cast(WebServerUnifiedConfig, request.app["config"])
                         extension_sec = config.session.login_session_extension_sec
-                        await storage.save_session(request, down_conn, session, extension_sec)
+                        api_endpoints = {**session.get("api_endpoints", {}), app: acquired.endpoint}
+                        # Update only api_endpoints on the stored session: the session read at
+                        # open may be out of date when the socket closes.
+                        await storage.update_session(
+                            request, down_conn, {"api_endpoints": api_endpoints}, extension_sec
+                        )
                     return down_conn
     except asyncio.CancelledError:
         raise
