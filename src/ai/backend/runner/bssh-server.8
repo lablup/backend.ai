@@ -1,6 +1,6 @@
 .\" Manpage for bssh-server
 .\" Contact the maintainers to correct errors or typos.
-.TH BSSH-SERVER 8 "May 2026" "v2.2.3" "System Administration Commands"
+.TH BSSH-SERVER 8 "December 2026" "v3.3.1" "System Administration Commands"
 
 .SH NAME
 bssh-server \- Backend.AI SSH Server for container environments
@@ -103,12 +103,32 @@ File is created with secure permissions (0600).
 .SS gen-host-key Options
 .TP
 .BR \-t ", " \-\-type " " \fITYPE\fR
-Key type to generate: \fBed25519\fR (recommended) or \fBrsa\fR.
+Key type to generate: \fBed25519\fR (recommended), \fBrsa\fR, or one of the post-quantum ML-DSA composite types \fBmldsa44-ed25519\fR (OpenSSH 10.6 and later clients) and \fBmldsa87-p384\fR.
 Default: ed25519
 
 .TP
 .BR \-o ", " \-\-output " " \fIFILE\fR
-Output file path for the generated key. Required.
+Output file path for the generated key. Required. The key is written to a
+new file with permissions 0600 and renamed over the output, so an existing
+file is replaced without keeping its permissions. A symlink or other
+non-regular file at the output path is refused. On Linux the temporary file is
+created unnamed (\fBO_TMPFILE\fR) where the filesystem supports it, and is
+briefly named \fI.bssh-keygen-<hex>\fR in the output directory before the
+rename that replaces the output; elsewhere it is named from the start. The
+named file is removed if the command receives SIGINT, SIGTERM, SIGHUP, or
+SIGQUIT. SIGKILL, a crash, or a power loss can leave that file (mode 0600,
+holding the private key) behind.
+
+.TP
+.BR \-y ", " \-\-yes
+Replace an existing host key without prompting. Also accepted as \fB\-\-force\fR.
+Without it, an existing key at the output path is not replaced: on a terminal
+the command asks for confirmation (any answer other than \fBy\fR or \fBY\fR
+leaves the key unchanged and exits non-zero), and without a terminal it
+refuses and exits non-zero without prompting. Replacing a host key changes the
+server identity, so clients that have the old key in \fIknown_hosts\fR report a
+host key mismatch. A symlink or other non-regular file at the output path is
+refused even with \fB\-y\fR.
 
 .TP
 .BR \-\-bits " " \fIBITS\fR
@@ -146,6 +166,17 @@ Maximum concurrent connections (default: 100)
 .B BSSH_KEEPALIVE_INTERVAL
 Keepalive interval in seconds (default: 60)
 .TP
+.B BSSH_COMPRESSION
+Advertise SSH transport compression, "true" or "false" (default: false).
+See the \fBserver\fR configuration section for the caveat about enabling it.
+.TP
+.B BSSH_MAX_PACKET_SIZE
+Maximum SSH channel packet size in bytes (default: 65535; clamped to
+4096-65535)
+.TP
+.B BSSH_WINDOW_SIZE
+SSH channel flow-control window size in bytes (default: 8388608)
+.TP
 .B BSSH_AUTH_METHODS
 Comma-separated authentication methods (publickey,password)
 .TP
@@ -164,7 +195,23 @@ Command timeout in seconds (default: 3600)
 .SS Configuration Sections
 .TP
 .B server
-Network and connection settings (bind_address, port, host_keys, max_connections, timeout, keepalive_interval)
+Network and connection settings (bind_address, port, host_keys,
+max_connections, timeout, keepalive_interval, compression,
+maximum_packet_size, window_size).
+\fBmaximum_packet_size\fR (default 65535) and \fBwindow_size\fR (default
+8388608) size the SSH channel: larger packets amortize the per-packet
+cipher and copy overhead of the transport, so bulk SFTP/SCP transfers are
+markedly faster than with the library defaults (32768 / 2097152).
+\fBmaximum_packet_size\fR is clamped to 4096-65535 and \fBwindow_size\fR is
+raised to at least one packet.
+\fBcompression\fR controls whether the server advertises SSH transport
+compression (\fBzlib\fR, \fBzlib@openssh.com\fR). It defaults to \fBfalse\fR,
+advertising only \fBnone\fR so clients use the uncompressed transport,
+because the bundled russh library's delayed-zlib (\fBzlib@openssh.com\fR)
+transport currently desyncs a few packets after compression activates,
+dropping clients that negotiate it (Cyberduck, \fBsftp -C\fR) mid-session.
+Enable it only after verifying compression interoperability with every
+deployed client.
 .TP
 .B auth
 Authentication methods and settings (methods, publickey, password)
@@ -174,9 +221,13 @@ Shell execution settings (default, command_timeout, env)
 .TP
 .B sftp
 SFTP subsystem settings (\fBenabled\fR, \fBroot\fR). \fBroot\fR sets a chroot
-directory that confines SFTP transfers. When unset (default), absolute client
-paths are honored verbatim and relative paths resolve from the user's home
-directory, matching OpenSSH \fBsftp-server\fR behavior.
+directory that confines SFTP transfers. When set, the client's \fB/\fR is the
+chroot root: absolute and relative client paths are both re-anchored under it
+(OpenSSH \fBChrootDirectory\fR semantics), so a host-looking \fB/etc/passwd\fR
+is confined to \fB<root>/etc/passwd\fR and \fB..\fR cannot escape. When unset
+(default), absolute client paths are honored verbatim and relative paths
+resolve from the user's home directory, matching OpenSSH \fBsftp-server\fR
+behavior.
 .TP
 .B scp
 SCP protocol settings (\fBenabled\fR, \fBroot\fR). \fBroot\fR has the same
@@ -209,6 +260,12 @@ bssh-server gen-host-key -t ed25519 -o /etc/bssh/ssh_host_ed25519_key
 
 # Generate RSA key
 bssh-server gen-host-key -t rsa -o /etc/bssh/ssh_host_rsa_key --bits 4096
+
+# Generate a post-quantum ML-DSA-44/Ed25519 composite key
+bssh-server gen-host-key -t mldsa44-ed25519 -o /etc/bssh/ssh_host_mldsa44_ed25519_key
+
+# Replace an existing key without prompting (clients will see a host key mismatch)
+bssh-server gen-host-key -t ed25519 -o /etc/bssh/ssh_host_ed25519_key -y
 .fi
 
 .SS Hash Password for Configuration
