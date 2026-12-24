@@ -187,6 +187,7 @@ To save the GitHub bandwidth, consider local filesystem clones like ``git clone 
    You may check the ``require:db-migration`` label in the GitHub PR to see if the branch has database migrations.
 
 2. Switch to the target topic branch using ``git switch``.
+   Run ``git lfs pull --exclude=""`` if the branch changes Git LFS files.
 
 3. Run ``pants export --resolve=python-default --resolve=python-kernel`` to repopulate the virtualenvs for local execution.
    This resolve arguments are the minimum-required sets for editor/IDE configuration.
