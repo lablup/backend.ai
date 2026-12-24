@@ -575,10 +575,10 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
     async def _resolve_vfolder_mount_source(self, vfolder: VFolderMount) -> Path:
         target = self._vfolder_subpath_target(vfolder)
         # Pinning needs Linux bind mounts made as root.
-        if target is None or not sys.platform.startswith("linux") or os.geteuid() != 0:
-            return await super()._resolve_vfolder_mount_source(vfolder)
-        pin_root = vfolder_pin_root(self.local_config.container.scratch_root, self.kernel_id)
-        return await run_in_executor_with_context(None, pin_vfolder_subpath, target, pin_root)
+        if sys.platform.startswith("linux") and target is not None and os.geteuid() == 0:
+            pin_root = vfolder_pin_root(self.local_config.container.scratch_root, self.kernel_id)
+            return await run_in_executor_with_context(None, pin_vfolder_subpath, target, pin_root)
+        return await super()._resolve_vfolder_mount_source(vfolder)
 
     @override
     async def destroy_scratch(self) -> None:
