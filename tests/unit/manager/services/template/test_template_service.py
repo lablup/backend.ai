@@ -220,7 +220,7 @@ class TestCreateTaskTemplateAction:
             pytest.param(UserRole.ADMIN, None, InvalidAPIParameters, id="unknown-user"),
         ],
     )
-    async def test_writes_nothing_when_an_item_names_a_rejected_owner(
+    async def test_writes_nothing_when_the_named_owner_is_rejected(
         self,
         service: TemplateService,
         mock_repo: MagicMock,
@@ -275,7 +275,7 @@ class TestCreateTaskTemplateAction:
 
         mock_repo.create_task_templates.assert_not_called()
 
-    def test_scope_targets_hold_every_project_the_items_name(
+    def test_scope_targets_hold_every_named_project(
         self,
         base_action_kwargs: dict[str, Any],
     ) -> None:

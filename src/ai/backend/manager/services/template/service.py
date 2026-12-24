@@ -76,7 +76,7 @@ class TemplateService:
 
     # --- Task template operations ---
 
-    async def _check_item_owners(
+    async def _check_template_owners(
         self,
         action: CreateTaskTemplateAction | UpdateTaskTemplateAction,
         default_user_uuid: uuid.UUID,
@@ -127,7 +127,7 @@ class TemplateService:
             requesting_project_id=action.requesting_project,
             owner_access_key=action.owner_access_key,
         )
-        await self._check_item_owners(action, default_user_uuid, default_group_id)
+        await self._check_template_owners(action, default_user_uuid, default_group_id)
 
         items: list[dict[str, Any]] = []
         for item_input in action.items:
@@ -208,7 +208,7 @@ class TemplateService:
             requesting_project_id=action.requesting_project,
             owner_access_key=action.owner_access_key,
         )
-        await self._check_item_owners(action, default_user_uuid, default_group_id)
+        await self._check_template_owners(action, default_user_uuid, default_group_id)
 
         for item_input in action.items:
             template_data = TaskTemplate.check(item_input.template)

@@ -96,7 +96,7 @@ class SessionTemplateHandler:
         return ProjectID(result.entity_id())
 
     @staticmethod
-    def _parse_item_id[TID: EntityIdentifier](
+    def _parse_entity_id[TID: EntityIdentifier](
         item: Mapping[str, Any], key: str, id_class: type[TID]
     ) -> TID | None:
         value = item.get(key)
@@ -116,8 +116,8 @@ class SessionTemplateHandler:
             TaskTemplateItemInput(
                 template=st["template"],
                 name=st.get("name"),
-                group_id=self._parse_item_id(st, "group_id", ProjectID),
-                user_uuid=self._parse_item_id(st, "user_uuid", UserID),
+                group_id=self._parse_entity_id(st, "group_id", ProjectID),
+                user_uuid=self._parse_entity_id(st, "user_uuid", UserID),
             )
             for st in payload
         ]
