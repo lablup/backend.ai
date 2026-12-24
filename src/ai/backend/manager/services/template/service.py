@@ -73,11 +73,30 @@ class TemplateService:
 
     # --- Task template operations ---
 
-    async def _resolve_item_owners(
-        self, action: CreateTaskTemplateAction | UpdateTaskTemplateAction
-    ) -> list[tuple[UserID, ProjectID]]:
-        """Return the user and project of each item, in item order. An item without them gets
-        those of the request. Named ones pass the same checks."""
+    async def _check_item_owners(
+        self,
+        action: CreateTaskTemplateAction | UpdateTaskTemplateAction,
+        default_user_uuid: uuid.UUID,
+        default_group_id: ProjectID,
+    ) -> None:
+        """Check every item that names its own user or project, before anything is written."""
+        for item in action.items:
+            if item.user_uuid is None and item.group_id is None:
+                continue
+            await self._repository.check_item_owner(
+                requester_uuid=UserID(action.requester_uuid),
+                requester_role=action.requester_role,
+                requester_domain=action.requester_domain,
+                requesting_domain=action.domain_name,
+                owner_uuid=item.user_uuid or UserID(default_user_uuid),
+                project_id=item.group_id or default_group_id,
+            )
+
+    async def create_task_template(
+        self, action: CreateTaskTemplateAction
+    ) -> CreateTaskTemplateActionResult:
+        """Validate and create one or more task templates."""
+        # Authorize owner against the pre-resolved project
         default_user_uuid, default_group_id = await self._repository.resolve_owner(
             requester_uuid=action.requester_uuid,
             requester_access_key=action.requester_access_key,
@@ -87,39 +106,20 @@ class TemplateService:
             requesting_project_id=action.requesting_project,
             owner_access_key=action.owner_access_key,
         )
-        default_owner = (UserID(default_user_uuid), ProjectID(default_group_id))
-        owners = [
-            (
-                item.user_uuid if item.user_uuid is not None else default_owner[0],
-                item.group_id if item.group_id is not None else default_owner[1],
-            )
-            for item in action.items
-        ]
-        named_owners = [owner for owner in dict.fromkeys(owners) if owner != default_owner]
-        if named_owners:
-            await self._repository.check_item_owners(
-                requester_uuid=UserID(action.requester_uuid),
-                requester_role=action.requester_role,
-                requester_domain=action.requester_domain,
-                requesting_domain=action.domain_name,
-                owners=named_owners,
-            )
-        return owners
-
-    async def create_task_template(
-        self, action: CreateTaskTemplateAction
-    ) -> CreateTaskTemplateActionResult:
-        """Validate and create one or more task templates."""
-        owners = await self._resolve_item_owners(action)
+        await self._check_item_owners(action, default_user_uuid, default_group_id)
 
         items: list[dict[str, Any]] = []
-        for item_input, (user_uuid, group_id) in zip(action.items, owners, strict=True):
+        for item_input in action.items:
             template_data = TaskTemplate.check(item_input.template)
             template_id = uuid.uuid4().hex
             name = (
                 item_input.name
                 if item_input.name is not None
                 else template_data["metadata"]["name"]
+            )
+            group_id = item_input.group_id if item_input.group_id is not None else default_group_id
+            user_uuid = (
+                item_input.user_uuid if item_input.user_uuid is not None else default_user_uuid
             )
             items.append({
                 "id": template_id,
@@ -177,14 +177,28 @@ class TemplateService:
         if not exists:
             raise SessionTemplateNotFound
 
-        owners = await self._resolve_item_owners(action)
+        # Authorize owner against the pre-resolved project
+        default_user_uuid, default_group_id = await self._repository.resolve_owner(
+            requester_uuid=action.requester_uuid,
+            requester_access_key=action.requester_access_key,
+            requester_role=action.requester_role,
+            requester_domain=action.requester_domain,
+            requesting_domain=action.domain_name,
+            requesting_project_id=action.requesting_project,
+            owner_access_key=action.owner_access_key,
+        )
+        await self._check_item_owners(action, default_user_uuid, default_group_id)
 
-        for item_input, (user_uuid, group_id) in zip(action.items, owners, strict=True):
+        for item_input in action.items:
             template_data = TaskTemplate.check(item_input.template)
             name = (
                 item_input.name
                 if item_input.name is not None
                 else template_data["metadata"]["name"]
+            )
+            group_id = item_input.group_id if item_input.group_id is not None else default_group_id
+            user_uuid = (
+                item_input.user_uuid if item_input.user_uuid is not None else default_user_uuid
             )
             rowcount = await self._repository.update_task_template(
                 str(action.template_id), group_id, user_uuid, name, template_data

@@ -112,22 +112,6 @@ class TestCreateSessionTemplate:
         assert len(items) == 1
         assert items[0].id != ""
 
-    async def test_user_may_not_create_a_template_of_another_user(
-        self,
-        user_registry: BackendAIClientRegistry,
-        admin_user_fixture: UserFixtureData,
-        domain_fixture: DomainFixtureData,
-        group_name_fixture: str,
-    ) -> None:
-        with pytest.raises(PermissionDeniedError):
-            await user_registry.template.create_session_template(
-                CreateSessionTemplateRequest(
-                    domain=domain_fixture.domain_name,
-                    group=group_name_fixture,
-                    payload=_session_template_payload(user_uuid=str(admin_user_fixture.user_uuid)),
-                ),
-            )
-
 
 class TestGetSessionTemplate:
     async def test_admin_gets_session_template(

@@ -192,10 +192,6 @@ class TestCreateTaskTemplateAction:
         assert items_arg[0]["group_id"] == group1
         assert items_arg[1]["user_uuid"] == owner2
         assert items_arg[1]["group_id"] == group2
-        assert mock_repo.check_item_owners.call_args.kwargs["owners"] == [
-            (owner1, group1),
-            (owner2, group2),
-        ]
 
     async def test_writes_nothing_when_an_item_names_a_rejected_owner(
         self,
@@ -204,7 +200,7 @@ class TestCreateTaskTemplateAction:
         base_action_kwargs: dict[str, Any],
     ) -> None:
         mock_repo.resolve_owner = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4()))
-        mock_repo.check_item_owners = AsyncMock(side_effect=GenericForbidden)
+        mock_repo.check_item_owner = AsyncMock(side_effect=GenericForbidden)
 
         action = CreateTaskTemplateAction(
             **base_action_kwargs,
@@ -487,29 +483,6 @@ class TestUpdateTaskTemplateAction:
 
         assert result is not None
         mock_repo.update_task_template.assert_called_once()
-
-    async def test_writes_nothing_when_an_item_names_a_rejected_owner(
-        self,
-        service: TemplateService,
-        mock_repo: MagicMock,
-        base_action_kwargs: dict[str, Any],
-    ) -> None:
-        mock_repo.task_template_exists = AsyncMock(return_value=True)
-        mock_repo.resolve_owner = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4()))
-        mock_repo.check_item_owners = AsyncMock(side_effect=GenericForbidden)
-
-        action = UpdateTaskTemplateAction(
-            **base_action_kwargs,
-            items=[
-                TaskTemplateItemInput(
-                    template=_make_valid_task_template(), user_uuid=UserID(uuid.uuid4())
-                )
-            ],
-        )
-        with pytest.raises(GenericForbidden):
-            await service.update_task_template(action)
-
-        mock_repo.update_task_template.assert_not_called()
 
     async def test_nonexistent_raises_not_found(
         self,

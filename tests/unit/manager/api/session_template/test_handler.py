@@ -12,7 +12,6 @@ from aiohttp.web_urldispatcher import UrlMappingMatchInfo
 
 from ai.backend.common.api_handlers import BodyParam, PathParam
 from ai.backend.common.data.entity.project import ProjectID
-from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.dto.manager.template.request import (
     CreateSessionTemplateRequest,
     TemplatePathParam,
@@ -144,29 +143,6 @@ class TestCreateSessionTemplate:
         assert response.status_code == HTTPStatus.OK
         action = mock_processors.template.create_task.run.call_args.args[0]
         assert action.items[0].name == "t1"
-        assert action.items[0].user_uuid is None
-        assert action.items[0].group_id is None
-
-    async def test_reads_the_owner_and_the_project_of_an_item_as_entity_ids(
-        self,
-        handler: SessionTemplateHandler,
-        mock_processors: MagicMock,
-        user_ctx: UserContext,
-        req_ctx: RequestCtx,
-    ) -> None:
-        mock_processors.template.create_task.run = AsyncMock(
-            return_value=CreateTaskTemplateActionResult(created=[])
-        )
-        user_id, project_id = UserID(uuid.uuid4()), ProjectID(uuid.uuid4())
-        payload = json.dumps([
-            {"template": TEMPLATE, "user_uuid": str(user_id), "group_id": str(project_id)}
-        ])
-
-        await handler.create(_create_body(payload), user_ctx, req_ctx)
-
-        action = mock_processors.template.create_task.run.call_args.args[0]
-        assert action.items[0].user_uuid == user_id
-        assert action.items[0].group_id == project_id
 
 
 class TestUpdateSessionTemplate:

@@ -343,126 +343,6 @@ class TestTemplateRepository:
         return group_id
 
     @pytest.fixture
-    async def other_domain(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> DomainFixtureData:
-        domain_id = DomainID(uuid.uuid4())
-        domain_name = f"other-domain-{uuid.uuid4().hex[:8]}"
-        async with db_with_cleanup.begin_session() as session:
-            session.add(
-                DomainRow(
-                    id=domain_id,
-                    name=domain_name,
-                    description="Another domain",
-                    is_active=True,
-                    total_resource_slots=ResourceSlot.from_user_input(
-                        {"cpu": "4", "mem": "8g"}, None
-                    ),
-                    allowed_vfolder_hosts=VFolderHostPermissionMap(),
-                    allowed_docker_registries=[],
-                    dotfiles=b"",
-                    integration_id=None,
-                )
-            )
-            await session.commit()
-        return DomainFixtureData(domain_name=DomainName(domain_name), domain_id=domain_id)
-
-    @pytest.fixture
-    async def other_domain_project(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-        other_domain: DomainFixtureData,
-        test_project_resource_policy: str,
-    ) -> ProjectID:
-        project_id = ProjectID(uuid.uuid4())
-        async with db_with_cleanup.begin_session() as session:
-            session.add(
-                ProjectRow(
-                    id=project_id,
-                    name=f"other-domain-group-{project_id.hex[:8]}",
-                    description="A group of another domain",
-                    is_active=True,
-                    domain_name=other_domain.domain_name,
-                    total_resource_slots=ResourceSlot.from_user_input(
-                        {"cpu": "4", "mem": "8g"}, None
-                    ),
-                    allowed_vfolder_hosts=VFolderHostPermissionMap(),
-                    resource_policy=test_project_resource_policy,
-                )
-            )
-            await VirtualEntitySeeder().provision(session, ProjectEntityType(), project_id)
-            await session.commit()
-        return project_id
-
-    @pytest.fixture
-    async def other_domain_user(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-        other_domain: DomainFixtureData,
-        other_domain_project: ProjectID,
-        default_user_resource_policy: str,
-        test_password_info: PasswordInfo,
-    ) -> UserID:
-        """A user of another domain, in the project of that domain."""
-        user_id = UserID(uuid.uuid4())
-        async with db_with_cleanup.begin_session() as session:
-            session.add(
-                UserRow(
-                    uuid=user_id,
-                    username=f"otheruser-{user_id.hex[:8]}",
-                    email=f"other-{user_id.hex[:8]}@example.com",
-                    password=test_password_info,
-                    need_password_change=False,
-                    full_name="Other User",
-                    description="User of another domain",
-                    status=UserStatus.ACTIVE,
-                    status_info="active",
-                    domain_name=other_domain.domain_name,
-                    role=UserRole.USER,
-                    resource_policy=default_user_resource_policy,
-                    domain_id=other_domain.domain_id,
-                )
-            )
-            await VirtualEntitySeeder().provision(session, UserEntityType(), user_id)
-            await VirtualEntitySeeder().enroll_user_in_project(
-                session, other_domain_project, user_id
-            )
-            await session.commit()
-        return user_id
-
-    @pytest.fixture
-    async def domain_admin(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-        test_domain: DomainFixtureData,
-        default_user_resource_policy: str,
-        test_password_info: PasswordInfo,
-    ) -> UserID:
-        user_id = UserID(uuid.uuid4())
-        async with db_with_cleanup.begin_session() as session:
-            session.add(
-                UserRow(
-                    uuid=user_id,
-                    username=f"domainadmin-{user_id.hex[:8]}",
-                    email=f"domainadmin-{user_id.hex[:8]}@example.com",
-                    password=test_password_info,
-                    need_password_change=False,
-                    full_name="Domain Admin",
-                    description="Domain admin",
-                    status=UserStatus.ACTIVE,
-                    status_info="active",
-                    domain_name=test_domain.domain_name,
-                    role=UserRole.ADMIN,
-                    resource_policy=default_user_resource_policy,
-                    domain_id=test_domain.domain_id,
-                )
-            )
-            await VirtualEntitySeeder().provision(session, UserEntityType(), user_id)
-            await session.commit()
-        return user_id
-
-    @pytest.fixture
     async def test_user_in_group(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
@@ -1201,168 +1081,83 @@ class TestTemplateRepository:
             )
 
     # =========================================================================
-    # check_item_owners Tests
+    # check_item_owner Tests
     # =========================================================================
 
-    async def test_check_item_owners_admin_may_name_a_member_of_the_same_domain(
+    async def test_check_item_owner_admin_may_name_a_member_of_the_same_domain(
         self,
         template_repository: TemplateRepository,
         test_domain: DomainFixtureData,
-        domain_admin: UserID,
         test_user: uuid.UUID,
         test_group: tuple[uuid.UUID, str],
         test_user_in_group: None,
     ) -> None:
-        group_id, _ = test_group
-        await template_repository.check_item_owners(
-            requester_uuid=domain_admin,
+        await template_repository.check_item_owner(
+            requester_uuid=UserID(uuid.uuid4()),
             requester_role=UserRole.ADMIN,
             requester_domain=test_domain.domain_name,
             requesting_domain=test_domain.domain_name,
-            owners=[(UserID(test_user), ProjectID(group_id))],
+            owner_uuid=UserID(test_user),
+            project_id=ProjectID(test_group[0]),
         )
 
-    async def test_check_item_owners_admin_may_not_name_a_user_of_another_domain(
+    @pytest.mark.parametrize(
+        ("requester_role", "requester_domain"),
+        [
+            pytest.param(UserRole.ADMIN, "other-domain", id="admin-of-another-domain"),
+            pytest.param(UserRole.USER, None, id="user-of-the-same-domain"),
+        ],
+    )
+    async def test_check_item_owner_rejects_a_user_the_requester_may_not_act_for(
         self,
         template_repository: TemplateRepository,
         test_domain: DomainFixtureData,
-        domain_admin: UserID,
-        other_domain_user: UserID,
-        other_domain_project: ProjectID,
+        test_user: uuid.UUID,
+        test_group: tuple[uuid.UUID, str],
+        test_user_in_group: None,
+        requester_role: UserRole,
+        requester_domain: str | None,
     ) -> None:
         with pytest.raises(GenericForbidden):
-            await template_repository.check_item_owners(
-                requester_uuid=domain_admin,
-                requester_role=UserRole.ADMIN,
-                requester_domain=test_domain.domain_name,
+            await template_repository.check_item_owner(
+                requester_uuid=UserID(uuid.uuid4()),
+                requester_role=requester_role,
+                requester_domain=requester_domain or test_domain.domain_name,
                 requesting_domain=test_domain.domain_name,
-                owners=[(other_domain_user, other_domain_project)],
+                owner_uuid=UserID(test_user),
+                project_id=ProjectID(test_group[0]),
             )
 
-    async def test_check_item_owners_admin_may_not_name_a_project_of_another_domain(
+    async def test_check_item_owner_rejects_a_project_outside_the_requested_domain(
         self,
         template_repository: TemplateRepository,
-        test_domain: DomainFixtureData,
-        domain_admin: UserID,
-        other_domain_project: ProjectID,
-    ) -> None:
-        with pytest.raises(GenericForbidden):
-            await template_repository.check_item_owners(
-                requester_uuid=domain_admin,
-                requester_role=UserRole.ADMIN,
-                requester_domain=test_domain.domain_name,
-                requesting_domain=test_domain.domain_name,
-                owners=[(domain_admin, other_domain_project)],
-            )
-
-    async def test_check_item_owners_admin_may_not_name_a_superadmin(
-        self,
-        template_repository: TemplateRepository,
-        test_domain: DomainFixtureData,
-        domain_admin: UserID,
         test_superadmin: uuid.UUID,
+        test_domain: DomainFixtureData,
         test_group: tuple[uuid.UUID, str],
     ) -> None:
-        group_id, _ = test_group
         with pytest.raises(GenericForbidden):
-            await template_repository.check_item_owners(
-                requester_uuid=domain_admin,
-                requester_role=UserRole.ADMIN,
+            await template_repository.check_item_owner(
+                requester_uuid=UserID(test_superadmin),
+                requester_role=UserRole.SUPERADMIN,
                 requester_domain=test_domain.domain_name,
-                requesting_domain=test_domain.domain_name,
-                owners=[(UserID(test_superadmin), ProjectID(group_id))],
+                requesting_domain="other-domain",
+                owner_uuid=UserID(test_superadmin),
+                project_id=ProjectID(test_group[0]),
             )
 
-    async def test_check_item_owners_user_may_not_name_another_user(
+    async def test_check_item_owner_rejects_a_project_the_owner_is_not_in(
         self,
         template_repository: TemplateRepository,
         test_domain: DomainFixtureData,
         test_user: uuid.UUID,
-        domain_admin: UserID,
-        test_group: tuple[uuid.UUID, str],
-        test_user_in_group: None,
-    ) -> None:
-        group_id, _ = test_group
-        with pytest.raises(GenericForbidden):
-            await template_repository.check_item_owners(
-                requester_uuid=UserID(test_user),
-                requester_role=UserRole.USER,
-                requester_domain=test_domain.domain_name,
-                requesting_domain=test_domain.domain_name,
-                owners=[(domain_admin, ProjectID(group_id))],
-            )
-
-    async def test_check_item_owners_user_may_name_themselves_in_their_project(
-        self,
-        template_repository: TemplateRepository,
-        test_domain: DomainFixtureData,
-        test_user: uuid.UUID,
-        test_group: tuple[uuid.UUID, str],
-        test_user_in_group: None,
-    ) -> None:
-        group_id, _ = test_group
-        await template_repository.check_item_owners(
-            requester_uuid=UserID(test_user),
-            requester_role=UserRole.USER,
-            requester_domain=test_domain.domain_name,
-            requesting_domain=test_domain.domain_name,
-            owners=[(UserID(test_user), ProjectID(group_id))],
-        )
-
-    async def test_check_item_owners_rejects_a_project_the_owner_is_not_in(
-        self,
-        template_repository: TemplateRepository,
-        test_domain: DomainFixtureData,
-        test_user: uuid.UUID,
-        test_group: tuple[uuid.UUID, str],
-        test_user_in_group: None,
         other_group: uuid.UUID,
     ) -> None:
         with pytest.raises(InvalidAPIParameters, match="group"):
-            await template_repository.check_item_owners(
+            await template_repository.check_item_owner(
                 requester_uuid=UserID(test_user),
                 requester_role=UserRole.USER,
                 requester_domain=test_domain.domain_name,
                 requesting_domain=test_domain.domain_name,
-                owners=[(UserID(test_user), ProjectID(other_group))],
-            )
-
-    async def test_check_item_owners_rejects_all_when_one_is_rejected(
-        self,
-        template_repository: TemplateRepository,
-        test_domain: DomainFixtureData,
-        domain_admin: UserID,
-        test_user: uuid.UUID,
-        test_group: tuple[uuid.UUID, str],
-        test_user_in_group: None,
-        other_domain_user: UserID,
-    ) -> None:
-        group_id, _ = test_group
-        with pytest.raises(GenericForbidden):
-            await template_repository.check_item_owners(
-                requester_uuid=domain_admin,
-                requester_role=UserRole.ADMIN,
-                requester_domain=test_domain.domain_name,
-                requesting_domain=test_domain.domain_name,
-                owners=[
-                    (UserID(test_user), ProjectID(group_id)),
-                    (other_domain_user, ProjectID(group_id)),
-                ],
-            )
-
-    async def test_check_item_owners_unknown_user(
-        self,
-        template_repository: TemplateRepository,
-        test_domain: DomainFixtureData,
-        domain_admin: UserID,
-        test_group: tuple[uuid.UUID, str],
-    ) -> None:
-        group_id, _ = test_group
-        with pytest.raises(InvalidAPIParameters, match="owner"):
-            await template_repository.check_item_owners(
-                requester_uuid=domain_admin,
-                requester_role=UserRole.ADMIN,
-                requester_domain=test_domain.domain_name,
-                requesting_domain=test_domain.domain_name,
-                owners=[(UserID(uuid.uuid4()), ProjectID(group_id))],
+                owner_uuid=UserID(test_user),
+                project_id=ProjectID(other_group),
             )

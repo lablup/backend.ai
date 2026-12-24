@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
-from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
@@ -75,104 +74,89 @@ class TemplateDBSource:
                 owner_domain = row.domain_name
                 owner_uuid = row.user
                 owner_role = row.role
-                self._check_delegation(requester_role, requester_domain, owner_role, owner_domain)
+                try:
+                    check_if_requester_is_eligible_to_act_as_target_user(
+                        requester_role,
+                        requester_domain,
+                        owner_role,
+                        owner_domain,
+                    )
+                except RuntimeError as e:
+                    raise GenericForbidden(str(e)) from e
             else:
                 owner_domain = requester_domain
                 owner_uuid = requester_uuid
                 owner_role = requester_role
 
-            await self._check_owner_in_project(
-                conn, owner_uuid, owner_role, owner_domain, requesting_domain, requesting_project_id
+            # Validate domain is active
+            query = (
+                sa
+                .select(domains.c.name)
+                .select_from(domains)
+                .where((domains.c.name == owner_domain) & domains.c.is_active)
             )
+            qresult = await conn.execute(query)
+            if qresult.scalar() is None:
+                raise InvalidAPIParameters("Invalid domain")
+
+            # Authorize owner against the pre-resolved project
+            if owner_role == UserRole.SUPERADMIN:
+                pass  # already validated upstream by project-name resolution
+            elif owner_role == UserRole.ADMIN:
+                if requesting_domain != owner_domain:
+                    raise InvalidAPIParameters("You can only set the domain to the owner's domain.")
+            else:
+                if requesting_domain != owner_domain:
+                    raise InvalidAPIParameters("You can only set the domain to your domain.")
+                membership_query = sa.select(
+                    user_scope_membership_exists(
+                        ProjectEntityType(), requesting_project_id, owner_uuid
+                    )
+                )
+                if not await conn.scalar(membership_query):
+                    raise InvalidAPIParameters("Invalid group")
 
         return owner_uuid, requesting_project_id
 
-    async def check_item_owners(
+    async def check_item_owner(
         self,
         requester_uuid: UserID,
         requester_role: UserRole,
         requester_domain: str,
         requesting_domain: str,
-        owners: Collection[tuple[UserID, ProjectID]],
-    ) -> None:
-        """Check each (user, project) named by a template item with the rules of
-        ``resolve_owner``, and that the project is in ``requesting_domain``."""
-        async with self._db.begin_readonly() as conn:
-            for owner_uuid, project_id in owners:
-                owner = (
-                    await conn.execute(
-                        sa.select(users.c.role, users.c.domain_name).where(
-                            users.c.uuid == owner_uuid
-                        )
-                    )
-                ).first()
-                if owner is None:
-                    raise InvalidAPIParameters("Unknown owner user")
-                if owner_uuid != requester_uuid:
-                    self._check_delegation(
-                        requester_role, requester_domain, owner.role, owner.domain_name
-                    )
-                project_domain = await conn.scalar(
-                    sa.select(groups.c.domain_name).where(groups.c.id == project_id)
-                )
-                if project_domain != requesting_domain:
-                    raise GenericForbidden("The project of a template must be in its domain.")
-                await self._check_owner_in_project(
-                    conn, owner_uuid, owner.role, owner.domain_name, requesting_domain, project_id
-                )
-
-    def _check_delegation(
-        self,
-        requester_role: UserRole,
-        requester_domain: str,
-        owner_role: UserRole,
-        owner_domain: str,
-    ) -> None:
-        try:
-            check_if_requester_is_eligible_to_act_as_target_user(
-                requester_role,
-                requester_domain,
-                owner_role,
-                owner_domain,
-            )
-        except RuntimeError as e:
-            raise GenericForbidden(str(e)) from e
-
-    async def _check_owner_in_project(
-        self,
-        conn: SAConnection,
-        owner_uuid: uuid.UUID,
-        owner_role: UserRole,
-        owner_domain: str,
-        requesting_domain: str,
+        owner_uuid: UserID,
         project_id: ProjectID,
     ) -> None:
-        """Check that the owner can own a template in the project. The caller checks that
-        the project is in ``requesting_domain``."""
-        # Validate domain is active
-        query = (
-            sa
-            .select(domains.c.name)
-            .select_from(domains)
-            .where((domains.c.name == owner_domain) & domains.c.is_active)
+        """Check the user and the project named by a template item: the requester may act for
+        the user, and ``resolve_owner`` accepts the user as a requester for the project."""
+        async with self._db.begin_readonly() as conn:
+            owner = (
+                await conn.execute(
+                    sa.select(users.c.role, users.c.domain_name).where(users.c.uuid == owner_uuid)
+                )
+            ).first()
+            project_domain = await conn.scalar(
+                sa.select(groups.c.domain_name).where(groups.c.id == project_id)
+            )
+        if owner is None:
+            raise InvalidAPIParameters("Unknown owner user")
+        if owner_uuid != requester_uuid:
+            try:
+                check_if_requester_is_eligible_to_act_as_target_user(
+                    requester_role, requester_domain, owner.role, owner.domain_name
+                )
+            except RuntimeError as e:
+                raise GenericForbidden(str(e)) from e
+        if project_domain != requesting_domain:
+            raise GenericForbidden("The project of a template must be in its domain.")
+        await self.resolve_owner(
+            requester_uuid=owner_uuid,
+            requester_access_key="",
+            requester_role=owner.role,
+            requester_domain=owner.domain_name,
+            requesting_domain=requesting_domain,
+            requesting_project_id=project_id,
         )
-        qresult = await conn.execute(query)
-        if qresult.scalar() is None:
-            raise InvalidAPIParameters("Invalid domain")
-
-        if owner_role == UserRole.SUPERADMIN:
-            return
-        if owner_role == UserRole.ADMIN:
-            if requesting_domain != owner_domain:
-                raise InvalidAPIParameters("You can only set the domain to the owner's domain.")
-            return
-        if requesting_domain != owner_domain:
-            raise InvalidAPIParameters("You can only set the domain to your domain.")
-        membership_query = sa.select(
-            user_scope_membership_exists(ProjectEntityType(), project_id, owner_uuid)
-        )
-        if not await conn.scalar(membership_query):
-            raise InvalidAPIParameters("Invalid group")
 
     # --- Task template operations ---
 

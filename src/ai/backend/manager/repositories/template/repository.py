@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from ai.backend.common.data.entity.project import ProjectID
@@ -66,16 +66,22 @@ class TemplateRepository:
         )
 
     @template_repository_resilience.apply()
-    async def check_item_owners(
+    async def check_item_owner(
         self,
         requester_uuid: UserID,
         requester_role: UserRole,
         requester_domain: str,
         requesting_domain: str,
-        owners: Collection[tuple[UserID, ProjectID]],
+        owner_uuid: UserID,
+        project_id: ProjectID,
     ) -> None:
-        await self._db_source.check_item_owners(
-            requester_uuid, requester_role, requester_domain, requesting_domain, owners
+        await self._db_source.check_item_owner(
+            requester_uuid,
+            requester_role,
+            requester_domain,
+            requesting_domain,
+            owner_uuid,
+            project_id,
         )
 
     # --- Task template ---
