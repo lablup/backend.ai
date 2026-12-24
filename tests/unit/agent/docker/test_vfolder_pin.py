@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Sequence
+import sys
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -151,17 +152,41 @@ class TestPinVFolderSubpath:
         assert mount_recorder.calls == []
 
     @pytest.fixture
-    def unopenable_subpath(self, mocker: MockerFixture) -> None:
-        mocker.patch(
-            "ai.backend.agent.docker.vfolder_pin.open_dir_beneath",
-            side_effect=PermissionError(13, "Permission denied"),
-        )
+    def unreadable_subpath(self, vfolder_base: Path) -> Iterator[Path]:
+        nested = vfolder_base / "sub" / "nested"
+        nested.chmod(0o000)
+        yield nested
+        nested.chmod(0o755)
 
-    @pytest.mark.usefixtures("unopenable_subpath")
+    @pytest.fixture
+    def unsearchable_parent(self, vfolder_base: Path, mocker: MockerFixture) -> Iterator[None]:
+        sub = vfolder_base / "sub"
+        # Only the walk to the directory is refused; the check before it still resolves.
+        mocker.patch(
+            "ai.backend.agent.docker.vfolder_pin.resolve_vfolder_subpath",
+            return_value=(sub / "nested").resolve(),
+        )
+        sub.chmod(0o600)
+        yield
+        sub.chmod(0o755)
+
+    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="O_PATH is Linux-only")
+    def test_directory_without_read_permission_is_pinned(
+        self, vfolder_base: Path, pin_root: Path, mount_recorder: _MountRecorder, unreadable_subpath: Path
+    ) -> None:
+        target = VFolderSubpath(base_path=vfolder_base, subpath=PurePosixPath("sub/nested"))
+
+        pin_vfolder_subpath(target, pin_root)
+
+        (call,) = mount_recorder.calls
+        assert call.source_inode == _path_inode(unreadable_subpath)
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses the permission check")
+    @pytest.mark.usefixtures("unsearchable_parent")
     def test_unopenable_subpath_raises_a_pin_error_without_mounting(
         self, vfolder_base: Path, pin_root: Path, mount_recorder: _MountRecorder
     ) -> None:
-        target = VFolderSubpath(base_path=vfolder_base, subpath=PurePosixPath("sub"))
+        target = VFolderSubpath(base_path=vfolder_base, subpath=PurePosixPath("sub/nested"))
 
         with pytest.raises(VFolderMountPinError, match="Permission denied"):
             pin_vfolder_subpath(target, pin_root)
