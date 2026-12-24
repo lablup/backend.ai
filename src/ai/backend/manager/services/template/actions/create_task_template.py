@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, override
 
 from ai.backend.common.identifier.project import ProjectID
+from ai.backend.common.identifier.user import UserID
 from ai.backend.manager.actions.action import BaseActionResult
 from ai.backend.manager.actions.types import ActionOperationType
 from ai.backend.manager.models.user import UserRole
@@ -19,8 +20,8 @@ class TaskTemplateItemInput:
 
     template: Mapping[str, Any]
     name: str | None = None
-    group_id: uuid.UUID | None = None
-    user_uuid: uuid.UUID | None = None
+    group_id: ProjectID | None = None
+    user_uuid: UserID | None = None
 
 
 @dataclass

@@ -11,8 +11,9 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from collections.abc import Callable, Mapping
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 import yaml
 
@@ -40,6 +41,7 @@ from ai.backend.common.dto.manager.template.response import (
     UpdateSessionTemplateResponse,
 )
 from ai.backend.common.identifier.project import ProjectID
+from ai.backend.common.identifier.user import UserID
 from ai.backend.common.json import load_json
 from ai.backend.logging import BraceStyleAdapter
 from ai.backend.manager.dto.context import RequestCtx, UserContext
@@ -94,7 +96,18 @@ class SessionTemplateHandler:
         return result.project_id
 
     @staticmethod
-    def _to_template_items(payload: object) -> list[TaskTemplateItemInput]:
+    def _parse_entity_id[TID: uuid.UUID](
+        item: Mapping[str, Any], key: str, id_type: Callable[[uuid.UUID], TID]
+    ) -> TID | None:
+        value = item.get(key)
+        if value is None:
+            return None
+        try:
+            return id_type(uuid.UUID(str(value)))
+        except ValueError as e:
+            raise InvalidAPIParameters(f"{key} of a payload item must be a UUID") from e
+
+    def _to_template_items(self, payload: object) -> list[TaskTemplateItemInput]:
         if not isinstance(payload, list) or not all(
             isinstance(st, dict) and "template" in st for st in payload
         ):
@@ -103,8 +116,8 @@ class SessionTemplateHandler:
             TaskTemplateItemInput(
                 template=st["template"],
                 name=st.get("name"),
-                group_id=st.get("group_id"),
-                user_uuid=st.get("user_uuid"),
+                group_id=self._parse_entity_id(st, "group_id", ProjectID),
+                user_uuid=self._parse_entity_id(st, "user_uuid", UserID),
             )
             for st in payload
         ]

@@ -39,6 +39,8 @@ INVALID_PAYLOADS = [
     pytest.param("just-a-string", id="a-string"),
     pytest.param(json.dumps([{"name": "no-template"}]), id="an-item-without-template"),
     pytest.param(json.dumps(["not-an-object"]), id="an-item-not-an-object"),
+    pytest.param(json.dumps([{"template": TEMPLATE, "user_uuid": "me"}]), id="a-malformed-user"),
+    pytest.param(json.dumps([{"template": TEMPLATE, "group_id": 1}]), id="a-malformed-project"),
 ]
 
 

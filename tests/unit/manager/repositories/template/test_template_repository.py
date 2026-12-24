@@ -7,12 +7,16 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 
 import pytest
 
+from ai.backend.common.identifier.domain import DomainName
 from ai.backend.common.identifier.project import ProjectID
+from ai.backend.common.identifier.user import UserID
 from ai.backend.common.types import DefaultForUnspecified, ResourceSlot, VFolderHostPermissionMap
 from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.models.agent import AgentRow
 from ai.backend.manager.models.container_registry import ContainerRegistryRow
@@ -888,3 +892,68 @@ class TestTemplateRepository:
                 requesting_domain=test_domain,
                 requesting_project_id=ProjectID(uuid.uuid4()),
             )
+
+    # =========================================================================
+    # get_template_owner Tests
+    # =========================================================================
+
+    @pytest.fixture
+    async def other_group(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain: str,
+        test_project_resource_policy: str,
+    ) -> uuid.UUID:
+        """A project of the domain that ``test_user`` is not in."""
+        group_id = uuid.uuid4()
+        async with db_with_cleanup.begin_session() as session:
+            session.add(
+                GroupRow(
+                    id=group_id,
+                    name=f"other-group-{group_id.hex[:8]}",
+                    description="Other group",
+                    is_active=True,
+                    domain_name=test_domain,
+                    total_resource_slots=ResourceSlot(),
+                    allowed_vfolder_hosts=VFolderHostPermissionMap(),
+                    resource_policy=test_project_resource_policy,
+                )
+            )
+        return group_id
+
+    async def test_get_template_owner(
+        self,
+        template_repository: TemplateRepository,
+        test_domain: str,
+        test_user: uuid.UUID,
+        test_group: tuple[uuid.UUID, str],
+        test_user_in_group: None,
+        other_group: uuid.UUID,
+    ) -> None:
+        user_id = UserID(test_user)
+        member = await template_repository.get_template_owner(user_id, ProjectID(test_group[0]))
+        outsider = await template_repository.get_template_owner(user_id, ProjectID(other_group))
+        unknown_project = await template_repository.get_template_owner(
+            user_id, ProjectID(uuid.uuid4())
+        )
+
+        assert member == SessionTemplateOwnerData(
+            role=UserRole.USER,
+            domain_name=DomainName(test_domain),
+            is_domain_active=True,
+            project_domain=DomainName(test_domain),
+            is_project_member=True,
+        )
+        assert outsider == replace(member, is_project_member=False)
+        assert unknown_project == replace(member, project_domain=None, is_project_member=False)
+
+    async def test_get_template_owner_unknown_user(
+        self,
+        template_repository: TemplateRepository,
+        test_group: tuple[uuid.UUID, str],
+    ) -> None:
+        owner = await template_repository.get_template_owner(
+            UserID(uuid.uuid4()), ProjectID(test_group[0])
+        )
+
+        assert owner is None

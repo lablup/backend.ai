@@ -145,6 +145,26 @@ class TaskTemplateNotFound(ObjectNotFound):
         )
 
 
+class InvalidSessionTemplateOwner(BackendAIError, web.HTTPBadRequest):
+    """Raised when the user named as the owner may not own a template in the named project."""
+
+    error_type = "https://api.backend.ai/probs/invalid-session-template-owner"
+    error_title = "The user cannot own a session template in the project."
+
+    _operation: ErrorOperation
+
+    def __init__(self, extra_msg: str | None = None, *, operation: ErrorOperation) -> None:
+        self._operation = operation
+        super().__init__(extra_msg)
+
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.TEMPLATE,
+            operation=self._operation,
+            error_detail=ErrorDetail.INVALID_PARAMETERS,
+        )
+
+
 class AppNotFound(ObjectNotFound):
     object_name = "app service"
 
