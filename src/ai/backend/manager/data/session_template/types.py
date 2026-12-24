@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import AliasChoices, ConfigDict, Field, model_validator
 
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.types import BackendAISchema, SessionTypes
 from ai.backend.manager.data.vfolder.types import verify_mount_destination
@@ -25,8 +26,8 @@ class SessionTemplateOwnerData:
     """What the check of a user and a project named as a template's owner reads."""
 
     role: UserRole
-    domain_name: str
-    project_domain: str | None
+    domain_name: DomainName
+    project_domain: DomainName | None
 
 
 class _TemplateSection(BackendAISchema):

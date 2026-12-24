@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.user import UserID
@@ -60,7 +61,7 @@ from ai.backend.manager.services.template.actions.update_task_template import (
 from ai.backend.manager.services.template.service import TemplateService
 
 OWNER = SessionTemplateOwnerData(
-    role=UserRole.USER, domain_name="default", project_domain="default"
+    role=UserRole.USER, domain_name=DomainName("default"), project_domain=DomainName("default")
 )
 
 
@@ -207,13 +208,13 @@ class TestCreateTaskTemplateAction:
             pytest.param(UserRole.USER, OWNER, GenericForbidden, id="user-names-another-user"),
             pytest.param(
                 UserRole.ADMIN,
-                replace(OWNER, domain_name="other"),
+                replace(OWNER, domain_name=DomainName("other")),
                 GenericForbidden,
                 id="admin-names-a-user-of-another-domain",
             ),
             pytest.param(
                 UserRole.ADMIN,
-                replace(OWNER, project_domain="other"),
+                replace(OWNER, project_domain=DomainName("other")),
                 GenericForbidden,
                 id="project-of-another-domain",
             ),

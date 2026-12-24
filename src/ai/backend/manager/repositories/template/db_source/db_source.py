@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.types import EntityIdentifier
@@ -16,9 +17,11 @@ from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.models.domain.row import domains
 from ai.backend.manager.models.keypair.row import keypairs
+from ai.backend.manager.models.project.queriers import ProjectQuerier
 from ai.backend.manager.models.project.row import groups
 from ai.backend.manager.models.session_template.creators import SessionTemplateCreator
 from ai.backend.manager.models.session_template.row import SessionTemplateRow
+from ai.backend.manager.models.user.queriers import BulkUserQuerier
 from ai.backend.manager.models.user.row import UserRole, users
 from ai.backend.manager.models.virtual_entity.queries import (
     user_scope_membership_exists,
@@ -122,19 +125,15 @@ class TemplateDBSource:
         self, user_id: UserID, project_id: ProjectID
     ) -> SessionTemplateOwnerData | None:
         """Read the user and the domain of the project. None when the user does not exist."""
-        async with self._db.begin_readonly() as conn:
-            user = (
-                await conn.execute(
-                    sa.select(users.c.role, users.c.domain_name).where(users.c.uuid == user_id)
-                )
-            ).first()
-            project_domain = await conn.scalar(
-                sa.select(groups.c.domain_name).where(groups.c.id == project_id)
-            )
+        async with self._ops.read_ops() as r:
+            user = (await r.query_bulk_data(BulkUserQuerier(), [user_id])).get(user_id)
+            project = await r.query_data(ProjectQuerier(project_id=project_id))
         if user is None:
             return None
         return SessionTemplateOwnerData(
-            role=user.role, domain_name=user.domain_name, project_domain=project_domain
+            role=user.role,
+            domain_name=DomainName(user.domain_name),
+            project_domain=DomainName(project.domain_name) if project is not None else None,
         )
 
     # --- Task template operations ---

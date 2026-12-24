@@ -79,15 +79,15 @@ class TemplateService:
     async def _check_template_owners(
         self,
         action: CreateTaskTemplateAction | UpdateTaskTemplateAction,
-        default_user_uuid: uuid.UUID,
-        default_group_id: ProjectID,
+        default_user_id: UserID,
+        default_project_id: ProjectID,
     ) -> None:
         """Check every item that names its own user or project, before anything is written."""
         for item in action.items:
             if item.user_uuid is None and item.group_id is None:
                 continue
-            user_id = item.user_uuid or UserID(default_user_uuid)
-            project_id = item.group_id or default_group_id
+            user_id = item.user_uuid or default_user_id
+            project_id = item.group_id or default_project_id
             owner = await self._repository.get_template_owner(user_id, project_id)
             if owner is None:
                 raise InvalidAPIParameters("Unknown owner user")
@@ -127,7 +127,7 @@ class TemplateService:
             requesting_project_id=action.requesting_project,
             owner_access_key=action.owner_access_key,
         )
-        await self._check_template_owners(action, default_user_uuid, default_group_id)
+        await self._check_template_owners(action, UserID(default_user_uuid), default_group_id)
 
         items: list[dict[str, Any]] = []
         for item_input in action.items:
@@ -208,7 +208,7 @@ class TemplateService:
             requesting_project_id=action.requesting_project,
             owner_access_key=action.owner_access_key,
         )
-        await self._check_template_owners(action, default_user_uuid, default_group_id)
+        await self._check_template_owners(action, UserID(default_user_uuid), default_group_id)
 
         for item_input in action.items:
             template_data = TaskTemplate.check(item_input.template)
