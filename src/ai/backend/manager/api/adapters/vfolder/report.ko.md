@@ -297,7 +297,7 @@ Then
   - items[0].metadata.name = 'folder-1'
   - items[0].metadata.cloneable = False
   - items[0].metadata.last_used = None
-  - items[0].access_control.ownership_type = 'user'
+  - items[0].access_control.ownership_type = 'group'
   - items[0].ownership.user_id: vfolder 소유자와 같다
   - items[0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - items[0].ownership.creator_id: 생성한 사용자와 같다
@@ -403,7 +403,7 @@ Then
   - [0].metadata.name = 'folder-1'
   - [0].metadata.cloneable = False
   - [0].metadata.last_used = None
-  - [0].access_control.ownership_type = 'user'
+  - [0].access_control.ownership_type = 'group'
   - [0].ownership.user_id: vfolder 소유자와 같다
   - [0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - [0].ownership.creator_id: 생성한 사용자와 같다
@@ -457,7 +457,7 @@ Then
   - [0].metadata.name = 'folder-1'
   - [0].metadata.cloneable = False
   - [0].metadata.last_used = None
-  - [0].access_control.ownership_type = 'user'
+  - [0].access_control.ownership_type = 'group'
   - [0].ownership.user_id: vfolder 소유자와 같다
   - [0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - [0].ownership.creator_id: 생성한 사용자와 같다
@@ -505,7 +505,7 @@ Then
   - [0].metadata.name = 'folder-1'
   - [0].metadata.cloneable = False
   - [0].metadata.last_used = None
-  - [0].access_control.ownership_type = 'user'
+  - [0].access_control.ownership_type = 'group'
   - [0].ownership.user_id: vfolder 소유자와 같다
   - [0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - [0].ownership.creator_id: 생성한 사용자와 같다
@@ -559,7 +559,7 @@ Then
   - [0].metadata.name = 'folder-1'
   - [0].metadata.cloneable = False
   - [0].metadata.last_used = None
-  - [0].access_control.ownership_type = 'user'
+  - [0].access_control.ownership_type = 'group'
   - [0].ownership.user_id: vfolder 소유자와 같다
   - [0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - [0].ownership.creator_id: 생성한 사용자와 같다
@@ -765,7 +765,7 @@ Then
   - items[0].metadata.name = 'match-1'
   - items[0].metadata.cloneable = False
   - items[0].metadata.last_used = None
-  - items[0].access_control.ownership_type = 'user'
+  - items[0].access_control.ownership_type = 'group'
   - items[0].ownership.user_id: vfolder 소유자와 같다
   - items[0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - items[0].ownership.creator_id: 생성한 사용자와 같다
@@ -784,7 +784,7 @@ Then
   - items[1].metadata.name = 'match-2'
   - items[1].metadata.cloneable = False
   - items[1].metadata.last_used = None
-  - items[1].access_control.ownership_type = 'user'
+  - items[1].access_control.ownership_type = 'group'
   - items[1].ownership.user_id: vfolder 소유자와 같다
   - items[1].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - items[1].ownership.creator_id: 생성한 사용자와 같다
@@ -1015,7 +1015,7 @@ Then
   - vfolder.metadata.name = 'copy'
   - vfolder.metadata.cloneable = False
   - vfolder.metadata.last_used = None
-  - vfolder.access_control.ownership_type = 'user'
+  - vfolder.access_control.ownership_type = 'group'
   - vfolder.ownership.user_id: 복제한 사람와 같다
   - vfolder.ownership.project_id: 원본 vfolder 가 놓인 복제한 사람의 개인 프로젝트와 같다
   - vfolder.ownership.creator_id: 복제한 사람와 같다
@@ -1152,7 +1152,7 @@ Then
   - metadata.name = 'team-work'
   - metadata.cloneable = False
   - metadata.last_used = None
-  - access_control.ownership_type = 'user'
+  - access_control.ownership_type = 'group'
   - ownership.user_id: 만든 사람와 같다
   - ownership.project_id: 건너뜀: 개인 vfolder 는 그 사용자의 개인 프로젝트에 붙습니다. 그 id 는 사용자를 생성할 때 생깁니다
   - ownership.creator_id: 만든 사람와 같다
@@ -1198,7 +1198,7 @@ Then
   - metadata.name = 'work'
   - metadata.cloneable = False
   - metadata.last_used = None
-  - access_control.ownership_type = 'user'
+  - access_control.ownership_type = 'group'
   - ownership.user_id: 만든 사람와 같다
   - ownership.project_id: 건너뜀: 개인 vfolder 는 그 사용자의 개인 프로젝트에 붙습니다. 그 id 는 사용자를 생성할 때 생깁니다
   - ownership.creator_id: 만든 사람와 같다
@@ -1558,7 +1558,7 @@ Then
   - vfolder.metadata.name = 'folder-1'
   - vfolder.metadata.cloneable = False
   - vfolder.metadata.last_used = None
-  - vfolder.access_control.ownership_type = 'user'
+  - vfolder.access_control.ownership_type = 'group'
   - vfolder.ownership.user_id: vfolder 소유자와 같다
   - vfolder.ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - vfolder.ownership.creator_id: 생성한 사용자와 같다
@@ -1839,7 +1839,7 @@ Then
   - metadata.name = 'folder-1'
   - metadata.cloneable = False
   - metadata.last_used = None
-  - access_control.ownership_type = 'user'
+  - access_control.ownership_type = 'group'
   - ownership.user_id: vfolder 소유자와 같다
   - ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - ownership.creator_id: 생성한 사용자와 같다
@@ -1892,7 +1892,7 @@ Then
   - metadata.name = 'folder-1'
   - metadata.cloneable = False
   - metadata.last_used = None
-  - access_control.ownership_type = 'user'
+  - access_control.ownership_type = 'group'
   - ownership.user_id: vfolder 소유자와 같다
   - ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - ownership.creator_id: 생성한 사용자와 같다
@@ -2451,7 +2451,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = False
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: vfolder 소유자와 같다
   - successes[0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - successes[0].ownership.creator_id: 생성한 사용자와 같다
@@ -2470,7 +2470,7 @@ Then
   - successes[1].metadata.name = 'second-1'
   - successes[1].metadata.cloneable = False
   - successes[1].metadata.last_used = None
-  - successes[1].access_control.ownership_type = 'user'
+  - successes[1].access_control.ownership_type = 'group'
   - successes[1].ownership.user_id: vfolder 소유자와 같다
   - successes[1].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - successes[1].ownership.creator_id: 생성한 사용자와 같다
@@ -2567,7 +2567,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = False
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: vfolder 소유자와 같다
   - successes[0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - successes[0].ownership.creator_id: 생성한 사용자와 같다
@@ -2586,7 +2586,7 @@ Then
   - successes[1].metadata.name = 'second-1'
   - successes[1].metadata.cloneable = False
   - successes[1].metadata.last_used = None
-  - successes[1].access_control.ownership_type = 'user'
+  - successes[1].access_control.ownership_type = 'group'
   - successes[1].ownership.user_id: vfolder 소유자와 같다
   - successes[1].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - successes[1].ownership.creator_id: 생성한 사용자와 같다
@@ -2641,7 +2641,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = False
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: vfolder 소유자와 같다
   - successes[0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - successes[0].ownership.creator_id: 생성한 사용자와 같다
@@ -2698,7 +2698,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = False
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: vfolder 소유자와 같다
   - successes[0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - successes[0].ownership.creator_id: 생성한 사용자와 같다
@@ -2757,7 +2757,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = True
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: vfolder 소유자와 같다
   - successes[0].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - successes[0].ownership.creator_id: 생성한 사용자와 같다
@@ -2776,7 +2776,7 @@ Then
   - successes[1].metadata.name = 'second-1'
   - successes[1].metadata.cloneable = True
   - successes[1].metadata.last_used = None
-  - successes[1].access_control.ownership_type = 'user'
+  - successes[1].access_control.ownership_type = 'group'
   - successes[1].ownership.user_id: vfolder 소유자와 같다
   - successes[1].ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - successes[1].ownership.creator_id: 생성한 사용자와 같다
@@ -2868,7 +2868,7 @@ Then
   - vfolder.metadata.name = 'folder-1'
   - vfolder.metadata.cloneable = False
   - vfolder.metadata.last_used = None
-  - vfolder.access_control.ownership_type = 'user'
+  - vfolder.access_control.ownership_type = 'group'
   - vfolder.ownership.user_id: vfolder 소유자와 같다
   - vfolder.ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - vfolder.ownership.creator_id: 생성한 사용자와 같다
@@ -3210,7 +3210,7 @@ Then
   - vfolder.metadata.name = 'renamed'
   - vfolder.metadata.cloneable = True
   - vfolder.metadata.last_used = None
-  - vfolder.access_control.ownership_type = 'user'
+  - vfolder.access_control.ownership_type = 'group'
   - vfolder.ownership.user_id: vfolder 소유자와 같다
   - vfolder.ownership.project_id: vfolder 가 놓인 프로젝트와 같다
   - vfolder.ownership.creator_id: 생성한 사용자와 같다

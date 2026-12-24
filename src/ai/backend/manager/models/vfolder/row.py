@@ -166,7 +166,7 @@ class VFolderRow(LifecycleTimestampsMixin, Base):
     ownership_type: Mapped[VFolderOwnershipType] = mapped_column(
         "ownership_type",
         EnumValueType(VFolderOwnershipType),
-        default=VFolderOwnershipType.USER,
+        default=VFolderOwnershipType.GROUP,
         nullable=False,
         index=True,
     )
