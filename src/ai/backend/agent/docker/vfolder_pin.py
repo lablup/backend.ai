@@ -9,6 +9,7 @@ import errno
 import logging
 import os
 import subprocess
+import sys
 import uuid
 from contextlib import ExitStack
 from pathlib import Path
@@ -16,7 +17,6 @@ from typing import Final
 
 from ai.backend.agent.errors.agent import VFolderMountPinError
 from ai.backend.common.exception import InvalidVFolderMountSourceError
-from ai.backend.common.files import open_dir_beneath
 from ai.backend.common.storage.vfolder.subpath import VFolderSubpath, resolve_vfolder_subpath
 from ai.backend.common.types import KernelId
 from ai.backend.logging.structured import StructuredLogger
@@ -24,6 +24,13 @@ from ai.backend.logging.structured import StructuredLogger
 log = StructuredLogger(logging.getLogger(__name__))
 
 _PIN_ROOT_SUFFIX: Final[str] = "_vfolder_pins"
+
+# O_PATH holds a directory without needing read permission on it. It is Linux-only, and the
+# agent pins only on Linux; the fallback lets the module load elsewhere.
+if sys.platform == "linux":
+    _DIR_OPEN_FLAGS = os.O_PATH | os.O_DIRECTORY
+else:
+    _DIR_OPEN_FLAGS = os.O_RDONLY | os.O_DIRECTORY
 
 
 def vfolder_pin_root(scratch_root: Path, kernel_id: KernelId) -> Path:
@@ -41,13 +48,17 @@ def pin_vfolder_subpath(target: VFolderSubpath, pin_root: Path) -> Path:
     pin_path = pin_root / uuid.uuid4().hex
     with ExitStack() as stack:
         try:
-            dir_fd = stack.enter_context(open_dir_beneath(resolved_base, parts))
+            dir_fd = os.open(resolved_base, _DIR_OPEN_FLAGS)
+            stack.callback(os.close, dir_fd)
+            for part in parts:
+                dir_fd = os.open(part, _DIR_OPEN_FLAGS | os.O_NOFOLLOW, dir_fd=dir_fd)
+                stack.callback(os.close, dir_fd)
         except (FileNotFoundError, NotADirectoryError) as e:
             raise InvalidVFolderMountSourceError(
                 f"The subpath {target.subpath} under {target.base_path} changed after the check"
             ) from e
         except OSError as e:
-            # A symlink met with O_NOFOLLOW fails with ELOOP.
+            # A symlink fails with ENOTDIR under O_PATH, and with ELOOP otherwise.
             if e.errno != errno.ELOOP:
                 raise VFolderMountPinError(
                     f"Cannot open the subpath {target.subpath} under {target.base_path}: {e}"
