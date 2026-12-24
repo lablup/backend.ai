@@ -81,9 +81,7 @@ def failing_mount(mocker: MockerFixture) -> None:
 
 
 @pytest.fixture
-def swap_after_check(
-    vfolder_base: Path, outside_dir: Path, mocker: MockerFixture
-) -> None:
+def swap_after_check(vfolder_base: Path, outside_dir: Path, mocker: MockerFixture) -> None:
     """Replace ``sub/nested`` with a symlink to the outside right after the subpath check."""
 
     def _resolve_then_swap(target: VFolderSubpath) -> Path:
@@ -172,7 +170,11 @@ class TestPinVFolderSubpath:
 
     @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="O_PATH is Linux-only")
     def test_directory_without_read_permission_is_pinned(
-        self, vfolder_base: Path, pin_root: Path, mount_recorder: _MountRecorder, unreadable_subpath: Path
+        self,
+        vfolder_base: Path,
+        pin_root: Path,
+        mount_recorder: _MountRecorder,
+        unreadable_subpath: Path,
     ) -> None:
         target = VFolderSubpath(base_path=vfolder_base, subpath=PurePosixPath("sub/nested"))
 
