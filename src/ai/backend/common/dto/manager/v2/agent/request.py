@@ -140,7 +140,8 @@ class UpdateAgentResourceGroupBody(BaseRequestModel):
             "still has active sessions or unterminated sessions or deployments of "
             "other resource groups designate it. When true, the group is changed "
             "anyway, the active sessions are cleaned up per the policy, and those "
-            "designations are removed."
+            "designations are removed. Nothing changes when the agent is already in "
+            "the resource group."
         ),
     )
 

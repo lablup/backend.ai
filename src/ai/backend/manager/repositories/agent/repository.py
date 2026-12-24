@@ -213,9 +213,9 @@ class AgentRepository:
         *,
         force: bool,
     ) -> list[KernelInfo]:
-        """Change the agent's resource group, returning the active kernels on it.
-        Without ``force``, raises AgentHasConflictingSessions when active kernels or unterminated
-        designations by other resource groups exist.
+        """Move the agent to the resource group, returning the active kernels on it.
+        Returns nothing when the agent is already in the group. Without ``force``, raises
+        AgentHasConflictingSessions on active kernels or unterminated designations by other groups.
         """
         return await self._db_source.update_resource_group(agent_id, resource_group_id, force=force)
 

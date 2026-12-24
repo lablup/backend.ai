@@ -10614,7 +10614,7 @@ type Mutation {
   partialBulkRestoreImages(input: PartialBulkRestoreImagesInput!): PartialBulkImagesPayload!
 
   """
-  Added in 26.8.0. Change the resource group of an agent (superadmin only). Sessions still running on the agent under the old resource group are cleaned up per the given policy; without force, the change is rejected with a conflict error when such sessions exist.
+  Added in 26.8.0. Change the resource group of an agent (superadmin only). Sessions still running on the agent under the old resource group are cleaned up per the given policy; without force, the change is rejected with a conflict error when such sessions exist. Nothing changes when the agent is already in the resource group.
   """
   adminUpdateAgentResourceGroup(input: UpdateAgentResourceGroupInput!): UpdateAgentResourceGroupPayload
 
@@ -22572,7 +22572,7 @@ input UpdateAgentResourceGroupInput {
   policy: ConflictingSessionCleanupPolicy = null
 
   """
-  When false, the change is rejected with a conflict error if the agent still has active sessions or unterminated sessions or deployments of other resource groups designate it. When true, the group is changed anyway, the active sessions are cleaned up per the policy, and those designations are removed.
+  When false, the change is rejected with a conflict error if the agent still has active sessions or unterminated sessions or deployments of other resource groups designate it. When true, the group is changed anyway, the active sessions are cleaned up per the policy, and those designations are removed. Nothing changes when the agent is already in the resource group.
   """
   force: Boolean! = false
 }

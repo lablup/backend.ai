@@ -133,7 +133,8 @@ def search(
         "Change the group even if the agent still has active sessions or "
         "unterminated sessions or deployments of other resource groups designate "
         "it; the sessions are cleaned up per the policy and the designations are "
-        "removed. Without this flag, the change is rejected in those cases."
+        "removed. Without this flag, the change is rejected in those cases. "
+        "Nothing changes when the agent is already in the resource group."
     ),
 )
 def update_resource_group(

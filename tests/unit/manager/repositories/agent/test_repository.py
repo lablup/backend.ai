@@ -1570,6 +1570,41 @@ class TestAgentDBSourceKernelFiltering:
         assert [kernel.session.session_id for kernel in result] == [str(session_id)]
         assert await self._agent_group(db_with_tables, agent_id) == (target_name, target_id)
 
+    @pytest.mark.parametrize("force", [False, True])
+    async def test_update_resource_group_to_the_current_group_ignores_active_kernels(
+        self,
+        db_source: AgentDBSource,
+        db_with_tables: ExtendedAsyncSAEngine,
+        resource_group: str,
+        test_scaling_group_id: ResourceGroupID,
+        test_domain_id: DomainID,
+        test_group: tuple[str, str],
+        test_user: UUID,
+        force: bool,
+    ) -> None:
+        group_id_str, domain_name = test_group
+        agent_id = AgentId(str(uuid4()))
+        await self._seed_agent(db_with_tables, agent_id, resource_group, test_scaling_group_id)
+        await self._seed_running_kernel(
+            db_with_tables,
+            agent_id,
+            resource_group,
+            test_scaling_group_id,
+            test_domain_id,
+            domain_name,
+            UUID(group_id_str),
+            test_user,
+        )
+
+        result = await db_source.update_resource_group(agent_id, test_scaling_group_id, force=force)
+
+        # The caller terminates the sessions of the returned kernels
+        assert result == []
+        assert await self._agent_group(db_with_tables, agent_id) == (
+            resource_group,
+            test_scaling_group_id,
+        )
+
     async def _seed_designating_session(
         self,
         db: ExtendedAsyncSAEngine,
