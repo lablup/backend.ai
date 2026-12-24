@@ -104,7 +104,7 @@ async def agents_v2(
             "Change the resource group of an agent (superadmin only). Sessions still running"
             " on the agent under the old resource group are cleaned up per the given policy;"
             " without force, the change is rejected with a conflict error when such sessions"
-            " exist."
+            " exist. Nothing changes when the agent is already in the resource group."
         ),
     )
 )
