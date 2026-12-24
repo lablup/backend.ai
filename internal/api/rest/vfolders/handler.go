@@ -419,6 +419,9 @@ func response(v vfolder.VFolder) gen.VFolder {
 		t := gen.ProjectType(strings.ReplaceAll(*v.OwnerProjectType, "-", "_"))
 		out.OwnerProjectType = &t
 	}
+	if u := v.QuotaScopeUsage; u != nil {
+		out.QuotaScopeUsage = &gen.VFolderQuotaScopeUsage{UsedBytes: u.UsedBytes, ComputedAt: u.ComputedAt}
+	}
 	if v.DesiredState != "" {
 		d := gen.VFolderDesiredState(v.DesiredState)
 		out.DesiredState = &d

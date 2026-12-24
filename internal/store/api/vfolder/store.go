@@ -40,6 +40,7 @@ type Store struct {
 	std      standard.Env
 	rows     vfolderRows
 	reader   *rbacstore.Reader
+	gate     *rbacstore.Gate
 	graph    *graph.Writer
 	history  *history.Writer
 	q        *sqlgen.Queries
@@ -96,6 +97,7 @@ func New(d Deps) (*Store, error) {
 		sessionOrders:   sessionOrderMap(),
 		std:             standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		reader:          rbacstore.NewReader(),
+		gate:            d.Gate,
 		graph:           d.Graph,
 		history:         d.History,
 		q:               sqlgen.New(),

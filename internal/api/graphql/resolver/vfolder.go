@@ -101,6 +101,9 @@ func vfolderNode(v vfolder.VFolder) *gen.VFolder {
 		t := projectKindName(project.Kind(*v.OwnerProjectType))
 		out.OwnerProjectType = &t
 	}
+	if u := v.QuotaScopeUsage; u != nil {
+		out.QuotaScopeUsage = &gen.VFolderQuotaScopeUsage{UsedBytes: u.UsedBytes, ComputedAt: u.ComputedAt}
+	}
 	if v.DesiredState != "" {
 		d := gen.VFolderDesiredState(strings.ToUpper(string(v.DesiredState)))
 		out.DesiredState = &d
