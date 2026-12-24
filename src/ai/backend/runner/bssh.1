@@ -1,6 +1,6 @@
 .\" Manpage for bssh
 .\" Contact the maintainers to correct errors or typos.
-.TH BSSH 1 "December 2026" "v3.3.0" "bssh Manual"
+.TH BSSH 1 "December 2026" "v3.3.1" "bssh Manual"
 
 .SH NAME
 bssh \- Broadcast SSH - SSH-compatible client with parallel execution capabilities
@@ -336,9 +336,14 @@ Example: --timeout 60 (1 minute timeout)
 
 .TP
 .BR \-\-connect\-timeout " " \fISECONDS\fR
-SSH connection timeout in seconds. This is the time to wait for the initial
-SSH connection to be established, separate from the command execution timeout.
-Minimum value is 1 second. Default is 30 seconds.
+SSH connection timeout in seconds, separate from the command execution timeout.
+As with OpenSSH's ConnectTimeout, it bounds the TCP connect (each address gets
+the full value) and the SSH banner and key exchange, but not authentication.
+Minimum value is 1 second. Without this option, the ssh_config ConnectTimeout
+of the destination (or of each jump host) applies, else 30 seconds.
+ConnectTimeout 0 in ssh_config (or -o ConnectTimeout=0) means no bssh-side
+timeout, leaving the operating system's TCP connect timeout;
+ConnectTimeout none is treated as unset.
 .br
 This option is useful for:
 .RS

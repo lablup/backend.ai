@@ -16,6 +16,22 @@ Changes
 
 <!-- towncrier release notes start -->
 
+## 26.4.23 (2026-12-24)
+
+### Fixes
+* Reject a model service access token at the app proxy as soon as it is deleted, instead of accepting it until it expires ([#17814](https://github.com/lablup/backend.ai/issues/17814))
+* Return 400 instead of 500 when downloading files from a session whose main kernel has no container yet ([#17869](https://github.com/lablup/backend.ai/issues/17869))
+* Keep the image commit lock file of a running commit when another commit request on the same session fails to take the lock ([#17906](https://github.com/lablup/backend.ai/issues/17906))
+* Update only `api_endpoints` on the stored web session when a proxied WebSocket closes, instead of saving the whole session read when the socket opened ([#17962](https://github.com/lablup/backend.ai/issues/17962))
+* Release the agent's reserved slots when a session is cancelled while still PENDING after its kernels were scheduled, so the agent no longer rejects new sessions ([#17964](https://github.com/lablup/backend.ai/issues/17964))
+* Make `POST /folders/_/sharing` and `POST /folders/_/shared` let only the folder owner or an admin take back or change a vfolder share ([#17968](https://github.com/lablup/backend.ai/issues/17968))
+* Make the legacy GraphQL `group_nodes` query list only the projects a user is a member of, and keep `container_registry_scope` within the requester's domain for domain admins and users ([#18006](https://github.com/lablup/backend.ai/issues/18006))
+* Mask the credentials stored in the container registry `extra` as `*****` unless the caller is a superadmin, since the reads open to regular users returned them as stored ([#18015](https://github.com/lablup/backend.ai/issues/18015))
+* Support IMDSv2 so that a node on an AWS instance that requires session tokens gets its instance ID, IP address, type and region instead of the non-cloud defaults ([#18020](https://github.com/lablup/backend.ai/issues/18020))
+* Fix container CPU, memory, disk I/O and network statistics missing in the cgroup statistics mode on cgroup v2 hosts whose kernel (Linux 6.12 or later) omits the memory controller from `/proc/cgroups` ([#18042](https://github.com/lablup/backend.ai/issues/18042))
+* Reject a session template request whose payload names an owner or a project the requester may not act for, and stop such a request from failing with a 500 error after changing the owner ([#18043](https://github.com/lablup/backend.ai/issues/18043))
+
+
 ## 26.4.22 (2026-12-15)
 
 ### Fixes

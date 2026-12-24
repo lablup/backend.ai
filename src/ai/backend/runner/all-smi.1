@@ -1,4 +1,4 @@
-.TH ALL-SMI 1 "December 2, 2026" "all-smi 0.30.0" "User Commands"
+.TH ALL-SMI 1 "December 24, 2026" "all-smi 0.31.2" "User Commands"
 .SH NAME
 all-smi \- Command-line utility for monitoring GPU hardware
 .SH SYNOPSIS
@@ -495,6 +495,8 @@ class not reachable via sysfs), energy-counter-derived power, temperature, dedic
 .TP
 .B Apple Silicon
 Native support for M1/M2/M3/M4 series with Metal API integration, ANE power monitoring, and thermal pressure tracking
+.br
+macOS publishes the CPU, ANE, and DRAM energy counters only while a process holding a private Apple entitlement samples them, which all\-smi neither is nor starts. Without one, CPU power is estimated from the PMP energy histograms on chips that have them and ANE power has no reading. A power value without a reading is omitted or shown as N/A, never as 0 W, and the chassis total is omitted when CPU power is unknown.
 .TP
 .B NVIDIA Jetson
 Tegra-specific metrics with DLA (Deep Learning Accelerator) support
@@ -666,6 +668,10 @@ is unset), macOS \fI~/Library/Caches/all-smi/energy-wal.bin\fR, Windows
 \fI%LOCALAPPDATA%\\all-smi\\energy-wal.bin\fR. The record output
 (\fIall-smi record\fR) and the users-tab CSV export share the same
 \fI<cache>/all-smi/\fR root for consistency.
+If the file cannot be opened, API mode keeps counting in memory, logs a
+warning, and tries again every minute and at shutdown. If it cannot be read
+at startup, the counters start from zero until the next restart, and the
+recorded totals stay in the file.
 See
 .B ENERGY ACCOUNTING
 below for the \fBALL_SMI_ENERGY_WAL_PATH\fR / \fBALL_SMI_ENERGY_NO_WAL\fR
@@ -727,8 +733,11 @@ estimate ($/kWh) for the current run. The session counter starts when
 the process launches and can be reset with the
 .B R
 key in the TUI; the underlying Prometheus
-.B all_smi_energy_joules_total
+.B all_smi_energy_consumed_joules_total
 counter is monotonic and is never reset.
+CPU and chassis time that was polled without a power reading for longer than
+.B gap_interpolate_seconds
+(default 10) is not counted.
 .PP
 Display behaviour is controlled via the
 .B [energy]
