@@ -43,11 +43,11 @@ def pin_vfolder_subpath(target: VFolderSubpath, pin_root: Path) -> Path:
     A directory replaced after the check fails the pin instead of being followed.
     """
     resolved_path = resolve_vfolder_subpath(target)
-    resolved_base = target.base_path.resolve(strict=True)
-    parts = resolved_path.relative_to(resolved_base).parts
     pin_path = pin_root / uuid.uuid4().hex
     with ExitStack() as stack:
         try:
+            resolved_base = target.base_path.resolve(strict=True)
+            parts = resolved_path.relative_to(resolved_base).parts
             dir_fd = os.open(resolved_base, _DIR_OPEN_FLAGS)
             stack.callback(os.close, dir_fd)
             for part in parts:
@@ -66,8 +66,11 @@ def pin_vfolder_subpath(target: VFolderSubpath, pin_root: Path) -> Path:
             raise InvalidVFolderMountSourceError(
                 f"The subpath {target.subpath} under {target.base_path} changed after the check"
             ) from e
-        pin_root.mkdir(mode=0o700, exist_ok=True)
-        pin_path.mkdir(mode=0o700)
+        try:
+            pin_root.mkdir(mode=0o700, exist_ok=True)
+            pin_path.mkdir(mode=0o700)
+        except OSError as e:
+            raise VFolderMountPinError(f"Cannot create the pin directory {pin_path}: {e}") from e
         # --no-canonicalize keeps mount(8) from turning the fd link back into a path.
         cmd = [
             "mount",

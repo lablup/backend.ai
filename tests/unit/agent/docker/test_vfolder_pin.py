@@ -204,6 +204,17 @@ class TestPinVFolderSubpath:
 
         assert list(pin_root.iterdir()) == []
 
+    def test_pin_directory_creation_failure_raises_a_pin_error_without_mounting(
+        self, vfolder_base: Path, pin_root: Path, mount_recorder: _MountRecorder
+    ) -> None:
+        pin_root.write_text("not a directory")
+        target = VFolderSubpath(base_path=vfolder_base, subpath=PurePosixPath("sub"))
+
+        with pytest.raises(VFolderMountPinError, match="Cannot create the pin directory"):
+            pin_vfolder_subpath(target, pin_root)
+
+        assert mount_recorder.calls == []
+
 
 @dataclass
 class _UnmountRecorder:
