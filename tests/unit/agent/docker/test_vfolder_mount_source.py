@@ -111,9 +111,7 @@ class TestDockerResolveVFolderMountSource:
         situation.pin.assert_not_called()
 
     @pytest.mark.usefixtures("root_on_linux")
-    async def test_whole_folder_mount_is_not_pinned(
-        self, situation: _MountSourceSituation
-    ) -> None:
+    async def test_whole_folder_mount_is_not_pinned(self, situation: _MountSourceSituation) -> None:
         vfolder = _vfolder_mount(situation.vfolder_base, ".")
 
         source = await DockerKernelCreationContext._resolve_vfolder_mount_source(
