@@ -21,6 +21,12 @@ from ai.backend.common.storage.vfolder.subpath import VFolderSubpath, resolve_vf
 from ai.backend.common.types import KernelId
 from ai.backend.logging.structured import StructuredLogger
 
+__all__ = (
+    "pin_vfolder_subpath",
+    "release_vfolder_pins",
+    "vfolder_pin_root",
+)
+
 log = StructuredLogger(logging.getLogger(__name__))
 
 _PIN_ROOT_SUFFIX: Final[str] = "_vfolder_pins"
