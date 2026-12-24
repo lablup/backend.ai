@@ -171,6 +171,7 @@ from ai.backend.common.types import (
     ServicePort,
     SessionId,
     SlotName,
+    VFolderMount,
     current_resource_slots,
 )
 from ai.backend.logging.formatter import pretty
@@ -178,6 +179,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .kernel import DockerKernel
 from .utils import PersistentServiceContainer
+from .vfolder_pin import pin_vfolder_subpath, release_vfolder_pins, vfolder_pin_root
 
 if TYPE_CHECKING:
     from ai.backend.common.auth import PublicKey
@@ -398,6 +400,9 @@ async def _clean_scratch(
 ) -> None:
     scratch_dir = scratch_root / str(kernel_id)
     tmp_dir = scratch_root / f"{kernel_id}_tmp"
+    await run_in_executor_with_context(
+        None, release_vfolder_pins, vfolder_pin_root(scratch_root, kernel_id)
+    )
     try:
         if sys.platform.startswith("linux") and scratch_type == "memory":
             await destroy_scratch_filesystem(scratch_dir)
@@ -565,6 +570,15 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                     os.chown(p, int_uid, int_gid)
                 except OSError:
                     log.exception("chown failed", file_path=p, uid=int_uid, gid=int_gid)
+
+    @override
+    async def _resolve_vfolder_mount_source(self, vfolder: VFolderMount) -> Path:
+        target = self._vfolder_subpath_target(vfolder)
+        # Pinning needs Linux bind mounts made as root.
+        if target is None or not sys.platform.startswith("linux") or os.geteuid() != 0:
+            return await super()._resolve_vfolder_mount_source(vfolder)
+        pin_root = vfolder_pin_root(self.local_config.container.scratch_root, self.kernel_id)
+        return await run_in_executor_with_context(None, pin_vfolder_subpath, target, pin_root)
 
     @override
     async def destroy_scratch(self) -> None:
