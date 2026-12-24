@@ -149,13 +149,12 @@ class VFolderBaseCreator(GuardedEntityCreator[VFolderRow, VFolderData]):
 
     def _build_row(
         self,
-        ownership_type: VFolderOwnershipType,
         user: UserID | None,
         project: ProjectID | sa.ScalarSelect[Any],
         domain_name: sa.ScalarSelect[Any],
         default_mount_permission: VFolderMountPolicy | sa.Case[Any] | None = None,
     ) -> VFolderRow:
-        """The row every vfolder insert writes.
+        """The row every vfolder insert writes. A project owns every folder.
 
         ``project``, ``domain_name`` and ``default_mount_permission`` take either a value or
         the SQL that computes one: a folder takes its domain from its project, a personal
@@ -178,7 +177,7 @@ class VFolderBaseCreator(GuardedEntityCreator[VFolderRow, VFolderData]):
             host=self.host,
             creator=self._creator_email(),
             creator_id=self.creator_id,
-            ownership_type=ownership_type,
+            ownership_type=VFolderOwnershipType.GROUP,
             user=user,
             group=project,
             unmanaged_path=None,
@@ -227,7 +226,6 @@ class PersonalVFolderCreator(VFolderBaseCreator):
     @override
     def build_row(self) -> VFolderRow:
         return self._build_row(
-            VFolderOwnershipType.USER,
             self.user,
             self._personal_project(ProjectRow.id),
             self._personal_project(ProjectRow.domain_name),
@@ -295,7 +293,6 @@ class ProjectVFolderCreator(VFolderBaseCreator):
             else self.default_mount_permission
         )
         return self._build_row(
-            VFolderOwnershipType.GROUP,
             None,
             self.project,
             sa.select(ProjectRow.domain_name)

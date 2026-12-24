@@ -10,7 +10,7 @@
 
 ## vfolder 접근 권한
 
-vfolder 는 프로젝트 아래에 있다. 개인 vfolder 는 그 사용자의 개인 프로젝트에, 프로젝트 vfolder 는 그 프로젝트에 있다. 공유는 다른 스코프가 제한을 두고 vfolder 를 빌려 받는 방식이다. vfolder 에 접근할 수 있는지는 vfolder 를 가진 스코프에 역할이 vfolder 읽기를 허용하는지로 정해진다.
+vfolder 는 프로젝트 아래에 있다. 개인 vfolder 는 그 사용자의 개인 프로젝트에, 프로젝트 vfolder 는 그 프로젝트에 있다. 둘 다 프로젝트가 vfolder 를 소유하므로 소유 유형은 항상 `group` 이다. 공유는 다른 스코프가 제한을 두고 vfolder 를 빌려 받는 방식이다. vfolder 에 접근할 수 있는지는 vfolder 를 가진 스코프에 역할이 vfolder 읽기를 허용하는지로 정해진다.
 
 ## 여러 vfolder 를 한 번에 읽기
 

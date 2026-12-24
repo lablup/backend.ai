@@ -297,7 +297,7 @@ Then
   - items[0].metadata.name = 'folder-1'
   - items[0].metadata.cloneable = False
   - items[0].metadata.last_used = None
-  - items[0].access_control.ownership_type = 'user'
+  - items[0].access_control.ownership_type = 'group'
   - items[0].ownership.user_id: same as the vfolder owner
   - items[0].ownership.project_id: same as the project the vfolder is placed in
   - items[0].ownership.creator_id: same as the user who created the vfolder
@@ -403,7 +403,7 @@ Then
   - [0].metadata.name = 'folder-1'
   - [0].metadata.cloneable = False
   - [0].metadata.last_used = None
-  - [0].access_control.ownership_type = 'user'
+  - [0].access_control.ownership_type = 'group'
   - [0].ownership.user_id: same as the vfolder owner
   - [0].ownership.project_id: same as the project the vfolder is placed in
   - [0].ownership.creator_id: same as the user who created the vfolder
@@ -457,7 +457,7 @@ Then
   - [0].metadata.name = 'folder-1'
   - [0].metadata.cloneable = False
   - [0].metadata.last_used = None
-  - [0].access_control.ownership_type = 'user'
+  - [0].access_control.ownership_type = 'group'
   - [0].ownership.user_id: same as the vfolder owner
   - [0].ownership.project_id: same as the project the vfolder is placed in
   - [0].ownership.creator_id: same as the user who created the vfolder
@@ -505,7 +505,7 @@ Then
   - [0].metadata.name = 'folder-1'
   - [0].metadata.cloneable = False
   - [0].metadata.last_used = None
-  - [0].access_control.ownership_type = 'user'
+  - [0].access_control.ownership_type = 'group'
   - [0].ownership.user_id: same as the vfolder owner
   - [0].ownership.project_id: same as the project the vfolder is placed in
   - [0].ownership.creator_id: same as the user who created the vfolder
@@ -559,7 +559,7 @@ Then
   - [0].metadata.name = 'folder-1'
   - [0].metadata.cloneable = False
   - [0].metadata.last_used = None
-  - [0].access_control.ownership_type = 'user'
+  - [0].access_control.ownership_type = 'group'
   - [0].ownership.user_id: same as the vfolder owner
   - [0].ownership.project_id: same as the project the vfolder is placed in
   - [0].ownership.creator_id: same as the user who created the vfolder
@@ -765,7 +765,7 @@ Then
   - items[0].metadata.name = 'match-1'
   - items[0].metadata.cloneable = False
   - items[0].metadata.last_used = None
-  - items[0].access_control.ownership_type = 'user'
+  - items[0].access_control.ownership_type = 'group'
   - items[0].ownership.user_id: same as the vfolder owner
   - items[0].ownership.project_id: same as the project the vfolder is placed in
   - items[0].ownership.creator_id: same as the user who created the vfolder
@@ -784,7 +784,7 @@ Then
   - items[1].metadata.name = 'match-2'
   - items[1].metadata.cloneable = False
   - items[1].metadata.last_used = None
-  - items[1].access_control.ownership_type = 'user'
+  - items[1].access_control.ownership_type = 'group'
   - items[1].ownership.user_id: same as the vfolder owner
   - items[1].ownership.project_id: same as the project the vfolder is placed in
   - items[1].ownership.creator_id: same as the user who created the vfolder
@@ -1015,7 +1015,7 @@ Then
   - vfolder.metadata.name = 'copy'
   - vfolder.metadata.cloneable = False
   - vfolder.metadata.last_used = None
-  - vfolder.access_control.ownership_type = 'user'
+  - vfolder.access_control.ownership_type = 'group'
   - vfolder.ownership.user_id: same as the cloner
   - vfolder.ownership.project_id: same as the cloner's personal project the source vfolder is placed in
   - vfolder.ownership.creator_id: same as the cloner
@@ -1152,7 +1152,7 @@ Then
   - metadata.name = 'team-work'
   - metadata.cloneable = False
   - metadata.last_used = None
-  - access_control.ownership_type = 'user'
+  - access_control.ownership_type = 'group'
   - ownership.user_id: same as the creator
   - ownership.project_id: skipped: a personal vfolder belongs to the user's personal project. That id is made when the user is created
   - ownership.creator_id: same as the creator
@@ -1198,7 +1198,7 @@ Then
   - metadata.name = 'work'
   - metadata.cloneable = False
   - metadata.last_used = None
-  - access_control.ownership_type = 'user'
+  - access_control.ownership_type = 'group'
   - ownership.user_id: same as the creator
   - ownership.project_id: skipped: a personal vfolder belongs to the user's personal project. That id is made when the user is created
   - ownership.creator_id: same as the creator
@@ -1558,7 +1558,7 @@ Then
   - vfolder.metadata.name = 'folder-1'
   - vfolder.metadata.cloneable = False
   - vfolder.metadata.last_used = None
-  - vfolder.access_control.ownership_type = 'user'
+  - vfolder.access_control.ownership_type = 'group'
   - vfolder.ownership.user_id: same as the vfolder owner
   - vfolder.ownership.project_id: same as the project the vfolder is placed in
   - vfolder.ownership.creator_id: same as the user who created the vfolder
@@ -1839,7 +1839,7 @@ Then
   - metadata.name = 'folder-1'
   - metadata.cloneable = False
   - metadata.last_used = None
-  - access_control.ownership_type = 'user'
+  - access_control.ownership_type = 'group'
   - ownership.user_id: same as the vfolder owner
   - ownership.project_id: same as the project the vfolder is placed in
   - ownership.creator_id: same as the user who created the vfolder
@@ -1892,7 +1892,7 @@ Then
   - metadata.name = 'folder-1'
   - metadata.cloneable = False
   - metadata.last_used = None
-  - access_control.ownership_type = 'user'
+  - access_control.ownership_type = 'group'
   - ownership.user_id: same as the vfolder owner
   - ownership.project_id: same as the project the vfolder is placed in
   - ownership.creator_id: same as the user who created the vfolder
@@ -2451,7 +2451,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = False
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: same as the vfolder owner
   - successes[0].ownership.project_id: same as the project the vfolder is placed in
   - successes[0].ownership.creator_id: same as the user who created the vfolder
@@ -2470,7 +2470,7 @@ Then
   - successes[1].metadata.name = 'second-1'
   - successes[1].metadata.cloneable = False
   - successes[1].metadata.last_used = None
-  - successes[1].access_control.ownership_type = 'user'
+  - successes[1].access_control.ownership_type = 'group'
   - successes[1].ownership.user_id: same as the vfolder owner
   - successes[1].ownership.project_id: same as the project the vfolder is placed in
   - successes[1].ownership.creator_id: same as the user who created the vfolder
@@ -2567,7 +2567,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = False
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: same as the vfolder owner
   - successes[0].ownership.project_id: same as the project the vfolder is placed in
   - successes[0].ownership.creator_id: same as the user who created the vfolder
@@ -2586,7 +2586,7 @@ Then
   - successes[1].metadata.name = 'second-1'
   - successes[1].metadata.cloneable = False
   - successes[1].metadata.last_used = None
-  - successes[1].access_control.ownership_type = 'user'
+  - successes[1].access_control.ownership_type = 'group'
   - successes[1].ownership.user_id: same as the vfolder owner
   - successes[1].ownership.project_id: same as the project the vfolder is placed in
   - successes[1].ownership.creator_id: same as the user who created the vfolder
@@ -2641,7 +2641,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = False
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: same as the vfolder owner
   - successes[0].ownership.project_id: same as the project the vfolder is placed in
   - successes[0].ownership.creator_id: same as the user who created the vfolder
@@ -2698,7 +2698,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = False
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: same as the vfolder owner
   - successes[0].ownership.project_id: same as the project the vfolder is placed in
   - successes[0].ownership.creator_id: same as the user who created the vfolder
@@ -2757,7 +2757,7 @@ Then
   - successes[0].metadata.name = 'first-1'
   - successes[0].metadata.cloneable = True
   - successes[0].metadata.last_used = None
-  - successes[0].access_control.ownership_type = 'user'
+  - successes[0].access_control.ownership_type = 'group'
   - successes[0].ownership.user_id: same as the vfolder owner
   - successes[0].ownership.project_id: same as the project the vfolder is placed in
   - successes[0].ownership.creator_id: same as the user who created the vfolder
@@ -2776,7 +2776,7 @@ Then
   - successes[1].metadata.name = 'second-1'
   - successes[1].metadata.cloneable = True
   - successes[1].metadata.last_used = None
-  - successes[1].access_control.ownership_type = 'user'
+  - successes[1].access_control.ownership_type = 'group'
   - successes[1].ownership.user_id: same as the vfolder owner
   - successes[1].ownership.project_id: same as the project the vfolder is placed in
   - successes[1].ownership.creator_id: same as the user who created the vfolder
@@ -2868,7 +2868,7 @@ Then
   - vfolder.metadata.name = 'folder-1'
   - vfolder.metadata.cloneable = False
   - vfolder.metadata.last_used = None
-  - vfolder.access_control.ownership_type = 'user'
+  - vfolder.access_control.ownership_type = 'group'
   - vfolder.ownership.user_id: same as the vfolder owner
   - vfolder.ownership.project_id: same as the project the vfolder is placed in
   - vfolder.ownership.creator_id: same as the user who created the vfolder
@@ -3210,7 +3210,7 @@ Then
   - vfolder.metadata.name = 'renamed'
   - vfolder.metadata.cloneable = True
   - vfolder.metadata.last_used = None
-  - vfolder.access_control.ownership_type = 'user'
+  - vfolder.access_control.ownership_type = 'group'
   - vfolder.ownership.user_id: same as the vfolder owner
   - vfolder.ownership.project_id: same as the project the vfolder is placed in
   - vfolder.ownership.creator_id: same as the user who created the vfolder

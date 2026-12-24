@@ -256,7 +256,7 @@ class TheFolderBelongsToTheMaker(Then[AFolderMakerAndTheirDomain, Any]):
             Same("metadata.name", node.metadata.name, self.named),
             Same("metadata.cloneable", node.metadata.cloneable, False),
             Same("metadata.last_used", node.metadata.last_used, None),
-            Same("access_control.ownership_type", node.access_control.ownership_type, "user"),
+            Same("access_control.ownership_type", node.access_control.ownership_type, "group"),
             Held(
                 "ownership.user_id",
                 node.ownership.user_id,
