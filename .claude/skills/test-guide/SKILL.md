@@ -138,6 +138,57 @@ func TestSomething(t *testing.T) {
 }
 ```
 
+### Database tests of an entity
+
+The database tests of an entity store (`store/api/<entity>`) hold:
+
+1. One basic flow.
+2. One permission refusal.
+3. The rules of the entity.
+
+A case of a shared behavior goes in the test of `search`, `pipeline` or `standard`, not in the entity test. The tests of those three packages hold no case of one entity (depguard: they import no entity package).
+
+| Shared behavior | Left in the entity test |
+|---|---|
+| Filter operators, `And`, `Or`, `Not`, empty lists, two sort keys, page cases, over the maximum, negative values (`search`) | `searchtest.CheckFilterColumns`, and one check each that sort, page and skip are passed on |
+| Refusal and no actor of a write, one item or bulk (`standard`, `pipeline`) | The DB-free operation test below. Without it, add it first |
+| Rollback when the audit write fails (`pipeline`) | Nothing |
+| Number of wakeups of a purge (`standard`) | One check that the wakeup names the entity type |
+
+Keep a database test for each of these that the entity has:
+
+- The permission refusal of each read (`Get`, `BulkGet`, `GlobalSearch`, `GlobalAggregate`): a read writes no audit row.
+- The permission refusal of each operation that calls `pipeline` and not `standard`.
+- A list read with `pipeline.ReadNested`: permission refusal, no actor, a repeated parent, an unreadable row left out.
+- One test per operation that fails when the store runs another operation in its place.
+- Concurrent requests, row locks and the read target.
+- A relation filter: `CheckFilterColumns` compares one mode of it.
+- A case the shared tests do not have, such as a bulk write that goes on after an item aborted its savepoint with an SQL error.
+- An empty list of each bulk operation. The maximum and a repeated id go in the DB-free test of `ValidateBulkIDs` in `internal/domain/<entity>`.
+
+A value the entity converts or picks before it calls the shared code gets one check, because the shared tests see only the converted value:
+
+- The time zone of an aggregate (an unknown one).
+- A nil list and an empty list that mean different things (an empty aggregate order).
+- The `Entity` of a `search.Spec`: one case per Spec that expects the error code `<entity>_search_bad-request`.
+- The row → domain conversion of each field, a NULL column included.
+
+Check how the entity is connected to the shared code:
+
+| Connection | Check |
+|---|---|
+| Filter columns | `searchtest.CheckFilterColumns` under `-short`, on the Spec the store uses, not a copy built with the same values |
+| Hand-written enum filter | A DB-free test that compares the `Cond` of each operator and of an empty value (`TestEnumFilterConditions` of `store/api/domain`) |
+| Sort index | `searchtest.CheckOrderIndexes` on `dbtest.ReadOnly` |
+| Operation declarations | A DB-free test that compares the entity type, permission, action name and code operation of each operation (`TestOperations` of `internal/domain/domain`) |
+| Standard operation calls `standard` | The lint `standardop` (`go tool lint run`) |
+
+Test data and database:
+
+- Make domains, users, projects, resource policies and roles with `internal/dbtest/seed` (`seed.NewDomain`, `seed.NewUser`, `seed.NewProject`).
+- Use `dbtest.ReadOnly` for a test that writes nothing, such as a check of query plans. Its database is shared by all tests.
+- A test that runs `ANALYZE`, `VACUUM` or `REINDEX` uses `dbtest.New`: a read-only transaction does not stop them.
+
 ## 5. Run
 
 Run only the tests you changed or added.
@@ -151,7 +202,7 @@ Run only the tests you changed or added.
 
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
 - The PR checks of CI are lint, build, `go test -short ./...`, `test-db`, the generated code diff and `sql-check` (the SQL test against PostgreSQL 16).
-- `test-db` runs `go test` of every package with PostgreSQL 16, without `-short` and `-race`. A database test that fails blocks the pull request.
+- `test-db` runs `go test` of every package except `internal/store/common/sql` (which `sql-check` runs) with PostgreSQL 16, without `-short` and `-race`. A database test that fails blocks the pull request.
 - The `-race` run (`go test -race ./...` with PostgreSQL 16) runs on a push to `v2` and on a release; it does not block a pull request.
 - Fix a warning and an error; do not suppress or skip it. Do not use `//nolint` except for a false report of a linter (root `AGENTS.md`).
 
