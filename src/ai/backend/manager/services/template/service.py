@@ -13,9 +13,13 @@ from ai.backend.manager.data.session_template.types import (
     TaskTemplate,
     TemplateType,
 )
-from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
-from ai.backend.manager.errors.resource import DBOperationFailed, SessionTemplateNotFound
+from ai.backend.manager.errors.resource import (
+    DBOperationFailed,
+    InvalidSessionTemplateOwner,
+    SessionTemplateNotFound,
+)
+from ai.backend.manager.errors.user import UserNotFound
 from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.repositories.template.repository import TemplateRepository
 from ai.backend.manager.utils import check_if_requester_is_eligible_to_act_as_target_user
@@ -92,7 +96,7 @@ class TemplateService:
         for user_id, project_id in named_owners:
             owner = await self._repository.get_template_owner(user_id, project_id)
             if owner is None:
-                raise InvalidAPIParameters("Unknown owner user")
+                raise UserNotFound(str(user_id))
             if user_id != action.requester_uuid:
                 try:
                     check_if_requester_is_eligible_to_act_as_target_user(
@@ -106,13 +110,22 @@ class TemplateService:
             if owner.project_domain != action.domain_name:
                 raise GenericForbidden("The project of a template must be in its domain.")
             if not owner.is_domain_active:
-                raise InvalidAPIParameters("The owner of a template must be in an active domain.")
+                raise InvalidSessionTemplateOwner(
+                    "The owner of a template must be in an active domain.",
+                    operation=action.operation_type(),
+                )
             if owner.role == UserRole.SUPERADMIN:
                 continue
             if owner.domain_name != action.domain_name:
-                raise InvalidAPIParameters("The owner of a template must be in its domain.")
+                raise InvalidSessionTemplateOwner(
+                    "The owner of a template must be in its domain.",
+                    operation=action.operation_type(),
+                )
             if owner.role != UserRole.ADMIN and not owner.is_project_member:
-                raise InvalidAPIParameters("The owner of a template must be in its project.")
+                raise InvalidSessionTemplateOwner(
+                    "The owner of a template must be in its project.",
+                    operation=action.operation_type(),
+                )
 
     async def create_task_template(
         self, action: CreateTaskTemplateAction

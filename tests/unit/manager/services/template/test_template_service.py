@@ -18,9 +18,13 @@ from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
-from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
-from ai.backend.manager.errors.resource import DBOperationFailed, SessionTemplateNotFound
+from ai.backend.manager.errors.resource import (
+    DBOperationFailed,
+    InvalidSessionTemplateOwner,
+    SessionTemplateNotFound,
+)
+from ai.backend.manager.errors.user import UserNotFound
 from ai.backend.manager.exceptions import InvalidArgument
 from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.repositories.template.repository import TemplateRepository
@@ -222,23 +226,23 @@ class TestCreateTaskTemplateAction:
                 GenericForbidden,
                 id="project-of-another-domain",
             ),
-            pytest.param(UserRole.ADMIN, None, InvalidAPIParameters, id="unknown-user"),
+            pytest.param(UserRole.ADMIN, None, UserNotFound, id="unknown-user"),
             pytest.param(
                 UserRole.ADMIN,
                 replace(OWNER, is_project_member=False),
-                InvalidAPIParameters,
+                InvalidSessionTemplateOwner,
                 id="owner-not-in-the-project",
             ),
             pytest.param(
                 UserRole.SUPERADMIN,
                 replace(OWNER, domain_name=DomainName("other")),
-                InvalidAPIParameters,
+                InvalidSessionTemplateOwner,
                 id="superadmin-names-a-user-of-another-domain",
             ),
             pytest.param(
                 UserRole.SUPERADMIN,
                 replace(OWNER, is_domain_active=False),
-                InvalidAPIParameters,
+                InvalidSessionTemplateOwner,
                 id="owner-of-an-inactive-domain",
             ),
         ],
