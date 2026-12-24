@@ -106,7 +106,7 @@ class TemplateService:
             if owner.project_domain != action.domain_name:
                 raise GenericForbidden("The project of a template must be in its domain.")
             if not owner.is_domain_active:
-                raise InvalidAPIParameters("Invalid domain")
+                raise InvalidAPIParameters("The owner of a template must be in an active domain.")
             if owner.role == UserRole.SUPERADMIN:
                 continue
             if owner.domain_name != action.domain_name:
