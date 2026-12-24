@@ -204,6 +204,19 @@ class TestPinVFolderSubpath:
 
         assert list(pin_root.iterdir()) == []
 
+    @pytest.fixture
+    def failing_pin_removal(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(Path, "rmdir", side_effect=OSError(16, "Device or resource busy"))
+
+    @pytest.mark.usefixtures("failing_mount", "failing_pin_removal")
+    def test_mount_failure_is_raised_even_when_the_pin_cannot_be_removed(
+        self, vfolder_base: Path, pin_root: Path
+    ) -> None:
+        target = VFolderSubpath(base_path=vfolder_base, subpath=PurePosixPath("sub"))
+
+        with pytest.raises(VFolderMountPinError, match="mount: permission denied"):
+            pin_vfolder_subpath(target, pin_root)
+
     def test_pin_directory_creation_failure_raises_a_pin_error_without_mounting(
         self, vfolder_base: Path, pin_root: Path, mount_recorder: _MountRecorder
     ) -> None:
