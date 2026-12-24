@@ -82,12 +82,13 @@ class TemplateService:
         default_user_id: UserID,
         default_project_id: ProjectID,
     ) -> None:
-        """Check every item that names its own user or project, before anything is written."""
-        for item in action.items:
-            if item.user_uuid is None and item.group_id is None:
-                continue
-            user_id = item.user_uuid or default_user_id
-            project_id = item.group_id or default_project_id
+        """Check each distinct owner the items name, before anything is written."""
+        named_owners = {
+            (item.user_uuid or default_user_id, item.group_id or default_project_id)
+            for item in action.items
+            if item.user_uuid is not None or item.group_id is not None
+        }
+        for user_id, project_id in named_owners:
             owner = await self._repository.get_template_owner(user_id, project_id)
             if owner is None:
                 raise InvalidAPIParameters("Unknown owner user")
