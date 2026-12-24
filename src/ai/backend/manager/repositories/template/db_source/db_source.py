@@ -7,18 +7,27 @@ from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.manager.data.session_template.types import TemplateType
+from ai.backend.common.data.filter_specs import UUIDEqualMatchSpec
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
+from ai.backend.manager.models.domain.queriers import DomainQuerier
 from ai.backend.manager.models.domain.row import domains
 from ai.backend.manager.models.keypair.row import keypairs
+from ai.backend.manager.models.project.queriers import ProjectQuerier
 from ai.backend.manager.models.project.row import groups
+from ai.backend.manager.models.project.scopes import UserProjectTarget
+from ai.backend.manager.models.project.searchable_fields import ProjectSearchableFields
+from ai.backend.manager.models.project.searchers import ProjectSearcher
 from ai.backend.manager.models.session_template.creators import SessionTemplateCreator
 from ai.backend.manager.models.session_template.row import SessionTemplateRow
+from ai.backend.manager.models.specs.pagination import NoPagination
+from ai.backend.manager.models.user.queriers import BulkUserQuerier
 from ai.backend.manager.models.user.row import UserRole, users
 from ai.backend.manager.models.virtual_entity.queries import (
     user_scope_membership_exists,
@@ -115,6 +124,36 @@ class TemplateDBSource:
                     raise InvalidAPIParameters("Invalid group")
 
         return owner_uuid, requesting_project_id
+
+    async def get_template_owner(
+        self, user_id: UserID, project_id: ProjectID
+    ) -> SessionTemplateOwnerData | None:
+        """Read what decides whether the user may own a template in the project. None when the
+        user does not exist."""
+        async with self._ops.read_ops() as r:
+            user = (await r.query_bulk_data(BulkUserQuerier(), [user_id])).get(user_id)
+            if user is None:
+                return None
+            domain = await r.query_data(DomainQuerier(domain_id=user.domain_id))
+            project = await r.query_data(ProjectQuerier(project_id=project_id))
+            membership = await r.search_with_scopes(
+                [UserProjectTarget(user_id=user_id)],
+                ProjectSearcher(
+                    pagination=NoPagination(),
+                    conditions=[
+                        ProjectSearchableFields.own.id.filter.equals(
+                            UUIDEqualMatchSpec(value=project_id, negated=False)
+                        )
+                    ],
+                ),
+            )
+        return SessionTemplateOwnerData(
+            role=user.role,
+            domain_name=DomainName(user.domain_name),
+            is_domain_active=domain is not None and domain.is_active,
+            project_domain=DomainName(project.domain_name) if project is not None else None,
+            is_project_member=bool(membership.items),
+        )
 
     # --- Task template operations ---
 
