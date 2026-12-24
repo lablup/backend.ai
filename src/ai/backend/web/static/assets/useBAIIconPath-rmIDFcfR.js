@@ -1,0 +1,1 @@
+import{a as e}from"./rolldown-runtime-BWaJ3C7D.js";import{a as t,i as n}from"./framework-CVPMN6D0.js";import{T as r,tr as i}from"./ui-Cg3KFr3t.js";import{u as a}from"./lodash-LTQY_IKb.js";var o=n(),s=e(t(),1),c=()=>{"use memo";let e=(0,o.c)(2),t=(0,s.use)(r),n;return e[0]===t?n=e[1]:(n=e=>{if(!i(t)&&e)return`${a(t,`/`)}/${e}`},e[0]=t,e[1]=n),n};export{c as t};

@@ -1,0 +1,6 @@
+import{i as e}from"./actAs-B2rqqHRJ.js";import{ar as t}from"./ui-Cg3KFr3t.js";import{xt as n}from"./lodash-LTQY_IKb.js";import{B as r,F as i,I as a,L as o,M as s,N as c,R as l,i as u,z as d}from"./DefaultProviders-CzhMJg0D.js";import{i as f,n as p,r as m}from"./useAppConfig-B4odP0k5.js";
+/**
+@license
+Copyright (c) 2015-2026 Lablup Inc. All rights reserved.
+*/
+var h=null,g=({store:g=u,send:_=()=>f(g),onError:v})=>{var y;h==null||h();let b=!0;g.set(r,!1),g.set(o,new Set);let x=(e,t)=>{b&&g.set(r,!0),v(e,t)},{status:S,configs:C}=g.get(m);if(S!==`loaded`)return()=>{};let w=!!e(),T=n((y=C.userConfig)==null?void 0:y[s]);T&&!w&&a(localStorage),l(_,e=>x(`Failed to save user settings`,e));let E=T||w?{}:i(localStorage);t(E)||(p(g,[s],E),_().then(()=>a(localStorage)).catch(e=>{if(!b)return;let t=Object.keys(E).filter(e=>e.startsWith(`has_opened_tour_`)&&E[e]===!0);g.set(o,new Set([...g.get(o),...t])),x(`Failed to copy user settings to userConfig`,e)}));let D=()=>{document.visibilityState===`hidden`&&c()};document.addEventListener(`visibilitychange`,D),window.addEventListener(`pagehide`,c);let O=()=>{b=!1,document.removeEventListener(`visibilitychange`,D),window.removeEventListener(`pagehide`,c),d(),h===O&&(h=null)};return h=O,O},_=()=>h==null?void 0:h();export{g as startAccountUserSettingsSync,_ as stopAccountUserSettingsSync};
