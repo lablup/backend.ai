@@ -118,7 +118,7 @@ class TemplateDBSource:
 
         return owner_uuid, requesting_project_id
 
-    async def check_item_owner(
+    async def check_template_owner(
         self,
         requester_uuid: UserID,
         requester_role: UserRole,

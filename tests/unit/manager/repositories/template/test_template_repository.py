@@ -1081,10 +1081,10 @@ class TestTemplateRepository:
             )
 
     # =========================================================================
-    # check_item_owner Tests
+    # check_template_owner Tests
     # =========================================================================
 
-    async def test_check_item_owner_admin_may_name_a_member_of_the_same_domain(
+    async def test_check_template_owner_admin_may_name_a_member_of_the_same_domain(
         self,
         template_repository: TemplateRepository,
         test_domain: DomainFixtureData,
@@ -1092,7 +1092,7 @@ class TestTemplateRepository:
         test_group: tuple[uuid.UUID, str],
         test_user_in_group: None,
     ) -> None:
-        await template_repository.check_item_owner(
+        await template_repository.check_template_owner(
             requester_uuid=UserID(uuid.uuid4()),
             requester_role=UserRole.ADMIN,
             requester_domain=test_domain.domain_name,
@@ -1108,7 +1108,7 @@ class TestTemplateRepository:
             pytest.param(UserRole.USER, None, id="user-of-the-same-domain"),
         ],
     )
-    async def test_check_item_owner_rejects_a_user_the_requester_may_not_act_for(
+    async def test_check_template_owner_rejects_a_user_the_requester_may_not_act_for(
         self,
         template_repository: TemplateRepository,
         test_domain: DomainFixtureData,
@@ -1119,7 +1119,7 @@ class TestTemplateRepository:
         requester_domain: str | None,
     ) -> None:
         with pytest.raises(GenericForbidden):
-            await template_repository.check_item_owner(
+            await template_repository.check_template_owner(
                 requester_uuid=UserID(uuid.uuid4()),
                 requester_role=requester_role,
                 requester_domain=requester_domain or test_domain.domain_name,
@@ -1128,7 +1128,7 @@ class TestTemplateRepository:
                 project_id=ProjectID(test_group[0]),
             )
 
-    async def test_check_item_owner_rejects_a_project_outside_the_requested_domain(
+    async def test_check_template_owner_rejects_a_project_outside_the_requested_domain(
         self,
         template_repository: TemplateRepository,
         test_superadmin: uuid.UUID,
@@ -1136,7 +1136,7 @@ class TestTemplateRepository:
         test_group: tuple[uuid.UUID, str],
     ) -> None:
         with pytest.raises(GenericForbidden):
-            await template_repository.check_item_owner(
+            await template_repository.check_template_owner(
                 requester_uuid=UserID(test_superadmin),
                 requester_role=UserRole.SUPERADMIN,
                 requester_domain=test_domain.domain_name,
@@ -1145,7 +1145,7 @@ class TestTemplateRepository:
                 project_id=ProjectID(test_group[0]),
             )
 
-    async def test_check_item_owner_rejects_a_project_the_owner_is_not_in(
+    async def test_check_template_owner_rejects_a_project_the_owner_is_not_in(
         self,
         template_repository: TemplateRepository,
         test_domain: DomainFixtureData,
@@ -1153,7 +1153,7 @@ class TestTemplateRepository:
         other_group: uuid.UUID,
     ) -> None:
         with pytest.raises(InvalidAPIParameters, match="group"):
-            await template_repository.check_item_owner(
+            await template_repository.check_template_owner(
                 requester_uuid=UserID(test_user),
                 requester_role=UserRole.USER,
                 requester_domain=test_domain.domain_name,

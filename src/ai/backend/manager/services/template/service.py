@@ -83,7 +83,7 @@ class TemplateService:
         for item in action.items:
             if item.user_uuid is None and item.group_id is None:
                 continue
-            await self._repository.check_item_owner(
+            await self._repository.check_template_owner(
                 requester_uuid=UserID(action.requester_uuid),
                 requester_role=action.requester_role,
                 requester_domain=action.requester_domain,

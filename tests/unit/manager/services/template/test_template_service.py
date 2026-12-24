@@ -200,7 +200,7 @@ class TestCreateTaskTemplateAction:
         base_action_kwargs: dict[str, Any],
     ) -> None:
         mock_repo.resolve_owner = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4()))
-        mock_repo.check_item_owner = AsyncMock(side_effect=GenericForbidden)
+        mock_repo.check_template_owner = AsyncMock(side_effect=GenericForbidden)
 
         action = CreateTaskTemplateAction(
             **base_action_kwargs,

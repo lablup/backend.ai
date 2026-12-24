@@ -66,7 +66,7 @@ class TemplateRepository:
         )
 
     @template_repository_resilience.apply()
-    async def check_item_owner(
+    async def check_template_owner(
         self,
         requester_uuid: UserID,
         requester_role: UserRole,
@@ -75,7 +75,7 @@ class TemplateRepository:
         owner_uuid: UserID,
         project_id: ProjectID,
     ) -> None:
-        await self._db_source.check_item_owner(
+        await self._db_source.check_template_owner(
             requester_uuid,
             requester_role,
             requester_domain,
