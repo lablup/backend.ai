@@ -73,6 +73,16 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 - A store package passes no operation as a function-typed field, function argument or function literal.
 - Exceptions: an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`) and a helper inside a package that does not express an operation (the clock of `db.Replay`, the walk of `plan`).
 
+## Tests of an entity store
+
+The criteria are in "Database tests of an entity" of `/test-guide`.
+
+| Rule | Check |
+|---|---|
+| The database tests of an entity hold one basic flow, one permission refusal and the rules of the entity. Each read and each operation that does not call `standard` also has its refusal | review |
+| A case of a shared behavior goes in the test of `search`, `pipeline` or `standard`, which holds no case of one entity | depguard (no entity import), review |
+| Test data that several entities need comes from `internal/dbtest/seed`. A test that writes nothing may use `dbtest.ReadOnly` | review |
+
 ## Package guides
 
 | Package | Content |
