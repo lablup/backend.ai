@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import AliasChoices, ConfigDict, Field, model_validator
 
+from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.types import BackendAISchema, SessionTypes
 from ai.backend.manager.data.vfolder.types import verify_mount_destination
 from ai.backend.manager.defs import DEFAULT_ROLE
@@ -16,6 +19,14 @@ from ai.backend.manager.exceptions import InvalidArgument
 class TemplateType(enum.StrEnum):
     TASK = "task"
     CLUSTER = "cluster"
+
+
+@dataclass(frozen=True)
+class SessionTemplateOwner:
+    """The user and the project a session template belongs to."""
+
+    user_id: UserID
+    project_id: ProjectID | None
 
 
 class _TemplateSection(BackendAISchema):

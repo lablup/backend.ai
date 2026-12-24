@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import sqlalchemy as sa
@@ -19,6 +20,7 @@ from ai.backend.common.data.entity.user import UserEntityType
 from ai.backend.common.types import DefaultForUnspecified, ResourceSlot, VFolderHostPermissionMap
 from ai.backend.manager.data.session_template.types import TemplateType
 from ai.backend.manager.errors.api import InvalidAPIParameters
+from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.domain.row import DomainRow
@@ -40,6 +42,7 @@ from ai.backend.manager.models.virtual_entity.entity_membership_cap import Entit
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
+from ai.backend.manager.repositories.ops.v2.share.write import V2ShareWriteOps
 from ai.backend.manager.repositories.template.repository import TemplateRepository
 from ai.backend.manager.secret.types import SecretValue
 from ai.backend.testutils.db import with_tables
@@ -657,6 +660,72 @@ class TestTemplateRepository:
             (UserEntityType().name(), test_user),
             (ProjectEntityType().name(), other_group),
         }
+
+    async def test_update_task_template_moves_to_new_owner(
+        self,
+        template_repository: TemplateRepository,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain: DomainFixtureData,
+        test_user: uuid.UUID,
+        test_superadmin: uuid.UUID,
+        test_group: tuple[uuid.UUID, str],
+    ) -> None:
+        group_id, _ = test_group
+        template_id = uuid.uuid4().hex
+        items = [
+            {
+                "id": template_id,
+                "user_uuid": test_superadmin,
+                "group_id": group_id,
+                "name": "movable",
+                "template": {"apiVersion": "v1"},
+            }
+        ]
+        await template_repository.create_task_templates(test_domain.domain_name, items)
+
+        await template_repository.update_task_template(
+            template_id, group_id, test_user, "movable", {"apiVersion": "v1"}
+        )
+
+        result = await template_repository.get_task_template(template_id)
+        assert result is not None
+        assert result["user_uuid"] == test_user
+        assert await _owning_scopes(db_with_cleanup, template_id) == {
+            (UserEntityType().name(), test_user),
+            (ProjectEntityType().name(), group_id),
+        }
+
+    async def test_update_task_template_keeps_the_owner_when_the_move_fails(
+        self,
+        template_repository: TemplateRepository,
+        test_domain: DomainFixtureData,
+        test_user: uuid.UUID,
+        test_superadmin: uuid.UUID,
+        test_group: tuple[uuid.UUID, str],
+    ) -> None:
+        group_id, _ = test_group
+        template_id = uuid.uuid4().hex
+        items = [
+            {
+                "id": template_id,
+                "user_uuid": test_superadmin,
+                "group_id": group_id,
+                "name": "original",
+                "template": {"apiVersion": "v1"},
+            }
+        ]
+        await template_repository.create_task_templates(test_domain.domain_name, items)
+
+        with patch.object(V2ShareWriteOps, "transfer", AsyncMock(side_effect=GenericForbidden)):
+            with pytest.raises(GenericForbidden):
+                await template_repository.update_task_template(
+                    template_id, group_id, test_user, "renamed", {"apiVersion": "v2"}
+                )
+
+        result = await template_repository.get_task_template(template_id)
+        assert result is not None
+        assert result["user_uuid"] == test_superadmin
+        assert result["name"] == "original"
 
     async def test_update_task_template_nonexistent(
         self,
