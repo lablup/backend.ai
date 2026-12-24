@@ -28,7 +28,7 @@ from sqlalchemy.orm import (
 )
 from sqlalchemy.sql.expression import SQLColumnExpression
 
-from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.types import ResourceSlot, VFolderHostPermissionMap
 from ai.backend.logging.structured import StructuredLogger
@@ -59,6 +59,8 @@ from ai.backend.manager.models.rbac.base import (
     required_permission,
 )
 from ai.backend.manager.models.rbac.context import ClientContext
+from ai.backend.manager.models.user.row import UserRole
+from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
 
 if TYPE_CHECKING:
     from ai.backend.manager.models.rbac.base import ContainerRegistryScope
@@ -445,6 +447,21 @@ class ProjectPermissionContextBuilder(
         scope: DomainScope,
     ) -> ProjectPermissionContext:
         permissions = await self.calculate_permission(ctx, scope)
+        if ctx.user_role == UserRole.USER:
+            if not permissions:
+                return ProjectPermissionContext()
+            # A user reads only the projects in the domain they are a member of,
+            # as `group_node` and `myProjectsV2` do.
+            member_project_stmt = sa.select(ProjectRow.id).where(
+                ProjectRow.domain_name == scope.domain_name,
+                user_scope_membership_exists(ProjectEntityType(), ProjectRow.id, ctx.user_id),
+            )
+            member_project_ids = await self.db_session.scalars(member_project_stmt)
+            return ProjectPermissionContext(
+                object_id_to_additional_permission_map=dict.fromkeys(
+                    member_project_ids, permissions
+                )
+            )
         return ProjectPermissionContext(
             domain_name_to_permission_map={scope.domain_name: permissions}
         )
@@ -465,11 +482,29 @@ class ProjectPermissionContextBuilder(
         return ProjectPermissionContext()
 
     async def build_ctx_in_container_registry_scope(
-        self, _ctx: ClientContext, scope: ContainerRegistryScope
+        self, ctx: ClientContext, scope: ContainerRegistryScope
     ) -> ProjectPermissionContext:
         permissions = MEMBER_PERMISSIONS
+        if ctx.user_role in (UserRole.SUPERADMIN, UserRole.MONITOR):
+            return ProjectPermissionContext(
+                registry_id_to_additional_permission_map={scope.registry_id: permissions}
+            )
+        # Others read only the registry's projects in their own domain,
+        # and a user only the ones they are a member of.
+        linked_project_stmt = sa.select(ProjectRow.id).where(
+            ProjectRow.domain_name == ctx.domain_name,
+            sa.exists().where(
+                AssociationContainerRegistriesGroupsRow.project_id == ProjectRow.id,
+                AssociationContainerRegistriesGroupsRow.registry_id == scope.registry_id,
+            ),
+        )
+        if ctx.user_role == UserRole.USER:
+            linked_project_stmt = linked_project_stmt.where(
+                user_scope_membership_exists(ProjectEntityType(), ProjectRow.id, ctx.user_id)
+            )
+        linked_project_ids = await self.db_session.scalars(linked_project_stmt)
         return ProjectPermissionContext(
-            registry_id_to_additional_permission_map={scope.registry_id: permissions}
+            object_id_to_additional_permission_map=dict.fromkeys(linked_project_ids, permissions)
         )
 
     @override
