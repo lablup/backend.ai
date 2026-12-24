@@ -215,6 +215,18 @@ class TestCreateTaskTemplateAction:
         [
             pytest.param(UserRole.USER, OWNER, GenericForbidden, id="user-names-another-user"),
             pytest.param(
+                UserRole.USER,
+                replace(OWNER, role=UserRole.SUPERADMIN),
+                GenericForbidden,
+                id="user-names-a-superadmin",
+            ),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, role=UserRole.SUPERADMIN),
+                GenericForbidden,
+                id="admin-names-a-superadmin",
+            ),
+            pytest.param(
                 UserRole.ADMIN,
                 replace(OWNER, domain_name=DomainName("other")),
                 GenericForbidden,
@@ -273,6 +285,51 @@ class TestCreateTaskTemplateAction:
             await service.create_task_template(action)
 
         mock_repo.create_task_templates.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("requester_role", "owner"),
+        [
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, role=UserRole.ADMIN, is_project_member=False),
+                id="domain-admin-not-in-the-project",
+            ),
+            pytest.param(
+                UserRole.SUPERADMIN,
+                replace(
+                    OWNER,
+                    role=UserRole.SUPERADMIN,
+                    domain_name=DomainName("other"),
+                    is_project_member=False,
+                ),
+                id="superadmin-of-another-domain",
+            ),
+        ],
+    )
+    async def test_an_admin_owner_needs_no_project_membership(
+        self,
+        service: TemplateService,
+        mock_repo: MagicMock,
+        base_action_kwargs: dict[str, Any],
+        requester_role: UserRole,
+        owner: SessionTemplateOwnerData,
+    ) -> None:
+        owner_id = UserID(uuid.uuid4())
+        mock_repo.resolve_owner = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4()))
+        mock_repo.get_template_owner = AsyncMock(return_value=owner)
+        mock_repo.create_task_templates = AsyncMock(
+            return_value=[{"id": uuid.uuid4().hex, "user": owner_id.hex}]
+        )
+
+        base_action_kwargs["requester_role"] = requester_role
+        action = CreateTaskTemplateAction(
+            **base_action_kwargs,
+            items=[TaskTemplateItemInput(template=_make_valid_task_template(), user_uuid=owner_id)],
+        )
+        await service.create_task_template(action)
+
+        written = mock_repo.create_task_templates.call_args[0][1]
+        assert [item["user_uuid"] for item in written] == [owner_id]
 
     def test_scope_targets_hold_every_named_project(
         self,
