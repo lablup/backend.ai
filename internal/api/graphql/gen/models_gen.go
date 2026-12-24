@@ -18409,6 +18409,8 @@ type VFolder struct {
 	OwnerProjectName *string `json:"ownerProjectName,omitempty"`
 	// Added in 27.01.0. The type of the project that owns the vfolder: `PERSONAL` for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
 	OwnerProjectType *ProjectType `json:"ownerProjectType,omitempty"`
+	// Added in 27.01.0. What the quota scope of the vfolder used on its storage volume: the whole of the user or the project on that volume, not the size of this vfolder. `null` where the caller may not read the project of the vfolder, before the usage is computed, and for an unmanaged vfolder.
+	QuotaScopeUsage *VFolderQuotaScopeUsage `json:"quotaScopeUsage,omitempty"`
 	// The project of the vfolder. `null` where the caller may not read it.
 	Project *Project `json:"project,omitempty"`
 	// The creator of the vfolder. `null` where the user is gone or the caller may not read it.
@@ -18675,6 +18677,14 @@ type VFolderPage struct {
 	Items []*VFolder `json:"items"`
 	// Number of vfolders that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. What a quota scope (one user or project) used on one storage volume.
+type VFolderQuotaScopeUsage struct {
+	// The bytes the quota scope used.
+	UsedBytes int64 `json:"usedBytes"`
+	// Time the usage was computed.
+	ComputedAt time.Time `json:"computedAt"`
 }
 
 // Added in 27.01.0. The scope of the scoped vfolder search. The lists are ORed, and naming one the caller has no vfolder read permission on rejects the whole request. A `user` scope is the personal project of that user.

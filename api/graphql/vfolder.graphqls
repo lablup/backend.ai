@@ -113,6 +113,20 @@ type VFolderMountPolicy {
 }
 
 """
+Added in 27.01.0. What a quota scope (one user or project) used on one storage volume.
+"""
+type VFolderQuotaScopeUsage {
+  """
+  The bytes the quota scope used.
+  """
+  usedBytes: BigInt!
+  """
+  Time the usage was computed.
+  """
+  computedAt: DateTime!
+}
+
+"""
 Added in 27.01.0. A folder a project owns. The vfolder of a user is owned by the personal project of the user.
 """
 type VFolder implements Node {
@@ -200,6 +214,10 @@ type VFolder implements Node {
   Added in 27.01.0. The type of the project that owns the vfolder: `PERSONAL` for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
   """
   ownerProjectType: ProjectType
+  """
+  Added in 27.01.0. What the quota scope of the vfolder used on its storage volume: the whole of the user or the project on that volume, not the size of this vfolder. `null` where the caller may not read the project of the vfolder, before the usage is computed, and for an unmanaged vfolder.
+  """
+  quotaScopeUsage: VFolderQuotaScopeUsage
   """
   The project of the vfolder. `null` where the caller may not read it.
   """

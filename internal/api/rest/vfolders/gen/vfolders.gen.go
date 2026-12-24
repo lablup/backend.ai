@@ -308,6 +308,9 @@ type AdminVFolderFilter struct {
 // AggregateInterval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
 type AggregateInterval string
 
+// BigInt A 64-bit integer.
+type BigInt = int64
+
 // CloneVFolderInput Input for cloning a vfolder into a personal vfolder of the caller.
 type CloneVFolderInput struct {
 	// Name Name of the new vfolder, 1 to 128 characters.
@@ -825,6 +828,9 @@ type VFolder struct {
 	// QuotaScopeId The quota scope of the vfolder: user:<UUID> or project:<UUID>.
 	QuotaScopeId string `json:"quota_scope_id"`
 
+	// QuotaScopeUsage Added in 27.01.0. What the quota scope of the vfolder used on its storage volume, the whole of the user or the project on that volume, not the size of this vfolder. null where the caller may not read the project of the vfolder, before the usage is computed, and for an unmanaged vfolder.
+	QuotaScopeUsage *VFolderQuotaScopeUsage `json:"quota_scope_usage"`
+
 	// State The state of a vfolder: creating (the worker makes or copies it), ready, failed (the creation failed), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the vfolder is gone when node returns nothing).
 	State VFolderState `json:"state"`
 
@@ -1141,6 +1147,15 @@ type VFolderPage struct {
 
 	// TotalCount Number of vfolders that match the filter, not only those of the page.
 	TotalCount int `json:"total_count"`
+}
+
+// VFolderQuotaScopeUsage What a quota scope (one user or project) used on one storage volume.
+type VFolderQuotaScopeUsage struct {
+	// ComputedAt Time the usage was computed.
+	ComputedAt time.Time `json:"computed_at"`
+
+	// UsedBytes A 64-bit integer.
+	UsedBytes BigInt `json:"used_bytes"`
 }
 
 // VFolderScope The scope of the scoped vfolder search. The lists are ORed, and naming one the caller has no vfolder read permission on rejects the whole request. A user scope is the personal project of that user.
