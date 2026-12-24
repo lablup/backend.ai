@@ -1,3 +1,5 @@
+from ai.backend.common.contexts.user import current_user
+from ai.backend.common.exception import UnreachableError
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.errors.storage import VFolderNotFound
 from ai.backend.manager.models.vfolder import VFolderOwnershipType
@@ -113,9 +115,13 @@ class VFolderSharingService:
     async def update_sharing_status(
         self, action: UpdateVFolderSharingStatusAction
     ) -> UpdateVFolderSharingStatusActionResult:
+        requester = current_user()
+        if requester is None:
+            raise UnreachableError("User context is not available")
         await self._vfolder_repository.update_vfolder_sharing_status(
             action.vfolder_id,
             action.to_delete,
             action.to_update,
+            requester,
         )
         return UpdateVFolderSharingStatusActionResult()
