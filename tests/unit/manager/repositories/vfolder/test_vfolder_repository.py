@@ -600,6 +600,8 @@ class TestVfolderRepository:
         ).build_row()
 
         assert row.default_mount_permission == VFolderMountPolicy.NONE
+        assert row.ownership_type == VFolderOwnershipType.GROUP
+        assert row.user == owner
 
     async def test_a_project_folder_made_without_a_level_defaults_to_read_write(
         self,

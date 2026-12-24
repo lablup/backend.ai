@@ -1796,7 +1796,7 @@ class VfolderRepository:
 
         # The destination row lands first so the database names it, and it stays
         # unusable until the storage proxy has copied the contents into it. A clone
-        # target is always user-owned, and it goes through the entity creator so the
+        # target is always in the personal project, and it goes through the entity creator so the
         # RBAC scope association lands with the row.
         async with self._v2_ops.write_ops() as w:
             target = await w.create_entity(

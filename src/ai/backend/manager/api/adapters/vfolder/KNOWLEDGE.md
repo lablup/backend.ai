@@ -23,7 +23,7 @@ A personal vfolder is created in the scope of the user who created it. The permi
 
 ## Whose vfolder is reachable
 
-A vfolder sits under a project. A personal vfolder sits in the personal project of that user, and a project vfolder in that project. Sharing is another scope borrowing the vfolder under a limit. Whether a vfolder is reachable is decided by whether a role on the scope that holds the vfolder allows vfolder read.
+A vfolder sits under a project. A personal vfolder sits in the personal project of that user, and a project vfolder in that project. The project owns the vfolder in both cases, so the ownership type is always `group`. Sharing is another scope borrowing the vfolder under a limit. Whether a vfolder is reachable is decided by whether a role on the scope that holds the vfolder allows vfolder read.
 
 ## Reading several vfolders at once
 
