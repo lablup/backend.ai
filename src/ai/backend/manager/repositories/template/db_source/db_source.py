@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any
 import sqlalchemy as sa
 
 from ai.backend.common.identifier.project import ProjectID
+from ai.backend.common.identifier.user import UserID
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.errors.resource import DBOperationFailed
@@ -103,6 +105,36 @@ class TemplateDBSource:
                     raise InvalidAPIParameters("Invalid group")
 
         return owner_uuid, requesting_project_id
+
+    async def get_template_owner(
+        self, user_id: UserID, project_id: ProjectID
+    ) -> SessionTemplateOwnerData | None:
+        """Read what decides whether the user may own a template in the project. None when the
+        user does not exist."""
+        async with self._db.begin_readonly() as conn:
+            user_query = (
+                sa.select(users.c.role, users.c.domain_name, domains.c.is_active)
+                .select_from(users.outerjoin(domains, users.c.domain_name == domains.c.name))
+                .where(users.c.uuid == user_id)
+            )
+            user = (await conn.execute(user_query)).first()
+            if user is None:
+                return None
+            project_domain = await conn.scalar(
+                sa.select(groups.c.domain_name).where(groups.c.id == project_id)
+            )
+            membership = await conn.scalar(
+                sa.select(agus.c.group_id).where(
+                    (agus.c.user_id == user_id) & (agus.c.group_id == project_id)
+                )
+            )
+        return SessionTemplateOwnerData(
+            role=user.role,
+            domain_name=user.domain_name,
+            is_domain_active=bool(user.is_active),
+            project_domain=project_domain,
+            is_project_member=membership is not None,
+        )
 
     # --- Task template operations ---
 
