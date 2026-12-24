@@ -22,6 +22,8 @@ jobs:
         # macos-15: apple silicon
         os: [ubuntu-22.04, ubuntu-22.04-arm, macos-15]
     runs-on: ${{ matrix.os }}
+    env:
+      SCIENCE_AUTH_API_GITHUB_COM_BEARER: ${{ secrets.GITHUB_TOKEN }}
     steps:
     - name: Check out the revision
       uses: actions/checkout@v6
@@ -38,10 +40,9 @@ jobs:
       if: ${{ startsWith(matrix.os, 'macos') }}
       run: brew install coreutils
     - name: Set up Python as Runtime
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
-        cache: "pip"
     - name: Install the Pants launcher
       uses: ./.github/actions/pants-launcher
     - name: Bootstrap Pants

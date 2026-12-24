@@ -1,0 +1,73 @@
+name: uv-python
+description: >-
+  Install uv and a uv-managed CPython as `python` and `python3` on PATH, in place of
+  actions/setup-python. `uv pip install` installs into that Python without `--system`.
+inputs:
+  python-version:
+    description: The CPython version to install. Defaults to the `CPython==` version in pants.toml
+    required: false
+    default: ''
+  enable-cache:
+    description: The `enable-cache` input of astral-sh/setup-uv
+    required: false
+    default: 'false'
+  cache-dependency-glob:
+    description: The `cache-dependency-glob` input of astral-sh/setup-uv
+    required: false
+    default: |
+      **/*requirements*.txt
+      **/*requirements*.in
+      **/*constraints*.txt
+      **/*constraints*.in
+      **/pyproject.toml
+      **/uv.lock
+      **/*.py.lock
+outputs:
+  version:
+    description: The installed CPython version
+    value: ${{ steps.version.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - name: Read the Python version from pants.toml
+      id: version
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.python-version }}
+      run: |
+        VERSION="$INPUT_VERSION"
+        if [ -z "$VERSION" ]; then
+          VERSION=$(sed -nE 's/.*CPython==([0-9.]+).*/\1/p' pants.toml | head -n 1)
+        fi
+        if [ -z "$VERSION" ]; then
+          echo "::error::No python-version input and no CPython==<version> in pants.toml"
+          exit 1
+        fi
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        version: '0.13.12'
+        enable-cache: ${{ inputs.enable-cache }}
+        cache-dependency-glob: ${{ inputs.cache-dependency-glob }}
+
+    # Pants searches `<PATH>` (pants.ci.toml) for `python` and `python3`, so they must be
+    # the uv-managed interpreter itself, not a virtualenv. The scripts directory holds the
+    # commands that `uv pip install` installs (ruff, ty, lint-imports, ...).
+    - name: Install the Python
+      shell: bash
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+        UV_PYTHON_BIN_DIR: ${{ runner.temp }}/uv-python-bin
+      run: |
+        uv python install --default --preview-features python-install-default "$VERSION"
+        SCRIPTS_DIR=$("$UV_PYTHON_BIN_DIR/python" -c 'import sysconfig; print(sysconfig.get_path("scripts"))')
+        {
+          echo "$UV_PYTHON_BIN_DIR"
+          echo "$SCRIPTS_DIR"
+        } >> "$GITHUB_PATH"
+        {
+          echo "UV_PYTHON=$VERSION"
+          echo "UV_SYSTEM_PYTHON=1"
+          echo "UV_BREAK_SYSTEM_PACKAGES=1"
+        } >> "$GITHUB_ENV"
