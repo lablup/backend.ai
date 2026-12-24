@@ -12,16 +12,14 @@ from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.manager.data.session_template.types import SessionTemplateOwner, TemplateType
+from ai.backend.manager.data.session_template.types import TemplateType
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.models.domain.row import domains
 from ai.backend.manager.models.keypair.row import keypairs
 from ai.backend.manager.models.project.row import groups
 from ai.backend.manager.models.session_template.creators import SessionTemplateCreator
-from ai.backend.manager.models.session_template.queriers import SessionTemplateOwnerQuerier
 from ai.backend.manager.models.session_template.row import SessionTemplateRow
-from ai.backend.manager.models.session_template.updaters import SessionTemplateUpdater
 from ai.backend.manager.models.user.row import UserRole, users
 from ai.backend.manager.models.virtual_entity.queries import (
     user_scope_membership_exists,
@@ -204,11 +202,13 @@ class TemplateDBSource:
     def _project_id(self, group_id: uuid.UUID | None) -> ProjectID | None:
         return ProjectID(group_id) if group_id is not None else None
 
-    def _owning_scopes(self, owner: SessionTemplateOwner) -> list[EntityIdentifier]:
+    def _owning_scopes(
+        self, user_uuid: uuid.UUID, group_id: uuid.UUID | None
+    ) -> list[EntityIdentifier]:
         """The scopes a template with this owner and project is created in."""
-        scopes: list[EntityIdentifier] = [owner.user_id]
-        if owner.project_id is not None:
-            scopes.append(owner.project_id)
+        scopes: list[EntityIdentifier] = [UserID(user_uuid)]
+        if group_id is not None:
+            scopes.append(ProjectID(group_id))
         return scopes
 
     async def list_task_templates(self, user_uuid: uuid.UUID) -> list[dict[str, Any]]:
@@ -309,26 +309,36 @@ class TemplateDBSource:
         name: str,
         template_data: Mapping[str, Any],
     ) -> int:
-        """Update a task template, and transfer it in the same transaction when its owner or
-        project changes. Returns rowcount."""
-        entity_id = SessionTemplateID(uuid.UUID(template_id))
-        owner = SessionTemplateOwner(user_id=UserID(user_uuid), project_id=ProjectID(group_id))
-        async with self._ops.write_ops() as w:
-            previous = await w.query_data(SessionTemplateOwnerQuerier(entity_id))
-            if previous is None:
-                return 0
-            updated = await w.update_data(
-                SessionTemplateUpdater(
-                    template_id=entity_id, owner=owner, name=name, template=template_data
+        """Update a task template; a changed owner or project moves it there. Returns rowcount."""
+        async with self._db.begin() as conn:
+            previous = (
+                await conn.execute(
+                    sa.select(SessionTemplateRow.user_uuid, SessionTemplateRow.group_id).where(
+                        SessionTemplateRow.id == template_id
+                    )
                 )
+            ).first()
+            q = (
+                sa
+                .update(SessionTemplateRow)
+                .values({
+                    "group_id": group_id,
+                    "user_uuid": user_uuid,
+                    "name": name,
+                    "template": template_data,
+                })
+                .where(SessionTemplateRow.id == template_id)
             )
-            if updated is None:
-                return 0
-            if previous != owner:
-                await w.transfer(
-                    self._owning_scopes(previous), self._owning_scopes(owner), entity_id
-                )
-        return 1
+            result = await conn.execute(q)
+            rowcount = result.rowcount
+        if previous is None:
+            return rowcount
+        from_scopes = self._owning_scopes(previous.user_uuid, previous.group_id)
+        to_scopes = self._owning_scopes(user_uuid, group_id)
+        if set(from_scopes) != set(to_scopes):
+            async with self._ops.write_ops() as w:
+                await w.transfer(from_scopes, to_scopes, SessionTemplateID(uuid.UUID(template_id)))
+        return rowcount
 
     # --- Cluster template operations ---
 
