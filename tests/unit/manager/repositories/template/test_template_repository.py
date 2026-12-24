@@ -17,9 +17,8 @@ from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateEntityType
 from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.common.types import DefaultForUnspecified, ResourceSlot, VFolderHostPermissionMap
-from ai.backend.manager.data.session_template.types import TemplateType
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
 from ai.backend.manager.errors.api import InvalidAPIParameters
-from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.domain.row import DomainRow
@@ -1081,83 +1080,33 @@ class TestTemplateRepository:
             )
 
     # =========================================================================
-    # check_template_owner Tests
+    # get_template_owner Tests
     # =========================================================================
 
-    async def test_check_template_owner_admin_may_name_a_member_of_the_same_domain(
+    async def test_get_template_owner(
         self,
         template_repository: TemplateRepository,
         test_domain: DomainFixtureData,
         test_user: uuid.UUID,
         test_group: tuple[uuid.UUID, str],
-        test_user_in_group: None,
     ) -> None:
-        await template_repository.check_template_owner(
-            requester_uuid=UserID(uuid.uuid4()),
-            requester_role=UserRole.ADMIN,
-            requester_domain=test_domain.domain_name,
-            requesting_domain=test_domain.domain_name,
-            owner_uuid=UserID(test_user),
-            project_id=ProjectID(test_group[0]),
+        owner = await template_repository.get_template_owner(
+            UserID(test_user), ProjectID(test_group[0])
         )
 
-    @pytest.mark.parametrize(
-        ("requester_role", "requester_domain"),
-        [
-            pytest.param(UserRole.ADMIN, "other-domain", id="admin-of-another-domain"),
-            pytest.param(UserRole.USER, None, id="user-of-the-same-domain"),
-        ],
-    )
-    async def test_check_template_owner_rejects_a_user_the_requester_may_not_act_for(
-        self,
-        template_repository: TemplateRepository,
-        test_domain: DomainFixtureData,
-        test_user: uuid.UUID,
-        test_group: tuple[uuid.UUID, str],
-        test_user_in_group: None,
-        requester_role: UserRole,
-        requester_domain: str | None,
-    ) -> None:
-        with pytest.raises(GenericForbidden):
-            await template_repository.check_template_owner(
-                requester_uuid=UserID(uuid.uuid4()),
-                requester_role=requester_role,
-                requester_domain=requester_domain or test_domain.domain_name,
-                requesting_domain=test_domain.domain_name,
-                owner_uuid=UserID(test_user),
-                project_id=ProjectID(test_group[0]),
-            )
+        assert owner == SessionTemplateOwnerData(
+            role=UserRole.USER,
+            domain_name=test_domain.domain_name,
+            project_domain=test_domain.domain_name,
+        )
 
-    async def test_check_template_owner_rejects_a_project_outside_the_requested_domain(
+    async def test_get_template_owner_unknown_user(
         self,
         template_repository: TemplateRepository,
-        test_superadmin: uuid.UUID,
-        test_domain: DomainFixtureData,
         test_group: tuple[uuid.UUID, str],
     ) -> None:
-        with pytest.raises(GenericForbidden):
-            await template_repository.check_template_owner(
-                requester_uuid=UserID(test_superadmin),
-                requester_role=UserRole.SUPERADMIN,
-                requester_domain=test_domain.domain_name,
-                requesting_domain="other-domain",
-                owner_uuid=UserID(test_superadmin),
-                project_id=ProjectID(test_group[0]),
-            )
+        owner = await template_repository.get_template_owner(
+            UserID(uuid.uuid4()), ProjectID(test_group[0])
+        )
 
-    async def test_check_template_owner_rejects_a_project_the_owner_is_not_in(
-        self,
-        template_repository: TemplateRepository,
-        test_domain: DomainFixtureData,
-        test_user: uuid.UUID,
-        other_group: uuid.UUID,
-    ) -> None:
-        with pytest.raises(InvalidAPIParameters, match="group"):
-            await template_repository.check_template_owner(
-                requester_uuid=UserID(test_user),
-                requester_role=UserRole.USER,
-                requester_domain=test_domain.domain_name,
-                requesting_domain=test_domain.domain_name,
-                owner_uuid=UserID(test_user),
-                project_id=ProjectID(other_group),
-            )
+        assert owner is None

@@ -13,8 +13,11 @@ from ai.backend.manager.data.session_template.types import (
     TaskTemplate,
     TemplateType,
 )
+from ai.backend.manager.errors.api import InvalidAPIParameters
+from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.errors.resource import DBOperationFailed, SessionTemplateNotFound
 from ai.backend.manager.repositories.template.repository import TemplateRepository
+from ai.backend.manager.utils import check_if_requester_is_eligible_to_act_as_target_user
 
 from .actions.create_cluster_template import (
     CreateClusterTemplateAction,
@@ -83,13 +86,31 @@ class TemplateService:
         for item in action.items:
             if item.user_uuid is None and item.group_id is None:
                 continue
-            await self._repository.check_template_owner(
-                requester_uuid=UserID(action.requester_uuid),
-                requester_role=action.requester_role,
-                requester_domain=action.requester_domain,
+            user_id = item.user_uuid or UserID(default_user_uuid)
+            project_id = item.group_id or default_group_id
+            owner = await self._repository.get_template_owner(user_id, project_id)
+            if owner is None:
+                raise InvalidAPIParameters("Unknown owner user")
+            if user_id != action.requester_uuid:
+                try:
+                    check_if_requester_is_eligible_to_act_as_target_user(
+                        action.requester_role,
+                        action.requester_domain,
+                        owner.role,
+                        owner.domain_name,
+                    )
+                except RuntimeError as e:
+                    raise GenericForbidden(str(e)) from e
+            if owner.project_domain != action.domain_name:
+                raise GenericForbidden("The project of a template must be in its domain.")
+            # The owner must be able to create a template in the project themselves
+            await self._repository.resolve_owner(
+                requester_uuid=user_id,
+                requester_access_key="",
+                requester_role=owner.role,
+                requester_domain=owner.domain_name,
                 requesting_domain=action.domain_name,
-                owner_uuid=item.user_uuid or UserID(default_user_uuid),
-                project_id=item.group_id or default_group_id,
+                requesting_project_id=project_id,
             )
 
     async def create_task_template(

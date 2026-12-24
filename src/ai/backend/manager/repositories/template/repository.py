@@ -11,7 +11,7 @@ from ai.backend.common.metrics.metric import DomainType, LayerType
 from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPolicy
 from ai.backend.common.resilience.policies.retry import BackoffStrategy, RetryArgs, RetryPolicy
 from ai.backend.common.resilience.resilience import Resilience
-from ai.backend.manager.data.session_template.types import TemplateType
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
 from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 from ai.backend.manager.repositories.template.db_source.db_source import TemplateDBSource
@@ -66,23 +66,10 @@ class TemplateRepository:
         )
 
     @template_repository_resilience.apply()
-    async def check_template_owner(
-        self,
-        requester_uuid: UserID,
-        requester_role: UserRole,
-        requester_domain: str,
-        requesting_domain: str,
-        owner_uuid: UserID,
-        project_id: ProjectID,
-    ) -> None:
-        await self._db_source.check_template_owner(
-            requester_uuid,
-            requester_role,
-            requester_domain,
-            requesting_domain,
-            owner_uuid,
-            project_id,
-        )
+    async def get_template_owner(
+        self, user_id: UserID, project_id: ProjectID
+    ) -> SessionTemplateOwnerData | None:
+        return await self._db_source.get_template_owner(user_id, project_id)
 
     # --- Task template ---
 

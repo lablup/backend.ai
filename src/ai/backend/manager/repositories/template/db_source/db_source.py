@@ -11,7 +11,7 @@ from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.manager.data.session_template.types import TemplateType
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.models.domain.row import domains
@@ -118,44 +118,23 @@ class TemplateDBSource:
 
         return owner_uuid, requesting_project_id
 
-    async def check_template_owner(
-        self,
-        requester_uuid: UserID,
-        requester_role: UserRole,
-        requester_domain: str,
-        requesting_domain: str,
-        owner_uuid: UserID,
-        project_id: ProjectID,
-    ) -> None:
-        """Check the user and the project named by a template item: the requester may act for
-        the user, and ``resolve_owner`` accepts the user as a requester for the project."""
+    async def get_template_owner(
+        self, user_id: UserID, project_id: ProjectID
+    ) -> SessionTemplateOwnerData | None:
+        """Read the user and the domain of the project. None when the user does not exist."""
         async with self._db.begin_readonly() as conn:
-            owner = (
+            user = (
                 await conn.execute(
-                    sa.select(users.c.role, users.c.domain_name).where(users.c.uuid == owner_uuid)
+                    sa.select(users.c.role, users.c.domain_name).where(users.c.uuid == user_id)
                 )
             ).first()
             project_domain = await conn.scalar(
                 sa.select(groups.c.domain_name).where(groups.c.id == project_id)
             )
-        if owner is None:
-            raise InvalidAPIParameters("Unknown owner user")
-        if owner_uuid != requester_uuid:
-            try:
-                check_if_requester_is_eligible_to_act_as_target_user(
-                    requester_role, requester_domain, owner.role, owner.domain_name
-                )
-            except RuntimeError as e:
-                raise GenericForbidden(str(e)) from e
-        if project_domain != requesting_domain:
-            raise GenericForbidden("The project of a template must be in its domain.")
-        await self.resolve_owner(
-            requester_uuid=owner_uuid,
-            requester_access_key="",
-            requester_role=owner.role,
-            requester_domain=owner.domain_name,
-            requesting_domain=requesting_domain,
-            requesting_project_id=project_id,
+        if user is None:
+            return None
+        return SessionTemplateOwnerData(
+            role=user.role, domain_name=user.domain_name, project_domain=project_domain
         )
 
     # --- Task template operations ---

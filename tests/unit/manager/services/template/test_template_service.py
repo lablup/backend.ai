@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -15,7 +16,8 @@ import pytest
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.manager.data.session_template.types import TemplateType
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
+from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.errors.resource import DBOperationFailed, SessionTemplateNotFound
 from ai.backend.manager.exceptions import InvalidArgument
@@ -56,6 +58,10 @@ from ai.backend.manager.services.template.actions.update_task_template import (
     UpdateTaskTemplateAction,
 )
 from ai.backend.manager.services.template.service import TemplateService
+
+OWNER = SessionTemplateOwnerData(
+    role=UserRole.USER, domain_name="default", project_domain="default"
+)
 
 
 def _template_id(name: str) -> SessionTemplateID:
@@ -161,6 +167,7 @@ class TestCreateTaskTemplateAction:
         default_owner = uuid.uuid4()
         default_group = uuid.uuid4()
         mock_repo.resolve_owner = AsyncMock(return_value=(default_owner, default_group))
+        mock_repo.get_template_owner = AsyncMock(return_value=OWNER)
         mock_repo.create_task_templates = AsyncMock(
             return_value=[
                 {"id": "id1", "user": owner1.hex},
@@ -168,6 +175,7 @@ class TestCreateTaskTemplateAction:
             ]
         )
 
+        base_action_kwargs["requester_role"] = UserRole.ADMIN
         action = CreateTaskTemplateAction(
             **base_action_kwargs,
             items=[
@@ -193,15 +201,38 @@ class TestCreateTaskTemplateAction:
         assert items_arg[1]["user_uuid"] == owner2
         assert items_arg[1]["group_id"] == group2
 
+    @pytest.mark.parametrize(
+        ("requester_role", "owner", "error"),
+        [
+            pytest.param(UserRole.USER, OWNER, GenericForbidden, id="user-names-another-user"),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, domain_name="other"),
+                GenericForbidden,
+                id="admin-names-a-user-of-another-domain",
+            ),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, project_domain="other"),
+                GenericForbidden,
+                id="project-of-another-domain",
+            ),
+            pytest.param(UserRole.ADMIN, None, InvalidAPIParameters, id="unknown-user"),
+        ],
+    )
     async def test_writes_nothing_when_an_item_names_a_rejected_owner(
         self,
         service: TemplateService,
         mock_repo: MagicMock,
         base_action_kwargs: dict[str, Any],
+        requester_role: UserRole,
+        owner: SessionTemplateOwnerData | None,
+        error: type[Exception],
     ) -> None:
         mock_repo.resolve_owner = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4()))
-        mock_repo.check_template_owner = AsyncMock(side_effect=GenericForbidden)
+        mock_repo.get_template_owner = AsyncMock(return_value=owner)
 
+        base_action_kwargs["requester_role"] = requester_role
         action = CreateTaskTemplateAction(
             **base_action_kwargs,
             items=[
@@ -211,7 +242,35 @@ class TestCreateTaskTemplateAction:
                 ),
             ],
         )
-        with pytest.raises(GenericForbidden):
+        with pytest.raises(error):
+            await service.create_task_template(action)
+
+        mock_repo.create_task_templates.assert_not_called()
+
+    async def test_writes_nothing_when_the_named_owner_is_not_in_the_project(
+        self,
+        service: TemplateService,
+        mock_repo: MagicMock,
+        base_action_kwargs: dict[str, Any],
+    ) -> None:
+        named_user = UserID(uuid.uuid4())
+
+        async def resolve_owner(**kwargs: Any) -> tuple[uuid.UUID, ProjectID]:
+            if kwargs["requester_uuid"] == named_user:
+                raise InvalidAPIParameters("Invalid group")
+            return kwargs["requester_uuid"], kwargs["requesting_project_id"]
+
+        mock_repo.resolve_owner = AsyncMock(side_effect=resolve_owner)
+        mock_repo.get_template_owner = AsyncMock(return_value=OWNER)
+
+        base_action_kwargs["requester_role"] = UserRole.ADMIN
+        action = CreateTaskTemplateAction(
+            **base_action_kwargs,
+            items=[
+                TaskTemplateItemInput(template=_make_valid_task_template(), user_uuid=named_user)
+            ],
+        )
+        with pytest.raises(InvalidAPIParameters, match="group"):
             await service.create_task_template(action)
 
         mock_repo.create_task_templates.assert_not_called()
