@@ -295,6 +295,7 @@ class VFolderService:
             creator_host_settled := action.creator,
             host=await self._resolve_host(creator_host_settled.host),
         )
+        # "user" in `volumes/_types` allows personal vfolders, whichever type their row has.
         await self._check_ownership_allowed(
             "user" if isinstance(creator, PersonalVFolderCreator) else "group"
         )
@@ -570,7 +571,7 @@ class VFolderService:
             # TODO: Support cloning to project quota scope.
             #  Project quota scopes exist and project vfolders can be cloned,
             #  but cloning *into* a project folder is not yet supported
-            #  the clone result is always created as a user-owned vfolder
+            #  the clone result is always created in the requester's personal project
             if target_quota_scope_id.scope_type != QuotaScopeType.USER:
                 raise VFolderInvalidParameter("Clone target must be a user quota scope.")
             await self._vfolder_repository.validate_quota_scope_access(
@@ -1417,7 +1418,7 @@ class VFolderService:
             user_uuid=action.user_id,
         )
 
-        # clone_v2 always creates user-owned vfolders, so check user resource policy (group_uuid=None)
+        # clone_v2 always creates vfolders in the personal project, so check user resource policy (group_uuid=None)
         max_vfolder_count = await self._vfolder_repository.get_max_vfolder_count(
             action.user_id, None
         )
