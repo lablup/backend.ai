@@ -34,6 +34,8 @@ jobs:
         with:
           persist-credentials: false
           lfs: false
+      - name: Turn off the disk synchronization of the test database
+        run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
       - name: Set up Go
         id: go
         uses: ./.github/actions/go-setup
