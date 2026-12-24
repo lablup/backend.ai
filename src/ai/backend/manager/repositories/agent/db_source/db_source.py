@@ -204,9 +204,9 @@ class AgentDBSource:
         force: bool,
     ) -> list[KernelInfo]:
         """
-        Change the agent's resource group in one transaction and drop the unterminated designations.
-        Without ``force``, raises AgentHasConflictingSessions when active kernels or unterminated
-        designations by other resource groups exist. Returns the active kernels.
+        Move the agent to the resource group and drop the unterminated designations by other groups.
+        Returns the active kernels, or nothing when the agent is already in the group. Without
+        ``force``, raises AgentHasConflictingSessions on active kernels or such designations.
         """
         active_statuses = (
             KernelStatus.resource_occupied_statuses() | KernelStatus.resource_requested_statuses()
@@ -226,6 +226,8 @@ class AgentDBSource:
             ).first()
             if agent is None:
                 raise AgentNotFound(f"Agent with id {agent_id} not found")
+            if agent.resource_group_id == resource_group_id:
+                return []
 
             rows = (
                 (
@@ -298,13 +300,12 @@ class AgentDBSource:
             await session.execute(
                 sa.delete(DeploymentDesignatedAgentRow).where(*deployment_designations)
             )
-        if agent.resource_group_id != resource_group_id:
-            async with self._v2_ops.write_ops() as w:
-                await w.transfer(
-                    [ResourceGroupID(agent.resource_group_id)],
-                    [resource_group_id],
-                    AgentUUID(agent.uuid),
-                )
+        async with self._v2_ops.write_ops() as w:
+            await w.transfer(
+                [ResourceGroupID(agent.resource_group_id)],
+                [resource_group_id],
+                AgentUUID(agent.uuid),
+            )
         return kernels
 
     async def sync_agent_resource_capacity(

@@ -230,7 +230,8 @@ class UpdateAgentResourceGroupInputGQL(PydanticInputMixin[UpdateAgentResourceGro
             "When false, the change is rejected with a conflict error if the agent still has "
             "active sessions or unterminated sessions or deployments of other resource groups "
             "designate it. When true, the group is changed anyway, the active sessions are "
-            "cleaned up per the policy, and those designations are removed."
+            "cleaned up per the policy, and those designations are removed. Nothing changes when "
+            "the agent is already in the resource group."
         ),
     )
 
