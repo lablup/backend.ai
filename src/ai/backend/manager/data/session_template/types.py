@@ -27,7 +27,9 @@ class SessionTemplateOwnerData:
 
     role: UserRole
     domain_name: DomainName
+    is_domain_active: bool
     project_domain: DomainName | None
+    is_project_member: bool
 
 
 class _TemplateSection(BackendAISchema):

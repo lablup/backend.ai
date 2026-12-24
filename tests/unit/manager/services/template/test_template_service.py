@@ -61,7 +61,11 @@ from ai.backend.manager.services.template.actions.update_task_template import (
 from ai.backend.manager.services.template.service import TemplateService
 
 OWNER = SessionTemplateOwnerData(
-    role=UserRole.USER, domain_name=DomainName("default"), project_domain=DomainName("default")
+    role=UserRole.USER,
+    domain_name=DomainName("default"),
+    is_domain_active=True,
+    project_domain=DomainName("default"),
+    is_project_member=True,
 )
 
 
@@ -219,6 +223,24 @@ class TestCreateTaskTemplateAction:
                 id="project-of-another-domain",
             ),
             pytest.param(UserRole.ADMIN, None, InvalidAPIParameters, id="unknown-user"),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, is_project_member=False),
+                InvalidAPIParameters,
+                id="owner-not-in-the-project",
+            ),
+            pytest.param(
+                UserRole.SUPERADMIN,
+                replace(OWNER, domain_name=DomainName("other")),
+                InvalidAPIParameters,
+                id="superadmin-names-a-user-of-another-domain",
+            ),
+            pytest.param(
+                UserRole.SUPERADMIN,
+                replace(OWNER, is_domain_active=False),
+                InvalidAPIParameters,
+                id="owner-of-an-inactive-domain",
+            ),
         ],
     )
     async def test_writes_nothing_when_the_named_owner_is_rejected(
@@ -244,34 +266,6 @@ class TestCreateTaskTemplateAction:
             ],
         )
         with pytest.raises(error):
-            await service.create_task_template(action)
-
-        mock_repo.create_task_templates.assert_not_called()
-
-    async def test_writes_nothing_when_the_named_owner_is_not_in_the_project(
-        self,
-        service: TemplateService,
-        mock_repo: MagicMock,
-        base_action_kwargs: dict[str, Any],
-    ) -> None:
-        named_user = UserID(uuid.uuid4())
-
-        async def resolve_owner(**kwargs: Any) -> tuple[uuid.UUID, ProjectID]:
-            if kwargs["requester_uuid"] == named_user:
-                raise InvalidAPIParameters("Invalid group")
-            return kwargs["requester_uuid"], kwargs["requesting_project_id"]
-
-        mock_repo.resolve_owner = AsyncMock(side_effect=resolve_owner)
-        mock_repo.get_template_owner = AsyncMock(return_value=OWNER)
-
-        base_action_kwargs["requester_role"] = UserRole.ADMIN
-        action = CreateTaskTemplateAction(
-            **base_action_kwargs,
-            items=[
-                TaskTemplateItemInput(template=_make_valid_task_template(), user_uuid=named_user)
-            ],
-        )
-        with pytest.raises(InvalidAPIParameters, match="group"):
             await service.create_task_template(action)
 
         mock_repo.create_task_templates.assert_not_called()

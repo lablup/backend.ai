@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 
 import pytest
 import sqlalchemy as sa
@@ -1089,16 +1090,21 @@ class TestTemplateRepository:
         test_domain: DomainFixtureData,
         test_user: uuid.UUID,
         test_group: tuple[uuid.UUID, str],
+        test_user_in_group: None,
+        other_group: uuid.UUID,
     ) -> None:
-        owner = await template_repository.get_template_owner(
-            UserID(test_user), ProjectID(test_group[0])
-        )
+        user_id = UserID(test_user)
+        member = await template_repository.get_template_owner(user_id, ProjectID(test_group[0]))
+        outsider = await template_repository.get_template_owner(user_id, ProjectID(other_group))
 
-        assert owner == SessionTemplateOwnerData(
+        assert member == SessionTemplateOwnerData(
             role=UserRole.USER,
             domain_name=test_domain.domain_name,
+            is_domain_active=True,
             project_domain=test_domain.domain_name,
+            is_project_member=True,
         )
+        assert outsider == replace(member, is_project_member=False)
 
     async def test_get_template_owner_unknown_user(
         self,
