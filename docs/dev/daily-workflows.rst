@@ -405,6 +405,19 @@ before running codes after ``git switch``-ing between such branches.
 Sometimes, you may experience bogus "glob" warning from pants because it sees a stale cache.
 In that case, run ``pgrep pantsd | xargs kill`` and it will be fine.
 
+Downloading the Git LFS files
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The prebuilt binaries in ``src/ai/backend/runner`` and ``src/ai/backend/agent/docker`` are Git LFS files.
+``.lfsconfig`` excludes them from the download, so ``git clone``, ``git pull`` and ``git switch`` leave a new or changed one as a pointer file.
+Download them before running the agent or building packages:
+
+.. code-block:: console
+
+    $ git lfs pull --exclude=""
+
+``git lfs pull`` without ``--exclude=""`` downloads nothing.
+
 Running entrypoints
 -------------------
 
