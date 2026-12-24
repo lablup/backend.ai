@@ -80,6 +80,10 @@ components:
         - week
         - month
       type: string
+    BigInt:
+      description: A 64-bit integer.
+      format: int64
+      type: integer
     CloneVFolderInput:
       description: Input for cloning a vfolder into a personal vfolder of the caller.
       properties:
@@ -856,6 +860,11 @@ components:
         quota_scope_id:
           description: 'The quota scope of the vfolder: user:<UUID> or project:<UUID>.'
           type: string
+        quota_scope_usage:
+          allOf:
+            - $ref: '#/components/schemas/VFolderQuotaScopeUsage'
+          description: Added in 27.01.0. What the quota scope of the vfolder used on its storage volume, the whole of the user or the project on that volume, not the size of this vfolder. null where the caller may not read the project of the vfolder, before the usage is computed, and for an unmanaged vfolder.
+          nullable: true
         state:
           $ref: '#/components/schemas/VFolderState'
         storage_volume_id:
@@ -1274,6 +1283,20 @@ components:
       required:
         - items
         - total_count
+      type: object
+    VFolderQuotaScopeUsage:
+      description: What a quota scope (one user or project) used on one storage volume.
+      properties:
+        computed_at:
+          description: Time the usage was computed.
+          format: date-time
+          type: string
+        used_bytes:
+          $ref: '#/components/schemas/BigInt'
+          description: The bytes the quota scope used.
+      required:
+        - used_bytes
+        - computed_at
       type: object
     VFolderScope:
       description: The scope of the scoped vfolder search. The lists are ORed, and naming one the caller has no vfolder read permission on rejects the whole request. A user scope is the personal project of that user.

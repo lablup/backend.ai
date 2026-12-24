@@ -5101,6 +5101,7 @@ type ComplexityRoot struct {
 		Project                func(childComplexity int) int
 		ProjectID              func(childComplexity int) int
 		QuotaScopeID           func(childComplexity int) int
+		QuotaScopeUsage        func(childComplexity int) int
 		Sessions               func(childComplexity int, filter *SessionFilter, orderBy []*SessionOrderBy, limit *int, offset *int) int
 		State                  func(childComplexity int) int
 		StorageVolume          func(childComplexity int) int
@@ -5180,6 +5181,11 @@ type ComplexityRoot struct {
 	VFolderPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	VFolderQuotaScopeUsage struct {
+		ComputedAt func(childComplexity int) int
+		UsedBytes  func(childComplexity int) int
 	}
 }
 
@@ -29707,6 +29713,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.VFolder.QuotaScopeID(childComplexity), true
+	case "VFolder.quotaScopeUsage":
+		if e.ComplexityRoot.VFolder.QuotaScopeUsage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VFolder.QuotaScopeUsage(childComplexity), true
 	case "VFolder.sessions":
 		if e.ComplexityRoot.VFolder.Sessions == nil {
 			break
@@ -30021,6 +30033,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.VFolderPage.TotalCount(childComplexity), true
+
+	case "VFolderQuotaScopeUsage.computedAt":
+		if e.ComplexityRoot.VFolderQuotaScopeUsage.ComputedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VFolderQuotaScopeUsage.ComputedAt(childComplexity), true
+	case "VFolderQuotaScopeUsage.usedBytes":
+		if e.ComplexityRoot.VFolderQuotaScopeUsage.UsedBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VFolderQuotaScopeUsage.UsedBytes(childComplexity), true
 
 	}
 	return 0, false
@@ -65264,6 +65289,20 @@ type VFolderMountPolicy {
 }
 
 """
+Added in 27.01.0. What a quota scope (one user or project) used on one storage volume.
+"""
+type VFolderQuotaScopeUsage {
+  """
+  The bytes the quota scope used.
+  """
+  usedBytes: BigInt!
+  """
+  Time the usage was computed.
+  """
+  computedAt: DateTime!
+}
+
+"""
 Added in 27.01.0. A folder a project owns. The vfolder of a user is owned by the personal project of the user.
 """
 type VFolder implements Node {
@@ -65351,6 +65390,10 @@ type VFolder implements Node {
   Added in 27.01.0. The type of the project that owns the vfolder: ` + "`" + `PERSONAL` + "`" + ` for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
   """
   ownerProjectType: ProjectType
+  """
+  Added in 27.01.0. What the quota scope of the vfolder used on its storage volume: the whole of the user or the project on that volume, not the size of this vfolder. ` + "`" + `null` + "`" + ` where the caller may not read the project of the vfolder, before the usage is computed, and for an unmanaged vfolder.
+  """
+  quotaScopeUsage: VFolderQuotaScopeUsage
   """
   The project of the vfolder. ` + "`" + `null` + "`" + ` where the caller may not read it.
   """
@@ -74838,6 +74881,8 @@ func (ec *executionContext) childFields_VFolder(ctx context.Context, field graph
 		return ec.fieldContext_VFolder_ownerProjectName(ctx, field)
 	case "ownerProjectType":
 		return ec.fieldContext_VFolder_ownerProjectType(ctx, field)
+	case "quotaScopeUsage":
+		return ec.fieldContext_VFolder_quotaScopeUsage(ctx, field)
 	case "project":
 		return ec.fieldContext_VFolder_project(ctx, field)
 	case "creator":
@@ -75000,6 +75045,16 @@ func (ec *executionContext) childFields_VFolderPage(ctx context.Context, field g
 		return ec.fieldContext_VFolderPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type VFolderPage", field.Name)
+}
+
+func (ec *executionContext) childFields_VFolderQuotaScopeUsage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "usedBytes":
+		return ec.fieldContext_VFolderQuotaScopeUsage_usedBytes(ctx, field)
+	case "computedAt":
+		return ec.fieldContext_VFolderQuotaScopeUsage_computedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VFolderQuotaScopeUsage", field.Name)
 }
 
 func (ec *executionContext) childFields___Directive(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

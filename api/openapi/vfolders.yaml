@@ -121,6 +121,20 @@ components:
         - created_at
         - updated_at
       type: object
+    VFolderQuotaScopeUsage:
+      description: What a quota scope (one user or project) used on one storage volume.
+      properties:
+        used_bytes:
+          '$ref': '#/components/schemas/BigInt'
+          description: The bytes the quota scope used.
+        computed_at:
+          description: Time the usage was computed.
+          type: string
+          format: date-time
+      required:
+        - used_bytes
+        - computed_at
+      type: object
     VFolder:
       description: A folder a project owns. The vfolder of a user is owned by the personal project of the user.
       properties:
@@ -198,6 +212,11 @@ components:
           allOf:
             - '$ref': '#/components/schemas/ProjectType'
           description: Added in 27.01.0. The type of the project that owns the vfolder, personal for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+          nullable: true
+        quota_scope_usage:
+          allOf:
+            - '$ref': '#/components/schemas/VFolderQuotaScopeUsage'
+          description: Added in 27.01.0. What the quota scope of the vfolder used on its storage volume, the whole of the user or the project on that volume, not the size of this vfolder. null where the caller may not read the project of the vfolder, before the usage is computed, and for an unmanaged vfolder.
           nullable: true
       required:
         - id

@@ -823,6 +823,38 @@ func (ec *executionContext) fieldContext_VFolder_ownerProjectType(_ context.Cont
 	return graphql.NewScalarFieldContext("VFolder", field, false, false, "ProjectType")
 }
 
+func (ec *executionContext) _VFolder_quotaScopeUsage(ctx context.Context, field graphql.CollectedField, obj *VFolder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VFolder_quotaScopeUsage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.QuotaScopeUsage, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *VFolderQuotaScopeUsage) graphql.Marshaler {
+			return ec.marshalOVFolderQuotaScopeUsage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐVFolderQuotaScopeUsage(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_VFolder_quotaScopeUsage(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "VFolder",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_VFolderQuotaScopeUsage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _VFolder_project(ctx context.Context, field graphql.CollectedField, obj *VFolder) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1743,6 +1775,52 @@ func (ec *executionContext) _VFolderPage_totalCount(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_VFolderPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("VFolderPage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _VFolderQuotaScopeUsage_usedBytes(ctx context.Context, field graphql.CollectedField, obj *VFolderQuotaScopeUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VFolderQuotaScopeUsage_usedBytes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UsedBytes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNBigInt2int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VFolderQuotaScopeUsage_usedBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VFolderQuotaScopeUsage", field, false, false, "BigInt")
+}
+
+func (ec *executionContext) _VFolderQuotaScopeUsage_computedAt(ctx context.Context, field graphql.CollectedField, obj *VFolderQuotaScopeUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VFolderQuotaScopeUsage_computedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ComputedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNDateTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VFolderQuotaScopeUsage_computedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VFolderQuotaScopeUsage", field, false, false, "DateTime")
 }
 
 // endregion **************************** field.gotpl *****************************
@@ -3447,6 +3525,11 @@ func (ec *executionContext) _VFolder(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "quotaScopeUsage":
+			out.Values[i] = ec._VFolder_quotaScopeUsage(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "project":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -3837,6 +3920,44 @@ func (ec *executionContext) _VFolderPage(ctx context.Context, sel ast.SelectionS
 			}
 		case "totalCount":
 			out.Values[i] = ec._VFolderPage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var vFolderQuotaScopeUsageImplementors = []string{"VFolderQuotaScopeUsage"}
+
+func (ec *executionContext) _VFolderQuotaScopeUsage(ctx context.Context, sel ast.SelectionSet, obj *VFolderQuotaScopeUsage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, vFolderQuotaScopeUsageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("VFolderQuotaScopeUsage")
+		case "usedBytes":
+			out.Values[i] = ec._VFolderQuotaScopeUsage_usedBytes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "computedAt":
+			out.Values[i] = ec._VFolderQuotaScopeUsage_computedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -4380,6 +4501,13 @@ func (ec *executionContext) unmarshalOVFolderOrderBy2ᚕᚖgithubᚗcomᚋlablup
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) marshalOVFolderQuotaScopeUsage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐVFolderQuotaScopeUsage(ctx context.Context, sel ast.SelectionSet, v *VFolderQuotaScopeUsage) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._VFolderQuotaScopeUsage(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOVFolderState2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐVFolderStateᚄ(ctx context.Context, v any) ([]VFolderState, error) {

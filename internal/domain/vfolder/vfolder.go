@@ -119,6 +119,17 @@ type VFolder struct {
 	OwnerUserEmail   *string
 	OwnerProjectName *string
 	OwnerProjectType *string
+
+	// QuotaScopeUsage is nil where the acting user may not read the project of the vfolder,
+	// before the usage is computed and for a vfolder with no storage volume.
+	QuotaScopeUsage *QuotaScopeUsage
+}
+
+// QuotaScopeUsage is what the quota scope of a vfolder used on its storage volume at the last
+// computation: the total of the user or the project there, not the size of the vfolder.
+type QuotaScopeUsage struct {
+	UsedBytes  int64
+	ComputedAt time.Time
 }
 
 // MountPolicy is the mount permission of one user on a vfolder. It is a field of the vfolder,

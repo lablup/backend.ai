@@ -693,12 +693,15 @@ func (q *Queries) LockVFolder(ctx context.Context, db DBTX, id entity.VFolderID)
 
 const mountContext = `-- name: MountContext :many
 SELECT v.id, COALESCE(p.type = 'personal' AND p.creator_id = $1, false)::bool AS personal_owner, mp.permission AS policy,
-    u.email AS owner_user_email, gp.name AS owner_project_name, p.type AS owner_project_type
+    u.email AS owner_user_email, gp.name AS owner_project_name, p.type AS owner_project_type,
+    qu.used_bytes AS quota_scope_used_bytes, sv.usage_computed_at
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
 LEFT JOIN users u ON p.type = 'personal' AND u.id = p.creator_id
 LEFT JOIN projects gp ON gp.id = p.id AND p.type <> 'personal'
 LEFT JOIN vfolder_user_mount_policies mp ON mp.vfolder_id = v.id AND mp.user_id = $1
+LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id
+LEFT JOIN storage_volume_quota_scope_usages qu ON qu.storage_volume_id = v.storage_volume_id AND qu.quota_scope_id = v.quota_scope_id
 WHERE v.id = ANY($2::uuid[])
 `
 
@@ -708,15 +711,17 @@ type MountContextParams struct {
 }
 
 type MountContextRow struct {
-	ID               entity.VFolderID
-	PersonalOwner    bool
-	Policy           pgtype.Text
-	OwnerUserEmail   pgtype.Text
-	OwnerProjectName pgtype.Text
-	OwnerProjectType string
+	ID                  entity.VFolderID
+	PersonalOwner       bool
+	Policy              pgtype.Text
+	OwnerUserEmail      pgtype.Text
+	OwnerProjectName    pgtype.Text
+	OwnerProjectType    string
+	QuotaScopeUsedBytes pgtype.Int8
+	UsageComputedAt     pgtype.Timestamptz
 }
 
-// For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, the permission of the mount policy of the user, which is NULL when there is none, and the owner of the vfolder: the email of the user of a personal project (NULL when the user is gone), the name of another project, and the type of the project.
+// For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, the permission of the mount policy of the user, which is NULL when there is none, and the owner of the vfolder: the email of the user of a personal project (NULL when the user is gone), the name of another project, and the type of the project. The bytes the quota scope of the vfolder used on its storage volume and when they were computed are NULL where there is no volume or no computed usage.
 // A CASE for the name has no nullable type in sqlc, so a join gives the name of a project that is not personal.
 func (q *Queries) MountContext(ctx context.Context, db DBTX, arg MountContextParams) ([]MountContextRow, error) {
 	rows, err := db.Query(ctx, mountContext, arg.UserID, arg.Ids)
@@ -734,6 +739,8 @@ func (q *Queries) MountContext(ctx context.Context, db DBTX, arg MountContextPar
 			&i.OwnerUserEmail,
 			&i.OwnerProjectName,
 			&i.OwnerProjectType,
+			&i.QuotaScopeUsedBytes,
+			&i.UsageComputedAt,
 		); err != nil {
 			return nil, err
 		}

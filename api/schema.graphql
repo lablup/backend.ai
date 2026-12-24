@@ -31376,6 +31376,10 @@ type VFolder implements Node {
   """
   ownerProjectType: ProjectType
   """
+  Added in 27.01.0. What the quota scope of the vfolder used on its storage volume: the whole of the user or the project on that volume, not the size of this vfolder. `null` where the caller may not read the project of the vfolder, before the usage is computed, and for an unmanaged vfolder.
+  """
+  quotaScopeUsage: VFolderQuotaScopeUsage
+  """
   The project of the vfolder. `null` where the caller may not read it.
   """
   project: Project
@@ -31813,6 +31817,20 @@ type VFolderPage {
   Number of vfolders that match the filter, not only those of the page.
   """
   totalCount: Int!
+}
+
+"""
+Added in 27.01.0. What a quota scope (one user or project) used on one storage volume.
+"""
+type VFolderQuotaScopeUsage {
+  """
+  The bytes the quota scope used.
+  """
+  usedBytes: BigInt!
+  """
+  Time the usage was computed.
+  """
+  computedAt: DateTime!
 }
 
 """

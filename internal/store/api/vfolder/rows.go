@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
@@ -72,7 +73,8 @@ func (r vfolderRows) SearchQuery(in vfolder.SearchInput) (search.Query, error) {
 	return r.s.searchQuery(in)
 }
 
-// Fill sets the permissions, the mount permission and the owner fields on the items.
+// Fill sets the permissions, the mount permission, the owner fields and the quota scope usage
+// on the items.
 func (r vfolderRows) Fill(ctx context.Context, tx pgx.Tx, items []vfolder.VFolder) error {
 	return r.s.fill(ctx, tx, items)
 }
@@ -81,7 +83,8 @@ func (r vfolderRows) Fill(ctx context.Context, tx pgx.Tx, items []vfolder.VFolde
 // to the mount level: NONE without READ, READ_WRITE for the owner of a personal project, the
 // mount policy of the user, then the default mount permission. A request with no acting user
 // holds nothing and its items have no owner fields. The owner fields are the email, the project
-// name and the project type of the owner, read with the mount context.
+// name and the project type of the owner, read with the mount context, as is the quota scope
+// usage, which only a user who may read the project of the vfolder gets.
 func (s *Store) fill(ctx context.Context, tx pgx.Tx, items []vfolder.VFolder) error {
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok || len(items) == 0 {
@@ -108,6 +111,35 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, items []vfolder.VFolder) er
 		items[i].Permissions = owned[items[i].ID.Runtime()]
 		items[i].MountPermission = mountLevel(items[i], byID[items[i].ID])
 		setOwner(&items[i], byID[items[i].ID])
+	}
+	return s.fillQuotaScopeUsage(ctx, tx, items, byID)
+}
+
+// fillQuotaScopeUsage sets QuotaScopeUsage from the rows of MountContext on the items whose
+// project the acting user may read. It decides all the projects in one call.
+func (s *Store) fillQuotaScopeUsage(ctx context.Context, tx pgx.Tx, items []vfolder.VFolder, byID map[entity.VFolderID]sqlgen.MountContextRow) error {
+	var projects []entity.RuntimeID
+	for _, v := range items {
+		if c := byID[v.ID]; c.QuotaScopeUsedBytes.Valid && c.UsageComputedAt.Valid {
+			projects = append(projects, v.ProjectID.Runtime())
+		}
+	}
+	if len(projects) == 0 {
+		return nil
+	}
+	decision, err := s.gate.Bulk(ctx, tx, project.BulkGetOperation(), projects)
+	if err != nil {
+		return err
+	}
+	readable := make(map[entity.RuntimeID]bool, len(decision.Allowed))
+	for _, id := range decision.Allowed {
+		readable[id] = true
+	}
+	for i := range items {
+		c := byID[items[i].ID]
+		if readable[items[i].ProjectID.Runtime()] && c.QuotaScopeUsedBytes.Valid && c.UsageComputedAt.Valid {
+			items[i].QuotaScopeUsage = &vfolder.QuotaScopeUsage{UsedBytes: c.QuotaScopeUsedBytes.Int64, ComputedAt: c.UsageComputedAt.Time}
+		}
 	}
 	return nil
 }
