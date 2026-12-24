@@ -22,6 +22,7 @@ from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.errors.resource import (
     DBOperationFailed,
     InvalidSessionTemplateOwner,
+    ProjectNotFound,
     SessionTemplateNotFound,
 )
 from ai.backend.manager.errors.user import UserNotFound
@@ -239,6 +240,12 @@ class TestCreateTaskTemplateAction:
                 id="project-of-another-domain",
             ),
             pytest.param(UserRole.ADMIN, None, UserNotFound, id="unknown-user"),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, project_domain=None, is_project_member=False),
+                ProjectNotFound,
+                id="unknown-project",
+            ),
             pytest.param(
                 UserRole.ADMIN,
                 replace(OWNER, is_project_member=False),

@@ -1096,6 +1096,9 @@ class TestTemplateRepository:
         user_id = UserID(test_user)
         member = await template_repository.get_template_owner(user_id, ProjectID(test_group[0]))
         outsider = await template_repository.get_template_owner(user_id, ProjectID(other_group))
+        unknown_project = await template_repository.get_template_owner(
+            user_id, ProjectID(uuid.uuid4())
+        )
 
         assert member == SessionTemplateOwnerData(
             role=UserRole.USER,
@@ -1105,6 +1108,7 @@ class TestTemplateRepository:
             is_project_member=True,
         )
         assert outsider == replace(member, is_project_member=False)
+        assert unknown_project == replace(member, project_domain=None, is_project_member=False)
 
     async def test_get_template_owner_unknown_user(
         self,

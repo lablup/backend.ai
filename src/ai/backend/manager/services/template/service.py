@@ -17,6 +17,7 @@ from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.errors.resource import (
     DBOperationFailed,
     InvalidSessionTemplateOwner,
+    ProjectNotFound,
     SessionTemplateNotFound,
 )
 from ai.backend.manager.errors.user import UserNotFound
@@ -107,6 +108,8 @@ class TemplateService:
                     )
                 except RuntimeError as e:
                     raise GenericForbidden(str(e)) from e
+            if owner.project_domain is None:
+                raise ProjectNotFound(str(project_id))
             if owner.project_domain != action.domain_name:
                 raise GenericForbidden("The project of a template must be in its domain.")
             if not owner.is_domain_active:
