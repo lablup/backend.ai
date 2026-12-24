@@ -56,10 +56,10 @@ func (w world) used(t *testing.T, volume uuid.UUID, p entity.ProjectID, bytes in
 		volume, p.UUID(), bytes)
 }
 
-func wantUsage(t *testing.T, name string, got vfolder.VFolder, bytes int64, at time.Time) {
+func wantUsage(t *testing.T, name string, got vfolder.VFolder, want vfolder.QuotaScopeUsage) {
 	t.Helper()
-	if u := got.QuotaScopeUsage; u == nil || u.UsedBytes != bytes || !u.ComputedAt.Equal(at) {
-		t.Errorf("%s: usage = %+v, want %d bytes computed at %s", name, u, bytes, at)
+	if u := got.QuotaScopeUsage; u == nil || u.UsedBytes != want.UsedBytes || !u.ComputedAt.Equal(want.ComputedAt) {
+		t.Errorf("%s: usage = %+v, want %+v", name, u, want)
 	}
 }
 
@@ -82,14 +82,14 @@ func TestQuotaScopeUsageIsForThoseWhoReadTheProject(t *testing.T) {
 	// The recipient has a share of the vfolder and no permission on the project of the owner.
 	w.provisionGlobal(t, recipient.Runtime())
 	w.readProject(t, recipient, recipientProject)
-	w.share(t, v, recipientProject, ownerID, recipientID)
+	w.share(t, sharing{v: v, recipientProject: recipientProject, sharer: ownerID, recipient: recipientID})
 
 	for name, ctx := range map[string]context.Context{"the owner": userCtx(owner), "a reader of the project": userCtx(member), "a superadmin": w.admin} {
 		got, err := s.Get(ctx, v)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		wantUsage(t, name, got, 42, at)
+		wantUsage(t, name, got, vfolder.QuotaScopeUsage{UsedBytes: 42, ComputedAt: at})
 	}
 	got, err := s.Get(userCtx(recipient), v)
 	if err != nil || got.QuotaScopeUsage != nil {
@@ -104,12 +104,12 @@ func TestQuotaScopeUsageIsForThoseWhoReadTheProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantUsage(t, "the answer of an update", updated, 42, at)
+	wantUsage(t, "the answer of an update", updated, vfolder.QuotaScopeUsage{UsedBytes: 42, ComputedAt: at})
 	bulk, err := s.BulkGet(userCtx(owner), []entity.VFolderID{v})
 	if err != nil || len(bulk.Successes) != 1 {
 		t.Fatalf("bulk get = %+v, %v", bulk, err)
 	}
-	wantUsage(t, "a bulk get", bulk.Successes[0], 42, at)
+	wantUsage(t, "a bulk get", bulk.Successes[0], vfolder.QuotaScopeUsage{UsedBytes: 42, ComputedAt: at})
 }
 
 func TestQuotaScopeUsageIsNullUntilItIsComputed(t *testing.T) {
@@ -142,7 +142,7 @@ func TestQuotaScopeUsageIsNullUntilItIsComputed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantUsage(t, "zero bytes", got, 0, at)
+	wantUsage(t, "zero bytes", got, vfolder.QuotaScopeUsage{UsedBytes: 0, ComputedAt: at})
 }
 
 // queryCounter counts the queries of a pool.
@@ -201,9 +201,9 @@ func TestSearchGivesEachVFolderItsUsageWithTheSameQueries(t *testing.T) {
 	if one != four {
 		t.Errorf("%d queries for one vfolder, %d for four", one, four)
 	}
-	wantUsage(t, "the first volume", got[a], 10, firstAt)
-	wantUsage(t, "the second volume", got[b], 20, secondAt)
-	wantUsage(t, "another project", got[c], 30, firstAt)
+	wantUsage(t, "the first volume", got[a], vfolder.QuotaScopeUsage{UsedBytes: 10, ComputedAt: firstAt})
+	wantUsage(t, "the second volume", got[b], vfolder.QuotaScopeUsage{UsedBytes: 20, ComputedAt: secondAt})
+	wantUsage(t, "another project", got[c], vfolder.QuotaScopeUsage{UsedBytes: 30, ComputedAt: firstAt})
 	if u := got[d].QuotaScopeUsage; u != nil {
 		t.Errorf("a quota scope with no row: usage = %+v, want null", u)
 	}

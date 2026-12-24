@@ -580,18 +580,26 @@ func isType(v vfolder.VFolder, k project.Kind) bool {
 	return v.OwnerProjectType != nil && *v.OwnerProjectType == string(k)
 }
 
-// share writes an accepted share of the vfolder with the recipient and its edge of the
-// permission graph, as the entity share store writes them on Accept.
-func (w world) share(t *testing.T, v entity.VFolderID, recipientProject entity.ProjectID, sharer, recipient uuid.UUID) {
+// sharing is a share of a vfolder of the sharer with the recipient, who finds it in its
+// personal project.
+type sharing struct {
+	v                 entity.VFolderID
+	recipientProject  entity.ProjectID
+	sharer, recipient uuid.UUID
+}
+
+// share writes the accepted share and its edge of the permission graph, as the entity share
+// store writes them on Accept.
+func (w world) share(t *testing.T, in sharing) {
 	t.Helper()
 	w.exec(t, `INSERT INTO entity_shares (sharer_user_id, recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id, status)
-		VALUES ($1, 'user', $2, 'vfolder', $3, 'accepted')`, sharer, recipient, v.UUID())
+		VALUES ($1, 'user', $2, 'vfolder', $3, 'accepted')`, in.sharer, in.recipient, in.v.UUID())
 	tx, err := w.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	if err := graph.New().WidenShare(t.Context(), tx, graph.Link{Scope: recipientProject.Runtime(), Entity: v.Runtime()}, rbac.PermissionFull()); err != nil {
+	if err := graph.New().WidenShare(t.Context(), tx, graph.Link{Scope: in.recipientProject.Runtime(), Entity: in.v.Runtime()}, rbac.PermissionFull()); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {
@@ -619,7 +627,7 @@ func TestSharedPersonalVFolderShowsTheOwnerToTheRecipient(t *testing.T) {
 	// project of the owner.
 	w.grantIn(t, recipient, recipientProject.Runtime(), rbac.PermissionRead)
 
-	w.share(t, v, recipientProject, ownerID, recipientID)
+	w.share(t, sharing{v: v, recipientProject: recipientProject, sharer: ownerID, recipient: recipientID})
 
 	res, err := s.MySearch(userCtx(recipient), vfolder.SearchInput{})
 	if err != nil {
