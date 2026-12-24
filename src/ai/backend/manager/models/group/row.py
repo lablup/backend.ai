@@ -34,6 +34,7 @@ from ai.backend.common import msgpack
 from ai.backend.common.types import ResourceSlot, VFolderHostPermissionMap
 from ai.backend.logging import BraceStyleAdapter
 from ai.backend.manager.data.group.types import GroupData, ProjectType
+from ai.backend.manager.data.permission import types as permission_types
 from ai.backend.manager.defs import RESERVED_DOTFILES
 from ai.backend.manager.errors.common import ObjectNotFound
 from ai.backend.manager.models.association_container_registries_groups import (
@@ -61,11 +62,15 @@ from ai.backend.manager.models.rbac import (
 )
 from ai.backend.manager.models.rbac.context import ClientContext
 from ai.backend.manager.models.rbac.permission_defs import ProjectPermission
+from ai.backend.manager.models.rbac_models.association_scopes_entities import (
+    AssociationScopesEntitiesRow,
+)
 from ai.backend.manager.models.types import (
     QueryCondition,
     QueryOption,
     load_related_field,
 )
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine, execute_with_txn_retry
 
 if TYPE_CHECKING:
@@ -664,6 +669,21 @@ class ProjectPermissionContextBuilder(
         scope: DomainScope,
     ) -> ProjectPermissionContext:
         permissions = await self.calculate_permission(ctx, scope)
+        if ctx.user_role == UserRole.USER:
+            if not permissions:
+                return ProjectPermissionContext()
+            # A user reads only the projects in the domain they are a member of,
+            # as the legacy `groups` query does.
+            member_project_stmt = sa.select(GroupRow.id).where(
+                GroupRow.domain_name == scope.domain_name,
+                self._is_project_member(ctx.user_id),
+            )
+            member_project_ids = await self.db_session.scalars(member_project_stmt)
+            return ProjectPermissionContext(
+                object_id_to_additional_permission_map=dict.fromkeys(
+                    member_project_ids, permissions
+                )
+            )
         return ProjectPermissionContext(
             domain_name_to_permission_map={scope.domain_name: permissions}
         )
@@ -684,11 +704,37 @@ class ProjectPermissionContextBuilder(
         return ProjectPermissionContext()
 
     async def build_ctx_in_container_registry_scope(
-        self, _ctx: ClientContext, scope: ContainerRegistryScope
+        self, ctx: ClientContext, scope: ContainerRegistryScope
     ) -> ProjectPermissionContext:
         permissions = MEMBER_PERMISSIONS
+        if ctx.user_role in (UserRole.SUPERADMIN, UserRole.MONITOR):
+            return ProjectPermissionContext(
+                registry_id_to_additional_permission_map={scope.registry_id: permissions}
+            )
+        # Others read only the registry's projects in their own domain,
+        # and a user only the ones they are a member of.
+        linked_project_stmt = sa.select(GroupRow.id).where(
+            GroupRow.domain_name == ctx.domain_name,
+            sa.exists().where(
+                AssociationContainerRegistriesGroupsRow.group_id == GroupRow.id,
+                AssociationContainerRegistriesGroupsRow.registry_id == scope.registry_id,
+            ),
+        )
+        if ctx.user_role == UserRole.USER:
+            linked_project_stmt = linked_project_stmt.where(self._is_project_member(ctx.user_id))
+        linked_project_ids = await self.db_session.scalars(linked_project_stmt)
         return ProjectPermissionContext(
-            registry_id_to_additional_permission_map={scope.registry_id: permissions}
+            object_id_to_additional_permission_map=dict.fromkeys(linked_project_ids, permissions)
+        )
+
+    @staticmethod
+    def _is_project_member(user_id: uuid.UUID) -> sa.Exists:
+        """Whether the user is a member of the project, read from the scope-entity associations."""
+        return sa.exists().where(
+            AssociationScopesEntitiesRow.scope_type == permission_types.ScopeType.PROJECT,
+            AssociationScopesEntitiesRow.scope_id == sa.cast(GroupRow.id, sa.String),
+            AssociationScopesEntitiesRow.entity_type == permission_types.EntityType.USER,
+            AssociationScopesEntitiesRow.entity_id == str(user_id),
         )
 
     @override
