@@ -88,13 +88,23 @@ def pin_vfolder_subpath(target: VFolderSubpath, pin_root: Path) -> Path:
         try:
             subprocess.run(cmd, check=True, capture_output=True)
         except subprocess.CalledProcessError as e:
-            pin_path.rmdir()
+            try:
+                pin_path.rmdir()
+            except OSError as rmdir_error:
+                log.warning(
+                    "vfolder pin removal failed", pin_path=str(pin_path), error=str(rmdir_error)
+                )
             raise VFolderMountPinError(
                 f"Cannot pin the subpath {target.subpath} under {target.base_path}: "
                 f"{e.stderr.decode(errors='replace').strip()}"
             ) from e
         except OSError as e:
-            pin_path.rmdir()
+            try:
+                pin_path.rmdir()
+            except OSError as rmdir_error:
+                log.warning(
+                    "vfolder pin removal failed", pin_path=str(pin_path), error=str(rmdir_error)
+                )
             raise VFolderMountPinError(
                 f"Cannot pin the subpath {target.subpath} under {target.base_path}: {e}"
             ) from e
