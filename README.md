@@ -85,6 +85,7 @@ cd backend.ai
 
 The script:
 - Checks required dependencies (Docker, Python and others)
+- Downloads the Git LFS files with `git lfs pull --exclude=""`, because `.lfsconfig` excludes them from `git clone` and `git pull`
 - Sets up the Python virtual environment with Pants
 - Starts halfstack infrastructure (PostgreSQL, Valkey, etcd, Apollo Router). Only required services start by default; observability and object storage are opt-in through Compose profiles (`--profile observability`, `--profile storage`)
 - Initializes database schemas

@@ -46,7 +46,7 @@ jobs:
     - name: Fetch remote tags
       run: git fetch origin 'refs/tags/*:refs/tags/*' -f
     - name: Git LFS Pull
-      run: git lfs pull
+      run: git lfs pull --exclude=""
     - name: Extract Python version from pants.toml
       run: |
         PYTHON_VERSION=$(awk -F'["]' '/CPython==/ {print $2; exit}' pants.toml | sed 's/CPython==//')
@@ -105,7 +105,7 @@ jobs:
     - name: Fetch remote tags
       run: git fetch origin 'refs/tags/*:refs/tags/*' -f
     - name: Git LFS Pull
-      run: git lfs pull
+      run: git lfs pull --exclude=""
     - name: Extract Python version from pants.toml
       run: |
         PYTHON_VERSION=$(awk -F'["]' '/CPython==/ {print $2; exit}' pants.toml | sed 's/CPython==//')
