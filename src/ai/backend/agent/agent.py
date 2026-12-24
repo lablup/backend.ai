@@ -570,19 +570,25 @@ class AbstractKernelCreationContext[KernelObjectType: AbstractKernel](aobject):
         arch = get_arch_name()
         return arch, matched_distro, matched_libc_style, krunner_volume, krunner_pyver
 
-    async def _resolve_vfolder_mount_source(self, vfolder: VFolderMount) -> Path:
+    def _vfolder_subpath_target(self, vfolder: VFolderMount) -> VFolderSubpath | None:
+        """Split the host path into the vfolder base and the subpath, or None for a whole folder."""
         host_path = Path(vfolder.host_path)
         subpath_parts = vfolder.vfsubpath.parts
         if not subpath_parts:
-            return host_path
+            return None
         if host_path.parts[-len(subpath_parts) :] != subpath_parts:
             raise InvalidVFolderMountSourceError(
                 f"The host path {host_path} does not end with the subpath {vfolder.vfsubpath}"
             )
-        target = VFolderSubpath(
+        return VFolderSubpath(
             base_path=Path(*host_path.parts[: -len(subpath_parts)]),
             subpath=vfolder.vfsubpath,
         )
+
+    async def _resolve_vfolder_mount_source(self, vfolder: VFolderMount) -> Path:
+        target = self._vfolder_subpath_target(vfolder)
+        if target is None:
+            return Path(vfolder.host_path)
         return await run_in_executor_with_context(None, resolve_vfolder_subpath, target)
 
     async def mount_vfolders(
