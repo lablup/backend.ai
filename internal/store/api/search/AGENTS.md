@@ -48,7 +48,7 @@
 | `SettingsContains` | Query keys (`domain/entityext/AGENTS.md`, "Query keys") |
 
 - Do not use `Match` on an enum column: the list operators and `lower` fail on an enum. Build an enum filter from `Eq` and `NotOrNull`.
-- An empty `in` matches no row and an empty `notIn` matches every row.
+- An empty `in` matches no row. An empty `notIn` matches every row for `Match` and `Int`; for `ArrayAny` it matches a row with at least one element.
 - `iIn`, `iNotIn` and the other `i` operators scan the table unless the column has a `lower(column)` expression index; `in` uses an index on the column.
 - A not operator with a value (`notEquals`, `notIn`, `notContains`, ...) leaves the NULL rows out. Use the `Nullable` form for a nullable column; its not operators match the NULL rows too.
 - `notEquals` or `notIn` of a `Nullable` form set with a positive operator (`after` or `before` of `TimeNullable`) matches no NULL row.

@@ -7,7 +7,7 @@
 -- the states with, one row per Storage Proxy and version. The key is stored in the encrypted form of
 -- `domain/secret` under a key encryption key that only the config of the worker has. The API server never
 -- reads this table: no role but the owner has a privilege on it, and the operator grants SELECT and INSERT
--- to the DB role of the worker only (migrations/AGENTS.md).
+-- to the DB role of the worker only (migrations/docs/upgrade.md).
 CREATE TABLE public.storage_proxy_worker_keys (
     storage_proxy_id uuid NOT NULL,
     version integer NOT NULL,

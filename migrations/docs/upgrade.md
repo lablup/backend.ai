@@ -45,6 +45,7 @@ The list is not complete. A migration that stops names what it found.
 | `0036` | A scheduler or an agent selector that is not registered | |
 | `0036`, `0039` | A fair share weight of 0 or less | |
 | `0038` | A preset slot of null | |
+| `0042` | A project that has `dotfiles` and no `auto_generated_files` row | Create its auto generated files, or clear its `dotfiles` |
 | `0042` to `0046` | A value the conversion cannot map | |
 | `0047` to `0051` | Rows the file cannot convert (the count and up to 20 ids) | |
 | `0079` | A ready admin user whose domain has no ready `domain_admin` role and cannot get one | See below |
@@ -74,10 +75,11 @@ For `0079`, do one of these and run it again:
 | `0038` | A preset of a deleted resource group goes with its node, edges, labels, shares and the roles scoped to it |
 | `0039` | The decayed usage of a slot that `resource_slot_types` does not have is dropped from a fair share |
 | `0041` | The rows of an old policy that became no policy are dropped. A label of one key on one policy keeps the keypair policy value |
-| `0042` | `dotfiles`, `association_groups_users` and `users.status_info` are dropped |
+| `0042` | `projects.dotfiles`, `association_groups_users` and `users.status_info` are dropped. Auto generated files and the permission graph hold the first two; a membership the graph does not have is lost (`NOTICE`) |
 | `0044` | The login sessions of main are deleted |
 | `0045`, `0046` | A fragment with no owner scope, a label with no entity node and a notification rule with no channel are deleted |
 | `0046` | `audit_logs.lookup_kind`, `lookup_key` and `error_logs.is_read` are dropped, and a `triggered_by` that is not a UUID becomes NULL |
 | `0047` to `0051` | A row the spec drops goes with its node, the roles scoped to it, its shares and its labels (`NOTICE`) |
 | `0053` | A filter label `agent_id` of an idle checker becomes `backendai_agent_id`, with the id of the agent as its value |
 | `0069` | The old `login_failures` rows are deleted. `failed_rejected_by_hook` in `login_history` becomes `failed_rejected_by_policy` |
+| `0079` | Every `admin` user becomes `user`. Only a `ready` one gets the `domain_admin` role of its domain |

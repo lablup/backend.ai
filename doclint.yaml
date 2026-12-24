@@ -28,6 +28,12 @@ bep:
     skipped_line_prefixes: ["Rejected:", "기각한 대안:"]
     abbreviations: [e.g, i.e, etc, vs, cf]
 
+# Guide documents: the length of a line and of a file, in characters.
+guides:
+  paths: ['(^|/)AGENTS\.md$', '^\.claude/skills/.*\.md$']
+  max_line_chars: 300
+  max_file_chars: 20000
+
 knowledge:
   file_name: KNOWLEDGE.md
   skipped_directory_prefixes: ["."]

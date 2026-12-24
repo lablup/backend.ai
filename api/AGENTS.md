@@ -12,9 +12,9 @@ Read `api/graphql/AGENTS.md` before you write a GraphQL resolver or a DataLoader
 | `api/storageproxy/<tag>.yaml` | OpenAPI source of the Storage Proxy api (BEP-1100), apart from the Manager: `merge` and `check` do not read it |
 | `api/schema.graphql`, `api/openapi.yaml` | Merged files generated from the new sources. Do not edit them |
 | `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | Snapshots, the baseline of `apischema compat`. Do not edit them |
-| `api/legacy/graphql/v2/`, `api/legacy/rest/v2/` | What no new entity replaces: `common.graphqls` and `service_catalog.graphqls`, `{root,export,secrets,service-catalogs}.yaml` |
+| `api/legacy/graphql/v2/`, `api/legacy/rest/v2/` | What no new entity replaces: `common.graphqls`, `service_catalog.graphqls`, the node federation stubs (`*_node.graphqls`), `{root,export,secrets,service-catalogs}.yaml` |
 
-- `api/legacy/appproxy/` and `api/legacy/graphql/{schema,supergraph,v2-public-schema}.graphql` are not split.
+- `api/legacy/appproxy/` and `api/legacy/graphql/{schema,supergraph,v2-public-schema}.graphql` are kept whole, outside the `v2/` files.
 - The `/v2/export/*/csv` paths of `export.yaml` are replaced by `POST /v2/<tag>/export`, `/scoped/export` and `/my/export` of `sessions`, `users`, `projects` and `audit-logs`.
 
 ## Commands
@@ -149,6 +149,7 @@ A schema change runs `apischema compat` and `scripts/check-webui-relay.sh`. Neit
 - The cursor search follows `proposals/BEP-1086/operations.md`: `admin<X>Connection` and `scoped<X>Connection` with `first`, `after`; REST `POST /v2/<tag>/search/cursor` and `/scoped/search/cursor` with `limit`, `after`. REST references the shared `PageInfo` schema by `$ref`.
 - The aggregate of an entity is GraphQL `admin<X>Aggregate(filter, groupBy, orderBy, limit)` and REST `POST /v2/<tag>/aggregate`, shaped by `proposals/BEP-1086/aggregate.md` with the shared types of `common.graphqls`.
 - `groupBy` is an input with one field per group field, in the names of the filter. `orderBy` is a list of `@oneOf` inputs (a key field, `count`, or a metric of a value field).
+- A boolean key takes `BooleanGroup` (`includeNull`) and its filter is `Boolean`.
 - A group is `{ key, count }` and `total` is `{ count }`; add a value field (`AggregateDecimal`, ...) only when the spec of the entity names it. The filter is that of the search.
 - `includeNull` defaults to `true`; `false` leaves the null group out and the total still counts it. `includeEmpty` `true` is rejected.
 - A REST key leaves out a key not grouped by and writes a NULL value as null (`patch.Value`, `x-omitzero`). When no row has a value, `AggregateDecimal` numbers are null in GraphQL and absent in REST, and REST `AggregateDateTime` leaves out `min` and `max`.
