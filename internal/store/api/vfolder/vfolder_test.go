@@ -580,6 +580,25 @@ func isType(v vfolder.VFolder, k project.Kind) bool {
 	return v.OwnerProjectType != nil && *v.OwnerProjectType == string(k)
 }
 
+// share writes an accepted share of the vfolder with the recipient and its edge of the
+// permission graph, as the entity share store writes them on Accept.
+func (w world) share(t *testing.T, v entity.VFolderID, recipientProject entity.ProjectID, sharer, recipient uuid.UUID) {
+	t.Helper()
+	w.exec(t, `INSERT INTO entity_shares (sharer_user_id, recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id, status)
+		VALUES ($1, 'user', $2, 'vfolder', $3, 'accepted')`, sharer, recipient, v.UUID())
+	tx, err := w.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().WidenShare(t.Context(), tx, graph.Link{Scope: recipientProject.Runtime(), Entity: v.Runtime()}, rbac.PermissionFull()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSharedPersonalVFolderShowsTheOwnerToTheRecipient(t *testing.T) {
 	pool := dbtest.New(t)
 	w := newWorld(t, pool)
@@ -600,21 +619,7 @@ func TestSharedPersonalVFolderShowsTheOwnerToTheRecipient(t *testing.T) {
 	// project of the owner.
 	w.grantIn(t, recipient, recipientProject.Runtime(), rbac.PermissionRead)
 
-	// The accepted share of the vfolder with the recipient and its edge of the permission graph,
-	// as the entity share store writes them on Accept.
-	w.exec(t, `INSERT INTO entity_shares (sharer_user_id, recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id, status)
-		VALUES ($1, 'user', $2, 'vfolder', $3, 'accepted')`, ownerID, recipientID, v.UUID())
-	tx, err := pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(t.Context()) }()
-	if err := graph.New().WidenShare(t.Context(), tx, graph.Link{Scope: recipientProject.Runtime(), Entity: v.Runtime()}, rbac.PermissionFull()); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	w.share(t, v, recipientProject, ownerID, recipientID)
 
 	res, err := s.MySearch(userCtx(recipient), vfolder.SearchInput{})
 	if err != nil {
