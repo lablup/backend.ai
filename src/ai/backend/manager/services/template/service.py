@@ -4,6 +4,8 @@ import logging
 import uuid
 from typing import Any, Final
 
+from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.json import load_json
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.session_template.types import (
@@ -11,8 +13,17 @@ from ai.backend.manager.data.session_template.types import (
     TaskTemplate,
     TemplateType,
 )
-from ai.backend.manager.errors.resource import DBOperationFailed, SessionTemplateNotFound
+from ai.backend.manager.errors.common import GenericForbidden
+from ai.backend.manager.errors.resource import (
+    DBOperationFailed,
+    InvalidSessionTemplateOwner,
+    ProjectNotFound,
+    SessionTemplateNotFound,
+)
+from ai.backend.manager.errors.user import UserNotFound
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.repositories.template.repository import TemplateRepository
+from ai.backend.manager.utils import check_if_requester_is_eligible_to_act_as_target_user
 
 from .actions.create_cluster_template import (
     CreateClusterTemplateAction,
@@ -71,6 +82,54 @@ class TemplateService:
 
     # --- Task template operations ---
 
+    async def _check_template_owners(
+        self,
+        action: CreateTaskTemplateAction | UpdateTaskTemplateAction,
+        default_user_id: UserID,
+        default_project_id: ProjectID,
+    ) -> None:
+        """Check each distinct owner the items name, before anything is written."""
+        named_owners = {
+            (item.user_uuid or default_user_id, item.group_id or default_project_id)
+            for item in action.items
+            if item.user_uuid is not None or item.group_id is not None
+        }
+        for user_id, project_id in named_owners:
+            owner = await self._repository.get_template_owner(user_id, project_id)
+            if owner is None:
+                raise UserNotFound(str(user_id))
+            if user_id != action.requester_uuid:
+                try:
+                    check_if_requester_is_eligible_to_act_as_target_user(
+                        action.requester_role,
+                        action.requester_domain,
+                        owner.role,
+                        owner.domain_name,
+                    )
+                except RuntimeError as e:
+                    raise GenericForbidden(str(e)) from e
+            if owner.project_domain is None:
+                raise ProjectNotFound(str(project_id))
+            if owner.project_domain != action.domain_name:
+                raise GenericForbidden("The project of a template must be in its domain.")
+            if not owner.is_domain_active:
+                raise InvalidSessionTemplateOwner(
+                    "The owner of a template must be in an active domain.",
+                    operation=action.operation_type(),
+                )
+            if owner.role == UserRole.SUPERADMIN:
+                continue
+            if owner.domain_name != action.domain_name:
+                raise InvalidSessionTemplateOwner(
+                    "The owner of a template must be in its domain.",
+                    operation=action.operation_type(),
+                )
+            if owner.role != UserRole.ADMIN and not owner.is_project_member:
+                raise InvalidSessionTemplateOwner(
+                    "The owner of a template must be in its project.",
+                    operation=action.operation_type(),
+                )
+
     async def create_task_template(
         self, action: CreateTaskTemplateAction
     ) -> CreateTaskTemplateActionResult:
@@ -85,6 +144,7 @@ class TemplateService:
             requesting_project_id=action.requesting_project,
             owner_access_key=action.owner_access_key,
         )
+        await self._check_template_owners(action, UserID(default_user_uuid), default_group_id)
 
         items: list[dict[str, Any]] = []
         for item_input in action.items:
@@ -165,6 +225,7 @@ class TemplateService:
             requesting_project_id=action.requesting_project,
             owner_access_key=action.owner_access_key,
         )
+        await self._check_template_owners(action, UserID(default_user_uuid), default_group_id)
 
         for item_input in action.items:
             template_data = TaskTemplate.check(item_input.template)

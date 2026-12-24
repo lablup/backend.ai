@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 
 import pytest
 import sqlalchemy as sa
@@ -15,9 +16,9 @@ from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateEntityType
-from ai.backend.common.data.entity.user import UserEntityType
+from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.common.types import DefaultForUnspecified, ResourceSlot, VFolderHostPermissionMap
-from ai.backend.manager.data.session_template.types import TemplateType
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
@@ -1078,3 +1079,44 @@ class TestTemplateRepository:
                 requesting_domain=test_domain.domain_name,
                 requesting_project_id=ProjectID(uuid.uuid4()),
             )
+
+    # =========================================================================
+    # get_template_owner Tests
+    # =========================================================================
+
+    async def test_get_template_owner(
+        self,
+        template_repository: TemplateRepository,
+        test_domain: DomainFixtureData,
+        test_user: uuid.UUID,
+        test_group: tuple[uuid.UUID, str],
+        test_user_in_group: None,
+        other_group: uuid.UUID,
+    ) -> None:
+        user_id = UserID(test_user)
+        member = await template_repository.get_template_owner(user_id, ProjectID(test_group[0]))
+        outsider = await template_repository.get_template_owner(user_id, ProjectID(other_group))
+        unknown_project = await template_repository.get_template_owner(
+            user_id, ProjectID(uuid.uuid4())
+        )
+
+        assert member == SessionTemplateOwnerData(
+            role=UserRole.USER,
+            domain_name=test_domain.domain_name,
+            is_domain_active=True,
+            project_domain=test_domain.domain_name,
+            is_project_member=True,
+        )
+        assert outsider == replace(member, is_project_member=False)
+        assert unknown_project == replace(member, project_domain=None, is_project_member=False)
+
+    async def test_get_template_owner_unknown_user(
+        self,
+        template_repository: TemplateRepository,
+        test_group: tuple[uuid.UUID, str],
+    ) -> None:
+        owner = await template_repository.get_template_owner(
+            UserID(uuid.uuid4()), ProjectID(test_group[0])
+        )
+
+        assert owner is None
