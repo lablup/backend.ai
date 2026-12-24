@@ -44,7 +44,7 @@ _CONTAINER_ID_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 
 class CgroupController(enum.StrEnum):
-    """A cgroup resource controller, as named in /proc/cgroups and /proc/mounts."""
+    """A cgroup resource controller, as named in /proc/<pid>/cgroup and /proc/mounts."""
 
     CPUACCT = "cpuacct"
     CPUSET = "cpuset"
@@ -96,26 +96,22 @@ def get_cgroup_mount_point(version: str, controller: CgroupController) -> Path:
     raise CgroupResolutionFailed("could not find the cgroup mount point")
 
 
-def get_cgroup_controller_id(controller: CgroupController) -> str:
-    # example data
-    # cpu <tab> 1 <tab> ...
-    # cpuacct <tab> 1 <tab> ...
-    for line in Path("/proc/cgroups").read_text().splitlines():
-        name, id, _ = line.split("\t", 2)
-        if name == controller.value:
-            return id
-    raise CgroupResolutionFailed(f"could not find the cgroup controller {controller}")
-
-
 def get_cgroup_of_pid(controller: CgroupController, pid: PID) -> str:
-    # example data
-    # 1:cpu,cpuacct:/<cgroup>
-    controller_id = get_cgroup_controller_id(controller)
+    # cgroup v1: 4:cpu,cpuacct:/<cgroup>
+    # cgroup v2: 0::/<cgroup>
+    # hybrid: v1 and v2 lines together; the line that names the controller takes precedence
+    unified_cgroup: str | None = None
     for line in Path(f"/proc/{pid}/cgroup").read_text().splitlines():
-        id, _name, cgroup = line.split(":", 2)
-        if id == controller_id:
+        hierarchy_id, controllers, cgroup = line.split(":", 2)
+        if controller.value in controllers.split(","):
             return cgroup.removeprefix("/")
-    raise CgroupResolutionFailed(f"could not find the cgroup of PID {pid}")
+        if hierarchy_id == "0":
+            unified_cgroup = cgroup.removeprefix("/")
+    # Do not look the controller up in /proc/cgroups: it describes cgroup v1 only, and
+    # Linux 6.12+ omits the controllers built without v1 support from it.
+    if unified_cgroup is None:
+        raise CgroupResolutionFailed(f"could not find the {controller} cgroup of PID {pid}")
+    return unified_cgroup
 
 
 def get_container_id_of_cgroup(cgroup: str) -> str | None:
