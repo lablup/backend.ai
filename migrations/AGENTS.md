@@ -2,11 +2,14 @@
 
 Read [docs/upgrade.md](docs/upgrade.md) before you upgrade a database, and when a migration needs stopped processes or table grants, stops on data or loses data.
 
+Update `docs/upgrade.md` in the same change when you add a migration that needs stopped processes, stops on data or cannot be undone.
+
 ## Files and the order they apply
 
 - A migration is a `*.sql` file in this directory, named `NNNN_name.sql` (a four-digit number, an underscore, a name). The number is the goose version.
 - Add the next change as the next number. Do not reuse or renumber a number.
 - Do not edit `0001_initial_schema.sql`. Add a schema change as a new file.
+- The goose markers of `0001_initial_schema.sql` are the only addition to the statements of the dump.
 - Every file starts its Up section with `-- +goose Up`. Do not write a Down section.
 - goose splits a file into statements at a line-ending `;`.
 - Wrap a statement that holds a `;` inside its body (a function with `$$`) in `-- +goose StatementBegin` and `-- +goose StatementEnd`.
@@ -90,3 +93,4 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 
 - The SQL rules (no `SELECT *`, no `INSERT` without a column list, no `COPY`) and the ban on an alembic migration on main are in the root `AGENTS.md`.
 - A first-install database and a database upgraded with alembic differ in column order in some tables.
+  - Basis: a schema comparison on 2026-11-26. It did not compare column types, nullability or defaults; the constraint and index differences `0012` aligns were found by reading the alembic revisions.

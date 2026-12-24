@@ -10,7 +10,7 @@
 //	go run ./tools/apischema merge [--root <dir>]
 //	go run ./tools/apischema bundle --tag <tag> --out <file> [--src <dir>] [--root <dir>]
 //
-// The rules and the file layout are in api/AGENTS.md.
+// The rules are in tools/apischema/AGENTS.md and the file layout in api/AGENTS.md.
 package main
 
 import (

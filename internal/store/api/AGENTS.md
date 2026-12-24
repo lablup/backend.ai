@@ -14,6 +14,7 @@
 - The action name of an operation is `rbac.Operation.ActionName` (`internal/domain/rbac/AGENTS.md`).
 - An entity store method of a standard operation (Get, BulkGet, Update, SoftDelete, Restore, Purge, their partial bulk forms, GlobalSearch, GlobalExport) calls `standard` with the row interfaces of the entity, in one line where no step is needed around the call.
 - The `bai` analyzer `standardop` fails a `*Store` method named as a standard operation that calls no `standard` function of it, or also its own `pipeline` operation. Others are in `standardExceptions` (`tools/lint/rules/standardop_exceptions.go`) with the reason; an unneeded entry fails too.
+- `standardop` also fails a method that calls another standard operation of the store, a standard operation that comes from a type of another package, and an entity store package with no exported `*Store` type.
 - Any other method passes one type that implements a `pipeline` interface to the matching `pipeline` function. It does not call `Gate` or `audit.Recorder`, and passes no function value.
 
 | `pipeline` interface | Function |
@@ -26,7 +27,7 @@
 | `StreamReader` (the CSV export) | `ReadStream` |
 | `SignedInReader`, `SignedInBulkReader` (reads of a catalog with no permission) | `ReadSignedIn`, `ReadSignedInBulk` |
 
-- One exception, for a relation filter of a scoped search, or of a search decided by the READ of one parent that reads with `searcher.Global` (`SearchUsable`), that reads rows the parent does not own (the sessions of a resource group).
+- Exception to the `Gate` rule above: a relation filter of a scoped search, or of a search decided by the READ of one parent that reads with `searcher.Global` (`SearchUsable`), that reads rows the parent does not own (the sessions of a resource group).
 - When the filter uses that relation, the body collects the ids of the related rows, decides the readable ones with `Gate.Unrestricted` and `Gate.Bulk`, and puts them in `Link.Where`; a row that is not readable is treated as absent.
 
 ## standard

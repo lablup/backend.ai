@@ -13,7 +13,7 @@
 - A `Failure` is an attempt that did not move the row (`from_state` equal to `to_state`, the state in `State`), written with `result` `failure`, `phase`, `error_code`, `message` and `attempts` 1.
 - A failure merges when the last row of the target that is a state change (`from_state` and `to_state` differ, a NULL `from_state` included) or has its phase is a failure with the same phase, state and error code (the merge of BEP-1095). A merge raises `attempts` and replaces the message.
 - So a failure or a completion row of another phase in between does not break the merge and the attempts grow for each phase. A completion row ends the count of its phase only.
-- `Record` locks the last such row of each target (`FOR UPDATE`, in the order of the target ids).
+- For the failures, `Record` locks the row each one is compared with (the last state change or row of its phase), `FOR UPDATE` in the order of the target ids.
 - The arrays are zipped with `unnest` in the select list, since sqlc does not take a multi-argument `unnest`.
 - The caller records only a change that happened: a request that finds the entity in the asked state has no row.
 - `transition_history` is partitioned by month on `created_at`. The migration creates the partitions of 2026-01 to 2028-12; a row outside them is rejected.

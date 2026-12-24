@@ -13,7 +13,7 @@
 |---|---|
 | `main.go` | Registers `bai` and runs the golangci-lint commands |
 | `bai/` | The plugin: returns `rules.All()` |
-| `rules/` | One file per analyzer, with its constructor and the data of the rule |
+| `rules/` | One file per analyzer, with its constructor and the data of the rule. A large exception list goes in `<name>_exceptions.go` |
 | `rules/rules_test.go` | `analysistest` cases of the analyzers |
 | `lint_test.go` | Runs the real command with `.golangci.yml` on a fixture module: the rules set in `.golangci.yml` |
 

@@ -39,7 +39,7 @@ A test file is outside them, except in `store/api/{pipeline,search,standard}`, w
 ### domain
 
 - A rule reads in the store, computes in a domain function and writes in the store.
-- What a shared package of `domain` holds is in its `doc.go`.
+- What a shared package of `domain` holds is in its package comment.
 - `domain/worker` holds the values the reconcile layer and the worker stores exchange (`Lease`, `Notification`, `Failure`) and the values an entity declares (`Row`, `Transition`).
 - `domain/worker` imports only `domain/entity` and the standard library, and `domain/lifecycle` declares the purge transitions with it.
 
@@ -50,6 +50,7 @@ A test file is outside them, except in `store/api/{pipeline,search,standard}`, w
 ### Plugins
 
 - The contract and the rules of each login method plugin are in the `doc.go` of its `authplugin` package. `authplugintest` holds the fake plugins and the contract tests every plugin runs.
+- The `Provider` of the `ldap`, `webhook`, `oidc` and `oauth2` kinds is declared in its plugin package; `manager/app` and `worker/app` both register it.
 - The auth plugins are outside the server core (depguard `authplugin`).
 - `datasourceplugin` is checked by depguard `datasourceplugin`; its contract is in `datasourceplugin/doc.go`.
 
@@ -101,7 +102,7 @@ Read the `AGENTS.md` of a package before you work in it.
 
 - Read every setting into `Options`, check it in `Options.Complete`, and pass the completed value down as an argument. A layer package takes only its own `Options` or `Config`.
 - Construction: shared dependencies (the pool, `rbacstore.Gate`, `audit.Recorder`, `graph.Writer`) are built once in `app` or `assembly` and injected through a `Deps` struct.
-- A store builds its own objects (sqlc `Queries`, a searcher, a `search.Spec`) in its constructor. No method constructs an object.
+  - A store builds its own objects (sqlc `Queries`, a searcher, a `search.Spec`) in its constructor. No method constructs an object.
 - Use no DI library, no `init()` registration and no global service. `go tool lint run` enforces the last two.
 - A new layer package gets a `doc.go` with its contract. Do not change a `depguard` rule to make an import pass; move the type or the code.
 - A test of a package with a database uses `dbtest.New`, or `dbtest.ReadOnly` for a check that writes nothing and reads query plans, and is skipped under `-short`.

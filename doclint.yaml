@@ -8,6 +8,12 @@ agents:
   path: '(^|/)AGENTS\.md$'
   max_lines: 200
 
+# Guide documents: the length of a line and of a file, in characters.
+guides:
+  paths: ['(^|/)AGENTS\.md$', '^\.claude/skills/.*\.md$']
+  max_line_chars: 300
+  max_file_chars: 20000
+
 # BEP documents. The first group of the pattern is the BEP number.
 bep:
   path: '^proposals/BEP-(\d{4})(-[^/]+|/[^/]*)\.md$'
