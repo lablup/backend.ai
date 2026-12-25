@@ -18,6 +18,10 @@ from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.model_deployment.types import ActivenessStatus as CommonActivenessStatus
 from ai.backend.common.data.model_deployment.types import LivenessStatus as CommonLivenessStatus
 from ai.backend.common.data.model_deployment.types import ReadinessStatus as CommonReadinessStatus
+from ai.backend.common.data.model_deployment.types import (
+    ReplicaFailureFixableBy as CommonReplicaFailureFixableBy,
+)
+from ai.backend.common.data.model_deployment.types import RouteSubStatus as CommonRouteSubStatus
 from ai.backend.common.dto.manager.v2.deployment.request import (
     ReplicaFilter as ReplicaFilterDTO,
 )
@@ -34,14 +38,27 @@ from ai.backend.common.dto.manager.v2.deployment.request import (
     ReplicaTrafficStatusFilter as ReplicaTrafficStatusFilterDTO,
 )
 from ai.backend.common.dto.manager.v2.deployment.response import (
+    ReplicaFailureHintInfo as ReplicaFailureHintInfoDTO,
+)
+from ai.backend.common.dto.manager.v2.deployment.response import (
+    ReplicaFailureInfo as ReplicaFailureInfoDTO,
+)
+from ai.backend.common.dto.manager.v2.deployment.response import (
+    ReplicaMissingResourceInfo as ReplicaMissingResourceInfoDTO,
+)
+from ai.backend.common.dto.manager.v2.deployment.response import (
     ReplicaNode as ReplicaNodeDTO,
 )
 from ai.backend.common.dto.manager.v2.deployment.response import (
     ReplicaStatusChangedPayload as ReplicaStatusChangedPayloadDTO,
 )
+from ai.backend.common.dto.manager.v2.deployment.response import (
+    ReplicaWaitInfo as ReplicaWaitInfoDTO,
+)
 from ai.backend.common.dto.manager.v2.deployment.types import (
     ReplicaOrderField,
 )
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     OrderDirection,
@@ -131,6 +148,96 @@ ReplicaHealthStatusGQL: type[RouteHealthStatus] = gql_enum(
     RouteHealthStatus,
     name="ReplicaHealthStatus",
 )
+
+ReplicaSubStatus: type[CommonRouteSubStatus] = gql_enum(
+    BackendAIGQLMeta(
+        added_version=NEXT_RELEASE_VERSION,
+        description=(
+            "Progress of a replica within its status. PENDING, STARTING and WARMING_UP belong "
+            "to PROVISIONING; DRAINING and COOLING_DOWN belong to TERMINATING."
+        ),
+    ),
+    CommonRouteSubStatus,
+    name="ReplicaSubStatus",
+)
+
+ReplicaFailureFixableBy: type[CommonReplicaFailureFixableBy] = gql_enum(
+    BackendAIGQLMeta(
+        added_version=NEXT_RELEASE_VERSION,
+        description="Who can fix the cause of a replica failure.",
+    ),
+    CommonReplicaFailureFixableBy,
+    name="ReplicaFailureFixableBy",
+)
+
+
+# ========== Failure and Wait ==========
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version=NEXT_RELEASE_VERSION,
+        description="One value that explains a replica failure, such as a limit and the measured value.",
+    ),
+    model=ReplicaFailureHintInfoDTO,
+    name="ReplicaFailureHint",
+)
+class ReplicaFailureHint:
+    name: str = gql_field(description="Name of the value.")
+    value: str = gql_field(description="The value as text.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version=NEXT_RELEASE_VERSION,
+        description="Why a replica failed.",
+    ),
+    model=ReplicaFailureInfoDTO,
+    name="ReplicaFailure",
+)
+class ReplicaFailure:
+    code: str | None = gql_field(
+        description="Failure code. Null when the failure is not classified."
+    )
+    fixable_by: ReplicaFailureFixableBy | None = gql_field(
+        description="Who can fix the cause. Null when the failure is not classified."
+    )
+    phase: str = gql_field(description="The route lifecycle phase in which the replica failed.")
+    message: str = gql_field(description="What failed.")
+    hints: list[ReplicaFailureHint] = gql_field(description="Values that explain the failure.")
+    log_tail: str | None = gql_field(
+        description="The last lines of the replica container log, masked. Null when not kept."
+    )
+    occurred_at: datetime = gql_field(description="When the failure was recorded.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version=NEXT_RELEASE_VERSION,
+        description="A resource slot with too little capacity to place the replica.",
+    ),
+    model=ReplicaMissingResourceInfoDTO,
+    name="ReplicaMissingResource",
+)
+class ReplicaMissingResource:
+    slot_name: str = gql_field(description="Resource slot name.")
+    requested: str = gql_field(description="Amount the replica requests.")
+    available: str | None = gql_field(description="Largest amount available. Null when unknown.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version=NEXT_RELEASE_VERSION,
+        description="Why a provisioning replica is waiting to be placed.",
+    ),
+    model=ReplicaWaitInfoDTO,
+    name="ReplicaWait",
+)
+class ReplicaWait:
+    reason: str = gql_field(description="Why the replica is waiting.")
+    missing_resources: list[ReplicaMissingResource] = gql_field(
+        description="Resource slots with too little capacity."
+    )
 
 
 # ========== Status Filters ==========
@@ -288,6 +395,33 @@ class ModelReplica(PydanticNodeMixin[ReplicaNodeDTO]):
         )
     )
     created_at: datetime = gql_field(description="Timestamp when the replica was created.")
+    sub_status: ReplicaSubStatus | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version=NEXT_RELEASE_VERSION,
+            description="Progress of the replica within its status.",
+        )
+    )
+    last_transition_at: datetime | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version=NEXT_RELEASE_VERSION,
+            description=(
+                "When the replica entered its current status and sub-status. "
+                "The creation time until its first transition."
+            ),
+        )
+    )
+    failure: ReplicaFailure | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version=NEXT_RELEASE_VERSION,
+            description="Why the replica failed. Null unless the replica stopped on a failure.",
+        )
+    )
+    wait: ReplicaWait | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version=NEXT_RELEASE_VERSION,
+            description="Why the provisioning replica is waiting to be placed. Null otherwise.",
+        )
+    )
 
     @gql_resolver(
         description="The session associated with the replica. Can be null if the replica is still provisioning.",

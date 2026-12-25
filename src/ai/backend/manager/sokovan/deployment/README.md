@@ -414,6 +414,19 @@ Complete cleanup (remove all non-healthy):
 
 TerminatingRouteHandler handles termination processing of routes. It blocks new requests and drains traffic by waiting for in-progress requests to complete, then it removes endpoints and cleans up related resources once all requests are completed.
 
+### Replica Failure and Wait Record
+
+A route's `error_data` holds why its replica failed or why it waits (`RouteErrorData` in
+`manager/data/deployment/route_error.py`). `ModelReplica` exposes it as `failure` and `wait`.
+
+| Key | Fields | Written by |
+|---|---|---|
+| `failure` | `code`, `fixable_by` (user, admin), `phase`, `message`, `hints`, `log_tail` (100 lines, 16 KiB), `occurred_at` | `RouteCoordinator`, when a failure transition moves the route to TERMINATING or FAILED_TO_START. `phase` is the handler name; the other fields come from `RouteExecutionError` |
+| `wait` | `reason`, `missing_resources` (`slot_name`, `requested`, `available`) | `DeploymentRepository.record_route_waits`, for a PROVISIONING route. `ModelReplica.wait` is null once the route leaves PROVISIONING |
+
+`ModelReplica.lastTransitionAt` is the latest route history row that changed the status or the
+sub-status, or the creation time before the first one.
+
 ## Complete Processing Flow
 
 ### From Deployment Creation to Service

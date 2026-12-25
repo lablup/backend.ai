@@ -1,8 +1,10 @@
 """Types for route lifecycle management."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from ai.backend.common.data.model_deployment.types import ReplicaFailureFixableBy
 from ai.backend.common.types import AgentId
 from ai.backend.manager.data.deployment.types import DeploymentInfo, RouteData
 
@@ -26,12 +28,19 @@ class RouteLifecycleType(StrEnum):
 
 @dataclass
 class RouteExecutionError:
-    """Error information for failed route operations."""
+    """Error information for failed route operations.
+
+    When the failure transition takes the route out of the active statuses, the
+    coordinator records these fields as the route's ``error_data.failure``.
+    """
 
     route_info: RouteData
     reason: str
     error_detail: str
     error_code: str | None = None
+    fixable_by: ReplicaFailureFixableBy | None = None
+    hints: Mapping[str, str] | None = None
+    log_tail: str | None = None
 
 
 @dataclass

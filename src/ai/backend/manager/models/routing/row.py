@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql as pgsql
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from ai.backend.common.config import ModelHealthCheck
 from ai.backend.common.data.entity.deployment import DeploymentID
@@ -155,6 +155,11 @@ class RoutingRow(Base):
         server_default=sa.text("now()"),
         onupdate=sa.func.now(),
     )
+
+    # When the route last changed its status or sub-status, read from the route history.
+    # Filled only where the query passes with_expression(last_transition_at_subquery());
+    # None otherwise.
+    last_transition_at: Mapped[datetime | None] = query_expression()
 
     endpoint_row: Mapped[EndpointRow] = relationship("EndpointRow", back_populates="routings")
 
