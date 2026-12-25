@@ -55,7 +55,16 @@ func newEnvironment(t *testing.T) *environmentFixture {
 		t.Fatal(err)
 	}
 	f.id = entity.NewID[entity.ExecutionEnvironmentKind](envID)
+	f.join(t, f.group)
 	return f
+}
+
+// join gives the group the environment.
+func (f *environmentFixture) join(t *testing.T, group entity.ResourceGroupID) {
+	t.Helper()
+	if _, err := f.pool.Exec(t.Context(), `UPDATE resource_groups SET execution_environment_id = $1 WHERE id = $2`, f.id.UUID(), group.UUID()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // resourceGroup inserts a resource group with its permission graph node.
@@ -161,6 +170,7 @@ func TestAChangedResourceGroupOfTheEnvironmentMovesItsAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := f.resourceGroup(t, "other", false)
+	f.join(t, other)
 	w := f.write(l)
 	w.ResourceGroup = &other
 	if _, err := f.agents.ReportFromEnvironment(t.Context(), w, f.report(now.Add(time.Second))); err != nil {
@@ -211,6 +221,7 @@ func TestAnAgentOfAnUnfinishedSessionDoesNotMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := f.resourceGroup(t, "other", false)
+	f.join(t, other)
 	w := f.write(l)
 	w.ResourceGroup = &other
 	var agentID uuid.UUID

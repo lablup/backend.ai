@@ -1230,7 +1230,7 @@ func (q *Queries) ResourceGroupUsedBySessionTemplate(ctx context.Context, db DBT
 	return exists, err
 }
 
-const updateResourceGroup = `-- name: UpdateResourceGroup :one
+const updateResourceGroup = `-- name: UpdateResourceGroup :execrows
 UPDATE resource_groups
 SET description = CASE
         WHEN $1::boolean THEN NULL
@@ -1252,9 +1252,6 @@ SET description = CASE
     allowed_session_types = COALESCE($12::varchar[], allowed_session_types),
     updated_at = now()
 WHERE id = $13
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
-    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
-    created_at, updated_at
 `
 
 type UpdateResourceGroupParams struct {
@@ -1273,26 +1270,8 @@ type UpdateResourceGroupParams struct {
 	ID                  entity.ResourceGroupID
 }
 
-type UpdateResourceGroupRow struct {
-	ID                     entity.ResourceGroupID
-	Name                   string
-	Description            pgtype.Text
-	IsActive               bool
-	IsPublic               bool
-	IsDefault              bool
-	UseHostNetwork         bool
-	NetworkDriver          pgtype.Text
-	SchedulingProfileID    entity.SchedulingProfileID
-	SessionProfileID       *entity.SessionProfileID
-	AllowedSessionTypes    []string
-	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
-	NodeLabelValues        []string
-	CreatedAt              pgtype.Timestamptz
-	UpdatedAt              pgtype.Timestamptz
-}
-
-func (q *Queries) UpdateResourceGroup(ctx context.Context, db DBTX, arg UpdateResourceGroupParams) (UpdateResourceGroupRow, error) {
-	row := db.QueryRow(ctx, updateResourceGroup,
+func (q *Queries) UpdateResourceGroup(ctx context.Context, db DBTX, arg UpdateResourceGroupParams) (int64, error) {
+	result, err := db.Exec(ctx, updateResourceGroup,
 		arg.ClearDescription,
 		arg.Description,
 		arg.IsActive,
@@ -1307,25 +1286,10 @@ func (q *Queries) UpdateResourceGroup(ctx context.Context, db DBTX, arg UpdateRe
 		arg.AllowedSessionTypes,
 		arg.ID,
 	)
-	var i UpdateResourceGroupRow
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Description,
-		&i.IsActive,
-		&i.IsPublic,
-		&i.IsDefault,
-		&i.UseHostNetwork,
-		&i.NetworkDriver,
-		&i.SchedulingProfileID,
-		&i.SessionProfileID,
-		&i.AllowedSessionTypes,
-		&i.ExecutionEnvironmentID,
-		&i.NodeLabelValues,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateResourceGroupStorageVolumeRelation = `-- name: UpdateResourceGroupStorageVolumeRelation :one

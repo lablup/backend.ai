@@ -24,6 +24,8 @@ import (
 //   - The fence against an older report is the observation time: a report not newer than the
 //     stored one changes nothing, as for Report. The lease term keeps a worker that lost the
 //     lease from writing; the observation time keeps the reports of one holder in order.
+//   - The group is locked until the commit, so it stays in the environment until then. A change
+//     of its cluster waits, and one that committed first leaves the environment without the group.
 //   - A new agent registers in that group. When no group selects its value, or no group belongs to
 //     an environment without a key, it is not made, which is not an error. A known agent keeps its
 //     group then.
@@ -102,7 +104,7 @@ func (s *Store) placement(ctx context.Context, tx pgx.Tx, w agent.EnvironmentWri
 		return placement{}, db.TranslateError(err, agent.Type(), errcode.Update)
 	}
 	if !labeled {
-		return placement{group: w.ResourceGroup}, nil
+		return s.clusterPlacement(ctx, tx, w)
 	}
 	value := ""
 	if r.NodeLabelValue != nil {
@@ -116,4 +118,20 @@ func (s *Store) placement(ctx context.Context, tx pgx.Tx, w agent.EnvironmentWri
 		return placement{label: &value}, nil
 	}
 	return placement{group: &group, label: &value}, nil
+}
+
+// clusterPlacement is the group of an environment without a node label key, none when the group
+// read before the transaction no longer belongs to the environment.
+func (s *Store) clusterPlacement(ctx context.Context, tx pgx.Tx, w agent.EnvironmentWrite) (placement, error) {
+	if w.ResourceGroup == nil {
+		return placement{}, nil
+	}
+	group, found, err := db.Optional(s.q.ClusterGroup(ctx, tx, sqlgen.ClusterGroupParams{ID: *w.ResourceGroup, EnvironmentID: &w.Environment}))
+	if err != nil {
+		return placement{}, db.TranslateError(err, agent.Type(), errcode.Update)
+	}
+	if !found {
+		return placement{}, nil
+	}
+	return placement{group: &group}, nil
 }

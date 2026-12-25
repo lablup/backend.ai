@@ -32,6 +32,26 @@ func (q *Queries) AgentRunsUnfinishedSession(ctx context.Context, db DBTX, agent
 	return exists, err
 }
 
+const clusterGroup = `-- name: ClusterGroup :one
+SELECT id
+FROM resource_groups
+WHERE id = $1 AND execution_environment_id = $2
+FOR SHARE
+`
+
+type ClusterGroupParams struct {
+	ID            entity.ResourceGroupID
+	EnvironmentID *entity.ExecutionEnvironmentID
+}
+
+// The resource group when it still belongs to the environment, locked as NodeLabelGroup locks it.
+func (q *Queries) ClusterGroup(ctx context.Context, db DBTX, arg ClusterGroupParams) (entity.ResourceGroupID, error) {
+	row := db.QueryRow(ctx, clusterGroup, arg.ID, arg.EnvironmentID)
+	var id entity.ResourceGroupID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const defaultResourceGroupID = `-- name: DefaultResourceGroupID :one
 SELECT id FROM resource_groups WHERE is_default LIMIT 1
 `
@@ -117,8 +137,11 @@ const environmentHasNodeLabels = `-- name: EnvironmentHasNodeLabels :one
 SELECT (node_label_key IS NOT NULL)::boolean AS labeled
 FROM execution_environments
 WHERE id = $1
+FOR KEY SHARE
 `
 
+// The key share lock holds off a delete of the environment. A report takes it before the lock of the
+// resource group, the order in which the API server locks them.
 func (q *Queries) EnvironmentHasNodeLabels(ctx context.Context, db DBTX, id entity.ExecutionEnvironmentID) (bool, error) {
 	row := db.QueryRow(ctx, environmentHasNodeLabels, id)
 	var labeled bool
@@ -452,9 +475,11 @@ func (q *Queries) MoveAgentToGroup(ctx context.Context, db DBTX, arg MoveAgentTo
 }
 
 const nodeLabelGroup = `-- name: NodeLabelGroup :one
-SELECT resource_group_id
-FROM resource_group_node_label_values
-WHERE execution_environment_id = $1 AND value = $2
+SELECT g.id
+FROM resource_group_node_label_values v
+JOIN resource_groups g ON g.id = v.resource_group_id AND g.execution_environment_id = v.execution_environment_id
+WHERE v.execution_environment_id = $1 AND v.value = $2
+FOR SHARE OF g
 `
 
 type NodeLabelGroupParams struct {
@@ -462,12 +487,14 @@ type NodeLabelGroupParams struct {
 	Value         string
 }
 
-// The resource group that selects the value in the environment.
+// The resource group that selects the value in the environment, locked until the commit. The lock
+// conflicts with a change of the group, and after a wait a group that left the environment is not
+// returned.
 func (q *Queries) NodeLabelGroup(ctx context.Context, db DBTX, arg NodeLabelGroupParams) (entity.ResourceGroupID, error) {
 	row := db.QueryRow(ctx, nodeLabelGroup, arg.EnvironmentID, arg.Value)
-	var resource_group_id entity.ResourceGroupID
-	err := row.Scan(&resource_group_id)
-	return resource_group_id, err
+	var id entity.ResourceGroupID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const resourceGroupIDByName = `-- name: ResourceGroupIDByName :one

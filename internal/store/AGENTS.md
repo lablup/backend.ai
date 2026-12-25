@@ -42,6 +42,8 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | Exception: `ReportFromEnvironment` of `store/worker/agent` reads the lease row `FOR SHARE` in its transaction and rejects a write under another term or holder | review, tests |
 | A placement locks each agent it picked `FOR SHARE` before it reserves on it, and reads its resource group, `schedulable` and whether the group selects its node label value again | tests |
 | A change of the resource group of an agent holds the row lock of the agent before it reads, in a later statement, the sessions on it | tests |
+| `ReportFromEnvironment` locks the environment `FOR KEY SHARE` and then the group it puts the agent in `FOR SHARE`, only while the group belongs to the environment | tests |
+| A change of the cluster of a resource group locks the previous and the new cluster in the order of their ids (`groupcluster.LockClusters`), then the group | tests |
 | `store/worker/lease` writes the `leases` table, and the one read of it outside is the check of `ReportFromEnvironment` | review, tests |
 
 ### Worker store packages

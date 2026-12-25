@@ -1,7 +1,9 @@
 package groupcluster
 
 import (
+	"bytes"
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -38,6 +40,26 @@ func (w *Writer) Reserve(ctx context.Context, tx pgx.Tx, s Selection, op errcode
 		return errcode.NewEntity(groupType(), op, errcode.Conflict).WithMsg("the resource group already has another execution environment")
 	}
 	return nil
+}
+
+// LockClusters locks the clusters in the order of their ids until the end of the transaction,
+// before any group. A zero id and a cluster that does not exist are skipped.
+func (w *Writer) LockClusters(ctx context.Context, tx pgx.Tx, clusters []entity.ExecutionEnvironmentID, op errcode.Operation) error {
+	var none entity.ExecutionEnvironmentID
+	for _, id := range slices.SortedFunc(slices.Values(clusters), compareClusters) {
+		if id == none {
+			continue
+		}
+		if _, _, err := db.Optional(w.q.LockClusterNodeLabelKey(ctx, tx, id)); err != nil {
+			return db.TranslateError(err, entity.ExecutionEnvironmentKind{}.Type(), op)
+		}
+	}
+	return nil
+}
+
+func compareClusters(a, b entity.ExecutionEnvironmentID) int {
+	left, right := a.UUID(), b.UUID()
+	return bytes.Compare(left[:], right[:])
 }
 
 // Lock locks the cluster of the selection, unless zero, and then its group until the end of the

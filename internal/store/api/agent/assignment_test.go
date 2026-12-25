@@ -64,6 +64,10 @@ func (e *env) environmentReport(t *testing.T, group entity.ResourceGroupID) (str
 		t.Fatal(err)
 	}
 	id := entity.NewID[entity.ExecutionEnvironmentKind](envID)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_groups SET execution_environment_id = $1 WHERE id = ANY($2::uuid[])`,
+		envID, []uuid.UUID{e.group.UUID(), group.UUID()}); err != nil {
+		t.Fatal(err)
+	}
 	leases, err := leasestore.New(e.pool)
 	if err != nil {
 		t.Fatal(err)
