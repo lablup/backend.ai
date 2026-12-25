@@ -35,12 +35,3 @@ WHERE resource_group_id = @resource_group_id AND execution_environment_id = @exe
 UPDATE resource_groups
 SET execution_environment_id = NULL
 WHERE id = @id AND execution_environment_id = @execution_environment_id;
-
--- name: DeleteClusterLabelValues :exec
-DELETE FROM resource_group_node_label_values
-WHERE execution_environment_id = @execution_environment_id;
-
--- name: ClearClusterOfGroups :exec
-UPDATE resource_groups
-SET execution_environment_id = NULL
-WHERE execution_environment_id = @execution_environment_id;

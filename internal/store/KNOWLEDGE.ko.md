@@ -126,7 +126,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 커널 요청은 agent 의 클러스터의 node label key 와 세션의 자원 그룹이 거기서 고른 값을 한 query 로 읽어 담는다.
 - key 가 있고 값이 없으면(그룹이 클러스터에서 빠진 경우) runtime 은 Pod 를 만들지 않고 요청은 재시도한다. key 가 없으면 Pod 는 클러스터의 node label 을 그대로 쓴다.
 - 복합 FK `(resource_group_id, execution_environment_id)` 가 값의 실행 환경을 자원 그룹의 것으로 유지한다.
-- 둘은 `store/common/groupcluster` 가 쓴다.
+- 둘은 `store/common/groupcluster` 가 저장한다. `Set` 은 자원 그룹의 클러스터와 값을 교체하고, `Leave` 는 자원 그룹에서 뺀다.
 - 관계는 자원 그룹의 store 만 쓴다. 자원 그룹이 있는 실행 환경의 purge 와, 고른 값이 있는 실행 환경의 node label key 변경은 conflict 이다.
 - worker 와 자원 그룹의 사용 확인은 이 관계를 읽는다. node label key 도 자원 그룹도 없는 환경의 보고는 agent 를 만들지 않는다.
 - 자원 그룹의 수정은 agent 가 없는 경우만 클러스터를 처음 정하거나, 변경하거나, 비운다. node label 값은 agent 가 있어도 변경한다.
