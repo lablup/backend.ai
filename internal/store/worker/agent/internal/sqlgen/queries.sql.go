@@ -113,6 +113,19 @@ func (q *Queries) EnvironmentAgentID(ctx context.Context, db DBTX, arg Environme
 	return id, err
 }
 
+const environmentHasNodeLabels = `-- name: EnvironmentHasNodeLabels :one
+SELECT (node_label_key IS NOT NULL)::boolean AS labeled
+FROM execution_environments
+WHERE id = $1
+`
+
+func (q *Queries) EnvironmentHasNodeLabels(ctx context.Context, db DBTX, id entity.ExecutionEnvironmentID) (bool, error) {
+	row := db.QueryRow(ctx, environmentHasNodeLabels, id)
+	var labeled bool
+	err := row.Scan(&labeled)
+	return labeled, err
+}
+
 const environmentNodeName = `-- name: EnvironmentNodeName :one
 SELECT a.name AS agent_name, e.name AS environment_name
 FROM agents a
@@ -438,6 +451,25 @@ func (q *Queries) MoveAgentToGroup(ctx context.Context, db DBTX, arg MoveAgentTo
 	return err
 }
 
+const nodeLabelGroup = `-- name: NodeLabelGroup :one
+SELECT resource_group_id
+FROM resource_group_node_label_values
+WHERE execution_environment_id = $1 AND value = $2
+`
+
+type NodeLabelGroupParams struct {
+	EnvironmentID entity.ExecutionEnvironmentID
+	Value         string
+}
+
+// The resource group that selects the value in the environment.
+func (q *Queries) NodeLabelGroup(ctx context.Context, db DBTX, arg NodeLabelGroupParams) (entity.ResourceGroupID, error) {
+	row := db.QueryRow(ctx, nodeLabelGroup, arg.EnvironmentID, arg.Value)
+	var resource_group_id entity.ResourceGroupID
+	err := row.Scan(&resource_group_id)
+	return resource_group_id, err
+}
+
 const resourceGroupIDByName = `-- name: ResourceGroupIDByName :one
 SELECT id FROM resource_groups WHERE name = $1
 `
@@ -451,17 +483,19 @@ func (q *Queries) ResourceGroupIDByName(ctx context.Context, db DBTX, name strin
 
 const setAgentEnvironment = `-- name: SetAgentEnvironment :exec
 UPDATE agents
-SET execution_environment_id = $1
-WHERE id = $2 AND execution_environment_id IS DISTINCT FROM $1
+SET execution_environment_id = $1, node_label_value = $2
+WHERE id = $3
+    AND (execution_environment_id IS DISTINCT FROM $1 OR node_label_value IS DISTINCT FROM $2)
 `
 
 type SetAgentEnvironmentParams struct {
-	EnvironmentID *entity.ExecutionEnvironmentID
-	ID            entity.AgentID
+	EnvironmentID  *entity.ExecutionEnvironmentID
+	NodeLabelValue pgtype.Text
+	ID             entity.AgentID
 }
 
 func (q *Queries) SetAgentEnvironment(ctx context.Context, db DBTX, arg SetAgentEnvironmentParams) error {
-	_, err := db.Exec(ctx, setAgentEnvironment, arg.EnvironmentID, arg.ID)
+	_, err := db.Exec(ctx, setAgentEnvironment, arg.EnvironmentID, arg.NodeLabelValue, arg.ID)
 	return err
 }
 

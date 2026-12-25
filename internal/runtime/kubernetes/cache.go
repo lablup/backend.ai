@@ -166,20 +166,20 @@ func (r *run) shutdown() {
 }
 
 // build registers the informers: the namespaced objects with the management labels, the PVCs of
-// the namespace (the administrator creates them without the labels), the nodes of the dedicated
-// pool and the ResourceSlices of the GPU driver. Each keeps only what the runtime reads, and the
+// the namespace (the administrator creates them without the labels), the nodes with the node
+// label key and the ResourceSlices of the GPU driver. Each keeps only what the runtime reads, and the
 // Secrets are listed and watched as metadata, so their data never reaches the runtime.
 func (c *cache) build() (*run, error) {
 	o := c.opts
 	managed := informers.WithTweakListOptions(func(opts *metav1.ListOptions) { opts.LabelSelector = managedSelector })
-	pool := informers.WithTweakListOptions(func(opts *metav1.ListOptions) { opts.LabelSelector = o.NodePoolLabel + "=" + o.NodePoolValue })
+	labeled := informers.WithTweakListOptions(func(opts *metav1.ListOptions) { opts.LabelSelector = o.NodeLabelKey })
 	driver := informers.WithTweakListOptions(func(opts *metav1.ListOptions) {
 		opts.FieldSelector = fields.OneTermEqualSelector("spec.driver", o.GPUDriver).String()
 	})
 	ns := informers.WithNamespace(o.Namespace)
 	namespaced := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, ns, managed)
 	pvcs := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, ns)
-	nodes := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, pool)
+	nodes := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, labeled)
 	slices := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, driver)
 	secrets := metadatainformer.NewFilteredSharedInformerFactory(c.opts.MetadataClient, o.ResyncPeriod, o.Namespace,
 		func(opts *metav1.ListOptions) { opts.LabelSelector = managedSelector })

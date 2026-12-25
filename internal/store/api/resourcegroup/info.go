@@ -15,7 +15,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// Info computes the resources of each resource group of ids from its alive, schedulable agents:
+// Info computes the resources of each resource group of ids from its alive, schedulable agents whose node
+// label value, if any, it selects:
 // capacity and used are their sums, free the capacity minus the used and maxPerNode the largest
 // capacity minus used of one of them. Reserved slots are not subtracted. A resource group the
 // acting user cannot read is in Failed, and so is an id that names no resource group (NotFound), which the gate does not refuse for a superadmin. A resource group with no such

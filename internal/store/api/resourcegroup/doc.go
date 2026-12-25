@@ -23,7 +23,8 @@
 //     to the ones the acting user may read (FilterRelatedOperation); GlobalSearch and
 //     GlobalAggregate do not.
 //   - GlobalAggregate computes the values in total and by group (search.Spec.Aggregate).
-//   - Info reads the resources of resource groups from their alive agents (pipeline.ReadBulk).
+//   - Info reads the resources of resource groups from their alive, schedulable agents whose node label
+//     value, if any, they select (pipeline.ReadBulk).
 //   - ScopedSearch searches the resource groups of the domains, projects and users named
 //     through search.Spec.ScopeLinks over the three relation tables. The relation, not an
 //     assignment, makes a resource group visible to a scope.

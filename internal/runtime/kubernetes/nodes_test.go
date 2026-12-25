@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -45,6 +46,35 @@ func slice(name, driver, node string, memory ...string) *resourcev1.ResourceSlic
 		s.Spec.Devices = append(s.Spec.Devices, d)
 	}
 	return s
+}
+
+func TestNodesReportsEveryValueOfTheNodeLabelKey(t *testing.T) {
+	labeled := func(name string, labels map[string]string) *corev1.Node {
+		n := node(name, false, corev1.ConditionTrue, false)
+		n.Labels = labels
+		return n
+	}
+	e := newEnv(t, func(o *kubernetes.Options) { o.NodeLabelKey = "example.com/group" },
+		labeled("a", map[string]string{"example.com/group": "first"}),
+		labeled("b", map[string]string{"example.com/group": "second"}),
+		labeled("c", map[string]string{"example.com/group": ""}),
+		node("d", true, corev1.ConditionTrue, false),
+	)
+	e.start(t)
+	got, err := e.rt.Nodes(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values []string
+	for _, r := range got {
+		if r.NodeLabelValue == nil {
+			t.Fatalf("report %s has no node label value", r.Name)
+		}
+		values = append(values, r.Name+"="+*r.NodeLabelValue)
+	}
+	if want := []string{"kubernetes_a=first", "kubernetes_b=second", "kubernetes_c="}; !slices.Equal(values, want) {
+		t.Errorf("reports = %v, want %v", values, want)
+	}
 }
 
 func TestNodesReportsReadySchedulableNodesOfThePool(t *testing.T) {

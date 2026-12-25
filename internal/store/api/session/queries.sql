@@ -371,11 +371,12 @@ WHERE domain_id = ANY(@domain_ids::uuid[])
 ORDER BY id;
 
 -- name: ComputeAgents :many
--- The agents of the resource group a session may be placed on: schedulable and with an alive
--- runtime object. The rule that picks among them is session.Placement, the rule of FindAgent of the worker.
+-- The agents of the resource group a session may be placed on: schedulable, with an alive
+-- runtime object and no node label value the group does not select. The rule that picks among them is session.Placement, the rule of FindAgent of the worker.
 SELECT a.id, a.architecture
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive');
 
 -- name: ComputeAgentFree :many

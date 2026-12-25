@@ -116,8 +116,8 @@ func (r *Runtime) job(ctx context.Context, req session.KernelRequest, p plan, ha
 	return job, nil
 }
 
-// selectGroupNodes replaces the node label of the cluster with the values of the resource group:
-// a required node condition on the label and one toleration for each value. Without values the
+// selectGroupNodes replaces the node pool label of the Pod with the values of the resource group:
+// a required node condition on the node label key and one toleration for each value. Without values the
 // spec is not changed. It is called after stamp, so that the values are not in the hash: a
 // CreateKernel that repeats after they changed, or for a Pod made before they existed, still finds
 // the same spec.
@@ -125,8 +125,9 @@ func (r *Runtime) selectGroupNodes(spec *corev1.PodSpec, values []string) {
 	if len(values) == 0 {
 		return
 	}
-	key := r.opts.NodePoolLabel
-	delete(spec.NodeSelector, key)
+	// podSpec selects the pool by NodePoolLabel; the values are of NodeLabelKey.
+	delete(spec.NodeSelector, r.opts.NodePoolLabel)
+	key := r.opts.NodeLabelKey
 	spec.Tolerations = nil
 	for _, v := range values {
 		spec.Tolerations = append(spec.Tolerations, corev1.Toleration{

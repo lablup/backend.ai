@@ -71,15 +71,18 @@ type Options struct {
 	// KernelServiceAccount is the ServiceAccount of a kernel Pod. Empty is the default one of the namespace.
 	KernelServiceAccount string
 
-	// NodePoolLabel and NodePoolValue are the label of the nodes of the dedicated pool. Nodes
-	// reports only these nodes, and a kernel Pod whose request has no NodeLabelValues selects
-	// them; one with values selects the nodes whose NodePoolLabel has one of them. Default
-	// "backend.ai/node-pool" and "kernel".
+	// NodePoolLabel and NodePoolValue are the label of the nodes of the dedicated pool, which a
+	// kernel Pod whose request has no NodeLabelValues selects. Default "backend.ai/node-pool" and
+	// "kernel".
 	NodePoolLabel string
 	NodePoolValue string
+	// NodeLabelKey is the label key of the cluster: Nodes reports the nodes that have it, with the
+	// value, and a kernel Pod with NodeLabelValues selects the nodes whose value is one of them.
+	// Default NodePoolLabel.
+	NodeLabelKey string
 	// NodePoolToleration is the toleration of the taint of the pool. Default the taint
 	// NodePoolLabel=NodePoolValue:NoSchedule. A kernel Pod with NodeLabelValues tolerates
-	// NodePoolLabel=value:NoSchedule for each value, and also this toleration when it was given.
+	// NodeLabelKey=value:NoSchedule for each value, and also this toleration when it was given.
 	NodePoolToleration *corev1.Toleration
 	// ownToleration is set when NodePoolToleration was given.
 	ownToleration bool
@@ -180,6 +183,7 @@ func (o Options) withDefaults() (Options, error) {
 	o.GatewayNamespace = orDefault(o.GatewayNamespace, "envoy-gateway-system")
 	o.NodePoolLabel = orDefault(o.NodePoolLabel, executionenvironment.DefaultNodeLabelKey)
 	o.NodePoolValue = orDefault(o.NodePoolValue, executionenvironment.DefaultNodeLabelValue)
+	o.NodeLabelKey = orDefault(o.NodeLabelKey, o.NodePoolLabel)
 	o.GPUDriver = orDefault(o.GPUDriver, "gpu.nvidia.com")
 	o.EntrypointDir = orDefault(o.EntrypointDir, "/opt/backend.ai/entrypoint")
 	o.ownToleration = o.NodePoolToleration != nil

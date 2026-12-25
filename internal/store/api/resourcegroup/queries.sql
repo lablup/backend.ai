@@ -72,7 +72,8 @@ SELECT EXISTS (SELECT 1 FROM session_templates WHERE resource_group_id = @id);
 SELECT EXISTS (SELECT 1 FROM scheduling_profiles WHERE is_default);
 
 -- name: ListResourceGroupSlots :many
--- Capacity, used, free and the largest free of one agent count the alive agents that are schedulable.
+-- Capacity, used, free and the largest free of one agent count the alive agents that are schedulable and
+-- have no node label value the group does not select.
 SELECT a.resource_group_id AS resource_group_id,
     t.slot_name AS slot_name,
     COALESCE(sum(r.capacity), 0)::text AS capacity,
@@ -84,6 +85,7 @@ JOIN agent_resources r ON r.agent_id = a.id
 JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
 WHERE a.resource_group_id = ANY(@ids::uuid[])
     AND a.schedulable
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
 GROUP BY a.resource_group_id, t.rank, t.slot_name
 ORDER BY a.resource_group_id, t.rank, t.slot_name;

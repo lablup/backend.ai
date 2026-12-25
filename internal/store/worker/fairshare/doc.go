@@ -12,7 +12,7 @@
 //     normalized usage, lookback, rank, decayed usage per slot). It never writes weight. It
 //     takes the time as an argument, so the same input gives the same rows.
 //   - Both set the capacity of the slot rows of the usage buckets to the capacity of the alive,
-//     schedulable agents of the resource group. Observe sets the rows of the buckets it wrote,
+//     schedulable agents of the resource group, without a node label value it does not select. Observe sets the rows of the buckets it wrote,
 //     Calculate every bucket of the group. Both lock the rows by bucket and slot.
 //   - A kernel that was never observed is recorded from the start of the lookback of its profile
 //     at the earliest, and Observe reads the kernels that ended within the longest lookback of

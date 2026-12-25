@@ -2,6 +2,7 @@ package workeragent_test
 
 import (
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 )
@@ -189,27 +191,7 @@ func TestAnAgentOfAnUnfinishedSessionDoesNotMove(t *testing.T) {
 	if err := f.pool.QueryRow(t.Context(), `SELECT id FROM agents`).Scan(&agentID); err != nil {
 		t.Fatal(err)
 	}
-	session, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	args := pgx.NamedArgs{"session": session, "group": group, "agent": agentID, "rg": f.group.UUID()}
-	err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
-		for _, sql := range []string{
-			`SET LOCAL session_replication_role = replica`,
-			`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-				VALUES (@session, 'held', 'interactive', 0, 1, @rg, gen_random_uuid(), 'running', 'strict', '{}', 'running', now(), now())`,
-			`INSERT INTO session_agent_relations (session_id, agent_id) VALUES (@session, @agent)`,
-			`INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES (@group, @session, 'main', 1)`,
-			`INSERT INTO kernels (session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
-				VALUES (@session, @group, @agent, 1, 0, 'main1', 'running', now(), now())`,
-		} {
-			if _, err := tx.Exec(t.Context(), sql, args); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	f.hold(t, agentID)
 	send := func(at time.Time) (uuid.UUID, string) {
 		t.Helper()
 		r := f.report(at)
@@ -233,6 +215,131 @@ func TestAnAgentOfAnUnfinishedSessionDoesNotMove(t *testing.T) {
 	}
 	if got, _ := send(now.Add(2 * time.Second)); got != other.UUID() {
 		t.Fatalf("agent with no kernel: group = %s, want %s", got, other.UUID())
+	}
+}
+
+// label gives the environment a node label key and each group a value it selects.
+func (f *environmentFixture) label(t *testing.T, values map[entity.ResourceGroupID]string) {
+	t.Helper()
+	err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `UPDATE execution_environments SET node_label_key = 'pool' WHERE id = $1`, f.id.UUID()); err != nil {
+			return err
+		}
+		for group, value := range values {
+			err := groupcluster.New().Set(t.Context(), tx, groupcluster.Selection{Group: group, Cluster: f.id, Values: []string{value}}, errcode.Update)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// labeledNode is a node with the value of its label, observed at a time.
+type labeledNode struct {
+	name, value string
+	at          time.Time
+}
+
+// node reports the node.
+func (f *environmentFixture) node(t *testing.T, l heldLease, n labeledNode) agent.ReportResult {
+	t.Helper()
+	r := f.report(n.at)
+	r.Name, r.NodeLabelValue = executionenvironment.ClusterAgentName(f.name, n.name), &n.value
+	res, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), r)
+	if err != nil {
+		t.Fatalf("report of %s with %q: %v", n.name, n.value, err)
+	}
+	return res
+}
+
+// agentsByNode is the resource group and the node label value of each agent.
+func (f *environmentFixture) agentsByNode(t *testing.T) map[string]string {
+	t.Helper()
+	rows, err := f.pool.Query(t.Context(), `SELECT a.name, g.name || ' ' || COALESCE(a.node_label_value, '-')
+		FROM agents a JOIN resource_groups g ON g.id = a.resource_group_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	var name, got string
+	if _, err := pgx.ForEachRow(rows, []any{&name, &got}, func() error { out[name] = got; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestANodeJoinsTheGroupThatSelectsItsLabelValue(t *testing.T) {
+	f := newEnvironment(t)
+	other := f.resourceGroup(t, "other", false)
+	f.label(t, map[entity.ResourceGroupID]string{f.group: "a", other: "b"})
+	l, _ := f.acquire(t, "worker-1")
+	now := time.Now()
+	f.node(t, l, labeledNode{"node-1", "a", now})
+	f.node(t, l, labeledNode{"node-2", "b", now})
+	if res := f.node(t, l, labeledNode{"node-3", "c", now}); res.Registered || res.Applied {
+		t.Errorf("a new node with a value no group selects = %+v, want nothing", res)
+	}
+	want := map[string]string{"cluster-a_node-1": "k8s a", "cluster-a_node-2": "other b"}
+	if got := f.agentsByNode(t); !maps.Equal(got, want) {
+		t.Fatalf("agents = %v, want %v", got, want)
+	}
+}
+
+func TestAChangedLabelMovesTheAgentAfterItsSessionsEnd(t *testing.T) {
+	f := newEnvironment(t)
+	other := f.resourceGroup(t, "other", false)
+	f.label(t, map[entity.ResourceGroupID]string{f.group: "a", other: "b"})
+	l, _ := f.acquire(t, "worker-1")
+	now := time.Now()
+	f.node(t, l, labeledNode{"node-1", "a", now})
+	var agentID uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT id FROM agents`).Scan(&agentID); err != nil {
+		t.Fatal(err)
+	}
+	f.hold(t, agentID)
+	check := func(value, want string, after time.Duration) {
+		t.Helper()
+		f.node(t, l, labeledNode{"node-1", value, now.Add(after)})
+		if got := f.agentsByNode(t)["cluster-a_node-1"]; got != want {
+			t.Fatalf("after %q: agent = %q, want %q", value, got, want)
+		}
+	}
+	check("b", "k8s b", time.Second)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE kernels SET state = 'terminated', terminated_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	check("b", "other b", 2*time.Second)
+	check("c", "other c", 3*time.Second)
+}
+
+// hold runs a kernel of an unfinished session of the group of the fixture on the agent, which the
+// session designates.
+func (f *environmentFixture) hold(t *testing.T, agentID uuid.UUID) {
+	t.Helper()
+	session, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	args := pgx.NamedArgs{"session": session, "group": group, "agent": agentID, "rg": f.group.UUID()}
+	err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		for _, sql := range []string{
+			`SET LOCAL session_replication_role = replica`,
+			`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+				VALUES (@session, 'held', 'interactive', 0, 1, @rg, gen_random_uuid(), 'running', 'strict', '{}', 'running', now(), now())`,
+			`INSERT INTO session_agent_relations (session_id, agent_id) VALUES (@session, @agent)`,
+			`INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES (@group, @session, 'main', 1)`,
+			`INSERT INTO kernels (session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
+				VALUES (@session, @group, @agent, 1, 0, 'main1', 'running', now(), now())`,
+		} {
+			if _, err := tx.Exec(t.Context(), sql, args); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

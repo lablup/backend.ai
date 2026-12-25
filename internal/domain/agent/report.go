@@ -61,7 +61,10 @@ type Report struct {
 	Status     Status
 	// ResourceGroup is the name of the resource group of the first registration. It is read
 	// only when the agent is new: the group of a known agent changes through the API.
-	ResourceGroup  string
+	ResourceGroup string
+	// NodeLabelValue is the value of the node label key of the cluster on the node, nil for a
+	// report that is not of a node of a cluster with a key.
+	NodeLabelValue *string
 	Region         *string
 	Addr           *string
 	PublicHost     *string

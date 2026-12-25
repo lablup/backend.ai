@@ -250,6 +250,7 @@ const (
 	AgentsFirstContactAt                                               Col[time.Time]                           = "agents.first_contact_at"
 	AgentsID                                                           Col[entity.AgentID]                      = "agents.id"
 	AgentsName                                                         Col[string]                              = "agents.name"
+	AgentsNodeLabelValue                                               Col[string]                              = "agents.node_label_value"
 	AgentsPublicHost                                                   Col[string]                              = "agents.public_host"
 	AgentsRegion                                                       Col[string]                              = "agents.region"
 	AgentsResourceGroupID                                              Col[entity.ResourceGroupID]              = "agents.resource_group_id"

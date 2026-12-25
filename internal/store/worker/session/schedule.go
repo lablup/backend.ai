@@ -202,8 +202,8 @@ func (p placing) agents(ctx context.Context, kernels []uuid.UUID) ([]uuid.UUID, 
 }
 
 // findAgent picks an agent and locks it before anything is reserved on it. It reports false
-// when no agent has room, or when the picked one left the resource group or stopped being
-// schedulable since it was picked: the session waits and the next cycle picks again. The agents of
+// when no agent has room, or when the picked one left the resource group, stopped being
+// schedulable or got a node label value the group does not select since it was picked: the session waits and the next cycle picks again. The agents of
 // a multi-node session are locked in the order of its kernels.
 func (p placing) findAgent(ctx context.Context, kernels []uuid.UUID, strict bool) (uuid.UUID, bool, error) {
 	id, ok, err := db.Optional(p.q.FindAgent(ctx, p.tx, sqlgen.FindAgentParams{
@@ -220,7 +220,7 @@ func (p placing) findAgent(ctx context.Context, kernels []uuid.UUID, strict bool
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("lock the agent %s: %w", id, err)
 	}
-	if !ok || agent.ResourceGroupID != p.row.ResourceGroupID || !agent.Schedulable {
+	if !ok || agent.ResourceGroupID != p.row.ResourceGroupID || !agent.Schedulable || !agent.Selected {
 		return uuid.Nil, false, nil
 	}
 	return id.UUID(), true, nil

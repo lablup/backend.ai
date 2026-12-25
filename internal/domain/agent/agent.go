@@ -194,3 +194,10 @@ func MoveBlocked(sessions []uuid.UUID, deployments int) error {
 	msg := fmt.Sprintf("the agent has active kernels or is designated by %d unfinished sessions and %d deployments of another resource group: %v; move it with force", len(sessions), deployments, sessions)
 	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg(msg)
 }
+
+// MoveLabeled is the conflict of a move of an agent that has a node label value: its resource
+// group follows the label of its node.
+func MoveLabeled(value string) error {
+	msg := fmt.Sprintf("the resource group of the agent follows the node label value %q; change the label of the node to move it", value)
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg(msg)
+}
