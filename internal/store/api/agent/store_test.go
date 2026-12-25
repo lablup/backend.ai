@@ -653,3 +653,25 @@ func TestKernelRelationDefaultsTheStateForEachMode(t *testing.T) {
 		}
 	}
 }
+
+// The list of the agents under resource groups has no scope to decide the sessions, so it
+// refuses the sessions and kernels filter.
+func TestListUnderGroupsRefusesRelationFilters(t *testing.T) {
+	e := newEnv(t)
+	yes := true
+	sessions := &query.Relation[agent.SessionFilter]{Exists: &yes}
+	kernels := &query.Relation[agent.KernelFilter]{Exists: &yes}
+	for name, f := range map[string]agent.Filter{
+		"sessions": {Sessions: sessions},
+		"kernels":  {Kernels: kernels},
+		"nested":   {Or: []agent.Filter{{Schedulable: &yes}, {Not: []agent.Filter{{Sessions: sessions}}}}},
+	} {
+		got, err := e.store.ListUnderGroups(e.admin, agent.GroupListInput{
+			Groups:      []entity.ResourceGroupID{e.group},
+			SearchInput: agent.SearchInput{Filter: f},
+		})
+		if !errors.Is(err, errcode.InvalidInput) || got != nil {
+			t.Errorf("%s: ListUnderGroups = %v, %v, want no result and InvalidInput", name, got, err)
+		}
+	}
+}
