@@ -94,6 +94,7 @@ const computeAgents = `-- name: ComputeAgents :many
 SELECT a.id, a.architecture
 FROM agents a
 WHERE a.resource_group_id = $1 AND a.schedulable
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
 `
 
@@ -102,8 +103,8 @@ type ComputeAgentsRow struct {
 	Architecture string
 }
 
-// The agents of the resource group a session may be placed on: schedulable and with an alive
-// runtime object. The rule that picks among them is session.Placement, the rule of FindAgent of the worker.
+// The agents of the resource group a session may be placed on: schedulable, with an alive
+// runtime object and no node label value the group does not select. The rule that picks among them is session.Placement, the rule of FindAgent of the worker.
 func (q *Queries) ComputeAgents(ctx context.Context, db DBTX, resourceGroupID entity.ResourceGroupID) ([]ComputeAgentsRow, error) {
 	rows, err := db.Query(ctx, computeAgents, resourceGroupID)
 	if err != nil {

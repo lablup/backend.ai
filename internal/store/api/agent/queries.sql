@@ -21,6 +21,9 @@ WHERE id = @id
 RETURNING id, name, resource_group_id, schedulable, first_contact_at, region, addr, public_host, architecture, version,
     compute_plugins, created_at, updated_at;
 
+-- name: AgentNodeLabelValue :one
+SELECT node_label_value FROM agents WHERE id = @id;
+
 -- name: MoveAgent :one
 UPDATE agents
 SET resource_group_id = @resource_group_id, updated_at = now()

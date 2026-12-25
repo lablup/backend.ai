@@ -61,6 +61,7 @@ func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, 
 			},
 		}
 		reg.CredentialUpdatedAt = r.CredentialUpdatedAt.Time
+		reg.NodeLabelKey = textPtr(r.NodeLabelKey)
 		reg.GPUDriver = textPtr(r.GpuDriver)
 		reg.GPUDeviceClass = textPtr(r.GpuDeviceClass)
 		reg.GPUMemoryCapacity = textPtr(r.GpuMemoryCapacity)

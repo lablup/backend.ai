@@ -77,6 +77,7 @@ func (f Factory) options(reg executionenvironment.Registration) (kubernetes.Opti
 	if reg.NodePoolLabel != nil {
 		o.NodePoolLabel, o.NodePoolValue, _ = strings.Cut(*reg.NodePoolLabel, "=")
 	}
+	o.NodeLabelKey = deref(reg.NodeLabelKey)
 	applySettings(&o, reg)
 	return o, nil
 }

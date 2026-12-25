@@ -76,6 +76,7 @@ WHERE s.state = @from_state AND s.desired_state = @desired_state
         SELECT 1
         FROM agents ag
         WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable
+            AND agent_label_selected(ag.resource_group_id, ag.execution_environment_id, ag.node_label_value)
             AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = ag.id AND o.observed_state = 'alive')
             AND (
                 s.cluster_mode <> 'single-node'
@@ -459,7 +460,8 @@ SELECT pg_advisory_xact_lock(hashtextextended(@name::text, 0));
 -- The agent FindAgent picked, locked until the commit. The shared lock conflicts with a move of
 -- the agent and with a change of schedulable, and not with a foreign key check. After a wait it
 -- returns the row as committed.
-SELECT resource_group_id, schedulable FROM agents WHERE id = @id FOR SHARE;
+SELECT resource_group_id, schedulable, agent_label_selected(agents.resource_group_id, agents.execution_environment_id, agents.node_label_value) AS selected
+FROM agents WHERE id = @id FOR SHARE;
 
 -- name: ReserveAllocations :one
 -- Reserves the requested quantity of each kernel on its agent, once, and sets requested to the
@@ -529,6 +531,7 @@ RETURNING k.id;
 SELECT a.id
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
     AND NOT EXISTS (
         SELECT 1

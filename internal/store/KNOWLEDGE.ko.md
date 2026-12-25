@@ -127,6 +127,9 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 복합 FK `(resource_group_id, execution_environment_id)` 가 값의 실행 환경을 자원 그룹의 것으로 유지한다.
 - 둘은 `store/common/groupcluster` 가 쓴다. 실행 환경과 자원 그룹의 entity store 가 서로 import 하지 않고 함께 쓴다.
 - 실행 환경의 수정은 이전 열의 자원 그룹 관계를 변경하고, purge 는 그 환경의 모든 관계를 삭제한다.
+- `agents.node_label_value` 는 노드의 그 label 값이다. 값이 없는 agent(`fake`, 실행 환경 없음)는 NULL 이다.
+- SQL 함수 `agent_label_selected` 는 값이 NULL 이거나 agent 의 자원 그룹이 그 환경에서 고른 값이면 참이다.
+- 배정과 자원 그룹의 남은 자원은 `schedulable` 과 함께 이런 agent 만 대상으로 한다. 읽는 store 들이 서로 import 하지 않아 함수로 둔다.
 - `networks.owner_session_id` 는 `sqlc.yaml` override 로 `entity.SessionID` 타입이다. nullable 이라 포인터이다.
 - `networks.allowed_scope` 는 `isolated`, `project` 이다(check 제약, 기본 `isolated`). `execution_environments.network_isolation` 은 `NOT NULL DEFAULT true` 이고 `gateway_namespace` 는 nullable 이며 빈 문자열이 아니다.
 - migration 테스트는 migration 앞 schema 모양으로 row 를 넣고 검사할 migration 까지만 적용해 결과를 읽는다(`upThrough`, `openThrough`). 변환할 수 없는 row 가 있으면 migration 이 그 row 목록과 함께 멈춘다(`internal/store/common/migrate`). 테스트는 시작 지점까지 적용한 template DB 를 복제해 쓴다(`dbtest.NewFrom`). 검사 영역의 테스트가 같은 seed 로 시작하면 before 의 migration 을 적용하고 seed 를 넣은 뒤 through 까지 적용한 template 을 복제한다(`dbtest.NewSeeded`. before 의 파일이 through 에 같은 내용으로 있어야 한다). through 는 테스트가 나머지 migration 을 직접 적용하면 영역 앞까지이고, 결과만 읽으면 영역의 마지막 migration 까지다. 여러 migration 을 거친 최종 결과가 검사 대상이면 마지막으로 필요한 migration 까지만 적용하고 그 이유를 주석에 적는다. 새 migration 을 추가해도 지난 테스트의 기대값은 바뀌지 않는다. 영역 테스트는 자기 영역의 마지막 migration 에서 끝나므로, 세션, 저장소, 정책, 사용자, 배포 영역의 대표 row 를 넣고 전체 migration 을 적용하는 테스트(`full_apply_test.go` 의 `TestEveryMigrationAppliesTo...`)가 그 row 가 이후 migration 을 통과함을 검사한다. 영역의 모든 row 모양을 검사하지는 않는다.
@@ -327,6 +330,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - Step 이 커밋하지 못한 경우(error, panic)와 잘못된 결과를 반환한 경우만 Reconciler 가 `store/worker/history` 로 별도 트랜잭션에서 묶음의 실패를 한 번에 남깁니다. Reconciler 는 `domain/worker.FailureRecord`(대상과 실패)를 전달하고, 기록에 조건은 없습니다.
 - worker 의 store 쓰기는 lease term 을 확인하지 않습니다. 예외는 `store/worker/agent` 의 `ReportFromEnvironment` 로, 트랜잭션에서 lease row 를 `FOR SHARE` 로 읽고 다른 term 이나 holder 의 쓰기를 거부합니다. `store/worker/lease` 밖에서 `leases` table 을 읽는 곳은 여기 하나입니다. `agents.execution_environment_id` 는 `ON DELETE RESTRICT` 라서 agent 가 이름을 지은 환경은 purge 할 수 없습니다. `store/worker/lease` 의 `DeleteRemovedEnvironmentLeases` 는 lease 이름에서 환경 id 를 뽑아 `NOT EXISTS` 가 `execution_environments` 의 primary key 를 사용하게 합니다. lease 이름의 접두사 비교는 `leases` 를 훑으므로 쿼리에 `@sqlc-vet-disable` 을 표시했습니다.
 - scheduler 의 advisory lock 은 배정끼리만 순서를 정합니다. 배정은 고른 agent 를 `FOR SHARE` 로 잠급니다. 이동 및 `schedulable` 변경과 충돌하고, 다른 shared lock 이나 외래 키 확인과는 충돌하지 않습니다. 바뀐 agent 를 고른 세션은 `pending` 으로 남습니다.
+- `ReportFromEnvironment` 는 node label key 가 있는 클러스터의 agent 를 그 값을 고른 자원 그룹에 둡니다. 고른 그룹이 없으면 새 agent 는 만들지 않고 있는 agent 는 그대로 둡니다.
 - `ReportFromEnvironment` 는 끝나지 않은 세션의 커널이 실행 중인 agent 를 옮기지 않습니다. `force` 없는 api 의 이동과 같습니다. 행 잠금은 보고한 column 의 UPDATE 가 잡은 것입니다. 지정(designate)만 한 세션이 있는 agent 는 그룹을 변경합니다.
 - 강제 이동은 agent 다음 세션을, 배정은 세션 다음 agent 를 잠급니다. 그 agent 를 지정한 pending 세션에서 둘이 교착할 수 있습니다. 배정은 다음 주기에 다시 실행되고, 이동은 internal 에러를 응답합니다.
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.

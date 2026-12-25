@@ -121,3 +121,21 @@ func TestAGivenTolerationIsKeptWithTheValues(t *testing.T) {
 		t.Errorf("tolerations = %+v, want the one of the value and the given one", got)
 	}
 }
+
+func TestThePodSelectsTheValuesByTheNodeLabelKey(t *testing.T) {
+	const key = "example.com/group"
+	e := newEnv(t, func(o *kubernetes.Options) { o.NodeLabelKey = key })
+	req := newKernel(e.dir.add("node-a"), withNodeValues("a"))
+	prepareAndCreate(t, e, req)
+	spec := placedSpec(t, e, req)
+	if v, ok := spec.NodeSelector[poolKey]; ok {
+		t.Errorf("node selector has %s=%s besides the node condition", poolKey, v)
+	}
+	terms := spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+	if m := terms[0].MatchExpressions[0]; m.Key != key {
+		t.Errorf("node condition key = %s, want %s", m.Key, key)
+	}
+	if len(spec.Tolerations) != 1 || spec.Tolerations[0].Key != key || spec.Tolerations[0].Value != "a" {
+		t.Errorf("tolerations = %+v, want one of %s=a", spec.Tolerations, key)
+	}
+}

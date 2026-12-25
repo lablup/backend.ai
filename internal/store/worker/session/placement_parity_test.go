@@ -150,6 +150,7 @@ func (p *parity) nodes(ctx context.Context, tx pgx.Tx) (nodes []session.Placemen
 			EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $2 AND d.agent_id = a.id)
 		FROM agents a
 		WHERE a.resource_group_id = $1 AND a.schedulable
+			AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
 			AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')`,
 		p.e.GroupA, p.session)
 	if err != nil {
@@ -406,6 +407,27 @@ func TestFindAgentAndPlacementPickTheSameAgent(t *testing.T) {
 	t.Run("no agent", func(t *testing.T) {
 		p := newParity(t)
 		p.same(p.kernels, false, uuid.Nil)
+	})
+	t.Run("a node label value the group does not select", func(t *testing.T) {
+		p := newParity(t)
+		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{id: b, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8")}})
+		environment := uuid.Must(uuid.NewV7())
+		p.e.Tx(func(tx pgx.Tx) {
+			p.e.Exec(tx, `INSERT INTO resource_group_node_label_values (resource_group_id, execution_environment_id, value, position) VALUES (@p1, @p2, 'kept', 1)`,
+				pgx.NamedArgs{"p1": p.e.GroupA, "p2": environment})
+			p.e.Exec(tx, `UPDATE agents SET execution_environment_id = @p2, node_label_value = CASE WHEN id = @p1 THEN 'changed' ELSE 'kept' END`,
+				pgx.NamedArgs{"p1": a, "p2": environment})
+		})
+		p.same(p.kernels, false, b)
+		p.e.Tx(func(tx pgx.Tx) {
+			for id, want := range map[uuid.UUID]bool{a: false, b: true} {
+				got, err := sqlgen.New().LockAgent(t.Context(), tx, entity.NewID[entity.AgentKind](id))
+				if err != nil || got.Selected != want {
+					t.Errorf("LockAgent %s = %+v, %v, want selected %v", id, got, err, want)
+				}
+			}
+		})
 	})
 	t.Run("the kernel placed before is counted", func(t *testing.T) {
 		p := newParity(t)

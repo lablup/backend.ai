@@ -45,7 +45,8 @@ type Slot struct {
 type Info struct {
 	// ID is the resource group the resources belong to.
 	ID entity.ResourceGroupID
-	// Capacity is the sum of the agents that are alive and schedulable.
+	// Capacity is the sum of the agents that are alive and schedulable and have no node label
+	// value the group does not select.
 	Capacity []Slot
 	// Used is the sum of the resources used on the same agents.
 	Used []Slot

@@ -82,6 +82,17 @@ func (q *Queries) AgentIDsInGroups(ctx context.Context, db DBTX, arg AgentIDsInG
 	return items, nil
 }
 
+const agentNodeLabelValue = `-- name: AgentNodeLabelValue :one
+SELECT node_label_value FROM agents WHERE id = $1
+`
+
+func (q *Queries) AgentNodeLabelValue(ctx context.Context, db DBTX, id entity.AgentID) (pgtype.Text, error) {
+	row := db.QueryRow(ctx, agentNodeLabelValue, id)
+	var node_label_value pgtype.Text
+	err := row.Scan(&node_label_value)
+	return node_label_value, err
+}
+
 const countKernelsOfAgent = `-- name: CountKernelsOfAgent :one
 SELECT count(*) FROM kernels WHERE agent_id = $1
 `

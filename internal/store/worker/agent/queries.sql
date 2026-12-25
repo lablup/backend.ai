@@ -112,8 +112,20 @@ FOR SHARE;
 
 -- name: SetAgentEnvironment :exec
 UPDATE agents
-SET execution_environment_id = @environment_id
-WHERE id = @id AND execution_environment_id IS DISTINCT FROM @environment_id;
+SET execution_environment_id = @environment_id, node_label_value = sqlc.narg(node_label_value)
+WHERE id = @id
+    AND (execution_environment_id IS DISTINCT FROM @environment_id OR node_label_value IS DISTINCT FROM sqlc.narg(node_label_value));
+
+-- name: EnvironmentHasNodeLabels :one
+SELECT (node_label_key IS NOT NULL)::boolean AS labeled
+FROM execution_environments
+WHERE id = @id;
+
+-- name: NodeLabelGroup :one
+-- The resource group that selects the value in the environment.
+SELECT resource_group_id
+FROM resource_group_node_label_values
+WHERE execution_environment_id = @environment_id AND value = @value;
 
 -- name: MoveAgentToGroup :exec
 UPDATE agents

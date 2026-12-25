@@ -442,6 +442,11 @@ func TestInfoSumsTheAgentsOfTheGroup(t *testing.T) {
 	e.addSlot(t, c, slotSpec{"t-gpu", 3, 1, 0})
 	lost := e.addAgent(t, rg, "info-lost", agentKind{schedulable: true})
 	e.addSlot(t, lost, slotSpec{"t-cpu", 1, 100, 0})
+	relabeled := e.addAgent(t, rg, "info-relabeled", agentKind{schedulable: true, alive: true})
+	e.addSlot(t, relabeled, slotSpec{"t-cpu", 1, 200, 0})
+	if _, err := e.pool.Exec(t.Context(), `UPDATE agents SET node_label_value = 'unselected' WHERE id = $1`, relabeled); err != nil {
+		t.Fatal(err)
+	}
 
 	infos, err = e.store.Info(e.admin, []entity.ResourceGroupID{rg.ID})
 	if err != nil || len(infos.Successes) != 1 {
@@ -455,8 +460,9 @@ func TestInfoSumsTheAgentsOfTheGroup(t *testing.T) {
 		}
 	}
 	// Every value counts the alive agents that are schedulable, as in main: the alive agent
-	// that is not schedulable (info-c) and the schedulable agent that is not alive (info-lost)
-	// add nothing, so free is capacity minus used.
+	// that is not schedulable (info-c), the schedulable agent that is not alive (info-lost) and
+	// the one with a node label value the group does not select (info-relabeled) add nothing,
+	// so free is capacity minus used.
 	check("capacity", got.Capacity, map[string]float64{"t-cpu": 12, "t-mem": 16})
 	check("used", got.Used, map[string]float64{"t-cpu": 6, "t-mem": 4})
 	check("free", got.Free, map[string]float64{"t-cpu": 6, "t-mem": 12})

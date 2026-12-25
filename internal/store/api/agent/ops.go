@@ -61,7 +61,8 @@ func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.AgentID) (que
 // An agent with an active kernel, or one that an unfinished session or deployment of another
 // resource group designates, is a conflict that names the sessions, unless Force is set: then
 // those sessions are set to be terminated and the designations are deleted in the same
-// transaction. The policy RESCHEDULE is invalid input.
+// transaction. The policy RESCHEDULE is invalid input. An agent with a node label value is a
+// conflict: its group follows the label of its node.
 func (s *Store) Move(ctx context.Context, in agent.MoveInput) (agent.MoveResult, error) {
 	if err := in.Validate(); err != nil {
 		return agent.MoveResult{}, err
@@ -96,6 +97,13 @@ func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ag
 	cur, err := s.rows.Lock(ctx, tx, in.ID, errcode.Update)
 	if err != nil {
 		return agent.MoveResult{}, err
+	}
+	label, err := s.q.AgentNodeLabelValue(ctx, tx, in.ID)
+	if err != nil {
+		return agent.MoveResult{}, db.TranslateError(err, agent.Type(), errcode.Update)
+	}
+	if label.Valid {
+		return agent.MoveResult{}, agent.MoveLabeled(label.String)
 	}
 	if cur.ResourceGroupID == in.ResourceGroupID {
 		return agent.MoveResult{Agent: cur, ConflictingSessionIDs: []uuid.UUID{}, TerminatingSessionIDs: []uuid.UUID{}}, nil

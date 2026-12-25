@@ -145,6 +145,13 @@ func TestMoveChangesGroupAndRefusesActiveKernels(t *testing.T) {
 	if _, err := e.store.Move(e.admin, agent.MoveInput{ID: a.ID, ResourceGroupID: e.group, Policy: agent.PolicyReschedule}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("Move with RESCHEDULE = %v, want InvalidInput", err)
 	}
+	// The group of an agent with a node label value follows the label of its node.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE agents SET node_label_value = 'pool-a' WHERE id = $1`, a.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Move(e.admin, agent.MoveInput{ID: a.ID, ResourceGroupID: e.group, Policy: agent.PolicyTerminate, Force: true}); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("Move of an agent with a node label value = %v, want Conflict", err)
+	}
 }
 
 func TestSearchAggregateAndStatusFilter(t *testing.T) {

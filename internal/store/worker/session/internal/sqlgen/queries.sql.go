@@ -1168,6 +1168,7 @@ const findAgent = `-- name: FindAgent :one
 SELECT a.id
 FROM agents a
 WHERE a.resource_group_id = $1 AND a.schedulable
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
     AND NOT EXISTS (
         SELECT 1
@@ -2469,12 +2470,14 @@ func (q *Queries) ListSlotTypeNames(ctx context.Context, db DBTX, ids []uuid.UUI
 }
 
 const lockAgent = `-- name: LockAgent :one
-SELECT resource_group_id, schedulable FROM agents WHERE id = $1 FOR SHARE
+SELECT resource_group_id, schedulable, agent_label_selected(agents.resource_group_id, agents.execution_environment_id, agents.node_label_value) AS selected
+FROM agents WHERE id = $1 FOR SHARE
 `
 
 type LockAgentRow struct {
 	ResourceGroupID entity.ResourceGroupID
 	Schedulable     bool
+	Selected        bool
 }
 
 // The agent FindAgent picked, locked until the commit. The shared lock conflicts with a move of
@@ -2483,7 +2486,7 @@ type LockAgentRow struct {
 func (q *Queries) LockAgent(ctx context.Context, db DBTX, id entity.AgentID) (LockAgentRow, error) {
 	row := db.QueryRow(ctx, lockAgent, id)
 	var i LockAgentRow
-	err := row.Scan(&i.ResourceGroupID, &i.Schedulable)
+	err := row.Scan(&i.ResourceGroupID, &i.Schedulable, &i.Selected)
 	return i, err
 }
 
@@ -3639,6 +3642,7 @@ WHERE s.state = $1 AND s.desired_state = $2
         SELECT 1
         FROM agents ag
         WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable
+            AND agent_label_selected(ag.resource_group_id, ag.execution_environment_id, ag.node_label_value)
             AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = ag.id AND o.observed_state = 'alive')
             AND (
                 s.cluster_mode <> 'single-node'

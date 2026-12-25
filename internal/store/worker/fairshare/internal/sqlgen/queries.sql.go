@@ -306,6 +306,7 @@ JOIN agent_resources ar ON ar.agent_id = a.id
 JOIN resource_slot_types t ON t.id = ar.resource_slot_type_id
 JOIN runtime_objects ro ON ro.target_type = 'agent' AND ro.target_id = a.id
 WHERE a.resource_group_id = $1 AND a.schedulable AND ro.observed_state = 'alive'
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
 GROUP BY t.id, t.slot_name
 ORDER BY t.slot_name
 `
@@ -316,7 +317,8 @@ type GroupCapacityRow struct {
 	Capacity   float64
 }
 
-// The capacity of each slot: the agents of the group that can schedule and are alive.
+// The capacity of each slot: the agents of the group that can schedule, are alive and
+// have no node label value the group does not select.
 func (q *Queries) GroupCapacity(ctx context.Context, db DBTX, resourceGroupID entity.ResourceGroupID) ([]GroupCapacityRow, error) {
 	rows, err := db.Query(ctx, groupCapacity, resourceGroupID)
 	if err != nil {

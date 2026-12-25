@@ -14,7 +14,7 @@ import (
 
 const listRegistrations = `-- name: ListRegistrations :many
 SELECT e.id, e.name, e.kind, e.api_address, e.ca_bundle, e.credential_id, e.namespace, e.resource_group_id,
-    e.data_gid, e.node_pool_label, e.created_at, e.updated_at, e.gpu_driver, e.gpu_device_class, e.gpu_memory_capacity, e.gpu_device_attributes, e.entrypoint_image, e.kernel_service_account, e.volume_pvc_prefix, e.cluster_domain, e.disable_pod_groups, e.network_isolation, e.gateway_namespace,
+    e.data_gid, e.node_pool_label, e.node_label_key, e.created_at, e.updated_at, e.gpu_driver, e.gpu_device_class, e.gpu_memory_capacity, e.gpu_device_attributes, e.entrypoint_image, e.kernel_service_account, e.volume_pvc_prefix, e.cluster_domain, e.disable_pod_groups, e.network_isolation, e.gateway_namespace,
     c.type AS credential_kind, c.settings AS credential_settings, c.secret AS credential_secret,
     c.updated_at AS credential_updated_at
 FROM execution_environments e
@@ -33,6 +33,7 @@ type ListRegistrationsRow struct {
 	ResourceGroupID      entity.ResourceGroupID
 	DataGid              pgtype.Int4
 	NodePoolLabel        pgtype.Text
+	NodeLabelKey         pgtype.Text
 	CreatedAt            pgtype.Timestamptz
 	UpdatedAt            pgtype.Timestamptz
 	GpuDriver            pgtype.Text
@@ -75,6 +76,7 @@ func (q *Queries) ListRegistrations(ctx context.Context, db DBTX) ([]ListRegistr
 			&i.ResourceGroupID,
 			&i.DataGid,
 			&i.NodePoolLabel,
+			&i.NodeLabelKey,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.GpuDriver,

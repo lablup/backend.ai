@@ -17,8 +17,9 @@ import (
 // milliPerCore is the milli-CPUs of a core.
 const milliPerCore = 1000
 
-// Nodes returns one report per Ready, schedulable node of the dedicated pool, named
-// `<environment name>_<node name>`. The capacities are the allocatable CPU (cores) and memory
+// Nodes returns one report per Ready, schedulable node that has the node label key, named
+// `<environment name>_<node name>`, with the value of the label.
+// The capacities are the allocatable CPU (cores) and memory
 // (bytes) of the node and, for a node with GPUs, the GPU slot (cuda.mem): the number of the devices
 // of the DRA ResourceSlices of the GPU driver on it times the memory of the smallest one, which is
 // what a session settles, with the number of devices, that memory and the number of devices that
@@ -31,7 +32,7 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes, err := l.nodes.List(labels.SelectorFromSet(labels.Set{r.opts.NodePoolLabel: r.opts.NodePoolValue}))
+	nodes, err := l.nodes.List(labels.Everything())
 	if err != nil {
 		return nil, fmt.Errorf("list the nodes: %w", err)
 	}
@@ -42,7 +43,8 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	now := r.opts.Now()
 	var out []agent.Report
 	for _, n := range nodes {
-		if n.Spec.Unschedulable || !nodeReady(n) {
+		value, labeled := n.Labels[r.opts.NodeLabelKey]
+		if !labeled || n.Spec.Unschedulable || !nodeReady(n) {
 			continue
 		}
 		cpu, mem := n.Status.Allocatable[corev1.ResourceCPU], n.Status.Allocatable[corev1.ResourceMemory]
@@ -59,7 +61,7 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 		out = append(out, agent.Report{
 			Name: r.opts.EnvironmentName + "_" + n.Name, ObservedAt: now, Status: agent.StatusAlive,
 			ResourceGroup: r.opts.ResourceGroup, Architecture: BackendArch(n.Status.NodeInfo.Architecture), Version: n.Status.NodeInfo.KubeletVersion,
-			Capacities: caps,
+			Capacities: caps, NodeLabelValue: &value,
 		})
 	}
 	slices.SortFunc(out, func(a, b agent.Report) int {

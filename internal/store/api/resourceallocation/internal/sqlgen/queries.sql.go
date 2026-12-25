@@ -131,6 +131,7 @@ JOIN agent_resources r ON r.agent_id = a.id
 JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
 WHERE a.resource_group_id = $1
     AND a.schedulable
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
 GROUP BY t.rank, t.slot_name
 ORDER BY t.rank, t.slot_name
@@ -144,7 +145,8 @@ type GroupUsageRow struct {
 	MaxPerNode string
 }
 
-// Capacity, occupied, free and the largest free of one agent count the alive agents that are schedulable.
+// Capacity, occupied, free and the largest free of one agent count the alive agents that are schedulable and
+// have no node label value the group does not select.
 func (q *Queries) GroupUsage(ctx context.Context, db DBTX, groupID entity.ResourceGroupID) ([]GroupUsageRow, error) {
 	rows, err := db.Query(ctx, groupUsage, groupID)
 	if err != nil {

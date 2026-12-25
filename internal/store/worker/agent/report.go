@@ -37,15 +37,21 @@ func (s *Store) Report(ctx context.Context, r agent.Report) (agent.ReportResult,
 	var res agent.ReportResult
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		res, err = s.report(ctx, tx, r, nil)
+		res, err = s.report(ctx, tx, r, registration{byName: true})
 		return err
 	})
 	return res, err
 }
 
-// report stores r. group is the resource group of a new agent, nil to resolve the one the report
-// names.
-func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report, group *entity.ResourceGroupID) (agent.ReportResult, error) {
+// registration is where a new agent registers: the group, or with byName the one the report names.
+// Without either, a new agent is not made.
+type registration struct {
+	group  *entity.ResourceGroupID
+	byName bool
+}
+
+// report stores r. A report of an agent that is not made changes nothing.
+func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report, reg registration) (agent.ReportResult, error) {
 	var res agent.ReportResult
 	cur, found, err := db.Optional(s.q.GetAgentByName(ctx, tx, r.Name))
 	if err != nil {
@@ -54,8 +60,10 @@ func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report, group *en
 	var id entity.AgentID
 	if found {
 		id = cur.ID
+	} else if reg.group == nil && !reg.byName {
+		return res, nil
 	} else {
-		if id, res.Registered, err = s.register(ctx, tx, r, group); err != nil {
+		if id, res.Registered, err = s.register(ctx, tx, r, reg.group); err != nil {
 			return res, err
 		}
 	}

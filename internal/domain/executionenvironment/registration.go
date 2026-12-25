@@ -11,6 +11,9 @@ import (
 // worker and never leaves it.
 type Registration struct {
 	ExecutionEnvironment
+	// NodeLabelKey is the label whose values resource groups select nodes by, nil for a kind
+	// without node labels.
+	NodeLabelKey *string
 	// Credential is the material of the credential the row names, nil when it names none or the
 	// credential is not ready. The registry drops it once the runtime is built.
 	Credential *CredentialMaterial
