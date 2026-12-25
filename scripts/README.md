@@ -50,7 +50,7 @@ current, see `AGENTS.md` in this directory.
 | Script | What it does | Called by |
 |---|---|---|
 | `validate-changelog-fragments.py` | Checks the names, types, front matter and epic file pairs in `changes/` | auto: `ci.yml` (`lint-src`) |
-| `check-multiple-alembic-heads.py` | Fails the build when the migration graph has more than one head | auto: `ci.yml`, `.github/scripts/merge-alembic-heads.sh` |
+| `check-multiple-alembic-heads.py` | Fails the build when the migration graph has more than one head | auto: `ci.yml` |
 | `check-alembic-revision.py` | Rejects a migration whose `upgrade()` / `downgrade()` is empty | auto: `ci.yml` |
 | `knowledge/check.py` | Validates `KNOWLEDGE.md` frontmatter, paths, and body links | auto: `knowledge-check.yml`; person |
 | `knowledge/check_bilingual.py` | Validates `.md` and `.ko.md` pairs and rejects Korean added to a `.md` file | auto: `knowledge-check.yml`; person |
@@ -62,14 +62,12 @@ current, see `AGENTS.md` in this directory.
 | `.github/scripts/check-migration-edits.sh` | Reports the already-merged alembic migrations a pull request rewrites, deletes or renames, and the new manager migrations without a `# Part of:` comment; `allow:migration-edit` records an intended edit, not a missing comment | auto: `migration-edit-check.yml` |
 | `.github/scripts/check-new-alembic-migration.sh` | Fails when a pull request to `main` adds a manager alembic migration; `allow:alembic-migration` lets a bug fix through | auto: `alembic-freeze-check.yml` |
 | `.github/scripts/check-component-test-location.sh` | Fails when a pull request to `main` adds a `tests/component/<component>/` test for a manager component that has `tests/scenario/bai_scenario/manager/<component>/` | auto: `test-location-check.yml` |
-| `.github/scripts/merge-alembic-heads.sh` | Opens a `skip:changelog` pull request adding an empty merge migration when the manager's alembic graph on `main` has more than one head | auto: `alembic-merge-heads.yml` |
 | `.github/scripts/plan-ci-targets.py` | Writes the targets for each test suite as spec files from the changed files and the `ruff analyze graph` import graph, assigns the `unit` and `component` files to shards by their run time in `test-durations.json`, and prints the `--shard` values that hold a target | auto: `ci.yml`, `test-record.yml` |
 | `.github/scripts/run-pytest-shard.py` | Runs the files of one shard list (`unit.<k>.txt` or `component.<k>.txt`) with pytest in parallel processes, one per file or per batch, and writes the failed tests to a summary and `::error` annotations | auto: `ci-pytest.yml`; person |
 | `.github/scripts/compute-test-durations.py` | Sums the testcase times of the junit reports into the run time of each `unit` and `component` test file, as `test-durations.json` | auto: `test-record.yml` |
 | `.github/scripts/decide-cache-save.sh` | Prints whether a push saves the CI caches: the tip of `main` or of a maintained version branch | auto: `ci-lint-build.yml`, `ci-test.yml`, `ci-test-scenario.yml` |
 | `.github/scripts/prune-ref-caches.sh` | Deletes the cache entries under a ref that a newer save of the same key prefix superseded | auto: `.github/actions/pants-caches`, `test-record.yml` |
 | `.github/scripts/delete-ref-caches.sh` | Deletes every cache entry under a ref, such as a closed pull request's | auto: `cleanup-pr-caches.yml` |
-| `update-default-seccomp.sh` | Refreshes `default-seccomp.json` from the upstream moby profile | auto: `update-seccomp-profile.yml` (monthly); person |
 | `check-docs-label.sh` | Skips a Read the Docs PR preview build unless the PR carries `area:docs`. **Currently unreferenced**: `.readthedocs.yaml` does the same check inline | none |
 
 ## Release
