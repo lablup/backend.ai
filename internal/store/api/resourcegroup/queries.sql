@@ -46,7 +46,7 @@ FROM resource_groups
 WHERE id = @id
 FOR UPDATE;
 
--- name: UpdateResourceGroup :one
+-- name: UpdateResourceGroup :execrows
 UPDATE resource_groups
 SET description = CASE
         WHEN @clear_description::boolean THEN NULL
@@ -67,10 +67,7 @@ SET description = CASE
     END,
     allowed_session_types = COALESCE(sqlc.narg(allowed_session_types)::varchar[], allowed_session_types),
     updated_at = now()
-WHERE id = @id
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
-    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
-    created_at, updated_at;
+WHERE id = @id;
 
 -- name: DeleteResourceGroup :execrows
 DELETE FROM resource_groups

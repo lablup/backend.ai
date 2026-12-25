@@ -117,15 +117,29 @@ WHERE id = @id
     AND (execution_environment_id IS DISTINCT FROM @environment_id OR node_label_value IS DISTINCT FROM sqlc.narg(node_label_value));
 
 -- name: EnvironmentHasNodeLabels :one
+-- The key share lock holds off a delete of the environment. A report takes it before the lock of the
+-- resource group, the order in which the API server locks them.
 SELECT (node_label_key IS NOT NULL)::boolean AS labeled
 FROM execution_environments
-WHERE id = @id;
+WHERE id = @id
+FOR KEY SHARE;
 
 -- name: NodeLabelGroup :one
--- The resource group that selects the value in the environment.
-SELECT resource_group_id
-FROM resource_group_node_label_values
-WHERE execution_environment_id = @environment_id AND value = @value;
+-- The resource group that selects the value in the environment, locked until the commit. The lock
+-- conflicts with a change of the group, and after a wait a group that left the environment is not
+-- returned.
+SELECT g.id
+FROM resource_group_node_label_values v
+JOIN resource_groups g ON g.id = v.resource_group_id AND g.execution_environment_id = v.execution_environment_id
+WHERE v.execution_environment_id = @environment_id AND v.value = @value
+FOR SHARE OF g;
+
+-- name: ClusterGroup :one
+-- The resource group when it still belongs to the environment, locked as NodeLabelGroup locks it.
+SELECT id
+FROM resource_groups
+WHERE id = @id AND execution_environment_id = @environment_id
+FOR SHARE;
 
 -- name: MoveAgentToGroup :exec
 UPDATE agents

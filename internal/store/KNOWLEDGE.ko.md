@@ -130,6 +130,8 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 실행 환경의 수정은 이전 열의 자원 그룹 관계를 변경하고, purge 는 그 환경의 모든 관계를 삭제한다.
 - worker 와 자원 그룹의 사용 확인은 이 관계를 읽는다. node label key 도 자원 그룹도 없는 환경의 보고는 agent 를 만들지 않는다.
 - 자원 그룹의 수정은 agent 가 없는 경우만 클러스터를 처음 정하거나, 변경하거나, 비운다. node label 값은 agent 가 있어도 변경한다.
+- 그룹의 클러스터 변경은 이전 클러스터도 잠급니다. 그 클러스터의 수정이나 삭제를 기다리고, 그룹이 이미 빠진 경우 충돌로 끝납니다.
+- 자원 그룹의 수정은 쓴 뒤 그룹을 다시 읽습니다. 잠금을 기다린 경우 쓰기의 `RETURNING` 은 기다리기 전의 label 값을 보여 줍니다.
 - `agents.node_label_value` 는 노드의 그 label 값이다. 값이 없는 agent(`fake`, 실행 환경 없음)는 NULL 이다.
 - SQL 함수 `agent_label_selected` 는 값이 NULL 이거나 agent 의 자원 그룹이 그 환경에서 고른 값이면 참이다.
 - 배정과 자원 그룹의 남은 자원은 `schedulable` 과 함께 이런 agent 만 대상으로 한다. 읽는 store 들이 서로 import 하지 않아 함수로 둔다.
@@ -334,6 +336,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - worker 의 store 쓰기는 lease term 을 확인하지 않습니다. 예외는 `store/worker/agent` 의 `ReportFromEnvironment` 로, 트랜잭션에서 lease row 를 `FOR SHARE` 로 읽고 다른 term 이나 holder 의 쓰기를 거부합니다. `store/worker/lease` 밖에서 `leases` table 을 읽는 곳은 여기 하나입니다. `agents.execution_environment_id` 는 `ON DELETE RESTRICT` 라서 agent 가 이름을 지은 환경은 purge 할 수 없습니다. `store/worker/lease` 의 `DeleteRemovedEnvironmentLeases` 는 lease 이름에서 환경 id 를 뽑아 `NOT EXISTS` 가 `execution_environments` 의 primary key 를 사용하게 합니다. lease 이름의 접두사 비교는 `leases` 를 훑으므로 쿼리에 `@sqlc-vet-disable` 을 표시했습니다.
 - scheduler 의 advisory lock 은 배정끼리만 순서를 정합니다. 배정은 고른 agent 를 `FOR SHARE` 로 잠급니다. 이동 및 `schedulable` 변경과 충돌하고, 다른 shared lock 이나 외래 키 확인과는 충돌하지 않습니다. 바뀐 agent 를 고른 세션은 `pending` 으로 남습니다.
 - `ReportFromEnvironment` 는 node label key 가 있는 클러스터의 agent 를 그 값을 고른 자원 그룹에 둡니다. 고른 그룹이 없으면 새 agent 는 만들지 않고 있는 agent 는 그대로 둡니다.
+- 그 그룹은 `FOR SHARE` 로 잠가 읽습니다. 그룹의 클러스터 변경은 보고를 기다린 뒤 agent 를 보거나, 먼저 커밋해 보고에 그룹이 없게 합니다.
 - `ReportFromEnvironment` 는 끝나지 않은 세션의 커널이 실행 중인 agent 를 옮기지 않습니다. `force` 없는 api 의 이동과 같습니다. 행 잠금은 보고한 column 의 UPDATE 가 잡은 것입니다. 지정(designate)만 한 세션이 있는 agent 는 그룹을 변경합니다.
 - 강제 이동은 agent 다음 세션을, 배정은 세션 다음 agent 를 잠급니다. 그 agent 를 지정한 pending 세션에서 둘이 교착할 수 있습니다. 배정은 다음 주기에 다시 실행되고, 이동은 internal 에러를 응답합니다.
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.

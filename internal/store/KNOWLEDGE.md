@@ -130,6 +130,8 @@ The store is split by the server that uses it. A package only the Manager api us
 - An update of the execution environment changes the relation of the group of the old column, and a purge removes every relation to the environment.
 - The worker and the in-use check of a resource group read the relation. A report of an environment without a node label key and without a group makes no agent.
 - An update of the resource group sets, changes or clears the cluster of a group only while it has no agent; the node label values may change with agents.
+- A change of the cluster of a group locks the previous cluster too, so it waits for an update or delete of it and ends in a conflict when the group left it.
+- An update of the resource group reads the group again after its write: after a wait, the `RETURNING` of the write would show the label values before it.
 - `agents.node_label_value` is the value of that label on the node, NULL for an agent without one (`fake`, no execution environment).
 - The SQL function `agent_label_selected` is true for a NULL value or a value the group of the agent selects in its environment.
 - Placement and the capacity of a resource group take only such agents, next to `schedulable`. It is a function because the stores that read it do not import each other.
@@ -334,6 +336,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - A write of a worker store does not check the lease term, except `ReportFromEnvironment` of `store/worker/agent`, which reads the lease row `FOR SHARE` in its transaction and rejects a write under another term or holder. It is the one read of the `leases` table outside `store/worker/lease`. `agents.execution_environment_id` is `ON DELETE RESTRICT`: an environment that an agent names cannot be purged. `DeleteRemovedEnvironmentLeases` of `store/worker/lease` parses the environment id out of the lease name, so that its `NOT EXISTS` uses the primary key of `execution_environments`; the prefix match on the lease name scans `leases`, which the query marks with `@sqlc-vet-disable`.
 - The advisory lock of the scheduler orders placements only. A placement locks the picked agent `FOR SHARE`: it conflicts with a move and with a change of `schedulable`, not with other shared locks or a foreign key check. A changed agent leaves the session `pending`.
 - `ReportFromEnvironment` puts an agent of a cluster with a node label key in the group that selects its value. No group: a new agent is not made, a known one stays.
+- The group is read with a `FOR SHARE` lock. A change of its cluster waits for the report and then sees the agent, or commits first and leaves the report without a group.
 - `ReportFromEnvironment` does not move an agent that runs a kernel of an unfinished session, as the move of the API server does without `force`. The row lock is that of the update of the reported columns. A designation alone does not hold the agent.
 - A forced move locks the agent and then the sessions, a placement the sessions and then the agent, so the two can deadlock on a pending session that designates the agent. The placement runs again next cycle; the move answers an internal error.
 - The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.

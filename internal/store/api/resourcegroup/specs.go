@@ -127,14 +127,20 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resource
 			return row.Updated[resourcegroup.ResourceGroup]{}, err
 		}
 	}
-	r, found, err := db.Optional(u.q.UpdateResourceGroup(ctx, tx, p))
+	n, err := u.q.UpdateResourceGroup(ctx, tx, p)
 	if err != nil {
 		return row.Updated[resourcegroup.ResourceGroup]{}, db.TranslateError(err, resourcegroup.Type(), errcode.Update)
 	}
-	if !found {
+	if n == 0 {
 		return row.Updated[resourcegroup.ResourceGroup]{}, nil
 	}
-	return row.Updated[resourcegroup.ResourceGroup]{Value: toResourceGroup(sqlgen.GetResourceGroupRow(r)), Change: row.Changed}, nil
+	// A statement of its own: after a wait for the row lock, the values the update itself
+	// returns would be those before the wait.
+	r, err := u.q.GetResourceGroup(ctx, tx, u.id)
+	if err != nil {
+		return row.Updated[resourcegroup.ResourceGroup]{}, db.TranslateError(err, resourcegroup.Type(), errcode.Update)
+	}
+	return row.Updated[resourcegroup.ResourceGroup]{Value: toResourceGroup(r), Change: row.Changed}, nil
 }
 
 func (updateSpec) Guards() []row.Guard { return nil }
@@ -142,29 +148,31 @@ func (updateSpec) Guards() []row.Guard { return nil }
 // setCluster writes the cluster and the node label values of the input. A group that does not
 // exist is not changed. A group with an agent takes no change of its cluster, the first one included.
 func (u updateSpec) setCluster(ctx context.Context, tx pgx.Tx) error {
-	var none, target entity.ExecutionEnvironmentID
-	omitted := u.in.ExecutionEnvironmentID.IsOmitted()
-	if id, ok := u.in.ExecutionEnvironmentID.Get(); ok {
-		target = id
+	current, found, err := db.Optional(u.q.GetResourceGroupCluster(ctx, tx, u.id))
+	if err != nil {
+		return db.TranslateError(err, resourcegroup.Type(), errcode.Update)
 	}
-	if omitted {
-		current, found, err := db.Optional(u.q.GetResourceGroupCluster(ctx, tx, u.id))
-		if err != nil {
-			return db.TranslateError(err, resourcegroup.Type(), errcode.Update)
-		}
-		if !found {
-			return nil
-		}
-		if current != nil {
-			target = *current
-		}
+	if !found {
+		return nil
+	}
+	var none, previous entity.ExecutionEnvironmentID
+	if current != nil {
+		previous = *current
+	}
+	target := previous
+	if !u.in.ExecutionEnvironmentID.IsOmitted() {
+		// The zero id for a cluster that is cleared.
+		target, _ = u.in.ExecutionEnvironmentID.Get()
+	}
+	if err := u.groups.LockClusters(ctx, tx, []entity.ExecutionEnvironmentID{previous, target}, errcode.Update); err != nil {
+		return err
 	}
 	held, found, err := u.groups.Lock(ctx, tx, groupcluster.Selection{Group: u.id, Cluster: target}, errcode.Update)
 	if err != nil || !found {
 		return err
 	}
-	// The values go to the cluster read before the lock.
-	if omitted && held != target {
+	// The locks and the values are those of the cluster read before them.
+	if held != previous {
 		return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
 			WithMsg("the execution environment of the resource group changed, try again")
 	}
