@@ -65,7 +65,7 @@ func TestTheNodesOfAnEnvironmentAreReportedUnderItsLeaseAndResourceGroup(t *test
 	if err := runOnce(t, f, rep, 3); err != nil {
 		t.Fatalf("the job = %v, want nil when its context ends", err)
 	}
-	if len(rep.writes) != 1 || rep.writes[0].Environment != f.aID || rep.writes[0].Lease.Term != 3 || rep.writes[0].ResourceGroup != f.groupID {
+	if len(rep.writes) != 1 || rep.writes[0].Environment != f.aID || rep.writes[0].Lease.Term != 3 || *rep.writes[0].ResourceGroup != f.groupID {
 		t.Fatalf("writes = %+v, want one under the environment and term 3", rep.writes)
 	}
 	if rep.reports[0].Name != "env-a_n1" {
@@ -153,7 +153,7 @@ func (s staticSource) List(context.Context) ([]executionenvironment.Registration
 func TestSyncKeepsAnUnchangedEnvironmentAndDropsARemovedOne(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	before, _ := f.reg.Lookup(f.aID)
-	regs := []executionenvironment.Registration{{ExecutionEnvironment: executionenvironment.ExecutionEnvironment{ID: f.aID, Name: "env-a", Kind: executionenvironment.KindFake}}}
+	regs := []executionenvironment.Registration{registration(f.aID, "env-a", f.groupID)}
 	syncer, err := environment.NewSyncer(staticSource{regs}, f.reg, stepClock{}, environment.SyncOptions{Interval: time.Second})
 	if err != nil {
 		t.Fatal(err)

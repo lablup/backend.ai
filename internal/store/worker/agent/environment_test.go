@@ -92,7 +92,7 @@ func (f *environmentFixture) report(at time.Time) agent.Report {
 }
 
 func (f *environmentFixture) write(l heldLease) agent.EnvironmentWrite {
-	return agent.EnvironmentWrite{Environment: f.id, Lease: l.Lease, ResourceGroup: f.group}
+	return agent.EnvironmentWrite{Environment: f.id, Lease: l.Lease, ResourceGroup: &f.group}
 }
 
 func TestOneOfTwoWorkersHoldsTheLeaseOfAnEnvironmentAndItsWriteSetsTheEnvironment(t *testing.T) {
@@ -162,7 +162,7 @@ func TestAChangedResourceGroupOfTheEnvironmentMovesItsAgents(t *testing.T) {
 	}
 	other := f.resourceGroup(t, "other", false)
 	w := f.write(l)
-	w.ResourceGroup = other
+	w.ResourceGroup = &other
 	if _, err := f.agents.ReportFromEnvironment(t.Context(), w, f.report(now.Add(time.Second))); err != nil {
 		t.Fatal(err)
 	}
@@ -172,6 +172,32 @@ func TestAChangedResourceGroupOfTheEnvironmentMovesItsAgents(t *testing.T) {
 	}
 	if group != other.UUID() {
 		t.Fatalf("agent group = %s, want %s", group, other.UUID())
+	}
+}
+
+func TestAnEnvironmentWithoutAResourceGroupMakesNoAgentAndKeepsTheKnownOnes(t *testing.T) {
+	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
+	now := time.Now()
+	w := f.write(l)
+	w.ResourceGroup = nil
+	res, err := f.agents.ReportFromEnvironment(t.Context(), w, f.report(now))
+	if err != nil || res.Registered || res.Applied {
+		t.Fatalf("a new node = %+v, %v, want nothing", res, err)
+	}
+	if got := f.agentsByNode(t); len(got) != 0 {
+		t.Fatalf("agents = %v, want none", got)
+	}
+	if _, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), f.report(now)); err != nil {
+		t.Fatal(err)
+	}
+	res, err = f.agents.ReportFromEnvironment(t.Context(), w, f.report(now.Add(time.Second)))
+	if err != nil || !res.Applied {
+		t.Fatalf("a known node = %+v, %v, want applied", res, err)
+	}
+	want := map[string]string{"cluster-a_node-1": "k8s -"}
+	if got := f.agentsByNode(t); !maps.Equal(got, want) {
+		t.Fatalf("agents = %v, want %v", got, want)
 	}
 }
 
@@ -186,7 +212,7 @@ func TestAnAgentOfAnUnfinishedSessionDoesNotMove(t *testing.T) {
 	}
 	other := f.resourceGroup(t, "other", false)
 	w := f.write(l)
-	w.ResourceGroup = other
+	w.ResourceGroup = &other
 	var agentID uuid.UUID
 	if err := f.pool.QueryRow(t.Context(), `SELECT id FROM agents`).Scan(&agentID); err != nil {
 		t.Fatal(err)

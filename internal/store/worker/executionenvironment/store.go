@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -47,21 +48,23 @@ func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, 
 	for _, r := range rows {
 		reg := executionenvironment.Registration{
 			ExecutionEnvironment: executionenvironment.ExecutionEnvironment{
-				ID:              r.ID,
-				Name:            r.Name,
-				Kind:            executionenvironment.Kind(r.Kind),
-				APIAddress:      textPtr(r.ApiAddress),
-				CABundle:        textPtr(r.CaBundle),
-				CredentialID:    r.CredentialID,
-				Namespace:       textPtr(r.Namespace),
-				ResourceGroupID: r.ResourceGroupID,
-				NodePoolLabel:   textPtr(r.NodePoolLabel),
-				CreatedAt:       r.CreatedAt.Time,
-				UpdatedAt:       r.UpdatedAt.Time,
+				ID:           r.ID,
+				Name:         r.Name,
+				Kind:         executionenvironment.Kind(r.Kind),
+				APIAddress:   textPtr(r.ApiAddress),
+				CABundle:     textPtr(r.CaBundle),
+				CredentialID: r.CredentialID,
+				Namespace:    textPtr(r.Namespace),
+				CreatedAt:    r.CreatedAt.Time,
+				UpdatedAt:    r.UpdatedAt.Time,
 			},
 		}
 		reg.CredentialUpdatedAt = r.CredentialUpdatedAt.Time
 		reg.NodeLabelKey = textPtr(r.NodeLabelKey)
+		if len(r.ClusterGroupIds) > 0 {
+			group := entity.NewID[entity.ResourceGroupKind](r.ClusterGroupIds[0])
+			reg.ClusterGroupID = &group
+		}
 		reg.GPUDriver = textPtr(r.GpuDriver)
 		reg.GPUDeviceClass = textPtr(r.GpuDeviceClass)
 		reg.GPUMemoryCapacity = textPtr(r.GpuMemoryCapacity)

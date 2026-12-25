@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
@@ -74,10 +73,7 @@ func (f Factory) options(reg executionenvironment.Registration) (kubernetes.Opti
 	if reg.DataGID != nil {
 		o.DataGID = *reg.DataGID
 	}
-	if reg.NodePoolLabel != nil {
-		o.NodePoolLabel, o.NodePoolValue, _ = strings.Cut(*reg.NodePoolLabel, "=")
-	}
-	o.NodeLabelKey = deref(reg.NodeLabelKey)
+	o.NodePoolLabel = deref(reg.NodeLabelKey)
 	applySettings(&o, reg)
 	return o, nil
 }

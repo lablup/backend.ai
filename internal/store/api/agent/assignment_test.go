@@ -74,7 +74,7 @@ func (e *env) environmentReport(t *testing.T, group entity.ResourceGroupID) (str
 	}
 	name := executionenvironment.ClusterAgentName("cluster-a", "node-1")
 	send := func(r agent.Report, group entity.ResourceGroupID) error {
-		_, err := e.reporter.ReportFromEnvironment(t.Context(), agent.EnvironmentWrite{Environment: id, Lease: lease, ResourceGroup: group}, r)
+		_, err := e.reporter.ReportFromEnvironment(t.Context(), agent.EnvironmentWrite{Environment: id, Lease: lease, ResourceGroup: &group}, r)
 		return err
 	}
 	if err := send(report(name, epoch()), e.group); err != nil {

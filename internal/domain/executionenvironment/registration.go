@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // Registration is an execution environment as the worker reads it to build its runtime: the row
@@ -14,6 +16,9 @@ type Registration struct {
 	// NodeLabelKey is the label whose values resource groups select nodes by, nil for a kind
 	// without node labels.
 	NodeLabelKey *string
+	// ClusterGroupID is the resource group of an environment without a node label key, nil when
+	// none belongs to it or the environment has a key.
+	ClusterGroupID *entity.ResourceGroupID
 	// Credential is the material of the credential the row names, nil when it names none or the
 	// credential is not ready. The registry drops it once the runtime is built.
 	Credential *CredentialMaterial

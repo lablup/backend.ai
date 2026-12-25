@@ -161,7 +161,7 @@ func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, 
 		return nil
 	}
 	prefix := executionenvironment.ClusterAgentName(reg.Name, "")
-	write := agent.EnvironmentWrite{Environment: id, Lease: j.lease, ResourceGroup: reg.ResourceGroupID}
+	write := agent.EnvironmentWrite{Environment: id, Lease: j.lease, ResourceGroup: reg.ClusterGroupID}
 	for _, r := range reports {
 		if !strings.HasPrefix(r.Name, prefix) {
 			slog.WarnContext(ctx, "a node is not named after its execution environment", "environment", reg.Name, "node", r.Name)

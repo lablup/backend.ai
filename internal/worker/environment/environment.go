@@ -186,9 +186,18 @@ func newEntry(o Options, reg executionenvironment.Registration, env Environment)
 }
 
 // unchanged reports whether the environment was built from the registration as it is now: the
-// row and the credential have not been updated since.
+// row and the credential have not been updated since and the same resource group belongs to it,
+// which is read from the row of the group.
 func (e *entry) unchanged(reg executionenvironment.Registration) bool {
-	return e.reg.UpdatedAt.Equal(reg.UpdatedAt) && e.reg.CredentialUpdatedAt.Equal(reg.CredentialUpdatedAt)
+	return e.reg.UpdatedAt.Equal(reg.UpdatedAt) && e.reg.CredentialUpdatedAt.Equal(reg.CredentialUpdatedAt) &&
+		sameGroup(e.reg.ClusterGroupID, reg.ClusterGroupID)
+}
+
+func sameGroup(a, b *entity.ResourceGroupID) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // Sync makes the registry hold the environments of regs: it builds the runtime of one that is

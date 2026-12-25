@@ -8,13 +8,15 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 const listRegistrations = `-- name: ListRegistrations :many
-SELECT e.id, e.name, e.kind, e.api_address, e.ca_bundle, e.credential_id, e.namespace, e.resource_group_id,
-    e.data_gid, e.node_pool_label, e.node_label_key, e.created_at, e.updated_at, e.gpu_driver, e.gpu_device_class, e.gpu_memory_capacity, e.gpu_device_attributes, e.entrypoint_image, e.kernel_service_account, e.volume_pvc_prefix, e.cluster_domain, e.disable_pod_groups, e.network_isolation, e.gateway_namespace,
+SELECT e.id, e.name, e.kind, e.api_address, e.ca_bundle, e.credential_id, e.namespace,
+    ARRAY(SELECT g.id FROM resource_groups g WHERE g.execution_environment_id = e.id AND e.node_label_key IS NULL)::uuid[] AS cluster_group_ids,
+    e.data_gid, e.node_label_key, e.created_at, e.updated_at, e.gpu_driver, e.gpu_device_class, e.gpu_memory_capacity, e.gpu_device_attributes, e.entrypoint_image, e.kernel_service_account, e.volume_pvc_prefix, e.cluster_domain, e.disable_pod_groups, e.network_isolation, e.gateway_namespace,
     c.type AS credential_kind, c.settings AS credential_settings, c.secret AS credential_secret,
     c.updated_at AS credential_updated_at
 FROM execution_environments e
@@ -30,9 +32,8 @@ type ListRegistrationsRow struct {
 	CaBundle             pgtype.Text
 	CredentialID         *entity.CredentialID
 	Namespace            pgtype.Text
-	ResourceGroupID      entity.ResourceGroupID
+	ClusterGroupIds      []uuid.UUID
 	DataGid              pgtype.Int4
-	NodePoolLabel        pgtype.Text
 	NodeLabelKey         pgtype.Text
 	CreatedAt            pgtype.Timestamptz
 	UpdatedAt            pgtype.Timestamptz
@@ -55,7 +56,8 @@ type ListRegistrationsRow struct {
 
 // Every execution environment with the material of its credential, for the worker that builds
 // the runtimes. A credential that is not ready (a purge is under way) is left out, so the
-// environment has no credential.
+// environment has no credential. cluster_group_ids holds the resource group of an environment
+// without a node label key, and is empty when none belongs to it or the environment has a key.
 func (q *Queries) ListRegistrations(ctx context.Context, db DBTX) ([]ListRegistrationsRow, error) {
 	rows, err := db.Query(ctx, listRegistrations)
 	if err != nil {
@@ -73,9 +75,8 @@ func (q *Queries) ListRegistrations(ctx context.Context, db DBTX) ([]ListRegistr
 			&i.CaBundle,
 			&i.CredentialID,
 			&i.Namespace,
-			&i.ResourceGroupID,
+			&i.ClusterGroupIds,
 			&i.DataGid,
-			&i.NodePoolLabel,
 			&i.NodeLabelKey,
 			&i.CreatedAt,
 			&i.UpdatedAt,

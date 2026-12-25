@@ -291,3 +291,15 @@ func TestNetworkIsolationOnMakesTheBasePoliciesWithTheGatewayNamespace(t *testin
 		t.Errorf("gateway namespace = %q, want gateways", ns)
 	}
 }
+
+func TestTheNodePoolLabelIsTheNodeLabelKey(t *testing.T) {
+	reg := baseRegistration()
+	reg.NodeLabelKey = ptr("pool")
+	o, err := Factory{Agents: node{}}.options(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.NodePoolLabel != "pool" || o.NodePoolValue != "" || o.NodeLabelKey != "" {
+		t.Errorf("options = %q=%q, key %q, want the key and the defaults of the runtime", o.NodePoolLabel, o.NodePoolValue, o.NodeLabelKey)
+	}
+}
