@@ -102,8 +102,8 @@ func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.ExecutionEnvironmentsID, schema.ExecutionEnvironmentsName, schema.ExecutionEnvironmentsKind,
 		schema.ExecutionEnvironmentsAPIAddress, schema.ExecutionEnvironmentsCaBundle, schema.ExecutionEnvironmentsCredentialID,
-		schema.ExecutionEnvironmentsNamespace, schema.ExecutionEnvironmentsResourceGroupID, schema.ExecutionEnvironmentsDataGid,
-		schema.ExecutionEnvironmentsNodePoolLabel, schema.ExecutionEnvironmentsCreatedAt, schema.ExecutionEnvironmentsUpdatedAt,
+		schema.ExecutionEnvironmentsNamespace, schema.ExecutionEnvironmentsDataGid,
+		schema.ExecutionEnvironmentsNodeLabelKey, schema.ExecutionEnvironmentsCreatedAt, schema.ExecutionEnvironmentsUpdatedAt,
 		schema.ExecutionEnvironmentsGpuDriver, schema.ExecutionEnvironmentsGpuDeviceClass, schema.ExecutionEnvironmentsGpuMemoryCapacity,
 		schema.ExecutionEnvironmentsGpuDeviceAttributes, schema.ExecutionEnvironmentsEntrypointImage,
 		schema.ExecutionEnvironmentsKernelServiceAccount, schema.ExecutionEnvironmentsVolumePvcPrefix, schema.ExecutionEnvironmentsClusterDomain,
@@ -119,7 +119,7 @@ func (scanner) Scan(r search.Row) (executionenvironment.ExecutionEnvironment, er
 	var created, updated time.Time
 	var kind string
 	var attributes []byte
-	if err := r.Scan(&v.ID, &v.Name, &kind, &v.APIAddress, &v.CABundle, &v.CredentialID, &v.Namespace, &v.ResourceGroupID, &v.DataGID, &v.NodePoolLabel, &created, &updated,
+	if err := r.Scan(&v.ID, &v.Name, &kind, &v.APIAddress, &v.CABundle, &v.CredentialID, &v.Namespace, &v.DataGID, &v.NodeLabelKey, &created, &updated,
 		&v.GPUDriver, &v.GPUDeviceClass, &v.GPUMemoryCapacity, &attributes, &v.EntrypointImage, &v.KernelServiceAccount, &v.VolumePVCPrefix, &v.ClusterDomain, &v.DisablePodGroups, &v.NetworkIsolation, &v.GatewayNamespace); err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
 	}

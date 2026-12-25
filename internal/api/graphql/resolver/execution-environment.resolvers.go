@@ -22,11 +22,6 @@ func (r *executionEnvironmentResolver) Credential(ctx context.Context, obj *gen.
 	return linkedNode[*gen.Credential](ctx, r.Resolver, executionEnvironmentCredentialNodeType, *obj.CredentialID)
 }
 
-// ResourceGroup is the resolver for the resourceGroup field.
-func (r *executionEnvironmentResolver) ResourceGroup(ctx context.Context, obj *gen.ExecutionEnvironment) (*gen.ResourceGroup, error) {
-	return linkedNode[*gen.ResourceGroup](ctx, r.Resolver, resourceGroupTypeName, obj.ResourceGroupID)
-}
-
 // AdminCreateExecutionEnvironment is the resolver for the adminCreateExecutionEnvironment field.
 func (r *mutationResolver) AdminCreateExecutionEnvironment(ctx context.Context, input gen.CreateExecutionEnvironmentInput) (*gen.ExecutionEnvironment, error) {
 	in, err := executionEnvironmentCreateInput(input)

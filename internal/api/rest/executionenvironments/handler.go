@@ -51,16 +51,15 @@ func (h *Handler) AdminCreateExecutionEnvironment(ctx context.Context, req gen.A
 		return nil, err
 	}
 	v, err := h.ops.Create(ctx, executionenvironment.CreateInput{
-		Settings:        settings,
-		Name:            b.Name,
-		Kind:            executionenvironment.Kind(b.Kind),
-		APIAddress:      b.ApiAddress,
-		CABundle:        b.CaBundle,
-		CredentialID:    credentialID(b.CredentialId),
-		Namespace:       b.Namespace,
-		ResourceGroupID: entity.NewID[entity.ResourceGroupKind](b.ResourceGroupId),
-		DataGID:         dataGID,
-		NodePoolLabel:   b.NodePoolLabel,
+		Settings:     settings,
+		Name:         b.Name,
+		Kind:         executionenvironment.Kind(b.Kind),
+		APIAddress:   b.ApiAddress,
+		CABundle:     b.CaBundle,
+		CredentialID: credentialID(b.CredentialId),
+		Namespace:    b.Namespace,
+		DataGID:      dataGID,
+		NodeLabelKey: b.NodeLabelKey,
 	})
 	if err != nil {
 		return nil, err
@@ -181,11 +180,7 @@ func updateInput(b gen.UpdateExecutionEnvironmentInput) (executionenvironment.Up
 		CredentialID:   credentialID(b.CredentialId),
 		Namespace:      b.Namespace,
 		DataGID:        dataGID,
-		NodePoolLabel:  b.NodePoolLabel,
-	}
-	if b.ResourceGroupId != nil {
-		g := entity.NewID[entity.ResourceGroupKind](*b.ResourceGroupId)
-		in.ResourceGroupID = &g
+		NodeLabelKey:   b.NodeLabelKey,
 	}
 	return in, nil
 }
@@ -260,16 +255,15 @@ func jsonMap(m map[string]string) *gen.JSON {
 
 func response(v executionenvironment.ExecutionEnvironment) gen.ExecutionEnvironment {
 	out := gen.ExecutionEnvironment{
-		Id:              v.ID.UUID(),
-		Name:            v.Name,
-		Kind:            string(v.Kind),
-		ApiAddress:      v.APIAddress,
-		CaBundle:        v.CABundle,
-		Namespace:       v.Namespace,
-		ResourceGroupId: v.ResourceGroupID.UUID(),
-		NodePoolLabel:   v.NodePoolLabel,
-		CreatedAt:       v.CreatedAt,
-		UpdatedAt:       v.UpdatedAt,
+		Id:           v.ID.UUID(),
+		Name:         v.Name,
+		Kind:         string(v.Kind),
+		ApiAddress:   v.APIAddress,
+		CaBundle:     v.CABundle,
+		Namespace:    v.Namespace,
+		NodeLabelKey: v.NodeLabelKey,
+		CreatedAt:    v.CreatedAt,
+		UpdatedAt:    v.UpdatedAt,
 
 		GpuDriver: v.GPUDriver, GpuDeviceClass: v.GPUDeviceClass, GpuMemoryCapacity: v.GPUMemoryCapacity,
 		GpuDeviceAttributes: jsonMap(v.GPUDeviceAttributes),

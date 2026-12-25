@@ -216,11 +216,18 @@ func createInput(b gen.CreateResourceGroupInput) resourcegroup.CreateInput {
 	if b.AllowedSessionTypes != nil {
 		in.AllowedSessionTypes = sessionTypes(*b.AllowedSessionTypes)
 	}
+	if b.ExecutionEnvironmentId != nil {
+		id := entity.NewID[entity.ExecutionEnvironmentKind](*b.ExecutionEnvironmentId)
+		in.ExecutionEnvironmentID = &id
+	}
+	if b.NodeLabelValues != nil {
+		in.NodeLabelValues = *b.NodeLabelValues
+	}
 	return in
 }
 
-// updateInput converts an update body. A field left out is omitted; a description and a
-// session profile sent as null are cleared.
+// updateInput converts an update body. A field left out is omitted; a description, a session
+// profile and an execution environment sent as null are cleared.
 func updateInput(b gen.UpdateResourceGroupInput) (resourcegroup.UpdateInput, error) {
 	in := resourcegroup.UpdateInput{
 		Description: b.Description, IsActive: b.IsActive, IsPublic: b.IsPublic,
@@ -242,6 +249,19 @@ func updateInput(b gen.UpdateResourceGroupInput) (resourcegroup.UpdateInput, err
 	}
 	if b.AllowedSessionTypes != nil {
 		in.AllowedSessionTypes = sessionTypes(*b.AllowedSessionTypes)
+	}
+	if b.ExecutionEnvironmentId.IsNull() {
+		in.ExecutionEnvironmentID = patch.Null[entity.ExecutionEnvironmentID]()
+	}
+	if s, ok := b.ExecutionEnvironmentId.Get(); ok {
+		id, err := uuid.Parse(s)
+		if err != nil {
+			return resourcegroup.UpdateInput{}, resourcegroupapi.InvalidInput(errcode.Update, "execution_environment_id is not a UUID")
+		}
+		in.ExecutionEnvironmentID = patch.Set(entity.NewID[entity.ExecutionEnvironmentKind](id))
+	}
+	if b.NodeLabelValues != nil {
+		in.NodeLabelValues = *b.NodeLabelValues
 	}
 	return in, nil
 }

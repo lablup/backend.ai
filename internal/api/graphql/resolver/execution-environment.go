@@ -44,17 +44,16 @@ func executionEnvironmentGID(op errcode.Operation, v *int) (*int32, error) {
 
 func executionEnvironmentNode(v executionenvironment.ExecutionEnvironment) *gen.ExecutionEnvironment {
 	out := &gen.ExecutionEnvironment{
-		ID:              compat.EncodeID(executionEnvironmentTypeName, v.ID),
-		EntityID:        v.ID.UUID(),
-		Name:            v.Name,
-		Kind:            string(v.Kind),
-		APIAddress:      v.APIAddress,
-		CaBundle:        v.CABundle,
-		Namespace:       v.Namespace,
-		ResourceGroupID: v.ResourceGroupID.UUID(),
-		NodePoolLabel:   v.NodePoolLabel,
-		CreatedAt:       v.CreatedAt,
-		UpdatedAt:       v.UpdatedAt,
+		ID:           compat.EncodeID(executionEnvironmentTypeName, v.ID),
+		EntityID:     v.ID.UUID(),
+		Name:         v.Name,
+		Kind:         string(v.Kind),
+		APIAddress:   v.APIAddress,
+		CaBundle:     v.CABundle,
+		Namespace:    v.Namespace,
+		NodeLabelKey: v.NodeLabelKey,
+		CreatedAt:    v.CreatedAt,
+		UpdatedAt:    v.UpdatedAt,
 
 		GpuDriver: v.GPUDriver, GpuDeviceClass: v.GPUDeviceClass, GpuMemoryCapacity: v.GPUMemoryCapacity,
 		EntrypointImage: v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
@@ -93,21 +92,20 @@ func executionEnvironmentCreateInput(in gen.CreateExecutionEnvironmentInput) (ex
 		return executionenvironment.CreateInput{}, err
 	}
 	return executionenvironment.CreateInput{
-		Settings:        settings,
-		Name:            in.Name,
-		Kind:            executionenvironment.Kind(in.Kind),
-		APIAddress:      in.APIAddress,
-		CABundle:        in.CaBundle,
-		CredentialID:    executionEnvironmentCredentialID(in.CredentialID),
-		Namespace:       in.Namespace,
-		ResourceGroupID: entity.NewID[entity.ResourceGroupKind](in.ResourceGroupID),
-		DataGID:         dataGID,
-		NodePoolLabel:   in.NodePoolLabel,
+		Settings:     settings,
+		Name:         in.Name,
+		Kind:         executionenvironment.Kind(in.Kind),
+		APIAddress:   in.APIAddress,
+		CABundle:     in.CaBundle,
+		CredentialID: executionEnvironmentCredentialID(in.CredentialID),
+		Namespace:    in.Namespace,
+		DataGID:      dataGID,
+		NodeLabelKey: in.NodeLabelKey,
 	}, nil
 }
 
 // executionEnvironmentUpdateInput converts an update input. A field that is nil or left out is
-// omitted; the CA bundle, the data gid and the node pool label sent as null are cleared. A data
+// omitted; the CA bundle and the data gid sent as null are cleared, and a null node label key is the default one. A data
 // gid out of range is an error.
 func executionEnvironmentUpdateInput(in gen.UpdateExecutionEnvironmentInput) (executionenvironment.UpdateInput, error) {
 	out := executionenvironment.UpdateInput{
@@ -115,17 +113,13 @@ func executionEnvironmentUpdateInput(in gen.UpdateExecutionEnvironmentInput) (ex
 		CredentialID: executionEnvironmentCredentialID(in.CredentialID),
 		Namespace:    in.Namespace,
 	}
-	if in.ResourceGroupID != nil {
-		g := entity.NewID[entity.ResourceGroupKind](*in.ResourceGroupID)
-		out.ResourceGroupID = &g
-	}
 	dataGID, err := executionEnvironmentGIDPatch(in.DataGid.ValueOK())
 	if err != nil {
 		return executionenvironment.UpdateInput{}, err
 	}
 	out.DataGID = dataGID
 	out.CABundle = executionEnvironmentClearable(in.CaBundle.ValueOK())
-	out.NodePoolLabel = executionEnvironmentClearable(in.NodePoolLabel.ValueOK())
+	out.NodeLabelKey = executionEnvironmentClearable(in.NodeLabelKey.ValueOK())
 	out.SettingsUpdate, err = executionEnvironmentSettingsUpdate(in)
 	if err != nil {
 		return executionenvironment.UpdateInput{}, err
