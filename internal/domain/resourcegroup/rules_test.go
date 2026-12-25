@@ -2,6 +2,7 @@ package resourcegroup_test
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -86,5 +87,33 @@ func TestNetworkDriverNameFormat(t *testing.T) {
 		if (err == nil) != ok {
 			t.Errorf("driver %q: err = %v, want ok = %v", name, err, ok)
 		}
+	}
+}
+
+func TestNodeLabelValuesValidate(t *testing.T) {
+	cluster := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	tooMany := make([]string, resourcegroup.MaxNodeLabelValues+1)
+	for i := range tooMany {
+		tooMany[i] = "v" + strconv.Itoa(i)
+	}
+	for name, values := range map[string][]string{
+		"repeated": {"a", "a"}, "empty": {""}, "format": {"a b"}, "start": {"-a"},
+		"long": {strings.Repeat("a", 64)}, "too many": tooMany,
+	} {
+		create := resourcegroup.CreateInput{Name: "g", ExecutionEnvironmentID: &cluster, NodeLabelValues: values}
+		update := resourcegroup.UpdateInput{NodeLabelValues: values}
+		if err := create.Validate(); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("create %s: %v, want invalid input", name, err)
+		}
+		if err := update.Validate(); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("update %s: %v, want invalid input", name, err)
+		}
+	}
+	valid := []string{"a", "A-b_c.9", strings.Repeat("a", 63)}
+	if err := (resourcegroup.CreateInput{Name: "g", ExecutionEnvironmentID: &cluster, NodeLabelValues: valid}).Validate(); err != nil {
+		t.Errorf("valid values: %v", err)
+	}
+	if err := (resourcegroup.CreateInput{Name: "g", NodeLabelValues: valid}).Validate(); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("values without a cluster: %v, want invalid input", err)
 	}
 }

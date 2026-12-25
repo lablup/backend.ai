@@ -6,11 +6,14 @@
 //
 //   - Create is a row.Create spec: the row and the permission graph node, created in the
 //     global scope. A create with no scheduling profile takes the default one.
+//   - The cluster and the node label values are written through store/common/groupcluster.
+//     Naming a cluster needs the READ of it (References), and a group with an agent keeps the
+//     cluster it has. A read returns both; the searches read the values of a page in one query.
 //   - Get, BulkGet and GlobalSearch are one line each that calls internal/store/api/standard
 //     with resourceGroupRows.
 //   - Update is a pipeline.Writer whose References hold the superadmin gate of the profile
-//     fields. PartialBulkUpdate runs an item that sets a profile field as an Update, and the
-//     other items through standard.PartialBulkUpdate.
+//     fields and the READ of the cluster. PartialBulkUpdate runs an item that sets a profile
+//     field or the cluster as an Update, and the other items through standard.PartialBulkUpdate.
 //   - Purge and PartialBulkPurge call standard.PurgeNow and standard.PartialBulkPurgeNow, which
 //     delete the row at once. A resource group that an agent, a session, a deployment, a
 //     deployment revision or a session template names, or that belongs to an execution environment,

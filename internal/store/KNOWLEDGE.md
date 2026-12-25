@@ -129,6 +129,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - `store/common/groupcluster` writes the two, so the entity stores of the execution environment and the resource group can share it without importing each other.
 - An update of the execution environment changes the relation of the group of the old column, and a purge removes every relation to the environment.
 - The worker and the in-use check of a resource group read the relation. A report of an environment without a node label key and without a group makes no agent.
+- An update of the resource group changes the cluster of a group only while it has no agent; the node label values may change with agents.
 - `agents.node_label_value` is the value of that label on the node, NULL for an agent without one (`fake`, no execution environment).
 - The SQL function `agent_label_selected` is true for a NULL value or a value the group of the agent selects in its environment.
 - Placement and the capacity of a resource group take only such agents, next to `schedulable`. It is a function because the stores that read it do not import each other.

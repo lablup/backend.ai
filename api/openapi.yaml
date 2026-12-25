@@ -25026,6 +25026,11 @@ components:
           description: Description of the resource group.
           nullable: true
           type: string
+        execution_environment_id:
+          description: UUID of the execution environment (cluster) of the group. null is none.
+          format: uuid
+          nullable: true
+          type: string
         id:
           description: UUID of the resource group.
           format: uuid
@@ -25046,6 +25051,11 @@ components:
           description: Name of the default network driver of the group. null is none.
           nullable: true
           type: string
+        node_label_values:
+          description: The node label values of the cluster the group selects, in order.
+          items:
+            type: string
+          type: array
         resource_info:
           $ref: '#/components/schemas/ResourceInfo'
           description: The resources of the group, computed on read.
@@ -25074,6 +25084,7 @@ components:
         - use_host_network
         - scheduling_profile_id
         - allowed_session_types
+        - node_label_values
         - resource_info
         - created_at
         - updated_at

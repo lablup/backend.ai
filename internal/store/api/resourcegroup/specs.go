@@ -12,13 +12,15 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/resourcegroup/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
 // createSpec is the row.EntityCreator of a resource group: the row and its node, created in
-// the global scope.
+// the global scope. It also gives the group its cluster and node label values.
 type createSpec struct {
 	q      *sqlgen.Queries
+	groups *groupcluster.Writer
 	in     resourcegroup.CreateInput
 	global entity.RuntimeID
 }
@@ -42,7 +44,16 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (resourcegroup.Resour
 	if err != nil {
 		return resourcegroup.ResourceGroup{}, db.TranslateError(err, resourcegroup.Type(), errcode.Create)
 	}
-	return toResourceGroup(sqlgen.GetResourceGroupRow(created)), nil
+	rg := toResourceGroup(sqlgen.GetResourceGroupRow(created))
+	if cluster := c.in.ExecutionEnvironmentID; cluster != nil {
+		selection := groupcluster.Selection{Group: rg.ID, Cluster: *cluster, Values: c.in.NodeLabelValues}
+		if err := c.groups.Set(ctx, tx, selection, errcode.Create); err != nil {
+			return resourcegroup.ResourceGroup{}, err
+		}
+		rg.ExecutionEnvironmentID = cluster
+		rg.NodeLabelValues = append(rg.NodeLabelValues, c.in.NodeLabelValues...)
+	}
+	return rg, nil
 }
 
 func (createSpec) Target(rg resourcegroup.ResourceGroup) entity.RuntimeID { return rg.ID.Runtime() }
@@ -79,9 +90,10 @@ func (noDefaultProfile) Err() error {
 
 // updateSpec is the row.Updater of the fields a user edits.
 type updateSpec struct {
-	q  *sqlgen.Queries
-	id entity.ResourceGroupID
-	in resourcegroup.UpdateInput
+	q      *sqlgen.Queries
+	groups *groupcluster.Writer
+	id     entity.ResourceGroupID
+	in     resourcegroup.UpdateInput
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resourcegroup.ResourceGroup], error) {
@@ -109,6 +121,12 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resource
 	if in.SchedulingProfileID != nil {
 		p.SchedulingProfileID = uuid.NullUUID{UUID: in.SchedulingProfileID.UUID(), Valid: true}
 	}
+	// Before the update of the row: the cluster is locked before the group.
+	if in.SetsCluster() {
+		if err := u.setCluster(ctx, tx); err != nil {
+			return row.Updated[resourcegroup.ResourceGroup]{}, err
+		}
+	}
 	r, found, err := db.Optional(u.q.UpdateResourceGroup(ctx, tx, p))
 	if err != nil {
 		return row.Updated[resourcegroup.ResourceGroup]{}, db.TranslateError(err, resourcegroup.Type(), errcode.Update)
@@ -120,6 +138,59 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resource
 }
 
 func (updateSpec) Guards() []row.Guard { return nil }
+
+// setCluster writes the cluster and the node label values of the input. A group that does not
+// exist is not changed. A group with an agent keeps the cluster it has.
+func (u updateSpec) setCluster(ctx context.Context, tx pgx.Tx) error {
+	var none, target entity.ExecutionEnvironmentID
+	omitted := u.in.ExecutionEnvironmentID.IsOmitted()
+	if id, ok := u.in.ExecutionEnvironmentID.Get(); ok {
+		target = id
+	}
+	if omitted {
+		current, found, err := db.Optional(u.q.GetResourceGroupCluster(ctx, tx, u.id))
+		if err != nil {
+			return db.TranslateError(err, resourcegroup.Type(), errcode.Update)
+		}
+		if !found {
+			return nil
+		}
+		if current != nil {
+			target = *current
+		}
+	}
+	held, found, err := u.groups.Lock(ctx, tx, groupcluster.Selection{Group: u.id, Cluster: target}, errcode.Update)
+	if err != nil || !found {
+		return err
+	}
+	// The values go to the cluster read before the lock.
+	if omitted && held != target {
+		return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
+			WithMsg("the execution environment of the resource group changed, try again")
+	}
+	if held != target && held != none {
+		used, err := u.q.ResourceGroupHasAgents(ctx, tx, u.id)
+		if err != nil {
+			return db.TranslateError(err, resourcegroup.Type(), errcode.Update)
+		}
+		if used {
+			return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
+				WithMsg("the execution environment of a resource group with agents cannot change")
+		}
+		if err := u.groups.Leave(ctx, tx, groupcluster.Selection{Group: u.id, Cluster: held}, errcode.Update); err != nil {
+			return err
+		}
+	}
+	switch {
+	case target == none && len(u.in.NodeLabelValues) > 0:
+		return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.InvalidInput).
+			WithMsg("node label values need an execution environment")
+	case target == none, held == target && u.in.NodeLabelValues == nil:
+		return nil
+	}
+	selection := groupcluster.Selection{Group: u.id, Cluster: target, Values: u.in.NodeLabelValues}
+	return u.groups.Set(ctx, tx, selection, errcode.Update)
+}
 
 // purgeSpec is the row.Purger of a resource group.
 type purgeSpec struct {

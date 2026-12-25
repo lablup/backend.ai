@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -39,6 +40,7 @@ type Store struct {
 	rows     resourceGroupRows
 	global   entity.RuntimeID
 	q        *sqlgen.Queries
+	groups   *groupcluster.Writer
 	spec     *search.Spec
 	searcher *search.Searcher[resourcegroup.ResourceGroup]
 	orders   search.OrderMap[resourcegroup.OrderField]
@@ -99,6 +101,7 @@ func New(d Deps) (*Store, error) {
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		global:   d.Gate.GlobalID(),
 		q:        sqlgen.New(),
+		groups:   groupcluster.New(),
 		spec:     spec,
 		searcher: search.New(spec, resourceGroupScanner{}),
 		orders: search.OrderMap[resourcegroup.OrderField]{
@@ -161,19 +164,21 @@ func (s *Store) UserAssignments() *AssignmentStore[entity.UserKind] { return s.u
 // toResourceGroup converts a row of a query. The row types of the queries have the same fields.
 func toResourceGroup(r sqlgen.GetResourceGroupRow) resourcegroup.ResourceGroup {
 	rg := resourcegroup.ResourceGroup{
-		ID:                  r.ID,
-		Name:                r.Name,
-		Description:         optionalString(r.Description.String, r.Description.Valid),
-		IsActive:            r.IsActive,
-		IsPublic:            r.IsPublic,
-		IsDefault:           r.IsDefault,
-		UseHostNetwork:      r.UseHostNetwork,
-		NetworkDriver:       optionalString(r.NetworkDriver.String, r.NetworkDriver.Valid),
-		SchedulingProfileID: r.SchedulingProfileID,
-		SessionProfileID:    r.SessionProfileID,
-		AllowedSessionTypes: sessionTypes(r.AllowedSessionTypes),
-		CreatedAt:           r.CreatedAt.Time,
-		UpdatedAt:           r.UpdatedAt.Time,
+		ID:                     r.ID,
+		Name:                   r.Name,
+		Description:            optionalString(r.Description.String, r.Description.Valid),
+		IsActive:               r.IsActive,
+		IsPublic:               r.IsPublic,
+		IsDefault:              r.IsDefault,
+		UseHostNetwork:         r.UseHostNetwork,
+		NetworkDriver:          optionalString(r.NetworkDriver.String, r.NetworkDriver.Valid),
+		SchedulingProfileID:    r.SchedulingProfileID,
+		SessionProfileID:       r.SessionProfileID,
+		AllowedSessionTypes:    sessionTypes(r.AllowedSessionTypes),
+		ExecutionEnvironmentID: r.ExecutionEnvironmentID,
+		NodeLabelValues:        r.NodeLabelValues,
+		CreatedAt:              r.CreatedAt.Time,
+		UpdatedAt:              r.UpdatedAt.Time,
 	}
 	return rg
 }
@@ -211,20 +216,21 @@ func searchColumns() []schema.AnyCol {
 		schema.ResourceGroupsIsActive, schema.ResourceGroupsIsPublic, schema.ResourceGroupsIsDefault,
 		schema.ResourceGroupsUseHostNetwork, schema.ResourceGroupsNetworkDriver, schema.ResourceGroupsSchedulingProfileID,
 		schema.ResourceGroupsSessionProfileID, schema.ResourceGroupsAllowedSessionTypes,
-		schema.ResourceGroupsCreatedAt, schema.ResourceGroupsUpdatedAt,
+		schema.ResourceGroupsCreatedAt, schema.ResourceGroupsUpdatedAt, schema.ResourceGroupsExecutionEnvironmentID,
 	}
 }
 
-// resourceGroupScanner reads a row of resource_groups.
+// resourceGroupScanner reads a row of resource_groups. Rows.Fill adds the node label values.
 type resourceGroupScanner struct{}
 
 func (resourceGroupScanner) Scan(r search.Row) (resourcegroup.ResourceGroup, error) {
 	var rg resourcegroup.ResourceGroup
 	var types []string
 	if err := r.Scan(&rg.ID, &rg.Name, &rg.Description, &rg.IsActive, &rg.IsPublic, &rg.IsDefault,
-		&rg.UseHostNetwork, &rg.NetworkDriver, &rg.SchedulingProfileID, &rg.SessionProfileID, &types, &rg.CreatedAt, &rg.UpdatedAt); err != nil {
+		&rg.UseHostNetwork, &rg.NetworkDriver, &rg.SchedulingProfileID, &rg.SessionProfileID, &types, &rg.CreatedAt, &rg.UpdatedAt, &rg.ExecutionEnvironmentID); err != nil {
 		return resourcegroup.ResourceGroup{}, err
 	}
 	rg.AllowedSessionTypes = sessionTypes(types)
+	rg.NodeLabelValues = []string{}
 	return rg, nil
 }

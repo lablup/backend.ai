@@ -3,6 +3,6 @@
 //
 // A group has one cluster and a value of a cluster belongs to one group. A cluster without a node
 // label key (`fake`) belongs to one group and has no values. A caller that writes the row of the
-// cluster locks it first, then the group (Reserve). The package decides no permission and records
+// cluster locks it first, then the group (Reserve, Lock). The package decides no permission and records
 // no audit entry.
 package groupcluster

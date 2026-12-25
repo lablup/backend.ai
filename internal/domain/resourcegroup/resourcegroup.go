@@ -30,8 +30,13 @@ type ResourceGroup struct {
 	SchedulingProfileID entity.SchedulingProfileID
 	SessionProfileID    *entity.SessionProfileID
 	AllowedSessionTypes []SessionType
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+	// ExecutionEnvironmentID is the cluster of the group. nil is none.
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	// NodeLabelValues are the node label values of the cluster the group selects, in order.
+	// Empty, not nil, is none.
+	NodeLabelValues []string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Slot is the quantity of one resource slot. Quantity is a decimal in the text form of

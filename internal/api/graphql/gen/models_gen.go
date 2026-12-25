@@ -12320,6 +12320,10 @@ type ResourceGroup struct {
 	SessionProfileID *uuid.UUID `json:"sessionProfileId,omitempty"`
 	// The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`.
 	AllowedSessionTypes []SessionType `json:"allowedSessionTypes"`
+	// UUID of the execution environment (cluster) of the group. `null` is none.
+	ExecutionEnvironmentID *uuid.UUID `json:"executionEnvironmentId,omitempty"`
+	// The node label values of the cluster the group selects, in order.
+	NodeLabelValues []string `json:"nodeLabelValues"`
 	// The resources of the group, computed on read.
 	ResourceInfo *ResourceInfo `json:"resourceInfo"`
 	// Time the resource group was created.

@@ -1,6 +1,7 @@
 package resourcegroup
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -63,6 +64,14 @@ func PartialBulkUpdateOperation() rbac.BulkOp {
 // PartialBulkPurgeOperation is the partial bulk purge.
 func PartialBulkPurgeOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_purge_resource_groups", errcode.Purge)}
+}
+
+// ClusterReadOperation is the READ of the execution environment a create or an update names.
+func ClusterReadOperation(code errcode.Operation) rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.ExecutionEnvironmentKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "read_execution_environment_for_resource_group", CodeOperation: code,
+	}}
 }
 
 // InfoOperation is the read of the resources of resource groups. It needs the read of each.

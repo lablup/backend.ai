@@ -320,6 +320,7 @@ func response(rg resourcegroup.ResourceGroup, info resourcegroup.Info) gen.Resou
 		IsActive: rg.IsActive, IsPublic: rg.IsPublic, IsDefault: rg.IsDefault, UseHostNetwork: rg.UseHostNetwork, NetworkDriver: rg.NetworkDriver,
 		SchedulingProfileId: rg.SchedulingProfileID.UUID(),
 		AllowedSessionTypes: make([]gen.SessionType, len(rg.AllowedSessionTypes)),
+		NodeLabelValues:     append([]string{}, rg.NodeLabelValues...),
 		ResourceInfo: gen.ResourceInfo{
 			Capacity: slots(info.Capacity), Used: slots(info.Used), Free: slots(info.Free), MaxPerNode: slots(info.MaxPerNode),
 		},
@@ -328,6 +329,10 @@ func response(rg resourcegroup.ResourceGroup, info resourcegroup.Info) gen.Resou
 	if rg.SessionProfileID != nil {
 		id := rg.SessionProfileID.UUID()
 		out.SessionProfileId = &id
+	}
+	if rg.ExecutionEnvironmentID != nil {
+		id := rg.ExecutionEnvironmentID.UUID()
+		out.ExecutionEnvironmentId = &id
 	}
 	for i, t := range rg.AllowedSessionTypes {
 		out.AllowedSessionTypes[i] = gen.SessionType(t)

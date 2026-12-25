@@ -2,6 +2,7 @@ package resourcegroup
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"unicode/utf8"
 
@@ -19,6 +20,9 @@ const (
 	MaxNetworkDriverLength = 64
 )
 
+// MaxNodeLabelValues is the number of node label values a resource group selects at most.
+const MaxNodeLabelValues = 100
+
 // MaxBulkItems is the number of items a partial bulk operation takes at most.
 const MaxBulkItems = 100
 
@@ -35,6 +39,10 @@ type CreateInput struct {
 	SchedulingProfileID *entity.SchedulingProfileID
 	SessionProfileID    *entity.SessionProfileID
 	AllowedSessionTypes []SessionType
+	// ExecutionEnvironmentID is the cluster of the group. nil is none.
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	// NodeLabelValues are the node label values of the cluster, in order.
+	NodeLabelValues []string
 }
 
 // Validate checks the input.
@@ -46,6 +54,9 @@ func (in CreateInput) Validate() error {
 		return err
 	}
 	if err := checkNetworkDriver(errcode.Create, in.NetworkDriver); err != nil {
+		return err
+	}
+	if err := checkNodeLabelValues(errcode.Create, in.NodeLabelValues, in.ExecutionEnvironmentID != nil); err != nil {
 		return err
 	}
 	return checkSessionTypes(errcode.Create, in.AllowedSessionTypes)
@@ -63,6 +74,15 @@ type UpdateInput struct {
 	SchedulingProfileID *entity.SchedulingProfileID
 	SessionProfileID    patch.Value[entity.SessionProfileID]
 	AllowedSessionTypes []SessionType
+	// ExecutionEnvironmentID is the cluster of the group. null takes the group out of its cluster.
+	ExecutionEnvironmentID patch.Value[entity.ExecutionEnvironmentID]
+	// NodeLabelValues replaces the node label values. nil keeps them while the cluster stays.
+	NodeLabelValues []string
+}
+
+// SetsCluster reports whether the input sets the cluster or the node label values.
+func (in UpdateInput) SetsCluster() bool {
+	return !in.ExecutionEnvironmentID.IsOmitted() || in.NodeLabelValues != nil
 }
 
 // SetsProfile reports whether the input sets the scheduling profile or the session profile,
@@ -75,7 +95,7 @@ func (in UpdateInput) SetsProfile() bool {
 func (in UpdateInput) IsEmpty() bool {
 	return in.Description.IsOmitted() && in.IsActive == nil && in.IsPublic == nil && in.IsDefault == nil &&
 		in.UseHostNetwork == nil && in.NetworkDriver.IsOmitted() && in.SchedulingProfileID == nil && in.SessionProfileID.IsOmitted() &&
-		in.AllowedSessionTypes == nil
+		in.AllowedSessionTypes == nil && !in.SetsCluster()
 }
 
 // Validate checks the input.
@@ -89,6 +109,9 @@ func (in UpdateInput) Validate() error {
 		if err := checkNetworkDriver(errcode.Update, &d); err != nil {
 			return err
 		}
+	}
+	if err := checkNodeLabelValues(errcode.Update, in.NodeLabelValues, !in.ExecutionEnvironmentID.IsNull()); err != nil {
+		return err
 	}
 	return checkSessionTypes(errcode.Update, in.AllowedSessionTypes)
 }
@@ -147,6 +170,32 @@ func checkNetworkDriver(op errcode.Operation, d *string) error {
 	}
 	if !IsNetworkDriverName(*d) {
 		return invalid(op, "network driver is not a lowercase name of letters, digits, dot, underscore and hyphen")
+	}
+	return nil
+}
+
+// IsNodeLabelValue reports whether the value is a Kubernetes label value that is not empty: 1 to
+// 63 letters, digits, dots, underscores and hyphens, starting and ending with a letter or digit.
+func IsNodeLabelValue(v string) bool {
+	return regexp.MustCompile(`^[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$`).MatchString(v)
+}
+
+// checkNodeLabelValues rejects values without a cluster, over the limit, repeated or not a
+// Kubernetes label value.
+func checkNodeLabelValues(op errcode.Operation, values []string, cluster bool) error {
+	switch {
+	case len(values) > 0 && !cluster:
+		return invalid(op, "node label values need an execution environment")
+	case len(values) > MaxNodeLabelValues:
+		return invalid(op, fmt.Sprintf("%d node label values are named, over the limit %d", len(values), MaxNodeLabelValues))
+	}
+	for i, v := range values {
+		if !IsNodeLabelValue(v) {
+			return invalid(op, fmt.Sprintf("%q is not a node label value", v))
+		}
+		if slices.Contains(values[:i], v) {
+			return invalid(op, fmt.Sprintf("node label value %q is named twice", v))
+		}
 	}
 	return nil
 }

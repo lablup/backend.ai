@@ -3,6 +3,7 @@ package resourcegroupstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -56,6 +57,27 @@ func (r resourceGroupRows) Lock(ctx context.Context, tx pgx.Tx, id entity.Resour
 	return toResourceGroup(sqlgen.GetResourceGroupRow(cur)), nil
 }
 
+// Fill reads the node label values of the resource groups of a page in one query.
+func (r resourceGroupRows) Fill(ctx context.Context, tx pgx.Tx, items []resourcegroup.ResourceGroup) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(items))
+	at := make(map[entity.ResourceGroupID]int, len(items))
+	for i, rg := range items {
+		ids[i], at[rg.ID] = rg.ID.UUID(), i
+	}
+	values, err := r.s.q.ListResourceGroupLabelValues(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, resourcegroup.Type(), errcode.Search)
+	}
+	for _, v := range values {
+		i := at[v.ResourceGroupID]
+		items[i].NodeLabelValues = append(items[i].NodeLabelValues, v.Value)
+	}
+	return nil
+}
+
 func (r resourceGroupRows) PurgeRow(id entity.ResourceGroupID) row.Purger {
 	return purgeSpec{q: r.s.q, id: id}
 }
@@ -63,7 +85,7 @@ func (r resourceGroupRows) PurgeRow(id entity.ResourceGroupID) row.Purger {
 func (resourceGroupRows) Updatable(resourcegroup.ResourceGroup) error { return nil }
 
 func (r resourceGroupRows) UpdateRow(id entity.ResourceGroupID, in resourcegroup.UpdateInput) row.Updater[resourcegroup.ResourceGroup] {
-	return updateSpec{q: r.s.q, id: id, in: in}
+	return updateSpec{q: r.s.q, groups: r.s.groups, id: id, in: in}
 }
 
 func (resourceGroupRows) SearchOp() rbac.GlobalOp { return resourcegroup.SearchOperation() }

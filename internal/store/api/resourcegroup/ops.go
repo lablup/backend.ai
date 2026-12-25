@@ -35,7 +35,17 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.in.Validate(); err != nil {
 		return resourcegroup.ResourceGroup{}, err
 	}
-	return row.Create(ctx, w.s.std.Graph, tx, createSpec{q: w.s.q, in: w.in, global: w.s.global})
+	return row.Create(ctx, w.s.std.Graph, tx, createSpec{q: w.s.q, groups: w.s.groups, in: w.in, global: w.s.global})
+}
+
+// References is the READ of the cluster the create names.
+func (w createWrite) References() []rbac.Requirement {
+	if w.in.ExecutionEnvironmentID == nil {
+		return nil
+	}
+	return []rbac.Requirement{rbac.SingleRequirement{
+		Op: resourcegroup.ClusterReadOperation(errcode.Create), ID: w.in.ExecutionEnvironmentID.Runtime(),
+	}}
 }
 
 func (createWrite) AuditTargets(rg resourcegroup.ResourceGroup) []entity.RuntimeID {
@@ -55,13 +65,15 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.ResourceGroupID) (quer
 
 // Update changes the fields a user edits: a field left out stays, and a null description or
 // session profile is cleared. A second default resource group is a conflict. The scheduling
-// profile and the session profile need the superadmin besides UPDATE on the group.
+// profile and the session profile need the superadmin besides UPDATE on the group, and a cluster
+// needs the READ of it. A group with an agent keeps the cluster it has (Conflict); its node label
+// values may change.
 func (s *Store) Update(ctx context.Context, id entity.ResourceGroupID, in resourcegroup.UpdateInput) (resourcegroup.ResourceGroup, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, updateWrite{s: s, id: id, in: in})
 }
 
 // updateWrite is the write of Update. It is the standard update with the superadmin gate of
-// the profile fields in References.
+// the profile fields and the READ of the cluster in References.
 type updateWrite struct {
 	s  *Store
 	id entity.ResourceGroupID
@@ -73,10 +85,14 @@ func (w updateWrite) Requirement() rbac.Requirement {
 }
 
 func (w updateWrite) References() []rbac.Requirement {
-	if !w.in.SetsProfile() {
-		return nil
+	var refs []rbac.Requirement
+	if w.in.SetsProfile() {
+		refs = append(refs, rbac.SuperadminRequirement{Op: resourcegroup.ChangeProfileOperation()})
 	}
-	return []rbac.Requirement{rbac.SuperadminRequirement{Op: resourcegroup.ChangeProfileOperation()}}
+	if id, ok := w.in.ExecutionEnvironmentID.Get(); ok {
+		refs = append(refs, rbac.SingleRequirement{Op: resourcegroup.ClusterReadOperation(errcode.Update), ID: id.Runtime()})
+	}
+	return refs
 }
 
 func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (resourcegroup.ResourceGroup, error) {
@@ -105,21 +121,22 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID
 }
 
 // PartialBulkUpdate updates each resource group of items. An item that fails is in Failed and
-// does not undo the others. A bulk write has no References, so an item that sets a profile
-// field runs as an Update of its own, and the other items run as one bulk write. An error of
+// does not undo the others. A bulk write has no References and locks no cluster in order, so an
+// item that sets a profile field or the cluster runs as an Update of its own, and the other items
+// run as one bulk write. An error of
 // an item that is not an entity error (a failed audit record, no acting user, a canceled
 // context) is returned as the error of the call; the items done before it stay committed.
-// The same resource group named by a profile item and a plain item is invalid input.
+// The same resource group named by two items is invalid input.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []resourcegroup.UpdateItem) (query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup], error) {
-	var plain, profile []resourcegroup.UpdateItem
+	var plain, single []resourcegroup.UpdateItem
 	for _, it := range items {
-		if it.Input.SetsProfile() {
-			profile = append(profile, it)
+		if it.Input.SetsProfile() || it.Input.SetsCluster() {
+			single = append(single, it)
 		} else {
 			plain = append(plain, it)
 		}
 	}
-	if len(profile) == 0 {
+	if len(single) == 0 {
 		return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
 	}
 	ids := make([]entity.ResourceGroupID, len(items))
@@ -143,7 +160,7 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []resourcegroup.Upd
 			failed[f.ID] = f
 		}
 	}
-	for _, it := range profile {
+	for _, it := range single {
 		rg, err := s.Update(ctx, it.ID, it.Input)
 		if err != nil {
 			if _, ok := err.(*errcode.Error); !ok {
