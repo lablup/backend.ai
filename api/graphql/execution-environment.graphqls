@@ -35,17 +35,13 @@ type ExecutionEnvironment implements Node {
   """
   namespace: String
   """
-  UUID of the resource group the agents of its nodes join.
-  """
-  resourceGroupId: UUID!
-  """
   Group id of the files of the vfolders on the cluster.
   """
   dataGid: Int
   """
-  Label that selects the nodes of the node pool the kernels run on.
+  Key of the node labels whose values the resource groups of the cluster select. Null for a `fake` environment.
   """
-  nodePoolLabel: String
+  nodeLabelKey: String
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
   """
@@ -102,10 +98,6 @@ type ExecutionEnvironment implements Node {
   The credential that holds the token of the cluster. `null` where the environment has none or the caller may not read it. No secret value is returned.
   """
   credential: Credential
-  """
-  The resource group the agents of its nodes join. `null` where the caller may not read it.
-  """
-  resourceGroup: ResourceGroup
 }
 
 """
@@ -196,17 +188,13 @@ input CreateExecutionEnvironmentInput {
   """
   namespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
-  UUID of the resource group the agents of its nodes join.
-  """
-  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
-  """
   Group id of the files of the vfolders on the cluster.
   """
   dataGid: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
   """
-  Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
+  Node label key of the cluster, a Kubernetes label key without a value, at most 317 characters. Default `backend.ai/node-pool`. A `fake` environment ignores it.
   """
-  nodePoolLabel: String = null @goTag(key: "validate", value: "omitnil,min=1,max=253")
+  nodeLabelKey: String = null @goTag(key: "validate", value: "omitnil,min=1,max=317")
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
   """
@@ -254,7 +242,7 @@ input CreateExecutionEnvironmentInput {
 }
 
 """
-Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except `disablePodGroups` and `networkIsolation` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
+Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node label key and each GPU and Pod setting except `disablePodGroups` and `networkIsolation` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
 """
 input UpdateExecutionEnvironmentInput {
   """
@@ -274,17 +262,13 @@ input UpdateExecutionEnvironmentInput {
   """
   namespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
-  UUID of the resource group the agents of its nodes join.
-  """
-  resourceGroupId: UUID = null
-  """
   Group id of the files of the vfolders on the cluster, 0 to 2147483647. `null` clears it.
   """
   dataGid: Int = null @goField(omittable: true)
   """
-  Label that selects the nodes of the node pool the kernels run on.
+  Node label key of the cluster, a Kubernetes label key without a value. `null` sets the default `backend.ai/node-pool`. A change of the key while resource groups select values of it answers a conflict.
   """
-  nodePoolLabel: String = null @goField(omittable: true)
+  nodeLabelKey: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=317")
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default.
   """
@@ -352,7 +336,7 @@ extend type Mutation {
   """
   updateExecutionEnvironment(id: UUID!, input: UpdateExecutionEnvironmentInput!): ExecutionEnvironment!
   """
-  Added in 27.01.0. Delete an execution environment. The request deletes the row itself and does not wait for a worker. An environment that agents still name answers a conflict.
+  Added in 27.01.0. Delete an execution environment. The request deletes the row itself and does not wait for a worker. An environment that agents still name or a resource group still has answers a conflict.
   """
   purgeExecutionEnvironment(id: UUID!): ExecutionEnvironment!
 }

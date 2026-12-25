@@ -152,19 +152,13 @@ components:
         network_isolation:
           description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
           type: boolean
-        node_pool_label:
-          description: Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
-          maxLength: 253
+        node_label_key:
+          description: Node label key of the cluster, a Kubernetes label key without a value, at most 317 characters. Default `backend.ai/node-pool`. A fake environment ignores it.
+          maxLength: 317
           minLength: 1
           type: string
           x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1,max=253
-        resource_group_id:
-          description: UUID of the resource group the agents of its nodes join.
-          format: uuid
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: required
+            validate: omitnil,min=1,max=317
         volume_pvc_prefix:
           description: Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
           maxLength: 217
@@ -175,7 +169,6 @@ components:
       required:
         - name
         - kind
-        - resource_group_id
       type: object
     DateTimeFilter:
       description: Filter for datetime fields supporting range and equality operations.
@@ -291,13 +284,9 @@ components:
         network_isolation:
           description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
           type: boolean
-        node_pool_label:
-          description: Label that selects the nodes of the node pool the kernels run on.
+        node_label_key:
+          description: Key of the node labels whose values the resource groups of the cluster select. Null for a fake environment.
           nullable: true
-          type: string
-        resource_group_id:
-          description: UUID of the resource group the agents of its nodes join.
-          format: uuid
           type: string
         updated_at:
           description: Time the execution environment was last updated.
@@ -311,7 +300,6 @@ components:
         - id
         - name
         - kind
-        - resource_group_id
         - disable_pod_groups
         - network_isolation
         - created_at
@@ -637,7 +625,7 @@ components:
       title: UUIDFilter
       type: object
     UpdateExecutionEnvironmentInput:
-      description: Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except disable_pod_groups and network_isolation are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
+      description: Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node label key and each GPU and Pod setting except disable_pod_groups and network_isolation are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
       properties:
         api_address:
           description: New address of the kube API, an https URL of at most 2048 characters.
@@ -785,19 +773,19 @@ components:
         network_isolation:
           description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
           type: boolean
-        node_pool_label:
-          description: Label that selects the nodes of the node pool the kernels run on.
+        node_label_key:
+          description: Node label key of the cluster, a Kubernetes label key without a value. null sets the default `backend.ai/node-pool`. A change of the key while resource groups select values of it answers a conflict.
+          maxLength: 317
+          minLength: 1
           nullable: true
           type: string
           x-go-type: patch.Value[string]
           x-go-type-import:
             path: github.com/lablup/backend.ai/internal/domain/patch
           x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=317
           x-omitzero: true
-        resource_group_id:
-          description: UUID of the resource group the agents of its nodes join.
-          format: uuid
-          type: string
         volume_pvc_prefix:
           description: Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`. `null` clears it to the default.
           maxLength: 217
@@ -970,7 +958,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: Delete an execution environment. The request deletes the row itself and does not wait for a worker.
+      summary: Delete an execution environment. The request deletes the row itself and does not wait for a worker. An environment that agents still name or a resource group still has answers a conflict.
       tags:
         - execution-environments
   /v2/execution-environments/search:

@@ -3,7 +3,7 @@ Added in 27.01.0. The resources of a resource group, computed on read from the a
 """
 type ResourceInfo {
   """
-  The sum of the agents that are `ALIVE` and schedulable.
+  The sum of the agents that are `ALIVE` and schedulable. An agent whose node label value the group does not select is left out, here and in `used`, `free` and `maxPerNode`.
   """
   capacity: [ResourceSlotQuantity!]!
   """
@@ -394,6 +394,14 @@ input CreateResourceGroupInput {
   The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`. At least one.
   """
   allowedSessionTypes: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE")
+  """
+  UUID of the execution environment (cluster) of the group. Needs the read permission on it. A value another group selected, or a second group of a `fake` environment, answers a conflict.
+  """
+  executionEnvironmentId: UUID = null
+  """
+  The node label values of the cluster the group selects, in order, each once. A cluster with a node label key needs at least one, and a `fake` environment takes none.
+  """
+  nodeLabelValues: [String!] = null @goTag(key: "validate", value: "omitnil,max=100")
 }
 
 """
@@ -436,6 +444,14 @@ input UpdateResourceGroupInput {
   The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`. At least one.
   """
   allowedSessionTypes: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE")
+  """
+  UUID of the execution environment (cluster) of the group. Needs the read permission on it. `null` takes the group out of its cluster. A group with an agent cannot set, change or clear it: set it while the group has no agent (conflict).
+  """
+  executionEnvironmentId: UUID = null @goField(omittable: true)
+  """
+  Replaces the node label values of the cluster the group selects, in order, each once. Left out or `null` keeps them while the cluster stays. A value another group selected answers a conflict. An agent of a value left out takes no new sessions.
+  """
+  nodeLabelValues: [String!] = null @goTag(key: "validate", value: "omitnil,max=100")
 }
 
 """

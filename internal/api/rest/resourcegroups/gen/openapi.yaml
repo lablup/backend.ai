@@ -263,6 +263,10 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: omitnil,max=512
+        execution_environment_id:
+          description: UUID of the execution environment (cluster) of the group. Needs the read permission on it. A value another group selected, or a second group of a fake environment, answers a conflict.
+          format: uuid
+          type: string
         is_active:
           description: Whether the resource group takes new sessions. The default is true.
           type: boolean
@@ -287,6 +291,14 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: omitempty,min=1,max=64,network_driver_name
+        node_label_values:
+          description: The node label values of the cluster the group selects, in order, each once. A cluster with a node label key needs at least one, and a fake environment takes none.
+          items:
+            type: string
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100
         scheduling_profile_id:
           description: UUID of the scheduling profile. With none, the default scheduling profile.
           format: uuid
@@ -1453,7 +1465,7 @@ components:
       description: The resources of a resource group, computed on read from the agents.
       properties:
         capacity:
-          description: The sum of the agents that are ALIVE and schedulable.
+          description: The sum of the agents that are ALIVE and schedulable. An agent whose node label value the group does not select is left out, here and in used, free and max_per_node.
           items:
             $ref: '#/components/schemas/ResourceSlotQuantity'
           type: array
@@ -2100,6 +2112,16 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,max=512
           x-omitzero: true
+        execution_environment_id:
+          description: UUID of the execution environment (cluster) of the group. Needs the read permission on it. null takes the group out of its cluster. A group with an agent cannot set, change or clear it (conflict) - set it while the group has no agent.
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
         is_active:
           description: Whether the resource group takes new sessions.
           type: boolean
@@ -2123,6 +2145,14 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,max=64,network_driver_name
           x-omitzero: true
+        node_label_values:
+          description: Replaces the node label values of the cluster the group selects, in order, each once. Left out keeps them while the cluster stays. A value another group selected answers a conflict. An agent of a value left out takes no new sessions.
+          items:
+            type: string
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100
         scheduling_profile_id:
           description: UUID of the scheduling profile (superadmin only).
           format: uuid

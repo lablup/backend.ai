@@ -18,7 +18,6 @@ import (
 
 type ExecutionEnvironmentResolver interface {
 	Credential(ctx context.Context, obj *ExecutionEnvironment) (*Credential, error)
-	ResourceGroup(ctx context.Context, obj *ExecutionEnvironment) (*ResourceGroup, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -213,29 +212,6 @@ func (ec *executionContext) fieldContext_ExecutionEnvironment_namespace(_ contex
 	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "String")
 }
 
-func (ec *executionContext) _ExecutionEnvironment_resourceGroupId(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ExecutionEnvironment_resourceGroupId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ResourceGroupID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
-			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ExecutionEnvironment_resourceGroupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "UUID")
-}
-
 func (ec *executionContext) _ExecutionEnvironment_dataGid(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -259,16 +235,16 @@ func (ec *executionContext) fieldContext_ExecutionEnvironment_dataGid(_ context.
 	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "Int")
 }
 
-func (ec *executionContext) _ExecutionEnvironment_nodePoolLabel(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
+func (ec *executionContext) _ExecutionEnvironment_nodeLabelKey(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ExecutionEnvironment_nodePoolLabel(ctx, field)
+			return ec.fieldContext_ExecutionEnvironment_nodeLabelKey(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.NodePoolLabel, nil
+			return obj.NodeLabelKey, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -278,7 +254,7 @@ func (ec *executionContext) _ExecutionEnvironment_nodePoolLabel(ctx context.Cont
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_ExecutionEnvironment_nodePoolLabel(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ExecutionEnvironment_nodeLabelKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "String")
 }
 
@@ -613,38 +589,6 @@ func (ec *executionContext) fieldContext_ExecutionEnvironment_credential(_ conte
 	return fc, nil
 }
 
-func (ec *executionContext) _ExecutionEnvironment_resourceGroup(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ExecutionEnvironment_resourceGroup(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.ExecutionEnvironment().ResourceGroup(ctx, obj)
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *ResourceGroup) graphql.Marshaler {
-			return ec.marshalOResourceGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourceGroup(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_ExecutionEnvironment_resourceGroup(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "ExecutionEnvironment",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ResourceGroup(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
 func (ec *executionContext) _ExecutionEnvironmentPage_items(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironmentPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -813,7 +757,7 @@ func (ec *executionContext) unmarshalInputCreateExecutionEnvironmentInput(ctx co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "kind", "apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
+	fieldsInOrder := [...]string{"name", "kind", "apiAddress", "caBundle", "credentialId", "namespace", "dataGid", "nodeLabelKey", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -862,13 +806,6 @@ func (ec *executionContext) unmarshalInputCreateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.Namespace = data
-		case "resourceGroupId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceGroupId"))
-			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ResourceGroupID = data
 		case "dataGid":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("dataGid"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
@@ -876,13 +813,13 @@ func (ec *executionContext) unmarshalInputCreateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.DataGid = data
-		case "nodePoolLabel":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodePoolLabel"))
+		case "nodeLabelKey":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodeLabelKey"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.NodePoolLabel = data
+			it.NodeLabelKey = data
 		case "gpuDriver":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuDriver"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -1121,7 +1058,7 @@ func (ec *executionContext) unmarshalInputUpdateExecutionEnvironmentInput(ctx co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
+	fieldsInOrder := [...]string{"apiAddress", "caBundle", "credentialId", "namespace", "dataGid", "nodeLabelKey", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1156,13 +1093,6 @@ func (ec *executionContext) unmarshalInputUpdateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.Namespace = data
-		case "resourceGroupId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceGroupId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ResourceGroupID = data
 		case "dataGid":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("dataGid"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
@@ -1170,13 +1100,13 @@ func (ec *executionContext) unmarshalInputUpdateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.DataGid = graphql.OmittableOf(data)
-		case "nodePoolLabel":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodePoolLabel"))
+		case "nodeLabelKey":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodeLabelKey"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.NodePoolLabel = graphql.OmittableOf(data)
+			it.NodeLabelKey = graphql.OmittableOf(data)
 		case "gpuDriver":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuDriver"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -1330,18 +1260,13 @@ func (ec *executionContext) _ExecutionEnvironment(ctx context.Context, sel ast.S
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "resourceGroupId":
-			out.Values[i] = ec._ExecutionEnvironment_resourceGroupId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
 		case "dataGid":
 			out.Values[i] = ec._ExecutionEnvironment_dataGid(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "nodePoolLabel":
-			out.Values[i] = ec._ExecutionEnvironment_nodePoolLabel(ctx, field, obj)
+		case "nodeLabelKey":
+			out.Values[i] = ec._ExecutionEnvironment_nodeLabelKey(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -1415,12 +1340,6 @@ func (ec *executionContext) _ExecutionEnvironment(ctx context.Context, sel ast.S
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._ExecutionEnvironment_credential(ctx, field, obj)
-				})
-		case "resourceGroup":
-			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
-				true, false,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._ExecutionEnvironment_resourceGroup(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

@@ -102,8 +102,6 @@ models:
     fields:
       credential:
         resolver: true
-      resourceGroup:
-        resolver: true
   ArtifactStorage:
     fields:
       credential:

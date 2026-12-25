@@ -4126,7 +4126,7 @@ func (ec *executionContext) unmarshalInputCreateResourceGroupInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "description", "isActive", "isPublic", "isDefault", "useHostNetwork", "networkDriver", "schedulingProfileId", "sessionProfileId", "allowedSessionTypes"}
+	fieldsInOrder := [...]string{"name", "description", "isActive", "isPublic", "isDefault", "useHostNetwork", "networkDriver", "schedulingProfileId", "sessionProfileId", "allowedSessionTypes", "executionEnvironmentId", "nodeLabelValues"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -4203,6 +4203,20 @@ func (ec *executionContext) unmarshalInputCreateResourceGroupInput(ctx context.C
 				return it, err
 			}
 			it.AllowedSessionTypes = data
+		case "executionEnvironmentId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("executionEnvironmentId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExecutionEnvironmentID = data
+		case "nodeLabelValues":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodeLabelValues"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NodeLabelValues = data
 		}
 	}
 	return it, nil
@@ -5589,7 +5603,7 @@ func (ec *executionContext) unmarshalInputUpdateResourceGroupInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"description", "isActive", "isPublic", "isDefault", "useHostNetwork", "networkDriver", "schedulingProfileId", "sessionProfileId", "allowedSessionTypes"}
+	fieldsInOrder := [...]string{"description", "isActive", "isPublic", "isDefault", "useHostNetwork", "networkDriver", "schedulingProfileId", "sessionProfileId", "allowedSessionTypes", "executionEnvironmentId", "nodeLabelValues"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -5659,6 +5673,20 @@ func (ec *executionContext) unmarshalInputUpdateResourceGroupInput(ctx context.C
 				return it, err
 			}
 			it.AllowedSessionTypes = data
+		case "executionEnvironmentId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("executionEnvironmentId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExecutionEnvironmentID = graphql.OmittableOf(data)
+		case "nodeLabelValues":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodeLabelValues"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NodeLabelValues = data
 		}
 	}
 	return it, nil

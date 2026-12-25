@@ -249,6 +249,18 @@ components:
           type: array
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,dive,oneof=interactive batch inference
+        execution_environment_id:
+          description: UUID of the execution environment (cluster) of the group. Needs the read permission on it. A value another group selected, or a second group of a fake environment, answers a conflict.
+          format: uuid
+          type: string
+        node_label_values:
+          description: The node label values of the cluster the group selects, in order, each once. A cluster with a node label key needs at least one, and a fake environment takes none.
+          items:
+            type: string
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100
         description:
           description: Description, at most 512 characters.
           maxLength: 512
@@ -1097,7 +1109,7 @@ components:
       description: The resources of a resource group, computed on read from the agents.
       properties:
         capacity:
-          description: The sum of the agents that are ALIVE and schedulable.
+          description: The sum of the agents that are ALIVE and schedulable. An agent whose node label value the group does not select is left out, here and in used, free and max_per_node.
           items:
             $ref: '#/components/schemas/ResourceSlotQuantity'
           type: array
@@ -1279,6 +1291,24 @@ components:
           type: array
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,dive,oneof=interactive batch inference
+        execution_environment_id:
+          description: UUID of the execution environment (cluster) of the group. Needs the read permission on it. null takes the group out of its cluster. A group with an agent cannot set, change or clear it (conflict) - set it while the group has no agent.
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        node_label_values:
+          description: Replaces the node label values of the cluster the group selects, in order, each once. Left out keeps them while the cluster stays. A value another group selected answers a conflict. An agent of a value left out takes no new sessions.
+          items:
+            type: string
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100
         description:
           description: Description, at most 512 characters. null clears it.
           maxLength: 512

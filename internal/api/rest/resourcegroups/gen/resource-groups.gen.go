@@ -484,6 +484,9 @@ type CreateResourceGroupInput struct {
 	// Description Description, at most 512 characters.
 	Description *string `json:"description,omitempty" validate:"omitnil,max=512"`
 
+	// ExecutionEnvironmentId UUID of the execution environment (cluster) of the group. Needs the read permission on it. A value another group selected, or a second group of a fake environment, answers a conflict.
+	ExecutionEnvironmentId *openapi_types.UUID `json:"execution_environment_id,omitempty"`
+
 	// IsActive Whether the resource group takes new sessions. The default is true.
 	IsActive *bool `json:"is_active,omitempty"`
 
@@ -498,6 +501,9 @@ type CreateResourceGroupInput struct {
 
 	// NetworkDriver Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
 	NetworkDriver *string `json:"network_driver,omitempty" validate:"omitempty,min=1,max=64,network_driver_name"`
+
+	// NodeLabelValues The node label values of the cluster the group selects, in order, each once. A cluster with a node label key needs at least one, and a fake environment takes none.
+	NodeLabelValues *[]string `json:"node_label_values,omitempty" validate:"omitnil,max=100"`
 
 	// SchedulingProfileId UUID of the scheduling profile. With none, the default scheduling profile.
 	SchedulingProfileId *openapi_types.UUID `json:"scheduling_profile_id,omitempty"`
@@ -1318,7 +1324,7 @@ type ResourceGroupStorageVolumePairInput struct {
 
 // ResourceInfo The resources of a resource group, computed on read from the agents.
 type ResourceInfo struct {
-	// Capacity The sum of the agents that are ALIVE and schedulable.
+	// Capacity The sum of the agents that are ALIVE and schedulable. An agent whose node label value the group does not select is left out, here and in used, free and max_per_node.
 	Capacity []ResourceSlotQuantity `json:"capacity"`
 
 	// Free capacity minus used.
@@ -1778,6 +1784,9 @@ type UpdateResourceGroupInput struct {
 	// Description Description, at most 512 characters. null clears it.
 	Description patch.Value[string] `json:"description,omitzero" validate:"omitnil,max=512"`
 
+	// ExecutionEnvironmentId UUID of the execution environment (cluster) of the group. Needs the read permission on it. null takes the group out of its cluster. A group with an agent cannot set, change or clear it (conflict) - set it while the group has no agent.
+	ExecutionEnvironmentId patch.Value[string] `json:"execution_environment_id,omitzero"`
+
 	// IsActive Whether the resource group takes new sessions.
 	IsActive *bool `json:"is_active,omitempty"`
 
@@ -1789,6 +1798,9 @@ type UpdateResourceGroupInput struct {
 
 	// NetworkDriver Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. null clears it.
 	NetworkDriver patch.Value[string] `json:"network_driver,omitzero" validate:"omitnil,min=1,max=64,network_driver_name"`
+
+	// NodeLabelValues Replaces the node label values of the cluster the group selects, in order, each once. Left out keeps them while the cluster stays. A value another group selected answers a conflict. An agent of a value left out takes no new sessions.
+	NodeLabelValues *[]string `json:"node_label_values,omitempty" validate:"omitnil,max=100"`
 
 	// SchedulingProfileId UUID of the scheduling profile (superadmin only).
 	SchedulingProfileId *openapi_types.UUID `json:"scheduling_profile_id,omitempty"`
