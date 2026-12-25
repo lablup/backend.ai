@@ -30,6 +30,10 @@
 //     model definition or preset value; its runtime_variant_id is NULL and it is answered with no
 //     model mount. A request that names a model needs a runtime variant (or a preset) and a
 //     model folder. The health check and the metrics endpoint name a port of the revision.
+//   - A request needs the READ of the image of its revision: the one it names, else the one of
+//     its preset. The store reads the preset images before the transaction, and a preset image
+//     that differs in the write is a conflict. The file reads (ModelFileRequest and the others)
+//     need the same READ.
 //   - route_port is the port the route opens, one of the active revisions (the current and the
 //     target one). A create or update that names another one, or opens a deployment whose
 //     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is

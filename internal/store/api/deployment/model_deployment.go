@@ -36,7 +36,12 @@ func (s *Store) CreateModel(ctx context.Context, in deployment.CreateInput, file
 	if !ok {
 		return deployment.ModelDeployment{}, errcode.NewEntity(modeldeployment.Kind{}.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	m, err := pipeline.Write(ctx, s.std.Pipeline, createModelWrite{base: createWrite{s: s, in: in, user: actor.ID}, file: file})
+	images, err := s.presetImages(ctx, errcode.Create, in.Revision)
+	if err != nil {
+		return deployment.ModelDeployment{}, err
+	}
+	base := createWrite{s: s, in: in, user: actor.ID, images: images}
+	m, err := pipeline.Write(ctx, s.std.Pipeline, createModelWrite{base: base, file: file})
 	if err != nil {
 		return deployment.ModelDeployment{}, err
 	}
@@ -75,7 +80,7 @@ func (w createModelWrite) create(ctx context.Context, tx pgx.Tx) (createdModel, 
 	}
 	owned := &ownedRevision{file: w.file}
 	s, in, user := w.base.s, w.base.in, w.base.user
-	d, err := row.Create(ctx, s.std.Graph, tx, createSpec{s: s, in: in, user: user, owned: owned})
+	d, err := row.Create(ctx, s.std.Graph, tx, createSpec{s: s, in: in, user: user, images: w.base.images, owned: owned})
 	if err != nil {
 		return none, err
 	}

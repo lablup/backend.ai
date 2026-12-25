@@ -2154,6 +2154,38 @@ func (q *Queries) ListRevisionPorts(ctx context.Context, db DBTX, revisionIds []
 	return items, nil
 }
 
+const listRevisionPresetImages = `-- name: ListRevisionPresetImages :many
+SELECT p.id, p.image_id
+FROM deployment_revision_presets p
+WHERE p.id = ANY($1::uuid[])
+`
+
+type ListRevisionPresetImagesRow struct {
+	ID      entity.DeploymentPresetID
+	ImageID entity.ImageID
+}
+
+// The images of the revision presets of ids, for the READ a request that names no image needs.
+func (q *Queries) ListRevisionPresetImages(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListRevisionPresetImagesRow, error) {
+	rows, err := db.Query(ctx, listRevisionPresetImages, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRevisionPresetImagesRow{}
+	for rows.Next() {
+		var i ListRevisionPresetImagesRow
+		if err := rows.Scan(&i.ID, &i.ImageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRevisionPresetSlots = `-- name: ListRevisionPresetSlots :many
 SELECT s.resource_slot_type_id, s.quantity::text AS quantity
 FROM deployment_revision_preset_resource_slots s

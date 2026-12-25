@@ -56,7 +56,7 @@ type AddBootstrapScriptRevisionInput struct {
 
 // Added in 27.01.0. Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant's default model definition, the preset, the model folder's `model-definition.yaml` (when the runtime variant reads it), and the request.
 type AddDeploymentRevisionInput struct {
-	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
 	// UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
 	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
@@ -108,7 +108,7 @@ type AddImageAliasInput struct {
 
 // Added in 27.01.0. A new model revision of a model deployment. The values are filled and merged as those of the first model revision.
 type AddModelRevisionInput struct {
-	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
 	// UUID of the runtime variant. Without it the preset's runtime variant is used.
 	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
@@ -7413,7 +7413,7 @@ type IncludeSessionIdleChecksPayload struct {
 
 // Added in 27.01.0. The first revision of a deployment, made with it. It is always activated.
 type InitialDeploymentRevisionInput struct {
-	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
 	// UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
 	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
@@ -7455,7 +7455,7 @@ type InitialDeploymentRevisionInput struct {
 
 // Added in 27.01.0. The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `modelDefinition`, merged in that order.
 type InitialModelRevisionInput struct {
-	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
 	// UUID of the runtime variant. Without it the preset's runtime variant is used.
 	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`

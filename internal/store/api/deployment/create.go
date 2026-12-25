@@ -50,9 +50,12 @@ func (s *Store) Create(ctx context.Context, in deployment.CreateInput, file depl
 	if !ok {
 		return deployment.Deployment{}, errcode.NewEntity(deployment.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	base := createWrite{s: s, in: in, user: actor.ID}
+	images, err := s.presetImages(ctx, errcode.Create, in.Revision)
+	if err != nil {
+		return deployment.Deployment{}, err
+	}
+	base := createWrite{s: s, in: in, user: actor.ID, images: images}
 	var d deployment.Deployment
-	var err error
 	if model {
 		d, err = pipeline.Write(ctx, s.std.Pipeline, createServingWrite{model: createModelWrite{base: base, file: file}})
 	} else {
@@ -70,6 +73,8 @@ type createWrite struct {
 	s    *Store
 	in   deployment.CreateInput
 	user entity.UserID
+	// images are the preset images of the revision, for its references.
+	images presetImages
 }
 
 func (w createWrite) Requirement() rbac.Requirement {
@@ -78,7 +83,7 @@ func (w createWrite) Requirement() rbac.Requirement {
 
 // References are the READ of the image and the folders of the revision and of each agent.
 func (w createWrite) References() []rbac.Requirement {
-	refs := revisionReferences(errcode.Create, w.in.Revision)
+	refs := revisionReferences(errcode.Create, w.in.Revision, w.images)
 	for _, id := range w.in.AgentIDs {
 		refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadAgentOperation(errcode.Create), ID: id.Runtime()})
 	}
@@ -86,7 +91,7 @@ func (w createWrite) References() []rbac.Requirement {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.Deployment, error) {
-	return row.Create(ctx, w.s.std.Graph, tx, createSpec{s: w.s, in: w.in, user: w.user})
+	return row.Create(ctx, w.s.std.Graph, tx, createSpec{s: w.s, in: w.in, user: w.user, images: w.images})
 }
 
 func (createWrite) AuditTargets(d deployment.Deployment) []entity.RuntimeID {
@@ -119,6 +124,8 @@ type createSpec struct {
 	s    *Store
 	in   deployment.CreateInput
 	user entity.UserID
+	// images are the preset images the references of the request were decided on.
+	images presetImages
 	// owned is set for the deployment a model deployment owns, nil for a general one.
 	owned *ownedRevision
 }
@@ -203,7 +210,7 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 	if err := s.checkAgentsInGroup(ctx, tx, agentGroup{group: in.ResourceGroupID, agents: in.AgentIDs}); err != nil {
 		return none, err
 	}
-	rv, err := s.resolveRevision(ctx, tx, op, in.Revision)
+	rv, err := s.resolveRevision(ctx, tx, revisionRequest{op: op, in: in.Revision, images: c.images})
 	if err != nil {
 		return none, err
 	}

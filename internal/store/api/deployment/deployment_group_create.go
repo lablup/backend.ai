@@ -37,7 +37,11 @@ func (s *Store) CreateDeploymentGroup(ctx context.Context, in deployment.CreateD
 	if !ok {
 		return none, errcode.NewEntity(deploymentgroup.Kind{}.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	g, err := pipeline.Write(ctx, s.std.Pipeline, createDeploymentGroupWrite{s: s, in: in, files: files, user: actor.ID})
+	images, err := s.presetImages(ctx, errcode.Create, componentRevisions(in.Components)...)
+	if err != nil {
+		return none, err
+	}
+	g, err := pipeline.Write(ctx, s.std.Pipeline, createDeploymentGroupWrite{s: s, in: in, images: images, files: files, user: actor.ID})
 	if err != nil {
 		return none, err
 	}
@@ -46,10 +50,21 @@ func (s *Store) CreateDeploymentGroup(ctx context.Context, in deployment.CreateD
 }
 
 type createDeploymentGroupWrite struct {
-	s     *Store
-	in    deployment.CreateDeploymentGroupInput
-	files map[string]deployment.ModelFile
-	user  entity.UserID
+	s  *Store
+	in deployment.CreateDeploymentGroupInput
+	// images are the preset images of the components.
+	images presetImages
+	files  map[string]deployment.ModelFile
+	user   entity.UserID
+}
+
+// componentRevisions are the revisions of the components.
+func componentRevisions(components []deployment.DeploymentGroupComponentInput) []deployment.RevisionInput {
+	out := make([]deployment.RevisionInput, len(components))
+	for i, c := range components {
+		out[i] = c.Create.Revision
+	}
+	return out
 }
 
 func (w createDeploymentGroupWrite) Requirement() rbac.Requirement {
@@ -57,12 +72,12 @@ func (w createDeploymentGroupWrite) Requirement() rbac.Requirement {
 }
 
 func (w createDeploymentGroupWrite) References() []rbac.Requirement {
-	return componentReferences(w.in.ProjectID, w.in.Components)
+	return componentReferences(w.in.ProjectID, w.in.Components, w.images)
 }
 
 // componentReferences are the CREATE of each component kind in the project and the references
 // of the creation of each component.
-func componentReferences(project entity.ProjectID, components []deployment.DeploymentGroupComponentInput) []rbac.Requirement {
+func componentReferences(project entity.ProjectID, components []deployment.DeploymentGroupComponentInput, images presetImages) []rbac.Requirement {
 	var refs []rbac.Requirement
 	var kinds []deployment.DeploymentGroupComponentKind
 	for _, c := range components {
@@ -70,7 +85,7 @@ func componentReferences(project entity.ProjectID, components []deployment.Deplo
 			kinds = append(kinds, c.Kind)
 			refs = append(refs, rbac.ScopeRequirement{Op: deployment.ComponentCreateOperation(c.Kind), Scopes: []entity.RuntimeID{project.Runtime()}})
 		}
-		refs = append(refs, createWrite{in: c.Create}.References()...)
+		refs = append(refs, createWrite{in: c.Create, images: images}.References()...)
 	}
 	return refs
 }
@@ -92,7 +107,7 @@ func (c deploymentGroupCreator) Insert(ctx context.Context, tx pgx.Tx) (deployme
 	settled := make([]settledComponent, len(in.Components))
 	ports := map[string][]deployment.Port{}
 	for i, component := range in.Components {
-		got, err := s.settleComponent(ctx, tx, componentRequest{in: component, user: c.user, file: c.files[component.Name]})
+		got, err := s.settleComponent(ctx, tx, componentRequest{in: component, user: c.user, images: c.images, file: c.files[component.Name]})
 		if err != nil {
 			return none, err
 		}
@@ -157,9 +172,10 @@ func (deploymentGroupCreator) Preconditions() []row.Precondition { return nil }
 // componentRequest is a component to settle: the request, the user that owns its deployment and
 // the model definition file of a model deployment.
 type componentRequest struct {
-	in   deployment.DeploymentGroupComponentInput
-	user entity.UserID
-	file deployment.ModelFile
+	in     deployment.DeploymentGroupComponentInput
+	user   entity.UserID
+	images presetImages
+	file   deployment.ModelFile
 }
 
 // settledComponent is a component after its checks, with the id its deployment will have.
@@ -174,7 +190,7 @@ type settledComponent struct {
 func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentRequest) (settledComponent, error) {
 	var none settledComponent
 	typ, op := deployment.Type(), errcode.Create
-	c := createSpec{s: s, in: r.in.Create, user: r.user}
+	c := createSpec{s: s, in: r.in.Create, user: r.user, images: r.images}
 	model := r.in.Kind == deployment.ComponentModelDeployment
 	if model {
 		c.owned = &ownedRevision{file: r.file}
@@ -309,7 +325,11 @@ func slotNumeric(typ entity.Type, op errcode.Operation, quantity string) (pgtype
 // file of each model deployment component needs, with the gate and the references of
 // CreateDeploymentGroup. It makes no external call and records no audit entry.
 func (s *Store) DeploymentGroupFileRequests(ctx context.Context, in deployment.CreateDeploymentGroupInput) (map[string]deployment.ModelFileRequest, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, deploymentGroupFileRead{create: createDeploymentGroupWrite{s: s, in: in}})
+	images, err := s.presetImages(ctx, errcode.Create, componentRevisions(in.Components)...)
+	if err != nil {
+		return nil, err
+	}
+	return pipeline.Read(ctx, s.std.Pipeline, deploymentGroupFileRead{create: createDeploymentGroupWrite{s: s, in: in, images: images}})
 }
 
 type deploymentGroupFileRead struct{ create createDeploymentGroupWrite }

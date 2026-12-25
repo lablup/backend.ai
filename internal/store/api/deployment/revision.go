@@ -440,7 +440,11 @@ func (s *Store) AddRevision(ctx context.Context, in deployment.AddRevisionInput,
 	if err := in.Validate(); err != nil {
 		return deployment.Revision{}, err
 	}
-	res, err := pipeline.Write(ctx, s.std.Pipeline, addRevisionWrite{s: s, in: in, file: file})
+	images, err := s.presetImages(ctx, errcode.Update, in.Revision)
+	if err != nil {
+		return deployment.Revision{}, err
+	}
+	res, err := pipeline.Write(ctx, s.std.Pipeline, addRevisionWrite{s: s, in: in, images: images, file: file})
 	if err != nil {
 		return deployment.Revision{}, err
 	}
@@ -456,9 +460,10 @@ type addedRevision struct {
 }
 
 type addRevisionWrite struct {
-	s    *Store
-	in   deployment.AddRevisionInput
-	file deployment.ModelFile
+	s      *Store
+	in     deployment.AddRevisionInput
+	images presetImages
+	file   deployment.ModelFile
 }
 
 func (w addRevisionWrite) Requirement() rbac.Requirement {
@@ -466,7 +471,7 @@ func (w addRevisionWrite) Requirement() rbac.Requirement {
 }
 
 func (w addRevisionWrite) References() []rbac.Requirement {
-	return revisionReferences(errcode.Update, w.in.Revision)
+	return revisionReferences(errcode.Update, w.in.Revision, w.images)
 }
 
 func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (addedRevision, error) {
@@ -495,7 +500,7 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 			return addedRevision{}, err
 		}
 	}
-	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, model: owned, file: w.file})
+	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, images: w.images, model: owned, file: w.file})
 	if err != nil {
 		return addedRevision{}, err
 	}
@@ -523,10 +528,11 @@ func (s *Store) lockForRevision(ctx context.Context, tx pgx.Tx, id entity.Deploy
 // revisionWrite is a revision to add to a locked deployment. model adds a model revision and
 // makes the deployment revision from it.
 type revisionWrite struct {
-	cur   sqlgen.LockDeploymentForRevisionRow
-	in    deployment.RevisionInput
-	model bool
-	file  deployment.ModelFile
+	cur    sqlgen.LockDeploymentForRevisionRow
+	in     deployment.RevisionInput
+	images presetImages
+	model  bool
+	file   deployment.ModelFile
 }
 
 // writtenRevision is the ids of what writeRevision wrote; modelRevision is zero without a
@@ -541,7 +547,7 @@ type writtenRevision struct {
 func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (writtenRevision, error) {
 	typ, op, cur := deployment.Type(), errcode.Update, w.cur
 	var out writtenRevision
-	rv, err := s.resolveRevision(ctx, tx, op, w.in)
+	rv, err := s.resolveRevision(ctx, tx, revisionRequest{op: op, in: w.in, images: w.images})
 	if err != nil {
 		return out, err
 	}

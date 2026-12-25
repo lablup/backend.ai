@@ -121,7 +121,7 @@ components:
           type: array
         revision_preset_id:
           deprecated: true
-          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
           format: uuid
           type: string
           x-deprecated-reason: Use createModelDeployment or addModelRevision.
@@ -201,7 +201,7 @@ components:
             $ref: '#/components/schemas/ResourceSlotQuantityInput'
           type: array
         revision_preset_id:
-          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
           format: uuid
           type: string
         runtime_variant_id:
@@ -14986,7 +14986,7 @@ components:
           type: array
         revision_preset_id:
           deprecated: true
-          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
           format: uuid
           type: string
           x-deprecated-reason: Use createModelDeployment or addModelRevision.
@@ -15046,7 +15046,7 @@ components:
             $ref: '#/components/schemas/ResourceSlotQuantityInput'
           type: array
         revision_preset_id:
-          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+          description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
           format: uuid
           type: string
         runtime_variant_id:
