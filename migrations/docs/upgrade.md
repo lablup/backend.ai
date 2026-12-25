@@ -73,9 +73,14 @@ With the previous version still running, keep one environment in each listed gro
 
 1. Create a resource group (`adminCreateResourceGroup`) with the settings of the old one.
 2. Link it to the domains, projects, users and storage volumes that need the nodes of the environment.
-3. Wait until the sessions and deployments that run on the nodes of the environment end, or end them.
-4. Set the new group on the environment (`adminUpdateExecutionEnvironment`, `resourceGroupId`).
-5. Wait until the worker moves the agents of the environment to the new group, at its next node report.
+3. Turn off the scheduling of every agent of the environment (`updateAgent`, `schedulable: false`). The agents are named `<environment>_<node>`; do the same for one that appears later.
+4. Unlink these agents from the deployments of the old group that name them (`unlinkDeploymentAgent`).
+5. Wait until the sessions on these agents end, or end them (`terminateSession`). This includes replica sessions.
+6. Set the new group on the environment (`adminUpdateExecutionEnvironment`, `resourceGroupId`).
+7. Wait until the worker moves the agents to the new group, at its next node report.
+8. Turn the scheduling of the agents on again (`updateAgent`, `schedulable: true`).
+
+A deployment does not need to end: it keeps its resource group, and its new replicas start on the agents of that group. To run one on the moved nodes, create it in the new group.
 
 Then stop the manager and run the migration.
 
