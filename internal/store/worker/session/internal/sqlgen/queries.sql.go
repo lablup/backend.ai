@@ -2463,6 +2463,25 @@ func (q *Queries) ListSlotTypeNames(ctx context.Context, db DBTX, ids []uuid.UUI
 	return items, nil
 }
 
+const lockAgent = `-- name: LockAgent :one
+SELECT resource_group_id, schedulable FROM agents WHERE id = $1 FOR SHARE
+`
+
+type LockAgentRow struct {
+	ResourceGroupID entity.ResourceGroupID
+	Schedulable     bool
+}
+
+// The agent FindAgent picked, locked until the commit. The shared lock conflicts with a move of
+// the agent and with a change of schedulable, and not with a foreign key check. After a wait it
+// returns the row as committed.
+func (q *Queries) LockAgent(ctx context.Context, db DBTX, id entity.AgentID) (LockAgentRow, error) {
+	row := db.QueryRow(ctx, lockAgent, id)
+	var i LockAgentRow
+	err := row.Scan(&i.ResourceGroupID, &i.Schedulable)
+	return i, err
+}
+
 const lockKernels = `-- name: LockKernels :many
 SELECT k.id, k.session_id
 FROM kernels k

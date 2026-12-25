@@ -13,6 +13,25 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const agentRunsUnfinishedSession = `-- name: AgentRunsUnfinishedSession :one
+SELECT EXISTS (
+    SELECT 1
+    FROM kernels k
+    JOIN sessions s ON s.id = k.session_id
+    WHERE k.agent_id = $1 AND k.is_current AND k.state NOT IN ('terminated', 'cancelled')
+        AND s.state NOT IN ('terminated', 'cancelled')
+)
+`
+
+// Whether an unfinished session runs a kernel on the agent, as SessionsHoldingAgent of the API
+// server store reads it. A session that only designates the agent does not count.
+func (q *Queries) AgentRunsUnfinishedSession(ctx context.Context, db DBTX, agentID *entity.AgentID) (bool, error) {
+	row := db.QueryRow(ctx, agentRunsUnfinishedSession, agentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const defaultResourceGroupID = `-- name: DefaultResourceGroupID :one
 SELECT id FROM resource_groups WHERE is_default LIMIT 1
 `

@@ -173,6 +173,69 @@ func TestAChangedResourceGroupOfTheEnvironmentMovesItsAgents(t *testing.T) {
 	}
 }
 
+// An agent that runs a kernel of an unfinished session stays in its group while the rest of its
+// report is stored, and moves at a report after the kernel ended. A designation does not hold it.
+func TestAnAgentOfAnUnfinishedSessionDoesNotMove(t *testing.T) {
+	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
+	now := time.Now()
+	if _, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), f.report(now)); err != nil {
+		t.Fatal(err)
+	}
+	other := f.resourceGroup(t, "other", false)
+	w := f.write(l)
+	w.ResourceGroup = other
+	var agentID uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT id FROM agents`).Scan(&agentID); err != nil {
+		t.Fatal(err)
+	}
+	session, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	args := pgx.NamedArgs{"session": session, "group": group, "agent": agentID, "rg": f.group.UUID()}
+	err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		for _, sql := range []string{
+			`SET LOCAL session_replication_role = replica`,
+			`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+				VALUES (@session, 'held', 'interactive', 0, 1, @rg, gen_random_uuid(), 'running', 'strict', '{}', 'running', now(), now())`,
+			`INSERT INTO session_agent_relations (session_id, agent_id) VALUES (@session, @agent)`,
+			`INSERT INTO kernel_groups (id, session_id, role, replica_count) VALUES (@group, @session, 'main', 1)`,
+			`INSERT INTO kernels (session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
+				VALUES (@session, @group, @agent, 1, 0, 'main1', 'running', now(), now())`,
+		} {
+			if _, err := tx.Exec(t.Context(), sql, args); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(at time.Time) (uuid.UUID, string) {
+		t.Helper()
+		r := f.report(at)
+		r.Version = "v2"
+		if res, err := f.agents.ReportFromEnvironment(t.Context(), w, r); err != nil || !res.Applied {
+			t.Fatalf("ReportFromEnvironment = %+v, %v", res, err)
+		}
+		var got uuid.UUID
+		var version string
+		if err := f.pool.QueryRow(t.Context(), `SELECT resource_group_id, version FROM agents WHERE id = $1`, agentID).Scan(&got, &version); err != nil {
+			t.Fatal(err)
+		}
+		return got, version
+	}
+	if got, version := send(now.Add(time.Second)); got != f.group.UUID() || version != "v2" {
+		t.Fatalf("agent of an unfinished session: group = %s, version = %s, want %s and v2", got, version, f.group.UUID())
+	}
+	// The designation stays: only the kernel of the session ended.
+	if _, err := f.pool.Exec(t.Context(), `UPDATE kernels SET state = 'terminated', terminated_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := send(now.Add(2 * time.Second)); got != other.UUID() {
+		t.Fatalf("agent with no kernel: group = %s, want %s", got, other.UUID())
+	}
+}
+
 func TestTheDirectoryMapsAnAgentToItsNodeInsideItsEnvironmentOnly(t *testing.T) {
 	f := newEnvironment(t)
 	l, _ := f.acquire(t, "worker-1")
