@@ -76,6 +76,7 @@ With the previous version still running, keep one environment in each listed gro
 3. Turn off the scheduling of every agent of the environment (`updateAgent`, `schedulable: false`). The agents are named `<environment>_<node>`; do the same for one that appears later.
 4. Unlink these agents from the deployments of the old group that name them (`unlinkDeploymentAgent`).
 5. Wait until the sessions on these agents end, or end them (`terminateSession`). This includes replica sessions.
+   Do this before step 6: depending on its version, the worker moves an agent with an unfinished session or leaves it in the old group.
 6. Set the new group on the environment (`adminUpdateExecutionEnvironment`, `resourceGroupId`).
 7. Wait until the worker moves the agents to the new group, at its next node report.
 8. Turn the scheduling of the agents on again (`updateAgent`, `schedulable: true`).
