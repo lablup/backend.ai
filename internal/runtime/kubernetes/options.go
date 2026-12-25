@@ -72,17 +72,17 @@ type Options struct {
 	KernelServiceAccount string
 
 	// NodePoolLabel and NodePoolValue are the label of the nodes of the dedicated pool, which a
-	// kernel Pod whose request has no NodeLabelValues selects. Default "backend.ai/node-pool" and
+	// kernel Pod whose request has no NodeLabelKey selects. Default "backend.ai/node-pool" and
 	// "kernel".
 	NodePoolLabel string
 	NodePoolValue string
 	// NodeLabelKey is the label key of the cluster: Nodes reports the nodes that have it, with the
-	// value, and a kernel Pod with NodeLabelValues selects the nodes whose value is one of them.
+	// value. A kernel Pod is placed by the key of its request, not by this one.
 	// Default NodePoolLabel.
 	NodeLabelKey string
 	// NodePoolToleration is the toleration of the taint of the pool. Default the taint
 	// NodePoolLabel=NodePoolValue:NoSchedule. A kernel Pod with NodeLabelValues tolerates
-	// NodeLabelKey=value:NoSchedule for each value, and also this toleration when it was given.
+	// the key of its request with each value, and also this toleration when it was given.
 	NodePoolToleration *corev1.Toleration
 	// ownToleration is set when NodePoolToleration was given.
 	ownToleration bool

@@ -164,16 +164,18 @@ prepare_volume_dir() {
 	chmod 0777 "$volume_dir/$volume_id"
 }
 
-# wait_gpu_slice waits until the fake GPU driver has published the ResourceSlice of a device.
+# wait_gpu_slice waits until the fake GPU driver has published the ResourceSlice of a device of
+# the node of the value "kernel".
 wait_gpu_slice() {
-	local _
+	local _ nodes
 	for _ in $(seq 1 60); do
-		if [ -n "$(kc get resourceslices -o jsonpath='{.items[?(@.spec.driver=="gpu.example.com")].metadata.name}')" ]; then
+		nodes=$(kc get resourceslices -o jsonpath='{.items[?(@.spec.driver=="gpu.example.com")].spec.nodeName}')
+		if [[ " $nodes " == *" $cluster-control-plane "* ]]; then
 			return 0
 		fi
 		sleep 2
 	done
-	die "the fake GPU driver published no ResourceSlice"
+	die "the fake GPU driver published no ResourceSlice of $cluster-control-plane"
 }
 
 up() {
@@ -196,11 +198,12 @@ up() {
 	kc apply -f "$manifests/rbac.yaml"
 	kc apply -f "$work/volume.yaml"
 	kc wait --for=jsonpath='{.status.phase}'=Bound "pvc/bai-volume-$volume_id" -n "$namespace" --timeout=60s
+	# With a worker node kind taints the control-plane, which is the node of the value "kernel".
+	# The taint goes before the DRA driver, so that its DaemonSet runs on the node from the start.
+	kc taint nodes "$cluster-control-plane" node-role.kubernetes.io/control-plane:NoSchedule-
 	kc apply -f "$manifests/local/dra-example-driver.yaml"
 	kc rollout status daemonset/dra-example-driver-kubeletplugin -n dra-example-driver --timeout=180s
 	wait_gpu_slice
-	# With a worker node kind taints the control-plane, which is the node of the value "kernel".
-	kc taint nodes "$cluster-control-plane" node-role.kubernetes.io/control-plane:NoSchedule-
 	# After the DRA driver is up: NoSchedule does not evict its Pod on the node.
 	kc taint nodes "$cluster-worker" backend.ai/node-pool=kernel-b:NoSchedule
 	echo "cluster $cluster is up. Print the Manager worker settings with: $0 env"

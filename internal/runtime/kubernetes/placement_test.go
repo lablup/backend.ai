@@ -14,7 +14,11 @@ import (
 const poolKey = "backend.ai/node-pool"
 
 func withNodeValues(values ...string) kernelOpt {
-	return func(r *session.KernelRequest) { r.NodeLabelValues = values }
+	return func(r *session.KernelRequest) {
+		if len(values) > 0 {
+			r.NodeLabelKey, r.NodeLabelValues = poolKey, values
+		}
+	}
 }
 
 func batch(r *session.KernelRequest) { cmd := "python main.py"; r.StartupCommand = &cmd }
@@ -94,7 +98,7 @@ func TestAChangeOfTheNodeLabelValuesIsNotAConflict(t *testing.T) {
 				prepareAndCreate(t, e, old)
 				before := placedSpec(t, e, old)
 				again := old
-				again.NodeLabelValues = []string{"b", "c"}
+				again.NodeLabelKey, again.NodeLabelValues = poolKey, []string{"b", "c"}
 				if reply, err := e.rt.Kernels().CreateKernel(t.Context(), again); err != nil || reply.Rejected {
 					t.Fatalf("CreateKernel after the values changed = %+v, %v, want accepted", reply, err)
 				}
@@ -122,10 +126,12 @@ func TestAGivenTolerationIsKeptWithTheValues(t *testing.T) {
 	}
 }
 
-func TestThePodSelectsTheValuesByTheNodeLabelKey(t *testing.T) {
+// The key of the request places the Pod, also when the runtime was built with an earlier one.
+func TestThePodSelectsTheValuesByTheNodeLabelKeyOfTheRequest(t *testing.T) {
 	const key = "example.com/group"
-	e := newEnv(t, func(o *kubernetes.Options) { o.NodeLabelKey = key })
+	e := newEnv(t, nil)
 	req := newKernel(e.dir.add("node-a"), withNodeValues("a"))
+	req.NodeLabelKey = key
 	prepareAndCreate(t, e, req)
 	spec := placedSpec(t, e, req)
 	if v, ok := spec.NodeSelector[poolKey]; ok {
@@ -137,5 +143,118 @@ func TestThePodSelectsTheValuesByTheNodeLabelKey(t *testing.T) {
 	}
 	if len(spec.Tolerations) != 1 || spec.Tolerations[0].Key != key || spec.Tolerations[0].Value != "a" {
 		t.Errorf("tolerations = %+v, want one of %s=a", spec.Tolerations, key)
+	}
+}
+
+// withPool is the runtime of the same cluster after its registration changed the label.
+func withPool(t *testing.T, e *env, key, value string) *env {
+	t.Helper()
+	rt, err := kubernetes.New(t.Context(), kubernetes.Options{
+		Client: e.client, MetadataClient: kubernetes.MetadataOf(e.client), Namespace: testNamespace,
+		Directory: e.dir, Registries: registries{}, NodePoolLabel: key, NodePoolValue: value,
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return &env{rt: rt, client: e.client, dir: e.dir}
+}
+
+// placedByValues rewrites the placement of the Pod of the kernel as the earlier version that placed
+// by the values left it, with the hash that has the node pool.
+func placedByValues(t *testing.T, e *env, req session.KernelRequest) {
+	t.Helper()
+	pods := e.client.CoreV1().Pods(testNamespace)
+	pod, err := pods.Get(t.Context(), req.Kernel.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(pod.Spec.NodeSelector, poolKey)
+	pod.Spec.Affinity = &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
+		RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: []corev1.NodeSelectorTerm{{
+			MatchExpressions: []corev1.NodeSelectorRequirement{{Key: poolKey, Operator: corev1.NodeSelectorOpIn, Values: []string{"a"}}},
+		}}},
+	}}
+	if _, err := pods.Update(t.Context(), pod, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A repeated CreateKernel after the label of the cluster changed keeps the object, one of an earlier
+// version too; another difference of the spec is still a conflict.
+func TestAChangeOfTheClusterLabelIsNotAConflict(t *testing.T) {
+	type change struct {
+		earlier, byValues bool
+		key, value        string
+	}
+	for name, c := range map[string]change{
+		"key and value":                          {key: "example.com/group", value: "other"},
+		"earlier object by pool, key and value":  {earlier: true, key: "example.com/group", value: "other"},
+		"earlier object by values, nothing":      {earlier: true, byValues: true, key: poolKey, value: "kernel"},
+		"earlier object by values, only the key": {earlier: true, byValues: true, key: "example.com/group", value: "kernel"},
+	} {
+		for kindName, kind := range map[string]kernelOpt{"pod": func(*session.KernelRequest) {}, "job": batch} {
+			if c.byValues && kindName == "job" {
+				continue
+			}
+			t.Run(name+" "+kindName, func(t *testing.T) {
+				e := newEnv(t, nil)
+				old := newKernel(e.dir.add("node-a"), kind, withNodeValues("a"))
+				if c.earlier {
+					// Without a key the node pool is in the hash, as earlier versions made it.
+					old.NodeLabelKey, old.NodeLabelValues = "", nil
+				}
+				prepareAndCreate(t, e, old)
+				if c.byValues {
+					placedByValues(t, e, old)
+				}
+				after := withPool(t, e, c.key, c.value)
+				again := old
+				again.NodeLabelKey, again.NodeLabelValues = c.key, []string{"a"}
+				if reply, err := after.rt.Kernels().CreateKernel(t.Context(), again); err != nil || reply.Rejected {
+					t.Fatalf("CreateKernel after the label changed = %+v, %v, want accepted", reply, err)
+				}
+				again.Image += "-other"
+				if reply, err := after.rt.Kernels().CreateKernel(t.Context(), again); err != nil || !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
+					t.Errorf("CreateKernel with another image = %+v, %v, want a spec conflict", reply, err)
+				}
+			})
+		}
+	}
+}
+
+// A kernel whose resource group selects no value of the cluster gets no Pod on the node pool; the
+// request is retried, and succeeds on a Pod made before.
+func TestAKernelWithoutANodeLabelValueIsNotPlaced(t *testing.T) {
+	for name, kind := range map[string]kernelOpt{"pod": func(*session.KernelRequest) {}, "job": batch} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, nil)
+			req := newKernel(e.dir.add("node-a"), kind, withNodeValues("a"))
+			left := req
+			left.NodeLabelValues = nil
+			if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), left); err != nil || reply.Rejected {
+				t.Fatalf("PrepareKernel = %+v, %v, want accepted", reply, err)
+			}
+			if reply, err := e.rt.Kernels().CreateKernel(t.Context(), left); err == nil || reply.Rejected {
+				t.Fatalf("CreateKernel without a value = %+v, %v, want an error to retry", reply, err)
+			}
+			pods, err := e.client.CoreV1().Pods(testNamespace).List(t.Context(), metav1.ListOptions{})
+			if err != nil || len(pods.Items) != 0 {
+				t.Fatalf("pods = %d, %v, want none", len(pods.Items), err)
+			}
+			jobs, err := e.client.BatchV1().Jobs(testNamespace).List(t.Context(), metav1.ListOptions{})
+			if err != nil || len(jobs.Items) != 0 {
+				t.Fatalf("jobs = %d, %v, want none", len(jobs.Items), err)
+			}
+			secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "env-"+req.Name, metav1.GetOptions{})
+			if err != nil || secret.Annotations[kubernetes.AnnotationCreated] != "" {
+				t.Fatalf("environ secret = %+v, %v, want not marked created", secret, err)
+			}
+			if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || reply.Rejected {
+				t.Fatalf("CreateKernel with a value = %+v, %v, want accepted", reply, err)
+			}
+			if reply, err := e.rt.Kernels().CreateKernel(t.Context(), left); err != nil || reply.Rejected {
+				t.Errorf("CreateKernel without a value of an existing object = %+v, %v, want accepted", reply, err)
+			}
+		})
 	}
 }

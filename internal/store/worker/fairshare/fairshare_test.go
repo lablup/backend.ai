@@ -213,6 +213,10 @@ func (w world) shares(t *testing.T) string {
 func TestCalculateTwiceGivesTheSameResult(t *testing.T) {
 	w := newWorld(t)
 	exec(t, w.pool, `INSERT INTO project_fair_shares (resource_group_id, project_id, weight) VALUES ($1, $2, 2)`, w.group.UUID(), w.project)
+	// The capacity leaves out an agent with a node label value the group does not select.
+	unselected := scan[uuid.UUID](t, w.pool, `INSERT INTO agents (name, resource_group_id, schedulable, version, architecture, node_label_value) VALUES ($1, $2, true, '1', 'x86_64', 'unselected') RETURNING id`, "a"+tail(), w.group.UUID())
+	exec(t, w.pool, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state) VALUES ('node', $1, 'agent', $2, 'alive')`, "a"+tail(), unselected)
+	exec(t, w.pool, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, used) VALUES ($1, $2, 900, 0)`, unselected, w.slot)
 	if _, err := w.store.Observe(t.Context(), w.now, 100); err != nil {
 		t.Fatal(err)
 	}
@@ -220,6 +224,10 @@ func TestCalculateTwiceGivesTheSameResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := w.shares(t)
+	if capacity := scan[float64](t, w.pool, `SELECT max(s.capacity)::float8 FROM user_usage_buckets b
+		JOIN user_usage_bucket_slots s ON s.usage_bucket_id = b.id WHERE b.user_id = $1`, w.user); capacity != 100 {
+		t.Fatalf("capacity = %v, want 100, the agent of the selected values", capacity)
+	}
 	factor := scan[float64](t, w.pool, `SELECT fair_share_factor::float8 FROM user_fair_shares WHERE user_id = $1`, w.user)
 	if factor <= 0 || factor >= 1 {
 		t.Fatalf("user factor = %v, want a value below 1 for a user with usage", factor)

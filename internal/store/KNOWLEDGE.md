@@ -123,7 +123,8 @@ The store is split by the server that uses it. A package only the Manager api us
 - `sqlc.yaml` types the foreign key columns of the storage, vfolder and artifact tables by the entity of the table they refer to; `tools/dbschema` checks it.
 - The execution environment table (`execution_environments`) and `agents.execution_environment_id` have the type `entity.ExecutionEnvironmentID` by the `sqlc.yaml` overrides. `agents.execution_environment_id` is nullable, so it is a pointer. The device attribute map column of the environment (`gpu_device_attributes`) is jsonb and `[]byte` in sqlc; the store converts them with `DecodeStringMap` and `EncodeStringMap` of `domain/executionenvironment`.
 - A resource group belongs to one execution environment (`resource_groups.execution_environment_id`). `resource_group_node_label_values` holds its ordered node label values, unique per environment.
-- A kernel request carries the values of the group of the session in the cluster of its agent; with none, the Pod keeps the node label of the cluster.
+- A kernel request carries the node label key of the cluster of its agent and the values the group of the session selects there, read in one query.
+- With a key and no value (the group left the cluster), the runtime makes no Pod and the request is retried. Without a key, the Pod keeps the node label of the cluster.
 - The composite foreign key `(resource_group_id, execution_environment_id)` keeps the values in the environment of the group.
 - `store/common/groupcluster` writes the two, so the entity stores of the execution environment and the resource group can share it without importing each other.
 - An update of the execution environment changes the relation of the group of the old column, and a purge removes every relation to the environment.

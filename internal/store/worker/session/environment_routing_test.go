@@ -187,7 +187,7 @@ func TestTheKernelSpecsCarryTheNodeLabelValuesOfTheResourceGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	want := map[string][]string{}
+	want, keys := map[string][]string{}, map[string]string{}
 	var ids []entity.SessionID
 	for name, c := range map[string]struct {
 		env    *entity.ExecutionEnvironmentID
@@ -196,6 +196,9 @@ func TestTheKernelSpecsCarryTheNodeLabelValuesOfTheResourceGroup(t *testing.T) {
 		session, kernel := e.AddSession(e.GroupA, name)
 		placed(e, session, kernel, onAgent{c.env, "creating"})
 		want[kernel.String()] = c.values
+		if name == "selected" {
+			keys[kernel.String()] = "pool"
+		}
 		ids = append(ids, sid(session))
 	}
 	specs, err := newStore(t, e).KernelRequests(t.Context(), ids)
@@ -205,6 +208,9 @@ func TestTheKernelSpecsCarryTheNodeLabelValuesOfTheResourceGroup(t *testing.T) {
 	for _, s := range specs {
 		if !slices.Equal(s.NodeLabelValues, want[s.Name]) {
 			t.Errorf("node label values of %s = %v, want %v", s.Name, s.NodeLabelValues, want[s.Name])
+		}
+		if key := keys[s.Name]; s.NodeLabelKey != key {
+			t.Errorf("node label key of %s = %q, want %q", s.Name, s.NodeLabelKey, key)
 		}
 	}
 }
