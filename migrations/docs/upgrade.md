@@ -5,10 +5,11 @@ What an operator needs to know that the header comment of the SQL file does not 
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0024` to `0031` change table names, columns and permission graph entity types.
 - An old binary reads `auth_providers.role_cap` and `create_role`, which `0079` drops.
+- `0094`: stop the manager. An old one registers or changes an execution environment without the relation of `0094`, so the two disagree. Start only the new manager after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run
@@ -49,6 +50,7 @@ The list is not complete. A migration that stops names what it found.
 | `0042` to `0046` | A value the conversion cannot map | |
 | `0047` to `0051` | Rows the file cannot convert (the count and up to 20 ids) | |
 | `0079` | A ready admin user whose domain has no ready `domain_admin` role and cannot get one | See below |
+| `0094` | A resource group with more than one execution environment (`fake` included) | Split the group, see below |
 
 For `0079`, do one of these and run it again:
 
@@ -56,6 +58,35 @@ For `0079`, do one of these and run it again:
 - Restore the deleted role (`state = 'ready'`, `deleted_at = NULL`).
 - Add the missing `virtual_entities` row of type `domain`.
 - Set `users.role` to `user` for the listed users. They lose the rights of the domain admin.
+
+## Splitting a resource group (`0094`)
+
+List and split the groups before `migrate up`. Each migration commits by itself, so a run that stops at `0094` may have applied earlier ones.
+In that case, restore the backup taken before the run, split with the previous version and run the migration again.
+
+List the execution environments of each resource group:
+
+```sql
+SELECT g.name AS resource_group, e.name AS execution_environment
+FROM resource_groups g JOIN execution_environments e ON e.resource_group_id = g.id
+ORDER BY 1, 2;
+```
+
+With the previous version still running, keep one environment in each listed group and do this for each other one, in this order:
+
+1. Create a resource group (`adminCreateResourceGroup`) with the settings of the old one.
+2. Link it to the domains, projects, users and storage volumes that need the nodes of the environment.
+3. Turn off the scheduling of every agent of the environment (`updateAgent`, `schedulable: false`). The agents are named `<environment>_<node>`; do the same for one that appears later.
+4. Unlink these agents from the deployments of the old group that name them (`unlinkDeploymentAgent`).
+5. Wait until the sessions on these agents end, or end them (`terminateSession`). This includes replica sessions.
+   Do this before step 6: depending on its version, the worker moves an agent with an unfinished session or leaves it in the old group.
+6. Set the new group on the environment (`updateExecutionEnvironment`, `resourceGroupId`).
+7. Wait until the worker moves the agents to the new group, at its next node report.
+8. Turn the scheduling of the agents on again (`updateAgent`, `schedulable: true`).
+
+A deployment does not need to end: it keeps its resource group, and its new replicas start on the agents of that group. To run one on the moved nodes, create it in the new group.
+
+Then stop the manager and run the migration.
 
 ## Conversions that cannot be undone
 

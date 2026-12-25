@@ -16,6 +16,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 )
 
 // TokenSource gives the bearer token of the ServiceAccount of the cluster. It is called on every
@@ -172,8 +173,8 @@ func (o Options) withDefaults() (Options, error) {
 	o.VolumePVCPrefix = orDefault(o.VolumePVCPrefix, "bai-volume-")
 	o.ClusterDomain = orDefault(o.ClusterDomain, "cluster.local")
 	o.GatewayNamespace = orDefault(o.GatewayNamespace, "envoy-gateway-system")
-	o.NodePoolLabel = orDefault(o.NodePoolLabel, "backend.ai/node-pool")
-	o.NodePoolValue = orDefault(o.NodePoolValue, "kernel")
+	o.NodePoolLabel = orDefault(o.NodePoolLabel, executionenvironment.DefaultNodeLabelKey)
+	o.NodePoolValue = orDefault(o.NodePoolValue, executionenvironment.DefaultNodeLabelValue)
 	o.GPUDriver = orDefault(o.GPUDriver, "gpu.nvidia.com")
 	o.EntrypointDir = orDefault(o.EntrypointDir, "/opt/backend.ai/entrypoint")
 	if o.NodePoolToleration == nil {

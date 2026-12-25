@@ -1,18 +1,25 @@
 -- name: CreateExecutionEnvironment :one
-INSERT INTO execution_environments (name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace)
-VALUES (@name, @kind, sqlc.narg(api_address), sqlc.narg(ca_bundle), sqlc.narg(credential_id), sqlc.narg(namespace), @resource_group_id, sqlc.narg(data_gid), sqlc.narg(node_pool_label), sqlc.narg(gpu_driver), sqlc.narg(gpu_device_class), sqlc.narg(gpu_memory_capacity), sqlc.narg(gpu_device_attributes), sqlc.narg(entrypoint_image), sqlc.narg(kernel_service_account), sqlc.narg(volume_pvc_prefix), sqlc.narg(cluster_domain), @disable_pod_groups, @network_isolation, sqlc.narg(gateway_namespace))
-RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace;
+INSERT INTO execution_environments (name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key)
+VALUES (@name, @kind, sqlc.narg(api_address), sqlc.narg(ca_bundle), sqlc.narg(credential_id), sqlc.narg(namespace), @resource_group_id, sqlc.narg(data_gid), sqlc.narg(node_pool_label), sqlc.narg(gpu_driver), sqlc.narg(gpu_device_class), sqlc.narg(gpu_memory_capacity), sqlc.narg(gpu_device_attributes), sqlc.narg(entrypoint_image), sqlc.narg(kernel_service_account), sqlc.narg(volume_pvc_prefix), sqlc.narg(cluster_domain), @disable_pod_groups, @network_isolation, sqlc.narg(gateway_namespace), sqlc.narg(node_label_key))
+RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key;
 
 -- name: GetExecutionEnvironment :one
-SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace
+SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
 FROM execution_environments
 WHERE id = @id;
 
 -- name: LockExecutionEnvironment :one
-SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace
+SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
 FROM execution_environments
 WHERE id = @id
 FOR UPDATE;
+
+-- name: LockExecutionEnvironmentCluster :one
+-- The lock of an update. It does not block the foreign key check of an agent that the worker registers.
+SELECT kind, resource_group_id, node_pool_label
+FROM execution_environments
+WHERE id = @id
+FOR NO KEY UPDATE;
 
 -- name: UpdateExecutionEnvironment :one
 UPDATE execution_environments
@@ -68,11 +75,15 @@ SET api_address = COALESCE(sqlc.narg(api_address)::text, api_address),
         WHEN @clear_gateway_namespace::boolean THEN NULL
         ELSE COALESCE(sqlc.narg(gateway_namespace)::text, gateway_namespace)
     END,
+    node_label_key = CASE
+        WHEN @set_node_label_key::boolean THEN sqlc.narg(node_label_key)::text
+        ELSE node_label_key
+    END,
     disable_pod_groups = COALESCE(sqlc.narg(disable_pod_groups)::boolean, disable_pod_groups),
     network_isolation = COALESCE(sqlc.narg(network_isolation)::boolean, network_isolation),
     updated_at = now()
 WHERE id = @id
-RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace;
+RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key;
 
 -- name: PurgeExecutionEnvironment :execrows
 DELETE FROM execution_environments

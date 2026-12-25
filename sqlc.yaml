@@ -228,8 +228,11 @@ overrides:
       - {column: replica_groups.session_group_id, go_type: &session_group_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionGroupID}}
       - {column: replicas.deployment_id, go_type: *deployment_id}
       - {column: resource_allocations.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+      - {column: resource_group_node_label_values.execution_environment_id, go_type: *execution_environment_id}
+      - {column: resource_group_node_label_values.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
       - {column: resource_group_storage_volume_relations.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
       - {column: resource_group_storage_volume_relations.storage_volume_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageVolumeID}}
+      - {column: resource_groups.execution_environment_id, go_type: *execution_environment_id_ptr}
       - {column: resource_groups.id, go_type: *resource_group_id}
       - {column: resource_groups.scheduling_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SchedulingProfileID}}
       - {column: resource_groups.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
@@ -437,6 +440,12 @@ sql:
       go:
         <<: *go
         out: internal/store/api/image/internal/sqlgen
+  - <<: *store
+    queries: internal/store/common/groupcluster/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/groupcluster/internal/sqlgen
   - <<: *store
     queries: internal/store/api/executionenvironment/queries.sql
     gen:
