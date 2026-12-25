@@ -28,20 +28,6 @@ type Selection struct {
 	Values  []string
 }
 
-// Reserve locks the group of the selection until the end of the transaction; Values is not read. A
-// group that has another cluster is a Conflict; the zero Cluster stands for one that is not made
-// yet. A group that does not exist passes: the write that names it fails.
-func (w *Writer) Reserve(ctx context.Context, tx pgx.Tx, s Selection, op errcode.Operation) error {
-	held, found, err := db.Optional(w.q.LockGroupCluster(ctx, tx, s.Group))
-	if err != nil {
-		return translate(err, op)
-	}
-	if found && held != nil && *held != s.Cluster {
-		return errcode.NewEntity(groupType(), op, errcode.Conflict).WithMsg("the resource group already has another execution environment")
-	}
-	return nil
-}
-
 // LockClusters locks the clusters in the order of their ids until the end of the transaction,
 // before any group. A zero id and a cluster that does not exist are skipped.
 func (w *Writer) LockClusters(ctx context.Context, tx pgx.Tx, clusters []entity.ExecutionEnvironmentID, op errcode.Operation) error {
@@ -95,8 +81,12 @@ func (w *Writer) Set(ctx context.Context, tx pgx.Tx, s Selection, op errcode.Ope
 		return errcode.NewEntity(groupType(), op, errcode.InvalidInput).
 			WithMsg("label values are required for an execution environment with a node label key, and refused without one")
 	}
-	if err := w.Reserve(ctx, tx, s, op); err != nil {
-		return err
+	held, found, err := db.Optional(w.q.LockGroupCluster(ctx, tx, s.Group))
+	if err != nil {
+		return translate(err, op)
+	}
+	if found && held != nil && *held != s.Cluster {
+		return errcode.NewEntity(groupType(), op, errcode.Conflict).WithMsg("the resource group already has another execution environment")
 	}
 	if !key.Valid {
 		other, err := w.q.ClusterHasOtherGroup(ctx, tx, sqlgen.ClusterHasOtherGroupParams{ExecutionEnvironmentID: &s.Cluster, ResourceGroupID: s.Group})
@@ -128,14 +118,6 @@ func (w *Writer) Leave(ctx context.Context, tx pgx.Tx, s Selection, op errcode.O
 		return translate(err, op)
 	}
 	return translate(w.q.ClearGroupCluster(ctx, tx, sqlgen.ClearGroupClusterParams{ID: s.Group, ExecutionEnvironmentID: &s.Cluster}), op)
-}
-
-// Remove takes the cluster and its values from every group that has it.
-func (w *Writer) Remove(ctx context.Context, tx pgx.Tx, cluster entity.ExecutionEnvironmentID, op errcode.Operation) error {
-	if err := w.q.DeleteClusterLabelValues(ctx, tx, cluster); err != nil {
-		return translate(err, op)
-	}
-	return translate(w.q.ClearClusterOfGroups(ctx, tx, &cluster), op)
 }
 
 func groupType() entity.Type { return entity.ResourceGroupKind{}.Type() }

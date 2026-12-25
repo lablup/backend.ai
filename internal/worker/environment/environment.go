@@ -54,7 +54,7 @@ type Environment interface {
 	Networks() NetworkRuntime
 	// Nodes returns what the environment knows of its nodes now, a report for each. The name of
 	// a report is `executionenvironment.ClusterAgentName` of the environment and the node. The
-	// reports name no resource group: the environment row decides it.
+	// reports name no resource group: the row of the resource group decides it.
 	Nodes(ctx context.Context) ([]agent.Report, error)
 	// Close releases what the runtime holds, such as its watches and connections. The registry
 	// calls it when the environment is replaced or removed, and no call is made on the runtime
@@ -201,7 +201,8 @@ func sameGroup(a, b *entity.ResourceGroupID) bool {
 }
 
 // Sync makes the registry hold the environments of regs: it builds the runtime of one that is
-// new or whose row or credential changed since it was built (`updated_at`), and drops one that is
+// new, whose row or credential changed since it was built (`updated_at`) or whose resource group
+// changed, and drops one that is
 // not listed. Only the removal of the row from the database closes a runtime, and one that a new
 // build replaces. An environment that cannot be loaded or built keeps the runtime it has, with
 // the others built, and the error names it; one with no runtime is kept as a placeholder that

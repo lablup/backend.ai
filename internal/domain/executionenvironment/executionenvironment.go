@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -28,8 +27,9 @@ const MaxAddressLength = 2048
 // MaxCABundleLength is the length limit of the CA bundle, in bytes.
 const MaxCABundleLength = 65536
 
-// MaxNodePoolLabelLength is the length limit of the node pool label.
-const MaxNodePoolLabelLength = 253
+// MaxNodeLabelKeyLength is the length limit of the node label key: a prefix of 253 characters,
+// a slash and a name of 63.
+const MaxNodeLabelKeyLength = 317
 
 // Kind is the kind of an execution environment: which runtime runs its kernels.
 type Kind string
@@ -49,16 +49,17 @@ func (k Kind) Valid() bool { return k == KindKubernetes || k == KindFake }
 // ExecutionEnvironment is an execution environment as the layers exchange it. CredentialID
 // names the credential that holds the token; the token is never part of it.
 type ExecutionEnvironment struct {
-	ID              entity.ExecutionEnvironmentID
-	Name            string
-	Kind            Kind
-	APIAddress      *string
-	CABundle        *string
-	CredentialID    *entity.CredentialID
-	Namespace       *string
-	ResourceGroupID entity.ResourceGroupID
-	DataGID         *int32
-	NodePoolLabel   *string
+	ID           entity.ExecutionEnvironmentID
+	Name         string
+	Kind         Kind
+	APIAddress   *string
+	CABundle     *string
+	CredentialID *entity.CredentialID
+	Namespace    *string
+	DataGID      *int32
+	// NodeLabelKey is the key of the node labels whose values the resource groups select. nil for
+	// a kind without node labels.
+	NodeLabelKey *string
 	Settings
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -97,15 +98,16 @@ func ClusterAgentName(environment, node string) string { return environment + "_
 
 // CreateInput is the input of a create.
 type CreateInput struct {
-	Name            string
-	Kind            Kind
-	APIAddress      *string
-	CABundle        *string
-	CredentialID    *entity.CredentialID
-	Namespace       *string
-	ResourceGroupID entity.ResourceGroupID
-	DataGID         *int32
-	NodePoolLabel   *string
+	Name         string
+	Kind         Kind
+	APIAddress   *string
+	CABundle     *string
+	CredentialID *entity.CredentialID
+	Namespace    *string
+	DataGID      *int32
+	// NodeLabelKey is the node label key. nil is DefaultNodeLabelKey; a kind without node
+	// labels ignores it.
+	NodeLabelKey *string
 	Settings
 }
 
@@ -128,44 +130,43 @@ func (in CreateInput) Validate() error {
 			return invalid(errcode.Create, "a kubernetes environment needs a namespace")
 		}
 	}
-	if err := (fields{in.APIAddress, in.CABundle, in.Namespace, in.DataGID, in.NodePoolLabel}).check(errcode.Create); err != nil {
+	if err := (fields{in.APIAddress, in.CABundle, in.Namespace, in.DataGID, in.NodeLabelKey}).check(errcode.Create); err != nil {
 		return err
 	}
 	return in.check(errcode.Create)
 }
 
-// UpdateInput is the input of an update. A field left out stays. The CA bundle, the data gid
-// and the node pool label are cleared by null, and so is each field of the settings; the other
-// fields are not cleared. The name and the kind do not change: the name is part of the agent
+// UpdateInput is the input of an update. A field left out stays. The CA bundle and the data gid
+// are cleared by null, and so is each field of the settings; a null node label key is the default
+// key; the other fields are not cleared. The name and the kind do not change: the name is part of the agent
 // names of the nodes.
 type UpdateInput struct {
-	APIAddress      *string
-	CABundle        patch.Value[string]
-	CredentialID    *entity.CredentialID
-	Namespace       *string
-	ResourceGroupID *entity.ResourceGroupID
-	DataGID         patch.Value[int32]
-	NodePoolLabel   patch.Value[string]
+	APIAddress   *string
+	CABundle     patch.Value[string]
+	CredentialID *entity.CredentialID
+	Namespace    *string
+	DataGID      patch.Value[int32]
+	NodeLabelKey patch.Value[string]
 	SettingsUpdate
 }
 
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
 	return in.APIAddress == nil && in.CABundle.IsOmitted() && in.CredentialID == nil &&
-		in.Namespace == nil && in.ResourceGroupID == nil && in.DataGID.IsOmitted() && in.NodePoolLabel.IsOmitted() &&
+		in.Namespace == nil && in.DataGID.IsOmitted() && in.NodeLabelKey.IsOmitted() &&
 		in.SettingsUpdate.IsEmpty()
 }
 
 // Validate checks the input.
 func (in UpdateInput) Validate() error {
 	ca, _ := in.CABundle.Get()
-	label, _ := in.NodePoolLabel.Get()
+	key, _ := in.NodeLabelKey.Get()
 	gid, gidSet := in.DataGID.Get()
 	var gidPtr *int32
 	if gidSet {
 		gidPtr = &gid
 	}
-	f := fields{in.APIAddress, optional(ca, in.CABundle.IsSet()), in.Namespace, gidPtr, optional(label, in.NodePoolLabel.IsSet())}
+	f := fields{in.APIAddress, optional(ca, in.CABundle.IsSet()), in.Namespace, gidPtr, optional(key, in.NodeLabelKey.IsSet())}
 	if err := f.check(errcode.Update); err != nil {
 		return err
 	}
@@ -230,11 +231,11 @@ func checkLabel(op errcode.Operation, field, v string) error {
 type fields struct {
 	address, ca, namespace *string
 	gid                    *int32
-	label                  *string
+	labelKey               *string
 }
 
 func (f fields) check(op errcode.Operation) error {
-	address, ca, namespace, gid, label := f.address, f.ca, f.namespace, f.gid, f.label
+	address, ca, namespace, gid, key := f.address, f.ca, f.namespace, f.gid, f.labelKey
 	if address != nil {
 		u, err := url.Parse(*address)
 		if len(*address) > MaxAddressLength || err != nil || u.Scheme != "https" || u.Host == "" {
@@ -252,8 +253,8 @@ func (f fields) check(op errcode.Operation) error {
 	if gid != nil && *gid < 0 {
 		return invalid(op, "data_gid must not be negative")
 	}
-	if label != nil && (utf8.RuneCountInString(*label) < 1 || len(*label) > MaxNodePoolLabelLength) {
-		return invalid(op, fmt.Sprintf("node_pool_label has 1 to %d characters", MaxNodePoolLabelLength))
+	if key != nil && !IsNodeLabelKey(*key) {
+		return invalid(op, "node_label_key is not a Kubernetes label key: a name of at most 63 characters, with an optional DNS subdomain prefix and a slash")
 	}
 	return nil
 }

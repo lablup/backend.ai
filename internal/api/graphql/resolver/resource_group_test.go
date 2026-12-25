@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -169,5 +170,29 @@ func TestTheClusterAndTheNodeLabelValuesAreAnswered(t *testing.T) {
 		if got := string(r.Data["adminCreateResourceGroup"]); len(r.Errors) != 0 || got != c.want {
 			t.Errorf("errors = %+v, data = %s, want %s", r.Errors, got, c.want)
 		}
+	}
+}
+
+func TestTheClusterAndTheNodeLabelValuesAreTaken(t *testing.T) {
+	f := resourcegroupapitest.New()
+	cluster := uuid.Must(uuid.NewV7())
+	r := postResourceGroup(t, f, `mutation { adminCreateResourceGroup(input: {name: "gpu", executionEnvironmentId: "`+cluster.String()+`", nodeLabelValues: ["b", "a"]}) { name } }`)
+	if in := f.Created; len(r.Errors) != 0 || in.ExecutionEnvironmentID == nil || in.ExecutionEnvironmentID.UUID() != cluster || !slices.Equal(in.NodeLabelValues, []string{"b", "a"}) {
+		t.Errorf("errors = %+v, create input = %+v", r.Errors, in)
+	}
+	update := func(input string) {
+		t.Helper()
+		r := postResourceGroup(t, f, `mutation { updateResourceGroup(id: "`+f.RG.ID.String()+`", input: `+input+`) { name } }`)
+		if len(r.Errors) != 0 {
+			t.Fatalf("%s: errors = %+v", input, r.Errors)
+		}
+	}
+	update(`{executionEnvironmentId: null}`)
+	if in := f.Updated; !in.ExecutionEnvironmentID.IsNull() || in.NodeLabelValues != nil {
+		t.Errorf("update input = %+v, want the cluster cleared and the values kept", in)
+	}
+	update(`{nodeLabelValues: ["a"]}`)
+	if in := f.Updated; !in.ExecutionEnvironmentID.IsOmitted() || !slices.Equal(in.NodeLabelValues, []string{"a"}) {
+		t.Errorf("update input = %+v, want the cluster omitted", in)
 	}
 }

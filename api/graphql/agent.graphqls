@@ -453,7 +453,7 @@ extend type Mutation {
   """
   updateAgent(id: UUID!, input: UpdateAgentInput!): Agent!
   """
-  Added in 27.01.0. Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. With `force` left out or `false`, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With `force` `true` and the policy `TERMINATE`, the `desiredState` of those sessions becomes `TERMINATED` and the designations are removed in the same transaction. The policy `RESCHEDULE` is rejected as invalid input.
+  Added in 27.01.0. Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. An agent with a node label value answers a conflict, also with `force`, as its group follows the label of its node. With `force` left out or `false`, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With `force` `true` and the policy `TERMINATE`, the `desiredState` of those sessions becomes `TERMINATED` and the designations are removed in the same transaction. The policy `RESCHEDULE` is rejected as invalid input.
   """
   updateAgentResourceGroup(id: UUID!, input: UpdateAgentResourceGroupInput!): UpdateAgentResourceGroupPayload!
   """

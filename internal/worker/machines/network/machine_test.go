@@ -263,11 +263,10 @@ func newRouter(t *testing.T, withDefault bool) (*environment.NetworkRouter, []*e
 	if err != nil {
 		t.Fatal(err)
 	}
-	group := entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7()))
 	var regs []executionenvironment.Registration
 	for _, name := range []string{"env-a", "env-b"} {
 		regs = append(regs, executionenvironment.Registration{ExecutionEnvironment: executionenvironment.ExecutionEnvironment{
-			ID: entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())), Name: name, Kind: executionenvironment.KindFake, ResourceGroupID: group,
+			ID: entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())), Name: name, Kind: executionenvironment.KindFake,
 		}})
 	}
 	if err := reg.Sync(t.Context(), regs); err != nil {

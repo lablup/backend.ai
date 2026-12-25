@@ -51,6 +51,19 @@ func ReadCredentialOperation() rbac.SingleOp {
 	}}
 }
 
+// PurgeSelected is the conflict of a purge of an environment a resource group still has.
+func PurgeSelected() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("a resource group still has the execution environment: set executionEnvironmentId of the group to null first")
+}
+
+// NodeLabelKeySelected is the conflict of a change of the node label key of an environment
+// whose values resource groups select.
+func NodeLabelKeySelected() error {
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).
+		WithMsg("resource groups select values of the node label key: take the execution environment from them first")
+}
+
 // PurgeBlocked is the conflict of a purge of an environment that agents still name.
 func PurgeBlocked() error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).

@@ -1435,9 +1435,7 @@ type ComplexityRoot struct {
 		Name                 func(childComplexity int) int
 		Namespace            func(childComplexity int) int
 		NetworkIsolation     func(childComplexity int) int
-		NodePoolLabel        func(childComplexity int) int
-		ResourceGroup        func(childComplexity int) int
-		ResourceGroupID      func(childComplexity int) int
+		NodeLabelKey         func(childComplexity int) int
 		UpdatedAt            func(childComplexity int) int
 		VolumePvcPrefix      func(childComplexity int) int
 	}
@@ -10494,24 +10492,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.NetworkIsolation(childComplexity), true
-	case "ExecutionEnvironment.nodePoolLabel":
-		if e.ComplexityRoot.ExecutionEnvironment.NodePoolLabel == nil {
+	case "ExecutionEnvironment.nodeLabelKey":
+		if e.ComplexityRoot.ExecutionEnvironment.NodeLabelKey == nil {
 			break
 		}
 
-		return e.ComplexityRoot.ExecutionEnvironment.NodePoolLabel(childComplexity), true
-	case "ExecutionEnvironment.resourceGroup":
-		if e.ComplexityRoot.ExecutionEnvironment.ResourceGroup == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ExecutionEnvironment.ResourceGroup(childComplexity), true
-	case "ExecutionEnvironment.resourceGroupId":
-		if e.ComplexityRoot.ExecutionEnvironment.ResourceGroupID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ExecutionEnvironment.ResourceGroupID(childComplexity), true
+		return e.ComplexityRoot.ExecutionEnvironment.NodeLabelKey(childComplexity), true
 	case "ExecutionEnvironment.updatedAt":
 		if e.ComplexityRoot.ExecutionEnvironment.UpdatedAt == nil {
 			break
@@ -32081,7 +32067,7 @@ extend type Mutation {
   """
   updateAgent(id: UUID!, input: UpdateAgentInput!): Agent!
   """
-  Added in 27.01.0. Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. With ` + "`" + `force` + "`" + ` left out or ` + "`" + `false` + "`" + `, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With ` + "`" + `force` + "`" + ` ` + "`" + `true` + "`" + ` and the policy ` + "`" + `TERMINATE` + "`" + `, the ` + "`" + `desiredState` + "`" + ` of those sessions becomes ` + "`" + `TERMINATED` + "`" + ` and the designations are removed in the same transaction. The policy ` + "`" + `RESCHEDULE` + "`" + ` is rejected as invalid input.
+  Added in 27.01.0. Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. An agent with a node label value answers a conflict, also with ` + "`" + `force` + "`" + `, as its group follows the label of its node. With ` + "`" + `force` + "`" + ` left out or ` + "`" + `false` + "`" + `, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With ` + "`" + `force` + "`" + ` ` + "`" + `true` + "`" + ` and the policy ` + "`" + `TERMINATE` + "`" + `, the ` + "`" + `desiredState` + "`" + ` of those sessions becomes ` + "`" + `TERMINATED` + "`" + ` and the designations are removed in the same transaction. The policy ` + "`" + `RESCHEDULE` + "`" + ` is rejected as invalid input.
   """
   updateAgentResourceGroup(id: UUID!, input: UpdateAgentResourceGroupInput!): UpdateAgentResourceGroupPayload!
   """
@@ -42287,17 +42273,13 @@ type ExecutionEnvironment implements Node {
   """
   namespace: String
   """
-  UUID of the resource group the agents of its nodes join.
-  """
-  resourceGroupId: UUID!
-  """
   Group id of the files of the vfolders on the cluster.
   """
   dataGid: Int
   """
-  Label that selects the nodes of the node pool the kernels run on.
+  Key of the node labels whose values the resource groups of the cluster select. Null for a ` + "`" + `fake` + "`" + ` environment.
   """
-  nodePoolLabel: String
+  nodeLabelKey: String
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as ` + "`" + `gpu.nvidia.com` + "`" + `. Default ` + "`" + `gpu.nvidia.com` + "`" + `.
   """
@@ -42354,10 +42336,6 @@ type ExecutionEnvironment implements Node {
   The credential that holds the token of the cluster. ` + "`" + `null` + "`" + ` where the environment has none or the caller may not read it. No secret value is returned.
   """
   credential: Credential
-  """
-  The resource group the agents of its nodes join. ` + "`" + `null` + "`" + ` where the caller may not read it.
-  """
-  resourceGroup: ResourceGroup
 }
 
 """
@@ -42448,17 +42426,13 @@ input CreateExecutionEnvironmentInput {
   """
   namespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
-  UUID of the resource group the agents of its nodes join.
-  """
-  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
-  """
   Group id of the files of the vfolders on the cluster.
   """
   dataGid: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
   """
-  Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
+  Node label key of the cluster, a Kubernetes label key without a value, at most 317 characters. Default ` + "`" + `backend.ai/node-pool` + "`" + `. A ` + "`" + `fake` + "`" + ` environment ignores it.
   """
-  nodePoolLabel: String = null @goTag(key: "validate", value: "omitnil,min=1,max=253")
+  nodeLabelKey: String = null @goTag(key: "validate", value: "omitnil,min=1,max=317")
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as ` + "`" + `gpu.nvidia.com` + "`" + `. Default ` + "`" + `gpu.nvidia.com` + "`" + `.
   """
@@ -42506,7 +42480,7 @@ input CreateExecutionEnvironmentInput {
 }
 
 """
-Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except ` + "`" + `disablePodGroups` + "`" + ` and ` + "`" + `networkIsolation` + "`" + ` are cleared by ` + "`" + `null` + "`" + `; the other fields cannot be cleared. The name and the kind do not change.
+Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node label key and each GPU and Pod setting except ` + "`" + `disablePodGroups` + "`" + ` and ` + "`" + `networkIsolation` + "`" + ` are cleared by ` + "`" + `null` + "`" + `; the other fields cannot be cleared. The name and the kind do not change.
 """
 input UpdateExecutionEnvironmentInput {
   """
@@ -42526,17 +42500,13 @@ input UpdateExecutionEnvironmentInput {
   """
   namespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
-  UUID of the resource group the agents of its nodes join.
-  """
-  resourceGroupId: UUID = null
-  """
   Group id of the files of the vfolders on the cluster, 0 to 2147483647. ` + "`" + `null` + "`" + ` clears it.
   """
   dataGid: Int = null @goField(omittable: true)
   """
-  Label that selects the nodes of the node pool the kernels run on.
+  Node label key of the cluster, a Kubernetes label key without a value. ` + "`" + `null` + "`" + ` sets the default ` + "`" + `backend.ai/node-pool` + "`" + `. A change of the key while resource groups select values of it answers a conflict.
   """
-  nodePoolLabel: String = null @goField(omittable: true)
+  nodeLabelKey: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=317")
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as ` + "`" + `gpu.nvidia.com` + "`" + `. Default ` + "`" + `gpu.nvidia.com` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
@@ -42604,7 +42574,7 @@ extend type Mutation {
   """
   updateExecutionEnvironment(id: UUID!, input: UpdateExecutionEnvironmentInput!): ExecutionEnvironment!
   """
-  Added in 27.01.0. Delete an execution environment. The request deletes the row itself and does not wait for a worker. An environment that agents still name answers a conflict.
+  Added in 27.01.0. Delete an execution environment. The request deletes the row itself and does not wait for a worker. An environment that agents still name or a resource group still has answers a conflict.
   """
   purgeExecutionEnvironment(id: UUID!): ExecutionEnvironment!
 }
@@ -52393,7 +52363,7 @@ Added in 27.01.0. The resources of a resource group, computed on read from the a
 """
 type ResourceInfo {
   """
-  The sum of the agents that are ` + "`" + `ALIVE` + "`" + ` and schedulable.
+  The sum of the agents that are ` + "`" + `ALIVE` + "`" + ` and schedulable. An agent whose node label value the group does not select is left out, here and in ` + "`" + `used` + "`" + `, ` + "`" + `free` + "`" + ` and ` + "`" + `maxPerNode` + "`" + `.
   """
   capacity: [ResourceSlotQuantity!]!
   """
@@ -52784,6 +52754,14 @@ input CreateResourceGroupInput {
   The session types the group takes: ` + "`" + `INTERACTIVE` + "`" + `, ` + "`" + `BATCH` + "`" + ` or ` + "`" + `INFERENCE` + "`" + `. At least one.
   """
   allowedSessionTypes: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE")
+  """
+  UUID of the execution environment (cluster) of the group. Needs the read permission on it. A value another group selected, or a second group of a ` + "`" + `fake` + "`" + ` environment, answers a conflict.
+  """
+  executionEnvironmentId: UUID = null
+  """
+  The node label values of the cluster the group selects, in order, each once. A cluster with a node label key needs at least one, and a ` + "`" + `fake` + "`" + ` environment takes none.
+  """
+  nodeLabelValues: [String!] = null @goTag(key: "validate", value: "omitnil,max=100")
 }
 
 """
@@ -52826,6 +52804,14 @@ input UpdateResourceGroupInput {
   The session types the group takes: ` + "`" + `INTERACTIVE` + "`" + `, ` + "`" + `BATCH` + "`" + ` or ` + "`" + `INFERENCE` + "`" + `. At least one.
   """
   allowedSessionTypes: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE")
+  """
+  UUID of the execution environment (cluster) of the group. Needs the read permission on it. ` + "`" + `null` + "`" + ` takes the group out of its cluster. A group with an agent cannot set, change or clear it: set it while the group has no agent (conflict).
+  """
+  executionEnvironmentId: UUID = null @goField(omittable: true)
+  """
+  Replaces the node label values of the cluster the group selects, in order, each once. Left out or ` + "`" + `null` + "`" + ` keeps them while the cluster stays. A value another group selected answers a conflict. An agent of a value left out takes no new sessions.
+  """
+  nodeLabelValues: [String!] = null @goTag(key: "validate", value: "omitnil,max=100")
 }
 
 """
@@ -69083,12 +69069,10 @@ func (ec *executionContext) childFields_ExecutionEnvironment(ctx context.Context
 		return ec.fieldContext_ExecutionEnvironment_credentialId(ctx, field)
 	case "namespace":
 		return ec.fieldContext_ExecutionEnvironment_namespace(ctx, field)
-	case "resourceGroupId":
-		return ec.fieldContext_ExecutionEnvironment_resourceGroupId(ctx, field)
 	case "dataGid":
 		return ec.fieldContext_ExecutionEnvironment_dataGid(ctx, field)
-	case "nodePoolLabel":
-		return ec.fieldContext_ExecutionEnvironment_nodePoolLabel(ctx, field)
+	case "nodeLabelKey":
+		return ec.fieldContext_ExecutionEnvironment_nodeLabelKey(ctx, field)
 	case "gpuDriver":
 		return ec.fieldContext_ExecutionEnvironment_gpuDriver(ctx, field)
 	case "gpuDeviceClass":
@@ -69117,8 +69101,6 @@ func (ec *executionContext) childFields_ExecutionEnvironment(ctx context.Context
 		return ec.fieldContext_ExecutionEnvironment_updatedAt(ctx, field)
 	case "credential":
 		return ec.fieldContext_ExecutionEnvironment_credential(ctx, field)
-	case "resourceGroup":
-		return ec.fieldContext_ExecutionEnvironment_resourceGroup(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ExecutionEnvironment", field.Name)
 }

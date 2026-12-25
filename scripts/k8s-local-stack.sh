@@ -12,8 +12,9 @@
 #   status       print what runs
 #   env          print the API address and the user token as shell variables
 #   token        issue another token to the user and print it
-#   smoke        run the vfolder and session flow, the cuda.mem and cuda.device sessions on the fake
-#                GPU, the batch sessions, the multi-kernel sessions and a deployment of two
+#   smoke        run the vfolder and session flow, a session of each resource group on its node, the
+#                cuda.mem and cuda.device sessions on the fake GPU, the batch sessions, the multi-kernel
+#                sessions and a deployment of two
 #                replicas (scaled to one and terminated), with curl and the token; exit non-zero on
 #                a failure
 #   logs <name>  print a log: manager, worker
@@ -27,9 +28,10 @@
 #   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`)
 #   6. the Manager, with the Storage Proxy and its file token key, and its token for `setup`
 #   7. through the API as `setup`: the domain default, the policies named local (a migration makes
-#      the ones named default, and the slot types cpu and mem), the resource
-#      group, the project, the user admin@example.com (a superadmin), the credential and the
-#      execution environment of the cluster, the container registry and its global namespace; by SQL
+#      the ones named default, and the slot types cpu and mem), the
+#      credential and the execution environment of the cluster, the resource groups default and
+#      kernel-b (the nodes of one node label value each), the project, the user admin@example.com (a
+#      superadmin), the container registry and its global namespace; by SQL
 #      the storage volume and the image row of the kernel image (no API registers them)
 #   8. the worker, and `manager token issue` for admin@example.com
 # A plain user cannot create a session: the image row made by SQL has no node in the permission
@@ -287,32 +289,40 @@ id_of() {
 
 # configure makes the rows of the cluster and the Storage Proxy through the API and the database.
 configure() {
-	local token=$1 domain policy storage_policy group project user volume cred arch k8s_api k8s_ca registry namespace_id
+	local token=$1 domain policy storage_policy environment group group_b linked project user volume cred arch k8s_api k8s_ca registry namespace_id
 	# shellcheck disable=SC1091
 	. "$stack_dir/k8s.env"
 	domain=$(call_api "$token" POST /domains 201 '{"name":"default"}' | id_of)
 	policy=$(call_api "$token" POST /resource-policies 201 '{"name":"local","total_resource_slots":[],"default_for_unspecified":"unlimited"}' | id_of)
 	storage_policy=$(call_api "$token" POST /storage-policies 201 '{"name":"local","permissions":["create","modify","delete","mount_in_session","upload_file","download_file"]}' | id_of)
-	group=$(call_api "$token" POST /resource-groups 201 '{"name":"default","is_default":true,"network_driver":"kubernetes"}' | id_of)
+	cred=$(call_api "$token" POST /credentials 201 "$(jq -n --arg t "$BAI_K8S_TOKEN" '{name: "k8s", type: "token", secret: {token: $t}}')" | id_of)
+	k8s_api=$BAI_K8S_API_SERVER
+	k8s_ca=$(printf '%s' "$BAI_K8S_CA_CERT_BASE64" | base64 -d)
+	environment=$(call_api "$token" POST /execution-environments 201 "$(jq -n --arg a "$k8s_api" --arg ca "$k8s_ca" --arg c "$cred" \
+		--arg n "$namespace" --argjson gid "$BAI_STORAGE_DATA_GID" --arg d "$gpu_driver" \
+		'{name: "local", kind: "kubernetes", api_address: $a, ca_bundle: $ca, credential_id: $c, namespace: $n, data_gid: $gid, gpu_driver: $d, gpu_device_class: $d}')" | id_of)
+	# Each resource group selects the nodes of one value of the default node label key: the two nodes
+	# of the cluster of k8s-local.sh.
+	group=$(call_api "$token" POST /resource-groups 201 "$(jq -n --arg e "$environment" \
+		'{name: "default", is_default: true, network_driver: "kubernetes", execution_environment_id: $e, node_label_values: ["kernel"]}')" | id_of)
+	group_b=$(call_api "$token" POST /resource-groups 201 "$(jq -n --arg e "$environment" \
+		'{name: "kernel-b", network_driver: "kubernetes", execution_environment_id: $e, node_label_values: ["kernel-b"]}')" | id_of)
 	project=$(call_api "$token" POST /projects 201 "$(jq -n --arg d "$domain" '{domain_id: $d, name: "default"}')" | id_of)
-	call_api "$token" POST /domain-resource-groups/link 200 "$(jq -n --arg d "$domain" --arg g "$group" '{domain_id: $d, resource_group_id: $g}')" >/dev/null
-	call_api "$token" POST /project-resource-groups/link 200 "$(jq -n --arg p "$project" --arg g "$group" '{project_id: $p, resource_group_id: $g}')" >/dev/null
+	for linked in "$group" "$group_b"; do
+		call_api "$token" POST /domain-resource-groups/link 200 "$(jq -n --arg d "$domain" --arg g "$linked" '{domain_id: $d, resource_group_id: $g}')" >/dev/null
+		call_api "$token" POST /project-resource-groups/link 200 "$(jq -n --arg p "$project" --arg g "$linked" '{project_id: $p, resource_group_id: $g}')" >/dev/null
+	done
 	user=$(call_api "$token" POST /users 201 "$(jq -n --arg d "$domain" --arg p "$project" --arg r "$policy" --arg e "$user_email" \
 		--arg s "$storage_policy" \
 		'{domain_id: $d, username: "admin", email: $e, password: "Passw0rd!x", role: "superadmin", project_ids: [$p], resource_policy_id: $r, storage_policy_id: $s}')" | id_of)
-	call_api "$token" POST /user-resource-groups/link 200 "$(jq -n --arg u "$user" --arg g "$group" '{user_id: $u, resource_group_id: $g}')" >/dev/null
+	for linked in "$group" "$group_b"; do
+		call_api "$token" POST /user-resource-groups/link 200 "$(jq -n --arg u "$user" --arg g "$linked" '{user_id: $u, resource_group_id: $g}')" >/dev/null
+	done
 
 	# A service declares a volume; the row stands for the volume of the Storage Proxy. Its id names
 	# the PVC of the cluster.
 	volume=$BAI_STORAGE_VOLUME_ID
 	sql -c "INSERT INTO storage_volumes (id, name) VALUES ('$volume', '$BAI_STORAGE_VOLUME_NAME')"
-
-	cred=$(call_api "$token" POST /credentials 201 "$(jq -n --arg t "$BAI_K8S_TOKEN" '{name: "k8s", type: "token", secret: {token: $t}}')" | id_of)
-	k8s_api=$BAI_K8S_API_SERVER
-	k8s_ca=$(printf '%s' "$BAI_K8S_CA_CERT_BASE64" | base64 -d)
-	call_api "$token" POST /execution-environments 201 "$(jq -n --arg g "$group" --arg a "$k8s_api" --arg ca "$k8s_ca" --arg c "$cred" \
-		--arg n "$namespace" --argjson gid "$BAI_STORAGE_DATA_GID" --arg d "$gpu_driver" \
-		'{name: "local", kind: "kubernetes", resource_group_id: $g, api_address: $a, ca_bundle: $ca, credential_id: $c, namespace: $n, node_pool_label: "backend.ai/node-pool=kernel", data_gid: $gid, gpu_driver: $d, gpu_device_class: $d}')" >/dev/null
 
 	arch=$(kc get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
 	case $arch in
@@ -332,6 +342,7 @@ EOF
 		printf 'BAI_LOCAL_PROJECT_ID=%s\n' "$project"
 		printf 'BAI_LOCAL_USER_ID=%s\n' "$user"
 		printf 'BAI_LOCAL_RESOURCE_GROUP_ID=%s\n' "$group"
+		printf 'BAI_LOCAL_RESOURCE_GROUP_B_ID=%s\n' "$group_b"
 		printf 'BAI_LOCAL_IMAGE_ID=%s\n' "$(sql -c "SELECT id FROM images WHERE name = '$kernel_image'")"
 	} >"$stack_dir/ids.env"
 }
@@ -650,6 +661,8 @@ smoke() {
 	smoke_vfolders=${smoke_vfolders/ $vfolder/}
 	echo "vfolder $vfolder: deleted and purged, directory removed"
 
+	smoke_resource_group "rg-default-$sfx" "$BAI_LOCAL_RESOURCE_GROUP_ID" kernel
+	smoke_resource_group "rg-kernel-b-$sfx" "$BAI_LOCAL_RESOURCE_GROUP_B_ID" kernel-b
 	smoke_gpu_session "gpu-mem-$sfx" cuda.mem 2147483648 2147483648
 	smoke_gpu_session "gpu-device-$sfx" cuda.device 1 "$(to_bytes "$(device_memory)")"
 	smoke_batch "batch-ok-$sfx" 0
@@ -1043,6 +1056,23 @@ left_of() {
 
 nothing_left_of() {
 	[ -z "$(left_of "$@")" ]
+}
+
+# smoke_resource_group runs a session of the resource group and checks that its Pod runs on a node
+# whose node label has the value the group selects.
+smoke_resource_group() {
+	local name=$1 group=$2 value=$3 session pod node got
+	session=$(call_api "$token" POST /sessions 201 "$(session_body "$name" "" | jq --arg g "$group" '.resource_group_id = $g')" | id_of) || smoke_fail "create the session of the resource group of $value"
+	smoke_sessions="$smoke_sessions $session"
+	poll_until "the session of the resource group of $value to be running" 90 state_is "/sessions/$session" running
+	pod=$(kernel_pod "$session")
+	node=$(kc get pod "$pod" -n "$namespace" -o jsonpath='{.spec.nodeName}')
+	got=$(kc get node "$node" -o json | jq -r '.metadata.labels["backend.ai/node-pool"]')
+	[ "$got" = "$value" ] || smoke_fail "the Pod $pod of the resource group of $value runs on the node $node of the value '$got'"
+	echo "session $session: resource group $group, Pod $pod on the node $node (backend.ai/node-pool=$got)"
+	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session of the resource group of $value"
+	poll_until "the session of the resource group of $value to be terminated" 90 state_is "/sessions/$session" terminated
+	smoke_sessions=${smoke_sessions/ $session/}
 }
 
 # smoke_batch runs a batch session whose command runs a few seconds and exits with the code. It

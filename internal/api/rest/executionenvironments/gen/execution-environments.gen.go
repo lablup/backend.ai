@@ -165,11 +165,8 @@ type CreateExecutionEnvironmentInput struct {
 	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
 	NetworkIsolation *bool `json:"network_isolation,omitempty"`
 
-	// NodePoolLabel Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
-	NodePoolLabel *string `json:"node_pool_label,omitempty" validate:"omitnil,min=1,max=253"`
-
-	// ResourceGroupId UUID of the resource group the agents of its nodes join.
-	ResourceGroupId openapi_types.UUID `json:"resource_group_id" validate:"required"`
+	// NodeLabelKey Node label key of the cluster, a Kubernetes label key without a value, at most 317 characters. Default `backend.ai/node-pool`. A fake environment ignores it.
+	NodeLabelKey *string `json:"node_label_key,omitempty" validate:"omitnil,min=1,max=317"`
 
 	// VolumePvcPrefix Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
 	VolumePvcPrefix *string `json:"volume_pvc_prefix,omitempty" validate:"omitnil,min=1,max=217"`
@@ -252,11 +249,8 @@ type ExecutionEnvironment struct {
 	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
 	NetworkIsolation bool `json:"network_isolation"`
 
-	// NodePoolLabel Label that selects the nodes of the node pool the kernels run on.
-	NodePoolLabel *string `json:"node_pool_label"`
-
-	// ResourceGroupId UUID of the resource group the agents of its nodes join.
-	ResourceGroupId openapi_types.UUID `json:"resource_group_id"`
+	// NodeLabelKey Key of the node labels whose values the resource groups of the cluster select. Null for a fake environment.
+	NodeLabelKey *string `json:"node_label_key"`
 
 	// UpdatedAt Time the execution environment was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
@@ -456,7 +450,7 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
-// UpdateExecutionEnvironmentInput Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except disable_pod_groups and network_isolation are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
+// UpdateExecutionEnvironmentInput Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node label key and each GPU and Pod setting except disable_pod_groups and network_isolation are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
 type UpdateExecutionEnvironmentInput struct {
 	// ApiAddress New address of the kube API, an https URL of at most 2048 characters.
 	ApiAddress *string `json:"api_address,omitempty" validate:"omitnil,max=2048"`
@@ -503,11 +497,8 @@ type UpdateExecutionEnvironmentInput struct {
 	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
 	NetworkIsolation *bool `json:"network_isolation,omitempty"`
 
-	// NodePoolLabel Label that selects the nodes of the node pool the kernels run on.
-	NodePoolLabel patch.Value[string] `json:"node_pool_label,omitzero"`
-
-	// ResourceGroupId UUID of the resource group the agents of its nodes join.
-	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
+	// NodeLabelKey Node label key of the cluster, a Kubernetes label key without a value. null sets the default `backend.ai/node-pool`. A change of the key while resource groups select values of it answers a conflict.
+	NodeLabelKey patch.Value[string] `json:"node_label_key,omitzero" validate:"omitnil,min=1,max=317"`
 
 	// VolumePvcPrefix Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`. `null` clears it to the default.
 	VolumePvcPrefix patch.Value[string] `json:"volume_pvc_prefix,omitzero" validate:"omitnil,min=1,max=217"`
@@ -536,7 +527,7 @@ type ServerInterface interface {
 	// UpdateExecutionEnvironment Update an execution environment. Only the fields sent are changed.
 	// (PATCH /v2/execution-environments/{execution_environment_id})
 	UpdateExecutionEnvironment(w http.ResponseWriter, r *http.Request, executionEnvironmentId openapi_types.UUID)
-	// PurgeExecutionEnvironment Delete an execution environment. The request deletes the row itself and does not wait for a worker.
+	// PurgeExecutionEnvironment Delete an execution environment. The request deletes the row itself and does not wait for a worker. An environment that agents still name or a resource group still has answers a conflict.
 	// (POST /v2/execution-environments/{execution_environment_id}/purge)
 	PurgeExecutionEnvironment(w http.ResponseWriter, r *http.Request, executionEnvironmentId openapi_types.UUID)
 }
@@ -1106,7 +1097,7 @@ type StrictServerInterface interface {
 	// UpdateExecutionEnvironment Update an execution environment. Only the fields sent are changed.
 	// (PATCH /v2/execution-environments/{execution_environment_id})
 	UpdateExecutionEnvironment(ctx context.Context, request UpdateExecutionEnvironmentRequestObject) (UpdateExecutionEnvironmentResponseObject, error)
-	// PurgeExecutionEnvironment Delete an execution environment. The request deletes the row itself and does not wait for a worker.
+	// PurgeExecutionEnvironment Delete an execution environment. The request deletes the row itself and does not wait for a worker. An environment that agents still name or a resource group still has answers a conflict.
 	// (POST /v2/execution-environments/{execution_environment_id}/purge)
 	PurgeExecutionEnvironment(ctx context.Context, request PurgeExecutionEnvironmentRequestObject) (PurgeExecutionEnvironmentResponseObject, error)
 }

@@ -5,11 +5,12 @@ What an operator needs to know that the header comment of the SQL file does not 
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0024` to `0031` change table names, columns and permission graph entity types.
 - An old binary reads `auth_providers.role_cap` and `create_role`, which `0079` drops.
 - `0094`: stop the manager. An old one registers or changes an execution environment without the relation of `0094`, so the two disagree. Start only the new manager after the run.
+- `0096`: stop the manager and the worker. An old one reads `execution_environments.resource_group_id` and `node_pool_label`, which `0096` drops. Start only the new ones after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run
@@ -51,6 +52,7 @@ The list is not complete. A migration that stops names what it found.
 | `0047` to `0051` | Rows the file cannot convert (the count and up to 20 ids) | |
 | `0079` | A ready admin user whose domain has no ready `domain_admin` role and cannot get one | See below |
 | `0094` | A resource group with more than one execution environment (`fake` included) | Split the group, see below |
+| `0096` | An execution environment whose resource group or node pool label differs from the cluster of the resource group | See below |
 
 For `0079`, do one of these and run it again:
 
@@ -88,6 +90,14 @@ A deployment does not need to end: it keeps its resource group, and its new repl
 
 Then stop the manager and run the migration.
 
+## Dropping the old columns of an execution environment (`0096`)
+
+The migration names the execution environments whose `resource_group_id` or `node_pool_label` differs from `resource_groups.execution_environment_id`, `execution_environments.node_label_key` and the values of the group.
+Restore the backup when earlier migrations were applied, set the resource group and the node pool label of each one again with the previous version (`updateExecutionEnvironment`), and run the migration again.
+
+After the run the cluster of a resource group is set with `executionEnvironmentId` and `nodeLabelValues` of the resource group.
+A resource group with an agent cannot take, change or clear its cluster, so set it while the group has no agent.
+
 ## Conversions that cannot be undone
 
 | Migration | Change |
@@ -114,3 +124,4 @@ Then stop the manager and run the migration.
 | `0053` | A filter label `agent_id` of an idle checker becomes `backendai_agent_id`, with the id of the agent as its value |
 | `0069` | The old `login_failures` rows are deleted. `failed_rejected_by_hook` in `login_history` becomes `failed_rejected_by_policy` |
 | `0079` | Every `admin` user becomes `user`. Only a `ready` one gets the `domain_admin` role of its domain |
+| `0096` | `execution_environments.resource_group_id` and `node_pool_label` are dropped |

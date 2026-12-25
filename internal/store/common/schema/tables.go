@@ -758,8 +758,6 @@ const (
 	ExecutionEnvironmentsNamespace                                     Col[string]                              = "execution_environments.namespace"
 	ExecutionEnvironmentsNetworkIsolation                              Col[bool]                                = "execution_environments.network_isolation"
 	ExecutionEnvironmentsNodeLabelKey                                  Col[string]                              = "execution_environments.node_label_key"
-	ExecutionEnvironmentsNodePoolLabel                                 Col[string]                              = "execution_environments.node_pool_label"
-	ExecutionEnvironmentsResourceGroupID                               Col[entity.ResourceGroupID]              = "execution_environments.resource_group_id"
 	ExecutionEnvironmentsUpdatedAt                                     Col[time.Time]                           = "execution_environments.updated_at"
 	ExecutionEnvironmentsVolumePvcPrefix                               Col[string]                              = "execution_environments.volume_pvc_prefix"
 	GlobalEntitiesCreatedAt                                            Col[time.Time]                           = "global_entities.created_at"

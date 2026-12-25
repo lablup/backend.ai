@@ -51,7 +51,7 @@ func newEnvironment(t *testing.T) *environmentFixture {
 	f := &environmentFixture{pool: pool, agents: agents, leases: leases, name: "cluster-a"}
 	f.group = f.resourceGroup(t, "k8s", true)
 	var envID uuid.UUID
-	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('cluster-a', 'fake', $1) RETURNING id`, f.group.UUID()).Scan(&envID); err != nil {
+	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind) VALUES ('cluster-a', 'fake') RETURNING id`).Scan(&envID); err != nil {
 		t.Fatal(err)
 	}
 	f.id = entity.NewID[entity.ExecutionEnvironmentKind](envID)

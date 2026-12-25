@@ -12,17 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-const clearClusterOfGroups = `-- name: ClearClusterOfGroups :exec
-UPDATE resource_groups
-SET execution_environment_id = NULL
-WHERE execution_environment_id = $1
-`
-
-func (q *Queries) ClearClusterOfGroups(ctx context.Context, db DBTX, executionEnvironmentID *entity.ExecutionEnvironmentID) error {
-	_, err := db.Exec(ctx, clearClusterOfGroups, executionEnvironmentID)
-	return err
-}
-
 const clearGroupCluster = `-- name: ClearGroupCluster :exec
 UPDATE resource_groups
 SET execution_environment_id = NULL
@@ -53,16 +42,6 @@ func (q *Queries) ClusterHasOtherGroup(ctx context.Context, db DBTX, arg Cluster
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const deleteClusterLabelValues = `-- name: DeleteClusterLabelValues :exec
-DELETE FROM resource_group_node_label_values
-WHERE execution_environment_id = $1
-`
-
-func (q *Queries) DeleteClusterLabelValues(ctx context.Context, db DBTX, executionEnvironmentID entity.ExecutionEnvironmentID) error {
-	_, err := db.Exec(ctx, deleteClusterLabelValues, executionEnvironmentID)
-	return err
 }
 
 const deleteGroupClusterLabelValues = `-- name: DeleteGroupClusterLabelValues :exec

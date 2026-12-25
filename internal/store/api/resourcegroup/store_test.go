@@ -360,9 +360,9 @@ func TestPurgeIsBlockedByADeploymentRevision(t *testing.T) {
 
 func TestPurgeIsBlockedByTheExecutionEnvironmentTheGroupBelongsTo(t *testing.T) {
 	e := newEnv(t)
-	rg, old := e.create(t, "clustered"), e.create(t, "old-column")
+	rg := e.create(t, "clustered")
 	var id uuid.UUID
-	err := e.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('cluster-a', 'fake', $1) RETURNING id`, old.ID.UUID()).Scan(&id)
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind) VALUES ('cluster-a', 'fake') RETURNING id`).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,9 +14,9 @@ import (
 )
 
 const createExecutionEnvironment = `-- name: CreateExecutionEnvironment :one
-INSERT INTO execution_environments (name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
-RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
+INSERT INTO execution_environments (name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
 `
 
 type CreateExecutionEnvironmentParams struct {
@@ -26,9 +26,7 @@ type CreateExecutionEnvironmentParams struct {
 	CaBundle             pgtype.Text
 	CredentialID         *entity.CredentialID
 	Namespace            pgtype.Text
-	ResourceGroupID      entity.ResourceGroupID
 	DataGid              pgtype.Int4
-	NodePoolLabel        pgtype.Text
 	GpuDriver            pgtype.Text
 	GpuDeviceClass       pgtype.Text
 	GpuMemoryCapacity    pgtype.Text
@@ -51,9 +49,7 @@ func (q *Queries) CreateExecutionEnvironment(ctx context.Context, db DBTX, arg C
 		arg.CaBundle,
 		arg.CredentialID,
 		arg.Namespace,
-		arg.ResourceGroupID,
 		arg.DataGid,
-		arg.NodePoolLabel,
 		arg.GpuDriver,
 		arg.GpuDeviceClass,
 		arg.GpuMemoryCapacity,
@@ -76,9 +72,7 @@ func (q *Queries) CreateExecutionEnvironment(ctx context.Context, db DBTX, arg C
 		&i.CaBundle,
 		&i.CredentialID,
 		&i.Namespace,
-		&i.ResourceGroupID,
 		&i.DataGid,
-		&i.NodePoolLabel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.GpuDriver,
@@ -95,6 +89,28 @@ func (q *Queries) CreateExecutionEnvironment(ctx context.Context, db DBTX, arg C
 		&i.NodeLabelKey,
 	)
 	return i, err
+}
+
+const executionEnvironmentHasLabelValues = `-- name: ExecutionEnvironmentHasLabelValues :one
+SELECT EXISTS (SELECT 1 FROM resource_group_node_label_values WHERE execution_environment_id = $1)
+`
+
+func (q *Queries) ExecutionEnvironmentHasLabelValues(ctx context.Context, db DBTX, id entity.ExecutionEnvironmentID) (bool, error) {
+	row := db.QueryRow(ctx, executionEnvironmentHasLabelValues, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const executionEnvironmentHasResourceGroup = `-- name: ExecutionEnvironmentHasResourceGroup :one
+SELECT EXISTS (SELECT 1 FROM resource_groups WHERE execution_environment_id = $1)
+`
+
+func (q *Queries) ExecutionEnvironmentHasResourceGroup(ctx context.Context, db DBTX, id *entity.ExecutionEnvironmentID) (bool, error) {
+	row := db.QueryRow(ctx, executionEnvironmentHasResourceGroup, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const executionEnvironmentInUse = `-- name: ExecutionEnvironmentInUse :one
@@ -123,7 +139,7 @@ func (q *Queries) GetCredentialType(ctx context.Context, db DBTX, id entity.Cred
 }
 
 const getExecutionEnvironment = `-- name: GetExecutionEnvironment :one
-SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
+SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
 FROM execution_environments
 WHERE id = $1
 `
@@ -139,9 +155,7 @@ func (q *Queries) GetExecutionEnvironment(ctx context.Context, db DBTX, id entit
 		&i.CaBundle,
 		&i.CredentialID,
 		&i.Namespace,
-		&i.ResourceGroupID,
 		&i.DataGid,
-		&i.NodePoolLabel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.GpuDriver,
@@ -161,7 +175,7 @@ func (q *Queries) GetExecutionEnvironment(ctx context.Context, db DBTX, id entit
 }
 
 const lockExecutionEnvironment = `-- name: LockExecutionEnvironment :one
-SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
+SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
 FROM execution_environments
 WHERE id = $1
 FOR UPDATE
@@ -178,9 +192,7 @@ func (q *Queries) LockExecutionEnvironment(ctx context.Context, db DBTX, id enti
 		&i.CaBundle,
 		&i.CredentialID,
 		&i.Namespace,
-		&i.ResourceGroupID,
 		&i.DataGid,
-		&i.NodePoolLabel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.GpuDriver,
@@ -200,23 +212,22 @@ func (q *Queries) LockExecutionEnvironment(ctx context.Context, db DBTX, id enti
 }
 
 const lockExecutionEnvironmentCluster = `-- name: LockExecutionEnvironmentCluster :one
-SELECT kind, resource_group_id, node_pool_label
+SELECT kind, node_label_key
 FROM execution_environments
 WHERE id = $1
 FOR NO KEY UPDATE
 `
 
 type LockExecutionEnvironmentClusterRow struct {
-	Kind            string
-	ResourceGroupID entity.ResourceGroupID
-	NodePoolLabel   pgtype.Text
+	Kind         string
+	NodeLabelKey pgtype.Text
 }
 
 // The lock of an update. It does not block the foreign key check of an agent that the worker registers.
 func (q *Queries) LockExecutionEnvironmentCluster(ctx context.Context, db DBTX, id entity.ExecutionEnvironmentID) (LockExecutionEnvironmentClusterRow, error) {
 	row := db.QueryRow(ctx, lockExecutionEnvironmentCluster, id)
 	var i LockExecutionEnvironmentClusterRow
-	err := row.Scan(&i.Kind, &i.ResourceGroupID, &i.NodePoolLabel)
+	err := row.Scan(&i.Kind, &i.NodeLabelKey)
 	return i, err
 }
 
@@ -242,60 +253,55 @@ SET api_address = COALESCE($1::text, api_address),
     END,
     credential_id = COALESCE($4::uuid, credential_id),
     namespace = COALESCE($5::varchar, namespace),
-    resource_group_id = COALESCE($6::uuid, resource_group_id),
     data_gid = CASE
-        WHEN $7::boolean THEN NULL
-        ELSE COALESCE($8::integer, data_gid)
-    END,
-    node_pool_label = CASE
-        WHEN $9::boolean THEN NULL
-        ELSE COALESCE($10::text, node_pool_label)
+        WHEN $6::boolean THEN NULL
+        ELSE COALESCE($7::integer, data_gid)
     END,
     gpu_driver = CASE
-        WHEN $11::boolean THEN NULL
-        ELSE COALESCE($12::text, gpu_driver)
+        WHEN $8::boolean THEN NULL
+        ELSE COALESCE($9::text, gpu_driver)
     END,
     gpu_device_class = CASE
-        WHEN $13::boolean THEN NULL
-        ELSE COALESCE($14::text, gpu_device_class)
+        WHEN $10::boolean THEN NULL
+        ELSE COALESCE($11::text, gpu_device_class)
     END,
     gpu_memory_capacity = CASE
-        WHEN $15::boolean THEN NULL
-        ELSE COALESCE($16::text, gpu_memory_capacity)
+        WHEN $12::boolean THEN NULL
+        ELSE COALESCE($13::text, gpu_memory_capacity)
     END,
     gpu_device_attributes = CASE
-        WHEN $17::boolean THEN NULL
-        ELSE COALESCE($18::jsonb, gpu_device_attributes)
+        WHEN $14::boolean THEN NULL
+        ELSE COALESCE($15::jsonb, gpu_device_attributes)
     END,
     entrypoint_image = CASE
-        WHEN $19::boolean THEN NULL
-        ELSE COALESCE($20::text, entrypoint_image)
+        WHEN $16::boolean THEN NULL
+        ELSE COALESCE($17::text, entrypoint_image)
     END,
     kernel_service_account = CASE
-        WHEN $21::boolean THEN NULL
-        ELSE COALESCE($22::text, kernel_service_account)
+        WHEN $18::boolean THEN NULL
+        ELSE COALESCE($19::text, kernel_service_account)
     END,
     volume_pvc_prefix = CASE
-        WHEN $23::boolean THEN NULL
-        ELSE COALESCE($24::text, volume_pvc_prefix)
+        WHEN $20::boolean THEN NULL
+        ELSE COALESCE($21::text, volume_pvc_prefix)
     END,
     cluster_domain = CASE
-        WHEN $25::boolean THEN NULL
-        ELSE COALESCE($26::text, cluster_domain)
+        WHEN $22::boolean THEN NULL
+        ELSE COALESCE($23::text, cluster_domain)
     END,
     gateway_namespace = CASE
-        WHEN $27::boolean THEN NULL
-        ELSE COALESCE($28::text, gateway_namespace)
+        WHEN $24::boolean THEN NULL
+        ELSE COALESCE($25::text, gateway_namespace)
     END,
     node_label_key = CASE
-        WHEN $29::boolean THEN $30::text
+        WHEN $26::boolean THEN $27::text
         ELSE node_label_key
     END,
-    disable_pod_groups = COALESCE($31::boolean, disable_pod_groups),
-    network_isolation = COALESCE($32::boolean, network_isolation),
+    disable_pod_groups = COALESCE($28::boolean, disable_pod_groups),
+    network_isolation = COALESCE($29::boolean, network_isolation),
     updated_at = now()
-WHERE id = $33
-RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
+WHERE id = $30
+RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key
 `
 
 type UpdateExecutionEnvironmentParams struct {
@@ -304,11 +310,8 @@ type UpdateExecutionEnvironmentParams struct {
 	CaBundle                  pgtype.Text
 	CredentialID              uuid.NullUUID
 	Namespace                 pgtype.Text
-	ResourceGroupID           uuid.NullUUID
 	ClearDataGid              bool
 	DataGid                   pgtype.Int4
-	ClearNodePoolLabel        bool
-	NodePoolLabel             pgtype.Text
 	ClearGpuDriver            bool
 	GpuDriver                 pgtype.Text
 	ClearGpuDeviceClass       bool
@@ -341,11 +344,8 @@ func (q *Queries) UpdateExecutionEnvironment(ctx context.Context, db DBTX, arg U
 		arg.CaBundle,
 		arg.CredentialID,
 		arg.Namespace,
-		arg.ResourceGroupID,
 		arg.ClearDataGid,
 		arg.DataGid,
-		arg.ClearNodePoolLabel,
-		arg.NodePoolLabel,
 		arg.ClearGpuDriver,
 		arg.GpuDriver,
 		arg.ClearGpuDeviceClass,
@@ -379,9 +379,7 @@ func (q *Queries) UpdateExecutionEnvironment(ctx context.Context, db DBTX, arg U
 		&i.CaBundle,
 		&i.CredentialID,
 		&i.Namespace,
-		&i.ResourceGroupID,
 		&i.DataGid,
-		&i.NodePoolLabel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.GpuDriver,

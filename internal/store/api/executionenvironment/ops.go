@@ -42,7 +42,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.s.checkCredential(ctx, tx, errcode.Create, w.in.CredentialID); err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
 	}
-	return row.Create(ctx, w.s.graph, tx, createSpec{q: w.s.q, groups: w.s.groups, in: w.in, global: w.s.global})
+	return row.Create(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, global: w.s.global})
 }
 
 func (createWrite) AuditTargets(v executionenvironment.ExecutionEnvironment) []entity.RuntimeID {
@@ -60,8 +60,8 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.ExecutionEnvironmentID
 	return standard.BulkGet(ctx, s.std, s.rows, ids)
 }
 
-// Update changes the fields sent: a field left out stays, and the CA bundle, the data gid and
-// the node pool label are cleared by null. A credential that is set is checked as in Create. The
+// Update changes the fields sent: a field left out stays, the CA bundle and the data gid are
+// cleared by null, and a null node label key sets the default key. A credential that is set is checked as in Create. The
 // name and the kind do not change.
 func (s *Store) Update(ctx context.Context, id entity.ExecutionEnvironmentID, in executionenvironment.UpdateInput) (executionenvironment.ExecutionEnvironment, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, updateWrite{s: s, id: id, in: in})

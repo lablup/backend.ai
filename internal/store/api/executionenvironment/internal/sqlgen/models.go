@@ -17,9 +17,7 @@ type ExecutionEnvironment struct {
 	CaBundle             pgtype.Text
 	CredentialID         *entity.CredentialID
 	Namespace            pgtype.Text
-	ResourceGroupID      entity.ResourceGroupID
 	DataGid              pgtype.Int4
-	NodePoolLabel        pgtype.Text
 	CreatedAt            pgtype.Timestamptz
 	UpdatedAt            pgtype.Timestamptz
 	GpuDriver            pgtype.Text

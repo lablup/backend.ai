@@ -147,14 +147,8 @@ func TestReleaseLetsTheNextAcquireRaiseTheTerm(t *testing.T) {
 
 func TestDeleteRemovedEnvironmentLeasesDeletesOnlyTheExpiredLeaseOfAnEnvironmentThatIsGone(t *testing.T) {
 	s, pool := newStore(t)
-	var profile, group, env uuid.UUID
-	if err := pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`).Scan(&profile); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ('rg', false, $1) RETURNING id`, profile).Scan(&group); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('env', 'fake', $1) RETURNING id`, group).Scan(&env); err != nil {
+	var env uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind) VALUES ('env', 'fake') RETURNING id`).Scan(&env); err != nil {
 		t.Fatal(err)
 	}
 	const prefix = "execution_environment:"

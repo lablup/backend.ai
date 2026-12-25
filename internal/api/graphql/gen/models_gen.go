@@ -4268,12 +4268,10 @@ type CreateExecutionEnvironmentInput struct {
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
 	// Kubernetes namespace of the kernels, a DNS label. A `kubernetes` environment needs it.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
-	// UUID of the resource group the agents of its nodes join.
-	ResourceGroupID uuid.UUID `json:"resourceGroupId" validate:"required"`
 	// Group id of the files of the vfolders on the cluster.
 	DataGid *int `json:"dataGid,omitempty" validate:"omitnil,min=0,max=2147483647"`
-	// Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
-	NodePoolLabel *string `json:"nodePoolLabel,omitempty" validate:"omitnil,min=1,max=253"`
+	// Node label key of the cluster, a Kubernetes label key without a value, at most 317 characters. Default `backend.ai/node-pool`. A `fake` environment ignores it.
+	NodeLabelKey *string `json:"nodeLabelKey,omitempty" validate:"omitnil,min=1,max=317"`
 	// DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
 	GpuDriver *string `json:"gpuDriver,omitempty" validate:"omitnil,min=1,max=63"`
 	// DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
@@ -4550,6 +4548,10 @@ type CreateResourceGroupInput struct {
 	SessionProfileID *uuid.UUID `json:"sessionProfileId,omitempty"`
 	// The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`. At least one.
 	AllowedSessionTypes []SessionType `json:"allowedSessionTypes,omitempty" validate:"omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE"`
+	// UUID of the execution environment (cluster) of the group. Needs the read permission on it. A value another group selected, or a second group of a `fake` environment, answers a conflict.
+	ExecutionEnvironmentID *uuid.UUID `json:"executionEnvironmentId,omitempty"`
+	// The node label values of the cluster the group selects, in order, each once. A cluster with a node label key needs at least one, and a `fake` environment takes none.
+	NodeLabelValues []string `json:"nodeLabelValues,omitempty" validate:"omitnil,max=100"`
 }
 
 // Added in 27.01.0. Input for creating a resource policy. A field left out is `null`, no limit, and `defaultForUnspecified` is `LIMITED`.
@@ -6841,12 +6843,10 @@ type ExecutionEnvironment struct {
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
 	// Kubernetes namespace of the kernels. Null for a `fake` environment.
 	Namespace *string `json:"namespace,omitempty"`
-	// UUID of the resource group the agents of its nodes join.
-	ResourceGroupID uuid.UUID `json:"resourceGroupId"`
 	// Group id of the files of the vfolders on the cluster.
 	DataGid *int `json:"dataGid,omitempty"`
-	// Label that selects the nodes of the node pool the kernels run on.
-	NodePoolLabel *string `json:"nodePoolLabel,omitempty"`
+	// Key of the node labels whose values the resource groups of the cluster select. Null for a `fake` environment.
+	NodeLabelKey *string `json:"nodeLabelKey,omitempty"`
 	// DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
 	GpuDriver *string `json:"gpuDriver,omitempty"`
 	// DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
@@ -6875,8 +6875,6 @@ type ExecutionEnvironment struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// The credential that holds the token of the cluster. `null` where the environment has none or the caller may not read it. No secret value is returned.
 	Credential *Credential `json:"credential,omitempty"`
-	// The resource group the agents of its nodes join. `null` where the caller may not read it.
-	ResourceGroup *ResourceGroup `json:"resourceGroup,omitempty"`
 }
 
 func (ExecutionEnvironment) IsNode() {}
@@ -12543,7 +12541,7 @@ type ResourceGroupUsage struct {
 
 // Added in 27.01.0. The resources of a resource group, computed on read from the agents.
 type ResourceInfo struct {
-	// The sum of the agents that are `ALIVE` and schedulable.
+	// The sum of the agents that are `ALIVE` and schedulable. An agent whose node label value the group does not select is left out, here and in `used`, `free` and `maxPerNode`.
 	Capacity []*ResourceSlotQuantity `json:"capacity"`
 	// The sum of the resources used on every `ALIVE` agent.
 	Used []*ResourceSlotQuantity `json:"used"`
@@ -17072,7 +17070,7 @@ type UpdateErrorLogInput struct {
 	IsCleared bool `json:"isCleared"`
 }
 
-// Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except `disablePodGroups` and `networkIsolation` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
+// Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node label key and each GPU and Pod setting except `disablePodGroups` and `networkIsolation` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
 type UpdateExecutionEnvironmentInput struct {
 	// New address of the kube API, an https URL of at most 2048 characters.
 	APIAddress *string `json:"apiAddress,omitempty" validate:"omitnil,max=2048"`
@@ -17082,12 +17080,10 @@ type UpdateExecutionEnvironmentInput struct {
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
 	// Kubernetes namespace of the kernels, a DNS label.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
-	// UUID of the resource group the agents of its nodes join.
-	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
 	// Group id of the files of the vfolders on the cluster, 0 to 2147483647. `null` clears it.
 	DataGid graphql.Omittable[*int] `json:"dataGid,omitempty"`
-	// Label that selects the nodes of the node pool the kernels run on.
-	NodePoolLabel graphql.Omittable[*string] `json:"nodePoolLabel,omitempty"`
+	// Node label key of the cluster, a Kubernetes label key without a value. `null` sets the default `backend.ai/node-pool`. A change of the key while resource groups select values of it answers a conflict.
+	NodeLabelKey graphql.Omittable[*string] `json:"nodeLabelKey,omitempty" validate:"omitnil,min=1,max=317"`
 	// DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default.
 	GpuDriver graphql.Omittable[*string] `json:"gpuDriver,omitempty" validate:"omitnil,min=1,max=63"`
 	// DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`. `null` clears it to the default.
@@ -17358,6 +17354,10 @@ type UpdateResourceGroupInput struct {
 	SessionProfileID graphql.Omittable[*uuid.UUID] `json:"sessionProfileId,omitempty"`
 	// The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`. At least one.
 	AllowedSessionTypes []SessionType `json:"allowedSessionTypes,omitempty" validate:"omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE"`
+	// UUID of the execution environment (cluster) of the group. Needs the read permission on it. `null` takes the group out of its cluster. A group with an agent cannot set, change or clear it: set it while the group has no agent (conflict).
+	ExecutionEnvironmentID graphql.Omittable[*uuid.UUID] `json:"executionEnvironmentId,omitempty"`
+	// Replaces the node label values of the cluster the group selects, in order, each once. Left out or `null` keeps them while the cluster stays. A value another group selected answers a conflict. An agent of a value left out takes no new sessions.
+	NodeLabelValues []string `json:"nodeLabelValues,omitempty" validate:"omitnil,max=100"`
 }
 
 // Added in 27.01.0. Input for updating the relation of a resource group and a storage volume.

@@ -13,14 +13,12 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
-// addCluster inserts an environment with a node label key. The old column takes a group of its
-// own.
+// addCluster inserts an environment with a node label key.
 func (e *env) addCluster(t *testing.T, name string) entity.ExecutionEnvironmentID {
 	t.Helper()
-	old := e.create(t, "old-"+name)
 	var id uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id, node_label_key)
-		VALUES ($1, 'fake', $2, 'pool') RETURNING id`, name, old.ID.UUID()).Scan(&id); err != nil {
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, node_label_key)
+		VALUES ($1, 'fake', 'pool') RETURNING id`, name).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.ExecutionEnvironmentKind](id)
@@ -163,6 +161,10 @@ func TestSettingAClusterNeedsItsRead(t *testing.T) {
 		t.Errorf("after the refusal = %+v, %v, want nothing stored", got, err)
 	}
 	checkCluster(t, got, nil)
+	values := resourcegroup.UpdateInput{NodeLabelValues: []string{"a"}}
+	if _, err := e.store.Update(e.user, rg.ID, values); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("values by a user without the update: %v, want forbidden", err)
+	}
 }
 
 func TestAFailedItemDoesNotUndoTheOtherClusters(t *testing.T) {

@@ -146,7 +146,6 @@ overrides:
       - {column: error_logs.user_id, go_type: *user_id_ptr}
       - {column: execution_environments.credential_id, go_type: *credential_id_ptr}
       - {column: execution_environments.id, go_type: &execution_environment_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ExecutionEnvironmentID}}
-      - {column: execution_environments.resource_group_id, go_type: *resource_group_id}
       - {column: idle_checker_bindings.idle_checker_id, go_type: &idle_checker_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: IdleCheckerID}}
       - {column: idle_checkers.id, go_type: *idle_checker_id}
       - {column: idle_checkers.metric_preset_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetID, pointer: true}}

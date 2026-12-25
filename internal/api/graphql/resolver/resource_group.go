@@ -189,6 +189,11 @@ func resourceGroupCreateInput(in gen.CreateResourceGroupInput) resourcegroup.Cre
 		Name: in.Name, Description: in.Description, IsActive: in.IsActive, IsPublic: in.IsPublic,
 		IsDefault: in.IsDefault, UseHostNetwork: in.UseHostNetwork, NetworkDriver: in.NetworkDriver,
 		AllowedSessionTypes: resourceGroupSessionTypes(in.AllowedSessionTypes),
+		NodeLabelValues:     in.NodeLabelValues,
+	}
+	if in.ExecutionEnvironmentID != nil {
+		id := entity.NewID[entity.ExecutionEnvironmentKind](*in.ExecutionEnvironmentID)
+		out.ExecutionEnvironmentID = &id
 	}
 	if in.SchedulingProfileID != nil {
 		id := entity.NewID[entity.SchedulingProfileKind](*in.SchedulingProfileID)
@@ -202,11 +207,20 @@ func resourceGroupCreateInput(in gen.CreateResourceGroupInput) resourcegroup.Cre
 }
 
 // resourceGroupUpdateInput converts an update input. A field left out is omitted; a
-// description, a network driver and a session profile sent as null are cleared.
+// description, a network driver, a session profile and an execution environment sent as null
+// are cleared.
 func resourceGroupUpdateInput(in gen.UpdateResourceGroupInput) resourcegroup.UpdateInput {
 	out := resourcegroup.UpdateInput{
 		IsActive: in.IsActive, IsPublic: in.IsPublic, IsDefault: in.IsDefault, UseHostNetwork: in.UseHostNetwork,
 		AllowedSessionTypes: resourceGroupSessionTypes(in.AllowedSessionTypes),
+		NodeLabelValues:     in.NodeLabelValues,
+	}
+	if v, ok := in.ExecutionEnvironmentID.ValueOK(); ok {
+		if v == nil {
+			out.ExecutionEnvironmentID = patch.Null[entity.ExecutionEnvironmentID]()
+		} else {
+			out.ExecutionEnvironmentID = patch.Set(entity.NewID[entity.ExecutionEnvironmentKind](*v))
+		}
 	}
 	if v, ok := in.Description.ValueOK(); ok {
 		if v == nil {

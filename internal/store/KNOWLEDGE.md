@@ -126,8 +126,8 @@ The store is split by the server that uses it. A package only the Manager api us
 - A kernel request carries the node label key of the cluster of its agent and the values the group of the session selects there, read in one query.
 - With a key and no value (the group left the cluster), the runtime makes no Pod and the request is retried. Without a key, the Pod keeps the node label of the cluster.
 - The composite foreign key `(resource_group_id, execution_environment_id)` keeps the values in the environment of the group.
-- `store/common/groupcluster` writes the two, so the entity stores of the execution environment and the resource group can share it without importing each other.
-- An update of the execution environment changes the relation of the group of the old column, and a purge removes every relation to the environment.
+- `store/common/groupcluster` writes the two: `Set` replaces the cluster and the values of a group, and `Leave` takes them from it.
+- Only the resource group store writes the relation. A purge of an environment a resource group has, and a change of the node label key of one with selected values, are conflicts.
 - The worker and the in-use check of a resource group read the relation. A report of an environment without a node label key and without a group makes no agent.
 - An update of the resource group sets, changes or clears the cluster of a group only while it has no agent; the node label values may change with agents.
 - A change of the cluster of a group locks the previous cluster too, so it waits for an update or delete of it and ends in a conflict when the group left it.
