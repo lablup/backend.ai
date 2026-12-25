@@ -25,7 +25,9 @@ import (
 //     lease from writing; the observation time keeps the reports of one holder in order.
 //   - A new agent registers in the resource group w.ResourceGroup. A known agent of another
 //     group moves to it, with its permission graph node, so a change of the group of the
-//     environment reaches its agents at their next report.
+//     environment reaches its agents at their next report. An agent that runs a kernel of an
+//     unfinished session does not move; the rest of the report is stored, and a report after the
+//     sessions ended moves it.
 func (s *Store) ReportFromEnvironment(ctx context.Context, w agent.EnvironmentWrite, r agent.Report) (agent.ReportResult, error) {
 	if err := r.Validate(); err != nil {
 		return agent.ReportResult{}, err
@@ -61,6 +63,15 @@ func (s *Store) reportFromEnvironment(ctx context.Context, tx pgx.Tx, w agent.En
 		return res, db.TranslateError(err, agent.Type(), errcode.Update)
 	}
 	if cur.ResourceGroupID == group {
+		return res, nil
+	}
+	// The update of the columns of the report holds the row lock of the agent until the commit, so
+	// this statement sees every assignment committed before it and none is added after it.
+	busy, err := s.q.AgentRunsUnfinishedSession(ctx, tx, &cur.ID)
+	if err != nil {
+		return res, db.TranslateError(err, agent.Type(), errcode.Update)
+	}
+	if busy {
 		return res, nil
 	}
 	if err := s.q.MoveAgentToGroup(ctx, tx, sqlgen.MoveAgentToGroupParams{ID: cur.ID, ResourceGroupID: group}); err != nil {

@@ -40,6 +40,8 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | An entity store writes the successes and the failures of a batch with one `history.Writer.Record` in the transaction of the transition. `store/worker/history` (`reconcile.FailureStore`) records only the failures the loop finds: a Step that did not commit or returned a wrong result | review |
 | A write does not check the lease term. The lock of the row with `state = From` applies a transition once | review, tests |
 | Exception: `ReportFromEnvironment` of `store/worker/agent` reads the lease row `FOR SHARE` in its transaction and rejects a write under another term or holder | review, tests |
+| A placement locks each agent it picked `FOR SHARE` before it reserves on it, and reads its resource group and `schedulable` again | tests |
+| A change of the resource group of an agent holds the row lock of the agent before it reads, in a later statement, the sessions on it | tests |
 | `store/worker/lease` writes the `leases` table, and the one read of it outside is the check of `ReportFromEnvironment` | review, tests |
 
 ### Worker store packages

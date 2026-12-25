@@ -11,7 +11,7 @@
 //     term of the write: the lease row is read FOR SHARE in the transaction, so a newer term
 //     fences an older writer, and `observed_at` fences an older report. The agent joins the
 //     resource group of the environment, by id; when the environment changes it, the agent and
-//     its graph node move at the next report.
+//     its graph node move at the next report at which no unfinished session runs a kernel on it.
 //   - MarkLost sets the observed state of the runtime objects of agents that are alive or
 //     restarting and whose last report is older than a time to `lost`, and adds the change to
 //     the observation history. It does not move `observed_at`, so a later report of the agent is

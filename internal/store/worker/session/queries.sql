@@ -455,6 +455,12 @@ WHERE r.agent_id = t.agent_id AND r.resource_slot_type_id = t.resource_slot_type
 -- Serializes the placements: one transaction places at a time.
 SELECT pg_advisory_xact_lock(hashtextextended(@name::text, 0));
 
+-- name: LockAgent :one
+-- The agent FindAgent picked, locked until the commit. The shared lock conflicts with a move of
+-- the agent and with a change of schedulable, and not with a foreign key check. After a wait it
+-- returns the row as committed.
+SELECT resource_group_id, schedulable FROM agents WHERE id = @id FOR SHARE;
+
 -- name: ReserveAllocations :one
 -- Reserves the requested quantity of each kernel on its agent, once, and sets requested to the
 -- reserved quantity, so the limits count what the kernel holds: an allocation that has
