@@ -13,7 +13,8 @@
 //     other items through standard.PartialBulkUpdate.
 //   - Purge and PartialBulkPurge call standard.PurgeNow and standard.PartialBulkPurgeNow, which
 //     delete the row at once. A resource group that an agent, a session, a deployment, a
-//     deployment revision or a session template names is a conflict. The resource group has no state.
+//     deployment revision or a session template names, or that belongs to an execution environment,
+//     is a conflict. The resource group has no state.
 //   - The filter reads the relations of the resource group with search.Relation: domains,
 //     projects and users over their relation tables, sessions and deployments over their
 //     resource_group_id column. The filter of a session or a deployment is the one of its

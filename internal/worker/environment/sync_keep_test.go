@@ -69,3 +69,29 @@ func TestAnEnvironmentThatCannotBeLoadedOrBuiltKeepsItsRuntimeAndOnlyARemovalClo
 		t.Fatal("a removed environment is still registered")
 	}
 }
+
+func TestAChangedResourceGroupBuildsTheEnvironmentAgain(t *testing.T) {
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2}, nil, environment.FakeFactory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := newID()
+	row := registration(id, "env-a", entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7())))
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{row}); err != nil {
+		t.Fatal(err)
+	}
+	built, _ := reg.Lookup(id)
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{row}); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := reg.Lookup(id); now.Env != built.Env {
+		t.Fatal("an unchanged row built the environment again")
+	}
+	row.ClusterGroupID = nil
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{row}); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := reg.Lookup(id); now.Env == built.Env || now.Registration.ClusterGroupID != nil {
+		t.Fatal("the environment kept the resource group that left it")
+	}
+}

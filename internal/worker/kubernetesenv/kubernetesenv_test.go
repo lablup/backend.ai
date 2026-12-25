@@ -23,14 +23,15 @@ func (agents) AgentID(context.Context, entity.ExecutionEnvironmentID, string) (e
 }
 
 func registration() executionenvironment.Registration {
-	address, namespace, label, ca := "https://kube.example.com", "bai", "pool=kernels", ""
+	address, namespace, key, ca := "https://kube.example.com", "bai", "pool", ""
 	gid := int32(1000)
 	return executionenvironment.Registration{
 		ExecutionEnvironment: executionenvironment.ExecutionEnvironment{
 			ID: entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())), Name: "cluster-a", Kind: executionenvironment.KindKubernetes,
-			APIAddress: &address, Namespace: &namespace, NodePoolLabel: &label, CABundle: &ca, DataGID: &gid,
+			APIAddress: &address, Namespace: &namespace, CABundle: &ca, DataGID: &gid,
 		},
-		Credential: &executionenvironment.CredentialMaterial{Kind: executionenvironment.CredentialKindToken, Secret: []byte(`{"token":"t0ken"}`)},
+		NodeLabelKey: &key,
+		Credential:   &executionenvironment.CredentialMaterial{Kind: executionenvironment.CredentialKindToken, Secret: []byte(`{"token":"t0ken"}`)},
 	}
 }
 

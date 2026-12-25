@@ -60,7 +60,8 @@
 //   - The Syncer deletes the expired lease rows of the environments that no longer exist
 //     (`SyncOptions.Leases`, the lease store); the api store does not touch `leases`.
 //
-// The Registry compares the `updated_at` of the row and of the credential to see a change and
+// The Registry compares the `updated_at` of the row and of the credential, and the resource group of
+// an environment without a node label key, to see a change and
 // drops the credential material after the build. Only the removal of a row closes a runtime
 // (`Environment.Close`), and one that a new build replaces: a row that cannot be loaded
 // (`Registration.Unavailable`) or built keeps the runtime it has. The fake kind is built only when

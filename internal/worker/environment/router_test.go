@@ -32,7 +32,7 @@ func newID() entity.ExecutionEnvironmentID {
 }
 
 func registration(id entity.ExecutionEnvironmentID, name string, group entity.ResourceGroupID) executionenvironment.Registration {
-	return executionenvironment.Registration{ExecutionEnvironment: executionenvironment.ExecutionEnvironment{ID: id, Name: name, Kind: executionenvironment.KindFake, ResourceGroupID: group}}
+	return executionenvironment.Registration{ExecutionEnvironment: executionenvironment.ExecutionEnvironment{ID: id, Name: name, Kind: executionenvironment.KindFake}, ClusterGroupID: &group}
 }
 
 // fakeRegistry holds the default fake environment and two registered fake environments.

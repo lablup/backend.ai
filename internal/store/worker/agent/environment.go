@@ -16,7 +16,7 @@ import (
 // ReportFromEnvironment stores the report of a node an execution environment observed, as
 // Report does, sets the environment and the node label value of the agent and puts the agent in
 // its resource group: the group that selects the value of the node in the environment, or the
-// group of an environment without a node label key, where the value is NULL. The write is conditioned in its transaction:
+// group of an environment without a node label key (w.ResourceGroup), where the value is NULL. The write is conditioned in its transaction:
 //
 //   - The lease of the environment is held by w.Lease.Holder with w.Lease.Term and has not
 //     expired, and stays so until the write commits. A write under an old term is the conflict
@@ -24,8 +24,9 @@ import (
 //   - The fence against an older report is the observation time: a report not newer than the
 //     stored one changes nothing, as for Report. The lease term keeps a worker that lost the
 //     lease from writing; the observation time keeps the reports of one holder in order.
-//   - A new agent registers in that group. When no group selects its value it is not made, which
-//     is not an error. A known agent keeps its group then.
+//   - A new agent registers in that group. When no group selects its value, or no group belongs to
+//     an environment without a key, it is not made, which is not an error. A known agent keeps its
+//     group then.
 //   - A known agent of another group moves to it, with its permission graph node, so a change
 //     reaches it at its next report. An agent that runs a kernel of an unfinished session does
 //     not move; the rest of the report is stored, and a report after the sessions ended moves it.
@@ -87,7 +88,7 @@ func (s *Store) reportFromEnvironment(ctx context.Context, tx pgx.Tx, w agent.En
 
 // placement is where the node of a report belongs.
 type placement struct {
-	// group is nil when no group selects the value of the node.
+	// group is nil when no group selects the value of the node, or none belongs to the environment.
 	group *entity.ResourceGroupID
 	// label is the value the agent keeps, nil in an environment without a node label key.
 	label *string
@@ -101,7 +102,7 @@ func (s *Store) placement(ctx context.Context, tx pgx.Tx, w agent.EnvironmentWri
 		return placement{}, db.TranslateError(err, agent.Type(), errcode.Update)
 	}
 	if !labeled {
-		return placement{group: &w.ResourceGroup}, nil
+		return placement{group: w.ResourceGroup}, nil
 	}
 	value := ""
 	if r.NodeLabelValue != nil {

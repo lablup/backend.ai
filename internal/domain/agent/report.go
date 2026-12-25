@@ -125,13 +125,14 @@ type ReportResult struct {
 }
 
 // EnvironmentWrite is the right of an execution environment to write the report of a node: the
-// environment, the lease it runs under and the resource group of the environment. The write is
+// environment, the lease it runs under and the resource group of an environment without a node
+// label key (nil when none belongs to it). The write is
 // refused when the lease is not held with that term, so a worker that lost the lease of the
 // environment writes nothing. The report names no resource group: the environment decides it.
 type EnvironmentWrite struct {
 	Environment   entity.ExecutionEnvironmentID
 	Lease         worker.Lease
-	ResourceGroup entity.ResourceGroupID
+	ResourceGroup *entity.ResourceGroupID
 }
 
 // StaleLease is the conflict of a write under a lease that is not held with its term any more.

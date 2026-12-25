@@ -5,9 +5,13 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/secret"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	workerexecutionenvironment "github.com/lablup/backend.ai/internal/store/worker/executionenvironment"
 )
 
@@ -44,9 +48,29 @@ func TestListReadsTheSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The group belongs to plain. labeled has a node label key, so its group is not listed.
+	var other uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ('labeled-pool', false, $1) RETURNING id`, profile).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	var plainID, labeledID uuid.UUID
+	if err := pool.QueryRow(t.Context(), `SELECT id FROM execution_environments WHERE name = 'plain'`).Scan(&plainID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id, node_label_key) VALUES ('labeled', 'fake', $1, 'pool') RETURNING id`, group).Scan(&labeledID); err != nil {
+		t.Fatal(err)
+	}
+	for _, sel := range []groupcluster.Selection{
+		{Group: entity.NewID[entity.ResourceGroupKind](group), Cluster: entity.NewID[entity.ExecutionEnvironmentKind](plainID)},
+		{Group: entity.NewID[entity.ResourceGroupKind](other), Cluster: entity.NewID[entity.ExecutionEnvironmentKind](labeledID), Values: []string{"a"}},
+	} {
+		if err := dbtest.InTx(t, pool, func(tx pgx.Tx) error { return groupcluster.New().Set(t.Context(), tx, sel, errcode.Update) }); err != nil {
+			t.Fatal(err)
+		}
+	}
 	regs, err := store.List(t.Context())
-	if err != nil || len(regs) != 3 {
-		t.Fatalf("List = %d registrations, %v, want 3", len(regs), err)
+	if err != nil || len(regs) != 4 {
+		t.Fatalf("List = %d registrations, %v, want 4", len(regs), err)
 	}
 	byName := map[string]int{}
 	for i, r := range regs {
@@ -56,6 +80,12 @@ func TestListReadsTheSettings(t *testing.T) {
 		}
 	}
 	plain, gpu, open := regs[byName["plain"]], regs[byName["gpu"]], regs[byName["open"]]
+	if plain.ClusterGroupID == nil || plain.ClusterGroupID.UUID() != group {
+		t.Errorf("plain group = %v, want %s", plain.ClusterGroupID, group)
+	}
+	if labeled := regs[byName["labeled"]]; open.ClusterGroupID != nil || labeled.ClusterGroupID != nil {
+		t.Errorf("groups of open = %v, of labeled = %v, want none", open.ClusterGroupID, labeled.ClusterGroupID)
+	}
 	if !plain.NetworkIsolation || plain.GatewayNamespace != nil || !gpu.NetworkIsolation {
 		t.Errorf("plain = %+v, want the isolation on by default and no namespace", plain.Settings)
 	}

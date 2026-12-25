@@ -12,7 +12,7 @@
 //     fences an older writer, and `observed_at` fences an older report. In an environment with a
 //     node label key the agent keeps the value of the node and joins the group that selects it
 //     (none: a new agent is not made, a known one keeps its group). In one without a key it joins
-//     the group of the environment. The agent and its graph node move at the next report at which
+//     the group of the environment, and a new agent is not made when the environment has none. The agent and its graph node move at the next report at which
 //     no unfinished session runs a kernel on it.
 //   - MarkLost sets the observed state of the runtime objects of agents that are alive or
 //     restarting and whose last report is older than a time to `lost`, and adds the change to

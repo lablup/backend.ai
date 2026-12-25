@@ -30,6 +30,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
@@ -354,6 +355,23 @@ func TestPurgeIsBlockedByADeploymentRevision(t *testing.T) {
 	e.addDeploymentRevision(t, rg)
 	if _, err := e.store.Purge(e.admin, rg.ID); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("purge with a deployment revision: %v, want a conflict", err)
+	}
+}
+
+func TestPurgeIsBlockedByTheExecutionEnvironmentTheGroupBelongsTo(t *testing.T) {
+	e := newEnv(t)
+	rg, old := e.create(t, "clustered"), e.create(t, "old-column")
+	var id uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('cluster-a', 'fake', $1) RETURNING id`, old.ID.UUID()).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := groupcluster.Selection{Group: rg.ID, Cluster: entity.NewID[entity.ExecutionEnvironmentKind](id)}
+	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error { return groupcluster.New().Set(t.Context(), tx, selection, errcode.Update) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, rg.ID); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("purge of a group of an execution environment: %v, want a conflict", err)
 	}
 }
 

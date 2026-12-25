@@ -149,7 +149,7 @@ type inUse struct {
 }
 
 func (c inUse) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
-	used, err := c.q.ResourceGroupInUse(ctx, tx, c.id)
+	used, err := c.q.ResourceGroupInUse(ctx, tx, &c.id)
 	if err != nil {
 		return false, db.TranslateError(err, resourcegroup.Type(), errcode.Purge)
 	}
