@@ -83,8 +83,11 @@ func (r *Runtime) pod(ctx context.Context, req session.KernelRequest, p plan, ha
 		return nil, err
 	}
 	maps.Copy(pod.Labels, scopeLabels(req))
-	pod.Spec.Affinity, err = r.affinity(ctx, req)
-	return pod, err
+	if pod.Spec.Affinity, err = r.affinity(ctx, req); err != nil {
+		return nil, err
+	}
+	r.selectGroupNodes(&pod.Spec, req.NodeLabelValues)
+	return pod, nil
 }
 
 // job returns the Job of a batch kernel.
@@ -106,8 +109,44 @@ func (r *Runtime) job(ctx context.Context, req session.KernelRequest, p plan, ha
 		return nil, err
 	}
 	maps.Copy(job.Spec.Template.Labels, scopeLabels(req))
-	job.Spec.Template.Spec.Affinity, err = r.affinity(ctx, req)
-	return job, err
+	if job.Spec.Template.Spec.Affinity, err = r.affinity(ctx, req); err != nil {
+		return nil, err
+	}
+	r.selectGroupNodes(&job.Spec.Template.Spec, req.NodeLabelValues)
+	return job, nil
+}
+
+// selectGroupNodes replaces the node label of the cluster with the values of the resource group:
+// a required node condition on the label and one toleration for each value. Without values the
+// spec is not changed. It is called after stamp, so that the values are not in the hash: a
+// CreateKernel that repeats after they changed, or for a Pod made before they existed, still finds
+// the same spec.
+func (r *Runtime) selectGroupNodes(spec *corev1.PodSpec, values []string) {
+	if len(values) == 0 {
+		return
+	}
+	key := r.opts.NodePoolLabel
+	delete(spec.NodeSelector, key)
+	spec.Tolerations = nil
+	for _, v := range values {
+		spec.Tolerations = append(spec.Tolerations, corev1.Toleration{
+			Key: key, Operator: corev1.TolerationOpEqual, Value: v, Effect: corev1.TaintEffectNoSchedule,
+		})
+	}
+	if r.opts.ownToleration {
+		spec.Tolerations = append(spec.Tolerations, *r.opts.NodePoolToleration)
+	}
+	if spec.Affinity == nil {
+		spec.Affinity = &corev1.Affinity{}
+	}
+	if spec.Affinity.NodeAffinity == nil {
+		spec.Affinity.NodeAffinity = &corev1.NodeAffinity{}
+	}
+	spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution = &corev1.NodeSelector{
+		NodeSelectorTerms: []corev1.NodeSelectorTerm{{MatchExpressions: []corev1.NodeSelectorRequirement{{
+			Key: key, Operator: corev1.NodeSelectorOpIn, Values: slices.Clone(values),
+		}}}},
+	}
 }
 
 func (r *Runtime) podSpec(req session.KernelRequest, p plan, hasPull bool) corev1.PodSpec {

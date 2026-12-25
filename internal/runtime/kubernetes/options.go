@@ -71,13 +71,18 @@ type Options struct {
 	// KernelServiceAccount is the ServiceAccount of a kernel Pod. Empty is the default one of the namespace.
 	KernelServiceAccount string
 
-	// NodePoolLabel and NodePoolValue are the label of the nodes of the dedicated pool. The
-	// kernel Pods select it and Nodes reports only these nodes. Default "backend.ai/node-pool" and "kernel".
+	// NodePoolLabel and NodePoolValue are the label of the nodes of the dedicated pool. Nodes
+	// reports only these nodes, and a kernel Pod whose request has no NodeLabelValues selects
+	// them; one with values selects the nodes whose NodePoolLabel has one of them. Default
+	// "backend.ai/node-pool" and "kernel".
 	NodePoolLabel string
 	NodePoolValue string
 	// NodePoolToleration is the toleration of the taint of the pool. Default the taint
-	// NodePoolLabel=NodePoolValue:NoSchedule.
+	// NodePoolLabel=NodePoolValue:NoSchedule. A kernel Pod with NodeLabelValues tolerates
+	// NodePoolLabel=value:NoSchedule for each value, and also this toleration when it was given.
 	NodePoolToleration *corev1.Toleration
+	// ownToleration is set when NodePoolToleration was given.
+	ownToleration bool
 
 	// DeviceClasses maps an accelerator slot name to the DeviceClass of its ResourceClaim. Only
 	// GPUSlot may be a key: a slot of a device count would be read as memory. The request name
@@ -177,7 +182,8 @@ func (o Options) withDefaults() (Options, error) {
 	o.NodePoolValue = orDefault(o.NodePoolValue, executionenvironment.DefaultNodeLabelValue)
 	o.GPUDriver = orDefault(o.GPUDriver, "gpu.nvidia.com")
 	o.EntrypointDir = orDefault(o.EntrypointDir, "/opt/backend.ai/entrypoint")
-	if o.NodePoolToleration == nil {
+	o.ownToleration = o.NodePoolToleration != nil
+	if !o.ownToleration {
 		o.NodePoolToleration = &corev1.Toleration{
 			Key: o.NodePoolLabel, Operator: corev1.TolerationOpEqual, Value: o.NodePoolValue, Effect: corev1.TaintEffectNoSchedule,
 		}

@@ -1,6 +1,7 @@
 package workersession_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -8,8 +9,10 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 )
@@ -166,6 +169,42 @@ func TestTerminateRequestsCarryTheEnvironmentOfTheKernelsOfTheTerminatingSession
 			if r.EnvironmentID != nil {
 				t.Errorf("the kernel on an agent no environment reported has the environment %v", r.EnvironmentID)
 			}
+		}
+	}
+}
+
+// The kernel specs carry the node label values the resource group of the session selects in the
+// cluster of the agent of each kernel, in their order; a kernel on an agent of another cluster or
+// of none has no values.
+func TestTheKernelSpecsCarryTheNodeLabelValuesOfTheResourceGroup(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	selected, other := environmentOf(t, e, "selected"), environmentOf(t, e, "other")
+	group := entity.NewID[entity.ResourceGroupKind](e.GroupA)
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE execution_environments SET node_label_key = 'pool' WHERE id = @id`, pgx.NamedArgs{"id": selected.UUID()})
+		selection := groupcluster.Selection{Group: group, Cluster: selected, Values: []string{"b", "a"}}
+		if err := groupcluster.New().Set(t.Context(), tx, selection, errcode.Update); err != nil {
+			t.Fatal(err)
+		}
+	})
+	want := map[string][]string{}
+	var ids []entity.SessionID
+	for name, c := range map[string]struct {
+		env    *entity.ExecutionEnvironmentID
+		values []string
+	}{"selected": {&selected, []string{"b", "a"}}, "other": {&other, nil}, "none": {nil, nil}} {
+		session, kernel := e.AddSession(e.GroupA, name)
+		placed(e, session, kernel, onAgent{c.env, "creating"})
+		want[kernel.String()] = c.values
+		ids = append(ids, sid(session))
+	}
+	specs, err := newStore(t, e).KernelRequests(t.Context(), ids)
+	if err != nil || len(specs) != len(want) {
+		t.Fatalf("KernelRequests = %+v, %v, want %d kernels", specs, err, len(want))
+	}
+	for _, s := range specs {
+		if !slices.Equal(s.NodeLabelValues, want[s.Name]) {
+			t.Errorf("node label values of %s = %v, want %v", s.Name, s.NodeLabelValues, want[s.Name])
 		}
 	}
 }

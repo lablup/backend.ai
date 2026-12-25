@@ -8,6 +8,12 @@
 // 429, a conflict or an exceeded ResourceQuota, and is Rejected on Invalid, Forbidden and
 // BadRequest.
 //
+// A kernel Pod is placed by the node label values of its request (KernelRequest.NodeLabelValues):
+// a required node affinity `NodePoolLabel In values` in their order and one toleration for each
+// value; a request without values selects the NodePoolLabel=NodePoolValue of the cluster. The
+// values are put on after the hash of the object is made, so that a change of them is no spec
+// conflict and an object that exists is left as it is.
+//
 // The Pod of a kernel (the Pod template of a Job) also has the labels that scope its metrics: the
 // project, domain, user (owner) and resource group ids, and the deployment id of a replica session.
 // They are put on after the hash of the object is made, so that they are not in it.
