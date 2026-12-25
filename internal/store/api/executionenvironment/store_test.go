@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
@@ -24,12 +24,11 @@ const tokenSecret = "s3cr3t-token-value"
 
 func TestKubernetesEnvironmentShowsTheReferenceAndNeverTheToken(t *testing.T) {
 	e := newEnv(t)
-	group := e.resourceGroup(t, "k8s")
 	cred := e.credential(t, "cluster-a-token", tokenSecret)
 	address, namespace, bundle := "https://kube.example.com:6443", "backend-ai", "-----BEGIN CERTIFICATE-----"
 	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{
 		Name: "cluster-a", Kind: executionenvironment.KindKubernetes, APIAddress: &address, CABundle: &bundle,
-		CredentialID: &cred, Namespace: &namespace, ResourceGroupID: group,
+		CredentialID: &cred, Namespace: &namespace,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +37,7 @@ func TestKubernetesEnvironmentShowsTheReferenceAndNeverTheToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.APIAddress == nil || *got.APIAddress != address || got.CredentialID == nil || *got.CredentialID != cred || got.ResourceGroupID != group {
+	if got.APIAddress == nil || *got.APIAddress != address || got.CredentialID == nil || *got.CredentialID != cred {
 		t.Fatalf("Get = %+v, want the address and the credential reference", got)
 	}
 	for _, v := range []any{created, got} {
@@ -62,28 +61,26 @@ func TestKubernetesEnvironmentShowsTheReferenceAndNeverTheToken(t *testing.T) {
 
 func TestKubernetesNeedsAddressCredentialAndNamespace(t *testing.T) {
 	e := newEnv(t)
-	group := e.resourceGroup(t, "k8s")
-	if _, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "bare", Kind: executionenvironment.KindKubernetes, ResourceGroupID: group}); !errors.Is(err, errcode.InvalidInput) {
+	if _, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "bare", Kind: executionenvironment.KindKubernetes}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("a kubernetes environment with no address = %v, want InvalidInput", err)
 	}
 }
 
 func TestCreateGetUpdatePurge(t *testing.T) {
 	e := newEnv(t)
-	group := e.resourceGroup(t, "fake-group")
-	label := "pool=gpu"
-	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "local", Kind: executionenvironment.KindFake, ResourceGroupID: group, NodePoolLabel: &label})
+	key := "pool"
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "local", Kind: executionenvironment.KindFake, NodeLabelKey: &key})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.Name != "local" || created.Kind != executionenvironment.KindFake || created.NodePoolLabel == nil || *created.NodePoolLabel != label {
+	if created.Name != "local" || created.Kind != executionenvironment.KindFake || created.NodeLabelKey != nil {
 		t.Fatalf("created = %+v", created)
 	}
-	updated, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{NodePoolLabel: patch.Null[string](), DataGID: patch.Set(int32(1000))})
+	updated, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{NodeLabelKey: patch.Set("pool"), DataGID: patch.Set(int32(1000))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.Name != "local" || updated.NodePoolLabel != nil || updated.DataGID == nil || *updated.DataGID != 1000 || !updated.UpdatedAt.After(created.UpdatedAt) {
+	if updated.Name != "local" || updated.NodeLabelKey != nil || updated.DataGID == nil || *updated.DataGID != 1000 || !updated.UpdatedAt.After(created.UpdatedAt) {
 		t.Fatalf("updated = %+v", updated)
 	}
 	cleared, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{DataGID: patch.Null[int32]()})
@@ -105,15 +102,14 @@ func TestCreateGetUpdatePurge(t *testing.T) {
 
 func TestNameConflict(t *testing.T) {
 	e := newEnv(t)
-	group := e.resourceGroup(t, "g")
-	in := executionenvironment.CreateInput{Name: "cli", Kind: executionenvironment.KindFake, ResourceGroupID: group}
+	in := executionenvironment.CreateInput{Name: "cli", Kind: executionenvironment.KindFake}
 	if _, err := e.store.Create(e.admin, in); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.Create(e.admin, in); !errors.Is(err, errcode.Conflict) {
 		t.Fatalf("a taken name = %v, want Conflict", err)
 	}
-	in.Name, in.ResourceGroupID = "cli2", e.resourceGroup(t, "g2")
+	in.Name = "cli2"
 	if _, err := e.store.Create(e.admin, in); err != nil {
 		t.Fatal(err)
 	}
@@ -121,8 +117,7 @@ func TestNameConflict(t *testing.T) {
 
 func TestUserIsRefused(t *testing.T) {
 	e := newEnv(t)
-	group := e.resourceGroup(t, "g")
-	if _, err := e.store.Create(e.user, executionenvironment.CreateInput{Name: "x", Kind: executionenvironment.KindFake, ResourceGroupID: group}); !errors.Is(err, errcode.Forbidden) {
+	if _, err := e.store.Create(e.user, executionenvironment.CreateInput{Name: "x", Kind: executionenvironment.KindFake}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("create by a user = %v, want Forbidden", err)
 	}
 	if _, err := e.store.GlobalSearch(e.user, executionenvironment.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
@@ -134,8 +129,7 @@ func TestSearchAndBulk(t *testing.T) {
 	e := newEnv(t)
 	ids := make(map[string]executionenvironment.ExecutionEnvironment)
 	for _, n := range []string{"a", "b", "c"} {
-		group := e.resourceGroup(t, "g-"+n)
-		v, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: n, Kind: executionenvironment.KindFake, ResourceGroupID: group})
+		v, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: n, Kind: executionenvironment.KindFake})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,10 +157,9 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 
 func TestCredentialMustBeATokenAndReadable(t *testing.T) {
 	e := newEnv(t)
-	group := e.resourceGroup(t, "g")
 	basic := e.credentialOfKind(t, "basic-cred", "basic")
 	address, namespace := "https://kube.example.com", "ns"
-	in := executionenvironment.CreateInput{Name: "k", Kind: executionenvironment.KindKubernetes, APIAddress: &address, CredentialID: &basic, Namespace: &namespace, ResourceGroupID: group}
+	in := executionenvironment.CreateInput{Name: "k", Kind: executionenvironment.KindKubernetes, APIAddress: &address, CredentialID: &basic, Namespace: &namespace}
 	if _, err := e.store.Create(e.admin, in); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("a basic credential = %v, want InvalidInput", err)
 	}
@@ -188,7 +181,7 @@ func TestCredentialMustBeATokenAndReadable(t *testing.T) {
 func TestAnEnvironmentThatAnAgentNamesCannotBePurged(t *testing.T) {
 	e := newEnv(t)
 	group := e.resourceGroup(t, "g")
-	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "busy", Kind: executionenvironment.KindFake, ResourceGroupID: group})
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "busy", Kind: executionenvironment.KindFake})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,8 +202,7 @@ func TestAnEnvironmentThatAnAgentNamesCannotBePurged(t *testing.T) {
 
 func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
 	e := newEnv(t)
-	group := e.resourceGroup(t, "g")
-	plain, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "plain", Kind: executionenvironment.KindFake, ResourceGroupID: group})
+	plain, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "plain", Kind: executionenvironment.KindFake})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +215,7 @@ func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
 		EntrypointImage:     ptr("cr.example/entrypoint:1"), KernelServiceAccount: ptr("kernel"), VolumePVCPrefix: ptr("vol-"),
 		ClusterDomain: ptr("k8s.example.com"), DisablePodGroups: true, NetworkIsolation: true, GatewayNamespace: ptr("gateways"),
 	}
-	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "gpu", Kind: executionenvironment.KindFake, ResourceGroupID: e.resourceGroup(t, "gpu"), Settings: settings})
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "gpu", Kind: executionenvironment.KindFake, Settings: settings})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,175 +246,107 @@ func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
 	if !reflect.DeepEqual(changed.Settings, want) {
 		t.Fatalf("updated settings = %+v, want %+v", changed.Settings, want)
 	}
-	left, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{NodePoolLabel: patch.Set("pool=gpu")})
+	left, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{NodeLabelKey: patch.Set("pool")})
 	if err != nil || !reflect.DeepEqual(left.Settings, want) {
 		t.Fatalf("an update that leaves the settings out = %+v, %v, want them kept", left.Settings, err)
 	}
 	if _, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{GPUDriver: patch.Set("Bad Driver")}}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("an invalid driver = %v, want InvalidInput", err)
 	}
-	bad := executionenvironment.CreateInput{Name: "bad", Kind: executionenvironment.KindFake, ResourceGroupID: group, Settings: executionenvironment.Settings{GPUDeviceAttributes: map[string]string{"gpu-type": "x"}}}
+	bad := executionenvironment.CreateInput{Name: "bad", Kind: executionenvironment.KindFake, Settings: executionenvironment.Settings{GPUDeviceAttributes: map[string]string{"gpu-type": "x"}}}
 	if _, err := e.store.Create(e.admin, bad); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("an attribute name that is not an identifier = %v, want InvalidInput", err)
 	}
 }
 
-// clusters returns "group environment key values" of every group that has a cluster, and fails
-// when an old column of an environment differs from its group.
-func (e *env) clusters(t *testing.T) []string {
+// selectValues gives the group the environment and the node label values.
+func (e *env) selectValues(t *testing.T, group entity.ResourceGroupID, id entity.ExecutionEnvironmentID, values ...string) {
 	t.Helper()
-	var differ int
-	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM execution_environments x
-		FULL JOIN resource_groups g ON g.id = x.resource_group_id AND g.execution_environment_id = x.id
-		WHERE (x.id IS NOT NULL AND g.id IS NULL) OR (x.id IS NULL AND g.execution_environment_id IS NOT NULL)`).Scan(&differ); err != nil || differ != 0 {
-		t.Fatalf("environments that differ from their group: %d, %v", differ, err)
-	}
-	rows, err := e.pool.Query(t.Context(), `SELECT g.name || ' ' || x.name || ' ' || COALESCE(x.node_label_key, '-') || ' ' || COALESCE(string_agg(v.value, ',' ORDER BY v.position), '-')
-		FROM resource_groups g
-		JOIN execution_environments x ON x.id = g.execution_environment_id
-		LEFT JOIN resource_group_node_label_values v ON v.resource_group_id = g.id
-		GROUP BY g.name, x.name, x.node_label_key ORDER BY g.name`)
-	if err != nil {
+	sel := groupcluster.Selection{Group: group, Cluster: id, Values: values}
+	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error { return groupcluster.New().Set(t.Context(), tx, sel, errcode.Update) }); err != nil {
 		t.Fatal(err)
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
 }
 
-func TestTheClusterOfTheResourceGroupFollowsTheRegistration(t *testing.T) {
-	e := newEnv(t)
-	first, second := e.resourceGroup(t, "first"), e.resourceGroup(t, "second")
-	cred := e.credential(t, "token", tokenSecret)
+// leave takes the environment from the group.
+func (e *env) leave(t *testing.T, group entity.ResourceGroupID, id entity.ExecutionEnvironmentID) {
+	t.Helper()
+	sel := groupcluster.Selection{Group: group, Cluster: id}
+	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error { return groupcluster.New().Leave(t.Context(), tx, sel, errcode.Update) }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// kubernetes is the input of a Kubernetes environment with a credential of its own.
+func (e *env) kubernetes(t *testing.T, name string) executionenvironment.CreateInput {
+	t.Helper()
+	cred := e.credential(t, name+"-token", tokenSecret)
 	address, namespace := "https://kube.example.com", "ns"
-	in := executionenvironment.CreateInput{Name: "kube", Kind: executionenvironment.KindKubernetes, APIAddress: &address, CredentialID: &cred, Namespace: &namespace, ResourceGroupID: first}
+	return executionenvironment.CreateInput{Name: name, Kind: executionenvironment.KindKubernetes, APIAddress: &address, CredentialID: &cred, Namespace: &namespace}
+}
+
+func TestAnEnvironmentAResourceGroupHasCannotBePurged(t *testing.T) {
+	e := newEnv(t)
+	labeled, err := e.store.Create(e.admin, e.kubernetes(t, "kube"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "local", Kind: executionenvironment.KindFake})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		id     entity.ExecutionEnvironmentID
+		group  entity.ResourceGroupID
+		values []string
+	}{
+		{labeled.ID, e.resourceGroup(t, "labeled"), []string{"a"}},
+		{fake.ID, e.resourceGroup(t, "fake"), nil},
+	} {
+		e.selectValues(t, c.group, c.id, c.values...)
+		if _, err := e.store.Purge(e.admin, c.id); !errors.Is(err, errcode.Conflict) {
+			t.Fatalf("purge of an environment of a group = %v, want Conflict", err)
+		}
+		e.leave(t, c.group, c.id)
+		if _, err := e.store.Purge(e.admin, c.id); err != nil {
+			t.Fatalf("purge after the group left = %v", err)
+		}
+	}
+}
+
+func TestTheNodeLabelKeyOfASelectedEnvironmentDoesNotChange(t *testing.T) {
+	e := newEnv(t)
+	in := e.kubernetes(t, "kube")
+	bad := "pool=gpu"
+	in.NodeLabelKey = &bad
+	if _, err := e.store.Create(e.admin, in); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("a key with a value = %v, want InvalidInput", err)
+	}
+	in.NodeLabelKey = nil
 	created, err := e.store.Create(e.admin, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	check := func(step string, want ...string) {
+	wantKey := func(got executionenvironment.ExecutionEnvironment, err error, key string) {
 		t.Helper()
-		if got := e.clusters(t); !slices.Equal(got, want) {
-			t.Fatalf("%s: clusters = %q, want %q", step, got, want)
+		if err != nil || got.NodeLabelKey == nil || *got.NodeLabelKey != key {
+			t.Fatalf("node label key = %v, %v, want %q", got.NodeLabelKey, err, key)
 		}
 	}
-	defaults := executionenvironment.DefaultNodeLabelKey + " " + executionenvironment.DefaultNodeLabelValue
-	check("create", "first kube "+defaults)
-	for _, step := range []struct {
-		name string
-		in   executionenvironment.UpdateInput
-		want string
-	}{
-		{"label", executionenvironment.UpdateInput{NodePoolLabel: patch.Set("pool=gpu")}, "first kube pool gpu"},
-		{"move", executionenvironment.UpdateInput{ResourceGroupID: &second}, "second kube pool gpu"},
-		{"same group", executionenvironment.UpdateInput{ResourceGroupID: &second}, "second kube pool gpu"},
-		{"other field", executionenvironment.UpdateInput{DataGID: patch.Set(int32(1))}, "second kube pool gpu"},
-		{"clear", executionenvironment.UpdateInput{NodePoolLabel: patch.Null[string]()}, "second kube " + defaults},
-	} {
-		if _, err := e.store.Update(e.admin, created.ID, step.in); err != nil {
-			t.Fatalf("%s: %v", step.name, err)
-		}
-		check(step.name, step.want)
-	}
-	if _, err := e.store.Purge(e.admin, created.ID); err != nil {
-		t.Fatal(err)
-	}
-	check("purge")
-}
-
-func TestAResourceGroupTakesOneEnvironment(t *testing.T) {
-	e := newEnv(t)
-	taken, free := e.resourceGroup(t, "taken"), e.resourceGroup(t, "free")
-	if _, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "one", Kind: executionenvironment.KindFake, ResourceGroupID: taken}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "two", Kind: executionenvironment.KindFake, ResourceGroupID: taken}); !errors.Is(err, errcode.Conflict) {
-		t.Fatalf("a create in a taken group = %v, want Conflict", err)
-	}
-	other, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "two", Kind: executionenvironment.KindFake, ResourceGroupID: free})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.store.Update(e.admin, other.ID, executionenvironment.UpdateInput{ResourceGroupID: &taken}); !errors.Is(err, errcode.Conflict) {
-		t.Fatalf("a move to a taken group = %v, want Conflict", err)
-	}
-	if got, want := e.clusters(t), []string{"free two - -", "taken one - -"}; !slices.Equal(got, want) {
-		t.Fatalf("clusters = %q, want %q", got, want)
-	}
-}
-
-func TestConcurrentRegistrationsInOneResourceGroupLeaveOne(t *testing.T) {
-	e := newEnv(t)
+	wantKey(created, nil, executionenvironment.DefaultNodeLabelKey)
 	group := e.resourceGroup(t, "g")
-	names := []string{"a", "b", "c", "d"}
-	results := make(chan error, len(names))
-	for _, name := range names {
-		go func() {
-			_, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: name, Kind: executionenvironment.KindFake, ResourceGroupID: group})
-			results <- err
-		}()
+	e.selectValues(t, group, created.ID, "a")
+	changed := executionenvironment.UpdateInput{NodeLabelKey: patch.Set("pool")}
+	if _, err := e.store.Update(e.admin, created.ID, changed); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("another key of a selected environment = %v, want Conflict", err)
 	}
-	made := 0
-	for range names {
-		switch err := <-results; {
-		case err == nil:
-			made++
-		case !errors.Is(err, errcode.Conflict):
-			t.Errorf("a concurrent create = %v, want Conflict", err)
-		}
-	}
-	if got := e.clusters(t); made != 1 || len(got) != 1 {
-		t.Fatalf("made %d, clusters = %q, want one", made, got)
-	}
-}
-
-// An environment that several groups select is updated through the group of the old column only.
-func TestAnUpdateKeepsTheOtherGroupsOfTheEnvironment(t *testing.T) {
-	e := newEnv(t)
-	own, other := e.resourceGroup(t, "own"), e.resourceGroup(t, "other")
-	moved := e.resourceGroup(t, "moved")
-	cred := e.credential(t, "token", tokenSecret)
-	address, namespace := "https://kube.example.com", "ns"
-	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{
-		Name: "kube", Kind: executionenvironment.KindKubernetes, APIAddress: &address, CredentialID: &cred, Namespace: &namespace, ResourceGroupID: own,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		return groupcluster.New().Set(t.Context(), tx, groupcluster.Selection{Group: other, Cluster: created.ID, Values: []string{"spare"}}, errcode.Update)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for _, step := range []struct {
-		in    executionenvironment.UpdateInput
-		group entity.ResourceGroupID
-	}{
-		{executionenvironment.UpdateInput{NodePoolLabel: patch.Set("pool=gpu")}, own},
-		{executionenvironment.UpdateInput{ResourceGroupID: &moved}, moved},
-	} {
-		if _, err := e.store.Update(e.admin, created.ID, step.in); err != nil {
-			t.Fatal(err)
-		}
-		rows, err := e.pool.Query(t.Context(), `SELECT g.id::text || ' ' || v.value FROM resource_groups g
-			JOIN resource_group_node_label_values v ON v.resource_group_id = g.id AND v.execution_environment_id = g.execution_environment_id
-			WHERE g.execution_environment_id = $1`, created.ID.UUID())
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := []string{step.group.String() + " gpu", other.String() + " spare"}
-		slices.Sort(got)
-		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Fatalf("clusters = %q, want %q", got, want)
-		}
-	}
+	same, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{NodeLabelKey: patch.Null[string]()})
+	wantKey(same, err, executionenvironment.DefaultNodeLabelKey)
+	e.leave(t, group, created.ID)
+	moved, err := e.store.Update(e.admin, created.ID, changed)
+	wantKey(moved, err, "pool")
+	back, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{NodeLabelKey: patch.Null[string]()})
+	wantKey(back, err, executionenvironment.DefaultNodeLabelKey)
 }
 
 func ptr[T any](v T) *T { return &v }

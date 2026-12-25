@@ -17,18 +17,11 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
-// environmentOf inserts an execution environment with a resource group of its own and returns its
-// id. The resource group row comes first: the environment refers to it by a foreign key.
+// environmentOf inserts an execution environment and returns its id.
 func environmentOf(t *testing.T, e *sessiontest.Env, name string) entity.ExecutionEnvironmentID {
 	t.Helper()
-	var profile, group, id uuid.UUID
-	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp-"+name).Scan(&profile); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ($1, false, $2) RETURNING id`, "rg-"+name, profile).Scan(&group); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ($1, 'fake', $2) RETURNING id`, name, group).Scan(&id); err != nil {
+	var id uuid.UUID
+	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind) VALUES ($1, 'fake') RETURNING id`, name).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.ExecutionEnvironmentKind](id)

@@ -60,7 +60,7 @@ func (e *env) assigner(t *testing.T, ids ...uuid.UUID) func() error {
 func (e *env) environmentReport(t *testing.T, group entity.ResourceGroupID) (string, func() error) {
 	t.Helper()
 	var envID uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('cluster-a', 'fake', $1) RETURNING id`, e.group.UUID()).Scan(&envID); err != nil {
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind) VALUES ('cluster-a', 'fake') RETURNING id`).Scan(&envID); err != nil {
 		t.Fatal(err)
 	}
 	id := entity.NewID[entity.ExecutionEnvironmentKind](envID)

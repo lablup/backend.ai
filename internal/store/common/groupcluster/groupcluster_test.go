@@ -31,13 +31,11 @@ func group(t *testing.T, pool *pgxpool.Pool, name string) entity.ResourceGroupID
 		`INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ($1, false, $2) RETURNING id`, name, profile))
 }
 
-// cluster inserts an environment with the node label key, none for nil. A group of its own
-// satisfies the old column.
+// cluster inserts an environment with the node label key, none for nil.
 func cluster(t *testing.T, pool *pgxpool.Pool, name string, key *string) entity.ExecutionEnvironmentID {
 	t.Helper()
-	old := group(t, pool, "old-"+name)
 	return entity.NewID[entity.ExecutionEnvironmentKind](insert(t, pool,
-		`INSERT INTO execution_environments (name, kind, resource_group_id, node_label_key) VALUES ($1, 'fake', $2, $3) RETURNING id`, name, old.UUID(), key))
+		`INSERT INTO execution_environments (name, kind, node_label_key) VALUES ($1, 'fake', $2) RETURNING id`, name, key))
 }
 
 func set(t *testing.T, pool *pgxpool.Pool, s groupcluster.Selection) error {

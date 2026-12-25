@@ -44,10 +44,9 @@ func (o *overlap) cluster(t *testing.T, name string) entity.ExecutionEnvironment
 	if o.key {
 		return o.addCluster(t, name)
 	}
-	old := o.create(t, "old-"+name)
 	var id uuid.UUID
-	if err := o.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id)
-		VALUES ($1, 'fake', $2) RETURNING id`, name, old.ID.UUID()).Scan(&id); err != nil {
+	if err := o.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind)
+		VALUES ($1, 'fake') RETURNING id`, name).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.ExecutionEnvironmentKind](id)

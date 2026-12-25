@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,6 +75,36 @@ func TestUpdateTellsOmittedSetAndNullNetworkDriverApart(t *testing.T) {
 		}
 	}
 	for _, b := range []string{`{"network_driver":""}`, `{"network_driver":"Bad Name"}`} {
+		if status, _ := do(mux, http.MethodPatch, id, b); status != http.StatusBadRequest {
+			t.Errorf("body %s: status = %d, want 400", b, status)
+		}
+	}
+}
+
+func TestTheClusterAndTheNodeLabelValuesAreTaken(t *testing.T) {
+	mux, f := newAPI(t)
+	cluster := uuid.Must(uuid.NewV7())
+	status, body := do(mux, http.MethodPost, "", `{"name":"gpu","execution_environment_id":"`+cluster.String()+`","node_label_values":["b","a"]}`)
+	if status != http.StatusCreated {
+		t.Fatalf("status = %d, body = %v", status, body)
+	}
+	if in := f.Created; in.ExecutionEnvironmentID == nil || in.ExecutionEnvironmentID.UUID() != cluster || !slices.Equal(in.NodeLabelValues, []string{"b", "a"}) {
+		t.Errorf("create input = %+v", in)
+	}
+	id := "/" + uuid.Must(uuid.NewV7()).String()
+	if status, body := do(mux, http.MethodPatch, id, `{"execution_environment_id":null}`); status != http.StatusOK {
+		t.Fatalf("status = %d, body = %v", status, body)
+	}
+	if in := f.Updated; !in.ExecutionEnvironmentID.IsNull() || in.NodeLabelValues != nil {
+		t.Errorf("update input = %+v, want the cluster cleared and the values kept", in)
+	}
+	if status, body := do(mux, http.MethodPatch, id, `{"execution_environment_id":"`+cluster.String()+`","node_label_values":["a"]}`); status != http.StatusOK {
+		t.Fatalf("status = %d, body = %v", status, body)
+	}
+	if v, ok := f.Updated.ExecutionEnvironmentID.Get(); !ok || v.UUID() != cluster || !slices.Equal(f.Updated.NodeLabelValues, []string{"a"}) {
+		t.Errorf("update input = %+v", f.Updated)
+	}
+	for _, b := range []string{`{"execution_environment_id":"x"}`, `{"node_label_values":["` + strings.Repeat(`a","`, 100) + `a"]}`} {
 		if status, _ := do(mux, http.MethodPatch, id, b); status != http.StatusBadRequest {
 			t.Errorf("body %s: status = %d, want 400", b, status)
 		}

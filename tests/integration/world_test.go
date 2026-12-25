@@ -382,7 +382,8 @@ func newWorldWith(t *testing.T, o worldOptions) *world {
 		w.addKubernetesEnvironment()
 		w.image = w.addImage(c.image)
 	case fakeRuntime:
-		w.send(http.MethodPost, "/execution-environments", fmt.Sprintf(`{"name":"local","kind":"fake","resource_group_id":%q}`, w.group), http.StatusCreated)
+		env := idOf(t, w.send(http.MethodPost, "/execution-environments", `{"name":"local","kind":"fake"}`, http.StatusCreated))
+		w.send(http.MethodPatch, "/resource-groups/"+w.group, fmt.Sprintf(`{"execution_environment_id":%q}`, env), http.StatusOK)
 		w.image = w.addImage("fake/image:1")
 	case noRuntime:
 	}
@@ -390,15 +391,16 @@ func newWorldWith(t *testing.T, o worldOptions) *world {
 	return w
 }
 
-// addKubernetesEnvironment registers the cluster as the execution environment of the resource
-// group, with the data gid of the Storage Proxy when the world has one.
+// addKubernetesEnvironment registers the cluster as an execution environment and gives it to the
+// resource group, with the data gid of the Storage Proxy when the world has one.
 func (w *world) addKubernetesEnvironment() {
 	w.t.Helper()
 	c := w.cluster
 	cred := idOf(w.t, w.send(http.MethodPost, "/credentials", fmt.Sprintf(`{"name":"k8s","type":"token","secret":{"token":%q}}`, c.token), http.StatusCreated))
+	key, value, _ := strings.Cut(k8sNodePool, "=")
 	body := map[string]any{
-		"name": "local", "kind": "kubernetes", "resource_group_id": w.group, "api_address": c.api, "ca_bundle": c.ca,
-		"credential_id": cred, "namespace": k8sNamespace, "node_pool_label": k8sNodePool,
+		"name": "local", "kind": "kubernetes", "api_address": c.api, "ca_bundle": c.ca,
+		"credential_id": cred, "namespace": k8sNamespace, "node_label_key": key,
 	}
 	if w.storage != nil {
 		body["data_gid"] = w.storage.gid
@@ -407,7 +409,8 @@ func (w *world) addKubernetesEnvironment() {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	w.send(http.MethodPost, "/execution-environments", string(env), http.StatusCreated)
+	id := idOf(w.t, w.send(http.MethodPost, "/execution-environments", string(env), http.StatusCreated))
+	w.send(http.MethodPatch, "/resource-groups/"+w.group, fmt.Sprintf(`{"execution_environment_id":%q,"node_label_values":[%q]}`, id, value), http.StatusOK)
 }
 
 // arch is the architecture of the nodes of the runtime.

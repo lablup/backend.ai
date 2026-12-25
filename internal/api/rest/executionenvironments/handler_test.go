@@ -4,8 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/google/uuid"
-
 	"github.com/lablup/backend.ai/internal/api/executionenvironmentapi"
 	"github.com/lablup/backend.ai/internal/api/rest/executionenvironments/gen"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -29,28 +27,28 @@ func (c *captureOps) Update(_ context.Context, _ entity.ExecutionEnvironmentID, 
 	return executionenvironment.ExecutionEnvironment{}, nil
 }
 
-func TestCreateKeepsTheDataGidAndTheResourceGroup(t *testing.T) {
+func TestCreateKeepsTheDataGidAndTheNodeLabelKey(t *testing.T) {
 	ops := &captureOps{}
 	g := 1000
-	group := uuid.Must(uuid.NewV7())
+	key := "pool"
 	_, err := (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
-		Name: "local", Kind: "fake", ResourceGroupId: group, DataGid: &g,
+		Name: "local", Kind: "fake", NodeLabelKey: &key, DataGid: &g,
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ops.created.DataGID == nil || *ops.created.DataGID != 1000 || ops.created.ResourceGroupID.UUID() != group || ops.created.Name != "local" {
+	if ops.created.DataGID == nil || *ops.created.DataGID != 1000 || ops.created.NodeLabelKey == nil || *ops.created.NodeLabelKey != key || ops.created.Name != "local" {
 		t.Fatalf("create input = %+v", ops.created)
 	}
 }
 
 func TestUpdateKeepsTheClearOfTheDataGid(t *testing.T) {
-	in, err := updateInput(gen.UpdateExecutionEnvironmentInput{DataGid: patch.Null[int](), NodePoolLabel: patch.Set("pool")})
+	in, err := updateInput(gen.UpdateExecutionEnvironmentInput{DataGid: patch.Null[int](), NodeLabelKey: patch.Set("pool")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !in.DataGID.IsNull() || in.NodePoolLabel.IsOmitted() {
-		t.Fatalf("update input = %+v, want the data gid cleared and the label set", in)
+	if !in.DataGID.IsNull() || in.NodeLabelKey.IsOmitted() {
+		t.Fatalf("update input = %+v, want the data gid cleared and the key set", in)
 	}
 	if left, err := updateInput(gen.UpdateExecutionEnvironmentInput{}); err != nil || !left.DataGID.IsOmitted() || !left.CABundle.IsOmitted() {
 		t.Fatalf("a field left out = %+v, want it omitted", left)
@@ -73,7 +71,7 @@ func TestCreateKeepsTheGPUAndPodSettings(t *testing.T) {
 	driver, image, off := "gpu.example.com", "cr.example/entrypoint:1", true
 	attributes := gen.JSON(map[string]any{"type": "gpu"})
 	_, err := (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
-		Name: "local", Kind: "fake", ResourceGroupId: uuid.Must(uuid.NewV7()),
+		Name: "local", Kind: "fake",
 		GpuDriver: &driver, EntrypointImage: &image, DisablePodGroups: &off, GpuDeviceAttributes: &attributes,
 	}})
 	if err != nil {
@@ -85,7 +83,7 @@ func TestCreateKeepsTheGPUAndPodSettings(t *testing.T) {
 	}
 	notObject := gen.JSON([]any{"a"})
 	if _, err := (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
-		Name: "local", Kind: "fake", ResourceGroupId: uuid.Must(uuid.NewV7()), GpuDeviceAttributes: &notObject,
+		Name: "local", Kind: "fake", GpuDeviceAttributes: &notObject,
 	}}); err == nil {
 		t.Fatal("a list as the device attributes was accepted")
 	}
@@ -124,7 +122,7 @@ func TestTheNetworkIsolationIsOnByDefaultAndTheGatewayNamespaceIsKept(t *testing
 	ops := &captureOps{}
 	ns, off := "gateways", false
 	_, err := (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
-		Name: "local", Kind: "fake", ResourceGroupId: uuid.Must(uuid.NewV7()), GatewayNamespace: &ns,
+		Name: "local", Kind: "fake", GatewayNamespace: &ns,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +131,7 @@ func TestTheNetworkIsolationIsOnByDefaultAndTheGatewayNamespaceIsKept(t *testing
 		t.Fatalf("create input = %+v, want the isolation on and the namespace", c.Settings)
 	}
 	if _, err = (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
-		Name: "local", Kind: "fake", ResourceGroupId: uuid.Must(uuid.NewV7()), NetworkIsolation: &off,
+		Name: "local", Kind: "fake", NetworkIsolation: &off,
 	}}); err != nil || ops.created.NetworkIsolation {
 		t.Fatalf("create input = %+v, %v, want the isolation off", ops.created.Settings, err)
 	}

@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/99designs/gqlgen/graphql"
-	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
@@ -31,14 +30,23 @@ func TestExecutionEnvironmentUpdateInputClearsTheDataGidOnNull(t *testing.T) {
 	}
 }
 
-func TestExecutionEnvironmentCreateInputKeepsTheResourceGroup(t *testing.T) {
-	group := uuid.Must(uuid.NewV7())
-	got, err := executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{Name: "n", Kind: "fake", ResourceGroupID: group})
-	if err != nil {
-		t.Fatal(err)
+func TestExecutionEnvironmentInputsKeepTheNodeLabelKey(t *testing.T) {
+	key := "pool"
+	got, err := executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{Name: "n", Kind: "fake", NodeLabelKey: &key})
+	if err != nil || got.NodeLabelKey == nil || *got.NodeLabelKey != key || got.Name != "n" {
+		t.Fatalf("create input = %+v, %v", got, err)
 	}
-	if got.ResourceGroupID.UUID() != group || got.Name != "n" {
-		t.Fatalf("create input = %+v", got)
+	set, err := executionEnvironmentUpdateInput(gen.UpdateExecutionEnvironmentInput{NodeLabelKey: graphql.OmittableOf[*string](&key)})
+	if v, ok := set.NodeLabelKey.Get(); err != nil || !ok || v != key {
+		t.Fatalf("update input = %+v, %v, want the key set", set.NodeLabelKey, err)
+	}
+	cleared, err := executionEnvironmentUpdateInput(gen.UpdateExecutionEnvironmentInput{NodeLabelKey: graphql.OmittableOf[*string](nil)})
+	if err != nil || !cleared.NodeLabelKey.IsNull() {
+		t.Fatalf("a key of null = %+v, %v, want null", cleared.NodeLabelKey, err)
+	}
+	node := executionEnvironmentNode(executionenvironment.ExecutionEnvironment{NodeLabelKey: &key})
+	if node.NodeLabelKey == nil || *node.NodeLabelKey != key {
+		t.Fatalf("node = %+v", node)
 	}
 }
 
@@ -87,7 +95,7 @@ func TestExecutionEnvironmentSettingsOfACreateAndTheNode(t *testing.T) {
 	driver := "gpu.example.com"
 	on := true
 	in, err := executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{
-		Name: "n", Kind: "fake", ResourceGroupID: uuid.Must(uuid.NewV7()), GpuDriver: &driver, DisablePodGroups: &on,
+		Name: "n", Kind: "fake", GpuDriver: &driver, DisablePodGroups: &on,
 		GpuDeviceAttributes: map[string]any{"type": "gpu"},
 	})
 	if err != nil {
@@ -107,7 +115,7 @@ func TestExecutionEnvironmentSettingsOfACreateAndTheNode(t *testing.T) {
 
 func TestExecutionEnvironmentIsolationIsOnByDefaultAndTheGatewayNamespaceIsCleared(t *testing.T) {
 	ns := "gateways"
-	in, err := executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{Name: "n", Kind: "fake", ResourceGroupID: uuid.Must(uuid.NewV7()), GatewayNamespace: &ns})
+	in, err := executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{Name: "n", Kind: "fake", GatewayNamespace: &ns})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +123,7 @@ func TestExecutionEnvironmentIsolationIsOnByDefaultAndTheGatewayNamespaceIsClear
 		t.Fatalf("create input = %+v, want the isolation on and the namespace", in.Settings)
 	}
 	off := false
-	in, err = executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{Name: "n", Kind: "fake", ResourceGroupID: uuid.Must(uuid.NewV7()), NetworkIsolation: &off})
+	in, err = executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{Name: "n", Kind: "fake", NetworkIsolation: &off})
 	if err != nil || in.NetworkIsolation {
 		t.Fatalf("create input = %+v, %v, want the isolation off", in.Settings, err)
 	}

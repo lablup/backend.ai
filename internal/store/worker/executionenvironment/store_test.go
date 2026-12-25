@@ -39,12 +39,12 @@ func TestListReadsTheSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
-		`INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('plain', 'fake', $1)`,
-		`INSERT INTO execution_environments (name, kind, resource_group_id, network_isolation, gateway_namespace) VALUES ('open', 'fake', $1, false, 'gateways')`,
-		`INSERT INTO execution_environments (name, kind, resource_group_id, gpu_driver, gpu_device_attributes, entrypoint_image, disable_pod_groups)
-		 VALUES ('gpu', 'fake', $1, 'gpu.example.com', '{"type": "gpu"}', 'cr.example/entrypoint:1', true)`,
+		`INSERT INTO execution_environments (name, kind) VALUES ('plain', 'fake')`,
+		`INSERT INTO execution_environments (name, kind, network_isolation, gateway_namespace) VALUES ('open', 'fake', false, 'gateways')`,
+		`INSERT INTO execution_environments (name, kind, gpu_driver, gpu_device_attributes, entrypoint_image, disable_pod_groups)
+		 VALUES ('gpu', 'fake', 'gpu.example.com', '{"type": "gpu"}', 'cr.example/entrypoint:1', true)`,
 	} {
-		if _, err := pool.Exec(t.Context(), q, group); err != nil {
+		if _, err := pool.Exec(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,7 +57,7 @@ func TestListReadsTheSettings(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT id FROM execution_environments WHERE name = 'plain'`).Scan(&plainID); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id, node_label_key) VALUES ('labeled', 'fake', $1, 'pool') RETURNING id`, group).Scan(&labeledID); err != nil {
+	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, node_label_key) VALUES ('labeled', 'fake', 'pool') RETURNING id`).Scan(&labeledID); err != nil {
 		t.Fatal(err)
 	}
 	for _, sel := range []groupcluster.Selection{
