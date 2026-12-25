@@ -123,6 +123,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - `sqlc.yaml` 은 storage, vfolder, artifact table 의 FK column 을 참조하는 table 의 entity 타입으로 정한다. `tools/dbschema` 가 검사한다.
 - 실행 환경 table(`execution_environments`)과 `agents.execution_environment_id` 는 `sqlc.yaml` override 로 `entity.ExecutionEnvironmentID` 타입이다. `agents.execution_environment_id` 는 nullable 이라 포인터이다. 실행 환경의 장치 속성 map column(`gpu_device_attributes`)은 jsonb 이고 sqlc 에서는 `[]byte` 이며, store 가 `domain/executionenvironment` 의 `DecodeStringMap`, `EncodeStringMap` 으로 변환한다.
 - 자원 그룹은 실행 환경 하나에 속한다(`resource_groups.execution_environment_id`). `resource_group_node_label_values` 는 순서가 있는 node label 값을 갖고, 실행 환경마다 유일하다.
+- 커널 요청은 세션의 자원 그룹이 그 agent 의 클러스터에서 고른 값을 담는다. 값이 없으면 Pod 는 클러스터의 node label 을 그대로 쓴다.
 - 복합 FK `(resource_group_id, execution_environment_id)` 가 값의 실행 환경을 자원 그룹의 것으로 유지한다.
 - 둘은 `store/common/groupcluster` 가 쓴다. 실행 환경과 자원 그룹의 entity store 가 서로 import 하지 않고 함께 쓴다.
 - 실행 환경의 수정은 이전 열의 자원 그룹 관계를 변경하고, purge 는 그 환경의 모든 관계를 삭제한다.

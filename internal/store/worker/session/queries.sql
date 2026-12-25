@@ -795,7 +795,10 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
     s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id, s.project_id,
     s.user_id, s.resource_group_id, p.domain_id,
     COALESCE((SELECT rp.deployment_id FROM replicas rp WHERE rp.id = s.replica_id), '00000000-0000-0000-0000-000000000000')::uuid AS deployment_id,
-    a.execution_environment_id
+    a.execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v
+        WHERE v.resource_group_id = s.resource_group_id AND v.execution_environment_id = a.execution_environment_id
+        ORDER BY v.position)::text[] AS node_label_values
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
 LEFT JOIN agents a ON a.id = k.agent_id

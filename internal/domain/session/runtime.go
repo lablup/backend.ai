@@ -107,6 +107,9 @@ type KernelRequest struct {
 	DomainID        entity.DomainID
 	OwnerID         *entity.UserID
 	ResourceGroupID entity.ResourceGroupID
+	// NodeLabelValues are the node label values the resource group selects in the cluster of the
+	// agent, in their order. Empty keeps the node label of the cluster.
+	NodeLabelValues []string
 	DeploymentID    *entity.DeploymentID
 	UseSudo         bool
 	BootstrapScript *string

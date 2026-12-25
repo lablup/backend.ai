@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Starts and stops a local Kubernetes cluster for the v2 Kubernetes runtime
 # (BEP-1099). The cluster is a kind cluster of Kubernetes 1.37 with the Workload API
-# and gang scheduling (PodGroup) enabled. `up` installs the manifests of deploy/k8s/:
+# and gang scheduling (PodGroup) enabled. It has two nodes of the label
+# backend.ai/node-pool: the control-plane node with the value "kernel" and a worker node with
+# "kernel-b", tainted with it. `up` installs the manifests of deploy/k8s/:
 # the kernel namespace (Pod Security baseline), the ServiceAccount of the Manager
 # worker, its Role and ClusterRole, a ReadWriteMany volume
 # (PV and PVC `bai-volume-<volume id>`) backed by a host directory, and a fake GPU: the
@@ -197,6 +199,10 @@ up() {
 	kc apply -f "$manifests/local/dra-example-driver.yaml"
 	kc rollout status daemonset/dra-example-driver-kubeletplugin -n dra-example-driver --timeout=180s
 	wait_gpu_slice
+	# With a worker node kind taints the control-plane, which is the node of the value "kernel".
+	kc taint nodes "$cluster-control-plane" node-role.kubernetes.io/control-plane:NoSchedule-
+	# After the DRA driver is up: NoSchedule does not evict its Pod on the node.
+	kc taint nodes "$cluster-worker" backend.ai/node-pool=kernel-b:NoSchedule
 	echo "cluster $cluster is up. Print the Manager worker settings with: $0 env"
 }
 
