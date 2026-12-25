@@ -36,6 +36,8 @@ usage() {
   echo "  ${LWHITE}--skip-venvs${NC}       Skip removal of temporary virtualenvs (default: false)"
   echo ""
   echo "  ${LWHITE}--skip-db${NC}          Skip removal of volume resources (default: false)"
+  echo ""
+  echo "  ${LWHITE}--skip-configs${NC}     Skip removal of the generated configuration files (default: false)"
 }
 
 show_error() {
@@ -94,6 +96,7 @@ INSTALL_PATH="./backend.ai-dev"
 REMOVE_VENVS=1
 REMOVE_CONTAINERS=1
 REMOVE_DB=1
+REMOVE_CONFIGS=1
 
 FORCE_YES=0
 FORCE_NO=0
@@ -104,6 +107,7 @@ while [ $# -gt 0 ]; do
     --skip-venvs)          REMOVE_VENVS=0 ;;
     --skip-containers)     REMOVE_CONTAINERS=0 ;;
     --skip-db)             REMOVE_DB=0 ;;
+    --skip-configs)        REMOVE_CONFIGS=0 ;;
     -y | --yes)            FORCE_YES=1 ;;
     *)
       echo "Unknown option: $1"
@@ -137,8 +141,8 @@ fi
 if [ $REMOVE_CONTAINERS -eq 1 ]; then
   show_info "Removing Docker containers..."
   if [ -f "docker-compose.halfstack.current.yml" ]; then
-    $docker_sudo $DOCKER_COMPOSE -f "docker-compose.halfstack.current.yml" --profile observability --profile storage down
-    rm "docker-compose.halfstack.current.yml"
+    $docker_sudo $DOCKER_COMPOSE -f "docker-compose.halfstack.current.yml" --profile observability --profile telemetry --profile storage --profile traefik down
+    rm -f "docker-compose.halfstack.current.yml"
   else
     show_warning "The halfstack containers are already removed."
   fi
@@ -148,8 +152,33 @@ fi
 
 if [ $REMOVE_DB -eq 1 ]; then
   show_info "Removing data volumes..."
-  rm -rf volumes
-  docker volume rm $(docker volume ls -q --filter 'label=com.docker.compose.project=backendai')
+  # The data directories are owned by the container users.
+  $docker_sudo rm -rf volumes
+  COMPOSE_PROJECT=${COMPOSE_PROJECT_NAME:-$(basename "$PWD" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')}
+  DOCKER_VOLUMES=$($docker_sudo docker volume ls -q --filter "label=com.docker.compose.project=${COMPOSE_PROJECT}")
+  if [ -n "$DOCKER_VOLUMES" ]; then
+    $docker_sudo docker volume rm $DOCKER_VOLUMES
+  fi
+  # The HA halfstack binds its PostgreSQL and etcd data under tmp/.
+  $docker_sudo rm -rf tmp/backend.ai-halfstack-ha/postgres-data tmp/backend.ai-halfstack-ha/etcd0*-data
+  rm -rf vfroot scratches var/lib/backend.ai
+fi
+
+if [ $REMOVE_CONFIGS -eq 1 ]; then
+  show_info "Removing the generated configuration files..."
+  # Includes the files that the compose file mounts as configs.
+  rm -rf prometheus.yaml grafana-dashboards grafana-provisioning \
+    otel-collector-config.yaml loki-config.yaml tempo-config.yaml \
+    gateway.config.ts supergraph.graphql
+  rm -rf manager.toml account-manager.toml agent.toml agent.dummy.toml \
+    storage-proxy.toml app-proxy-coordinator.toml app-proxy-worker.toml \
+    webserver.conf mock-accelerator.toml \
+    alembic.ini alembic-accountmgr.ini alembic-appproxy.ini \
+    dev.etcd.volumes.json dev.etcd.installed.json \
+    env-local-*.sh \
+    tmp/backend.ai-halfstack-ha/configs tmp/randomized-credentials fixtures/agent
+else
+  show_info "Skipped removal of the generated configuration files."
 fi
 
 echo ""
