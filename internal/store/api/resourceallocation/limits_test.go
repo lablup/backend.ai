@@ -67,6 +67,12 @@ func TestEffectiveLimitsTakeTheSmallestOfTheSixPolicies(t *testing.T) {
 	e := newEnv(t)
 	e.limitsScenario(t)
 	groupA := entity.NewID[entity.ResourceGroupKind](e.groupA)
+	// The free of the group leaves out an agent with a node label value the group does not select.
+	unselected := e.f.Agent(groupA)
+	e.f.Capacity(unselected, "cpu", 100)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE agents SET node_label_value = 'unselected' WHERE id = $1`, unselected.UUID()); err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range []struct {
 		scope entity.RuntimeID
 		whole string

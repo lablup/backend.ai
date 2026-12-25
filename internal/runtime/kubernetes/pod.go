@@ -73,12 +73,7 @@ func isBatch(req session.KernelRequest) bool {
 
 // pod returns the Pod of the kernel. hasPull is whether a pull Secret of the registry exists.
 func (r *Runtime) pod(ctx context.Context, req session.KernelRequest, p plan, hasPull bool) (*corev1.Pod, error) {
-	spec := r.podSpec(req, p, hasPull)
-	pod := &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{Name: req.Kernel.String(), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindPod)},
-		Spec:       spec,
-	}
-	pod, err := stamp(pod)
+	pod, err := stamp(r.podObject(req, r.hashedSpec(req, p, hasPull)))
 	if err != nil {
 		return nil, err
 	}
@@ -86,15 +81,36 @@ func (r *Runtime) pod(ctx context.Context, req session.KernelRequest, p plan, ha
 	if pod.Spec.Affinity, err = r.affinity(ctx, req); err != nil {
 		return nil, err
 	}
-	r.selectGroupNodes(&pod.Spec, req.NodeLabelValues)
+	r.selectGroupNodes(&pod.Spec, req)
 	return pod, nil
 }
 
 // job returns the Job of a batch kernel.
 func (r *Runtime) job(ctx context.Context, req session.KernelRequest, p plan, hasPull bool) (*batchv1.Job, error) {
-	spec := r.podSpec(req, p, hasPull)
+	job, err := stamp(r.jobObject(req, r.hashedSpec(req, p, hasPull)))
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(job.Spec.Template.Labels, scopeLabels(req))
+	if job.Spec.Template.Spec.Affinity, err = r.affinity(ctx, req); err != nil {
+		return nil, err
+	}
+	r.selectGroupNodes(&job.Spec.Template.Spec, req)
+	return job, nil
+}
+
+// podObject is the Pod of the kernel with the spec, as its hash is taken from.
+func (r *Runtime) podObject(req session.KernelRequest, spec corev1.PodSpec) *corev1.Pod {
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: req.Kernel.String(), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindPod)},
+		Spec:       spec,
+	}
+}
+
+// jobObject is podObject of a batch kernel.
+func (r *Runtime) jobObject(req session.KernelRequest, spec corev1.PodSpec) *batchv1.Job {
 	var one, none int32 = 1, 0
-	job := &batchv1.Job{
+	return &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{Name: req.Kernel.String(), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindJob)},
 		Spec: batchv1.JobSpec{
 			Completions: &one, Parallelism: &one, BackoffLimit: &none,
@@ -104,31 +120,35 @@ func (r *Runtime) job(ctx context.Context, req session.KernelRequest, p plan, ha
 			},
 		},
 	}
-	job, err := stamp(job)
-	if err != nil {
-		return nil, err
-	}
-	maps.Copy(job.Spec.Template.Labels, scopeLabels(req))
-	if job.Spec.Template.Spec.Affinity, err = r.affinity(ctx, req); err != nil {
-		return nil, err
-	}
-	r.selectGroupNodes(&job.Spec.Template.Spec, req.NodeLabelValues)
-	return job, nil
 }
 
-// selectGroupNodes replaces the node pool label of the Pod with the values of the resource group:
-// a required node condition on the node label key and one toleration for each value. Without values the
-// spec is not changed. It is called after stamp, so that the values are not in the hash: a
-// CreateKernel that repeats after they changed, or for a Pod made before they existed, still finds
-// the same spec.
-func (r *Runtime) selectGroupNodes(spec *corev1.PodSpec, values []string) {
-	if len(values) == 0 {
+// hashedSpec is the Pod spec the hash is taken from. With a node label key, the node selector and
+// the toleration of the node pool are left out, so that a change of the label of the cluster is no
+// spec conflict; selectGroupNodes places the Pod after the hash.
+func (r *Runtime) hashedSpec(req session.KernelRequest, p plan, hasPull bool) corev1.PodSpec {
+	spec := r.podSpec(req, p, hasPull)
+	if req.NodeLabelKey != "" {
+		delete(spec.NodeSelector, r.opts.NodePoolLabel)
+		spec.Tolerations = nil
+	}
+	return spec
+}
+
+// unplaced reports whether the cluster of the kernel has a node label key and the resource group
+// selects no value of it: the node pool of the cluster may be of another resource group.
+func unplaced(req session.KernelRequest) bool {
+	return req.NodeLabelKey != "" && len(req.NodeLabelValues) == 0
+}
+
+// selectGroupNodes places the Pod on the nodes of the resource group: a required node condition on
+// the node label key of the request and one toleration for each value. Without a key or a value the
+// spec is not changed. It is called after stamp, so that the key and the values are not in the
+// hash: a CreateKernel that repeats after they changed still finds the same spec.
+func (r *Runtime) selectGroupNodes(spec *corev1.PodSpec, req session.KernelRequest) {
+	key, values := req.NodeLabelKey, req.NodeLabelValues
+	if key == "" || len(values) == 0 {
 		return
 	}
-	// podSpec selects the pool by NodePoolLabel; the values are of NodeLabelKey.
-	delete(spec.NodeSelector, r.opts.NodePoolLabel)
-	key := r.opts.NodeLabelKey
-	spec.Tolerations = nil
 	for _, v := range values {
 		spec.Tolerations = append(spec.Tolerations, corev1.Toleration{
 			Key: key, Operator: corev1.TolerationOpEqual, Value: v, Effect: corev1.TaintEffectNoSchedule,

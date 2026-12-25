@@ -368,19 +368,128 @@ func (r *Runtime) create(ctx context.Context, req session.KernelRequest) error {
 		if err != nil {
 			return err
 		}
-		if err := r.markCreated(ctx, req.Kernel.String()); err != nil {
-			return err
-		}
-		return ensure(ctx, r.limit, r.client.BatchV1().Jobs(ns), job)
+		return ensureKernel(ctx, r, kernelObject[*batchv1.Job]{
+			client: r.client.BatchV1().Jobs(ns), want: job, launch: launch{req: req, p: p, hasPull: hasPull},
+			specOf: func(j *batchv1.Job) corev1.PodSpec { return j.Spec.Template.Spec },
+		})
 	}
 	pod, err := r.pod(ctx, req, p, hasPull)
 	if err != nil {
 		return err
 	}
-	if err := r.markCreated(ctx, req.Kernel.String()); err != nil {
+	return ensureKernel(ctx, r, kernelObject[*corev1.Pod]{
+		client: r.client.CoreV1().Pods(ns), want: pod, launch: launch{req: req, p: p, hasPull: hasPull},
+		specOf: func(p *corev1.Pod) corev1.PodSpec { return p.Spec },
+	})
+}
+
+// launch is what the Pod of a kernel is made from.
+type launch struct {
+	req     session.KernelRequest
+	p       plan
+	hasPull bool
+}
+
+// kernelObject is the Pod or Job CreateKernel wants.
+type kernelObject[T metav1.Object] struct {
+	client writer[T]
+	want   T
+	launch launch
+	specOf func(T) corev1.PodSpec
+}
+
+// ensureKernel marks the environ Secret and creates the Pod or Job. One that exists succeeds when
+// its hash is the wanted one or the one an earlier version gave the same request. An unplaced kernel
+// gets no new object: it succeeds on the one that exists and is retried without one, until the
+// resource group selects a value of the cluster again.
+func ensureKernel[T metav1.Object](ctx context.Context, r *Runtime, o kernelObject[T]) error {
+	req := o.launch.req
+	var cur T
+	if unplaced(req) {
+		found, ok, err := find[T](ctx, r.limit, o.client, o.want.GetName())
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("the resource group %s selects no node label value of %s in the execution environment", req.ResourceGroupID, req.NodeLabelKey)
+		}
+		cur = found
+	} else {
+		if err := r.markCreated(ctx, req.Kernel.String()); err != nil {
+			return err
+		}
+		found, created, err := obtain(ctx, r.limit, o.client, o.want)
+		if err != nil || created {
+			return err
+		}
+		cur = found
+	}
+	if sameSpec(cur, o.want) {
+		return nil
+	}
+	earlier, err := r.hashedWithNodePool(o.launch, o.specOf(cur), cur.GetAnnotations()[AnnotationHash])
+	if err != nil || earlier {
 		return err
 	}
-	return ensure(ctx, r.limit, r.client.CoreV1().Pods(ns), pod)
+	return specConflict(o.want.GetName())
+}
+
+// hashedWithNodePool reports whether hash is the one of the request with the node pool of the
+// cluster in the hashed spec, as earlier versions made it. The pool is the node selector of the
+// object, or, for one placed by node label values, the key of its node condition with the current
+// pool value.
+func (r *Runtime) hashedWithNodePool(l launch, cur corev1.PodSpec, hash string) (bool, error) {
+	var pools []corev1.Toleration
+	pool := func(key, value string) {
+		pools = append(pools, corev1.Toleration{Key: key, Operator: corev1.TolerationOpEqual, Value: value, Effect: corev1.TaintEffectNoSchedule})
+	}
+	for key, value := range cur.NodeSelector {
+		if key != archLabel {
+			pool(key, value)
+		}
+	}
+	if a := cur.Affinity; a != nil && a.NodeAffinity != nil && a.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution != nil {
+		for _, term := range a.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms {
+			for _, m := range term.MatchExpressions {
+				pool(m.Key, r.opts.NodePoolValue)
+			}
+		}
+	}
+	for _, t := range pools {
+		spec := r.podSpec(l.req, l.p, l.hasPull)
+		delete(spec.NodeSelector, r.opts.NodePoolLabel)
+		if spec.NodeSelector == nil {
+			spec.NodeSelector = map[string]string{}
+		}
+		spec.NodeSelector[t.Key] = t.Value
+		if !r.opts.ownToleration {
+			spec.Tolerations = []corev1.Toleration{t}
+		}
+		got, err := r.hashOf(l.req, spec)
+		if err != nil {
+			return false, err
+		}
+		if got == hash {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// hashOf is the hash of the Pod or Job of the request with the spec.
+func (r *Runtime) hashOf(req session.KernelRequest, spec corev1.PodSpec) (string, error) {
+	if isBatch(req) {
+		job, err := stamp(r.jobObject(req, spec))
+		if err != nil {
+			return "", err
+		}
+		return job.Annotations[AnnotationHash], nil
+	}
+	pod, err := stamp(r.podObject(req, spec))
+	if err != nil {
+		return "", err
+	}
+	return pod.Annotations[AnnotationHash], nil
 }
 
 // markCreated records on the environ Secret that the Pod or Job of the kernel is being asked

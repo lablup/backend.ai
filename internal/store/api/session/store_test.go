@@ -364,7 +364,8 @@ func TestComputeScheduleRequiredReduction(t *testing.T) {
 }
 
 // The agents a compute schedule places on are the schedulable, alive agents of the resource
-// group: an agent that is not schedulable, not alive or of another group is left out.
+// group: an agent that is not schedulable, not alive, of another group or with a node label value
+// the group does not select is left out.
 func TestComputeScheduleLeavesOutTheAgentsThatCannotTake(t *testing.T) {
 	e := newEnv(t)
 	roomy := map[uuid.UUID]string{e.CPU: "8"}
@@ -373,6 +374,8 @@ func TestComputeScheduleLeavesOutTheAgentsThatCannotTake(t *testing.T) {
 	dead := e.Agent(t, e.Group, "x86_64", roomy)
 	e.Exec(t, `UPDATE runtime_objects SET observed_state = 'lost' WHERE target_id = @p1`, pgx.NamedArgs{"p1": dead})
 	e.Agent(t, e.NewGroup(t, true), "x86_64", roomy)
+	unselected := e.Agent(t, e.Group, "x86_64", roomy)
+	e.Exec(t, `UPDATE agents SET node_label_value = 'unselected' WHERE id = @p1`, pgx.NamedArgs{"p1": unselected})
 	e.Agent(t, e.Group, "x86_64", map[uuid.UUID]string{e.CPU: "2"})
 	fits, err := e.store.ComputeSchedule(e.admin, e.compute(session.SingleNode, "4"))
 	if err != nil || len(fits) != 1 || fits[0].Success {
