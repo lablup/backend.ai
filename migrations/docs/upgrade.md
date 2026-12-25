@@ -61,7 +61,10 @@ For `0079`, do one of these and run it again:
 
 ## Splitting a resource group (`0094`)
 
-Before the run, list the execution environments of each resource group:
+List and split the groups before `migrate up`. Each migration commits by itself, so a run that stops at `0094` may have applied earlier ones.
+In that case, restore the backup taken before the run, split with the previous version and run the migration again.
+
+List the execution environments of each resource group:
 
 ```sql
 SELECT g.name AS resource_group, e.name AS execution_environment
@@ -77,7 +80,7 @@ With the previous version still running, keep one environment in each listed gro
 4. Unlink these agents from the deployments of the old group that name them (`unlinkDeploymentAgent`).
 5. Wait until the sessions on these agents end, or end them (`terminateSession`). This includes replica sessions.
    Do this before step 6: depending on its version, the worker moves an agent with an unfinished session or leaves it in the old group.
-6. Set the new group on the environment (`adminUpdateExecutionEnvironment`, `resourceGroupId`).
+6. Set the new group on the environment (`updateExecutionEnvironment`, `resourceGroupId`).
 7. Wait until the worker moves the agents to the new group, at its next node report.
 8. Turn the scheduling of the agents on again (`updateAgent`, `schedulable: true`).
 

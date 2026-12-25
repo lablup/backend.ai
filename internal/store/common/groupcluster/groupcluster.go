@@ -79,6 +79,15 @@ func (w *Writer) Set(ctx context.Context, tx pgx.Tx, s Selection, op errcode.Ope
 	}), op)
 }
 
+// Leave takes the cluster of the selection and its values from its group; Values is not read.
+// Other groups of the cluster keep theirs. A group that does not have the cluster is not changed.
+func (w *Writer) Leave(ctx context.Context, tx pgx.Tx, s Selection, op errcode.Operation) error {
+	if err := w.q.DeleteGroupClusterLabelValues(ctx, tx, sqlgen.DeleteGroupClusterLabelValuesParams{ResourceGroupID: s.Group, ExecutionEnvironmentID: s.Cluster}); err != nil {
+		return translate(err, op)
+	}
+	return translate(w.q.ClearGroupCluster(ctx, tx, sqlgen.ClearGroupClusterParams{ID: s.Group, ExecutionEnvironmentID: &s.Cluster}), op)
+}
+
 // Remove takes the cluster and its values from every group that has it.
 func (w *Writer) Remove(ctx context.Context, tx pgx.Tx, cluster entity.ExecutionEnvironmentID, op errcode.Operation) error {
 	if err := w.q.DeleteClusterLabelValues(ctx, tx, cluster); err != nil {

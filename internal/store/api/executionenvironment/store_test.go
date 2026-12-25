@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	executionenvironmentstore "github.com/lablup/backend.ai/internal/store/api/executionenvironment"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 )
 
 const tokenSecret = "s3cr3t-token-value"
@@ -374,6 +375,53 @@ func TestConcurrentRegistrationsInOneResourceGroupLeaveOne(t *testing.T) {
 	}
 	if got := e.clusters(t); made != 1 || len(got) != 1 {
 		t.Fatalf("made %d, clusters = %q, want one", made, got)
+	}
+}
+
+// An environment that several groups select is updated through the group of the old column only.
+func TestAnUpdateKeepsTheOtherGroupsOfTheEnvironment(t *testing.T) {
+	e := newEnv(t)
+	own, other := e.resourceGroup(t, "own"), e.resourceGroup(t, "other")
+	moved := e.resourceGroup(t, "moved")
+	cred := e.credential(t, "token", tokenSecret)
+	address, namespace := "https://kube.example.com", "ns"
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{
+		Name: "kube", Kind: executionenvironment.KindKubernetes, APIAddress: &address, CredentialID: &cred, Namespace: &namespace, ResourceGroupID: own,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return groupcluster.New().Set(t.Context(), tx, groupcluster.Selection{Group: other, Cluster: created.ID, Values: []string{"spare"}}, errcode.Update)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		in    executionenvironment.UpdateInput
+		group entity.ResourceGroupID
+	}{
+		{executionenvironment.UpdateInput{NodePoolLabel: patch.Set("pool=gpu")}, own},
+		{executionenvironment.UpdateInput{ResourceGroupID: &moved}, moved},
+	} {
+		if _, err := e.store.Update(e.admin, created.ID, step.in); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := e.pool.Query(t.Context(), `SELECT g.id::text || ' ' || v.value FROM resource_groups g
+			JOIN resource_group_node_label_values v ON v.resource_group_id = g.id AND v.execution_environment_id = g.execution_environment_id
+			WHERE g.execution_environment_id = $1`, created.ID.UUID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{step.group.String() + " gpu", other.String() + " spare"}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("clusters = %q, want %q", got, want)
+		}
 	}
 }
 

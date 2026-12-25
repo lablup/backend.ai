@@ -199,6 +199,27 @@ func (q *Queries) LockExecutionEnvironment(ctx context.Context, db DBTX, id enti
 	return i, err
 }
 
+const lockExecutionEnvironmentCluster = `-- name: LockExecutionEnvironmentCluster :one
+SELECT kind, resource_group_id, node_pool_label
+FROM execution_environments
+WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+type LockExecutionEnvironmentClusterRow struct {
+	Kind            string
+	ResourceGroupID entity.ResourceGroupID
+	NodePoolLabel   pgtype.Text
+}
+
+// The lock of an update. It does not block the foreign key check of an agent that the worker registers.
+func (q *Queries) LockExecutionEnvironmentCluster(ctx context.Context, db DBTX, id entity.ExecutionEnvironmentID) (LockExecutionEnvironmentClusterRow, error) {
+	row := db.QueryRow(ctx, lockExecutionEnvironmentCluster, id)
+	var i LockExecutionEnvironmentClusterRow
+	err := row.Scan(&i.Kind, &i.ResourceGroupID, &i.NodePoolLabel)
+	return i, err
+}
+
 const purgeExecutionEnvironment = `-- name: PurgeExecutionEnvironment :execrows
 DELETE FROM execution_environments
 WHERE id = $1

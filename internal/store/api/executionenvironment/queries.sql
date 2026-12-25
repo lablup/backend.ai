@@ -14,6 +14,13 @@ FROM execution_environments
 WHERE id = @id
 FOR UPDATE;
 
+-- name: LockExecutionEnvironmentCluster :one
+-- The lock of an update. It does not block the foreign key check of an agent that the worker registers.
+SELECT kind, resource_group_id, node_pool_label
+FROM execution_environments
+WHERE id = @id
+FOR NO KEY UPDATE;
+
 -- name: UpdateExecutionEnvironment :one
 UPDATE execution_environments
 SET api_address = COALESCE(sqlc.narg(api_address)::text, api_address),

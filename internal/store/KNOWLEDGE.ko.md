@@ -125,6 +125,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 자원 그룹은 실행 환경 하나에 속한다(`resource_groups.execution_environment_id`). `resource_group_node_label_values` 는 순서가 있는 node label 값을 갖고, 실행 환경마다 유일하다.
 - 복합 FK `(resource_group_id, execution_environment_id)` 가 값의 실행 환경을 자원 그룹의 것으로 유지한다.
 - 둘은 `store/common/groupcluster` 가 쓴다. 실행 환경과 자원 그룹의 entity store 가 서로 import 하지 않고 함께 쓴다.
+- 실행 환경의 수정은 이전 열의 자원 그룹 관계를 변경하고, purge 는 그 환경의 모든 관계를 삭제한다.
 - `networks.owner_session_id` 는 `sqlc.yaml` override 로 `entity.SessionID` 타입이다. nullable 이라 포인터이다.
 - `networks.allowed_scope` 는 `isolated`, `project` 이다(check 제약, 기본 `isolated`). `execution_environments.network_isolation` 은 `NOT NULL DEFAULT true` 이고 `gateway_namespace` 는 nullable 이며 빈 문자열이 아니다.
 - migration 테스트는 migration 앞 schema 모양으로 row 를 넣고 검사할 migration 까지만 적용해 결과를 읽는다(`upThrough`, `openThrough`). 변환할 수 없는 row 가 있으면 migration 이 그 row 목록과 함께 멈춘다(`internal/store/common/migrate`). 테스트는 시작 지점까지 적용한 template DB 를 복제해 쓴다(`dbtest.NewFrom`). 검사 영역의 테스트가 같은 seed 로 시작하면 before 의 migration 을 적용하고 seed 를 넣은 뒤 through 까지 적용한 template 을 복제한다(`dbtest.NewSeeded`. before 의 파일이 through 에 같은 내용으로 있어야 한다). through 는 테스트가 나머지 migration 을 직접 적용하면 영역 앞까지이고, 결과만 읽으면 영역의 마지막 migration 까지다. 여러 migration 을 거친 최종 결과가 검사 대상이면 마지막으로 필요한 migration 까지만 적용하고 그 이유를 주석에 적는다. 새 migration 을 추가해도 지난 테스트의 기대값은 바뀌지 않는다. 영역 테스트는 자기 영역의 마지막 migration 에서 끝나므로, 세션, 저장소, 정책, 사용자, 배포 영역의 대표 row 를 넣고 전체 migration 을 적용하는 테스트(`full_apply_test.go` 의 `TestEveryMigrationAppliesTo...`)가 그 row 가 이후 migration 을 통과함을 검사한다. 영역의 모든 row 모양을 검사하지는 않는다.

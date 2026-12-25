@@ -191,10 +191,10 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 	if err := setSettings(&p, in.SettingsUpdate); err != nil {
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
 	}
-	var selection *groupcluster.Selection
+	var change *clusterChange
 	if in.ResourceGroupID != nil || in.NodePoolLabel.IsSet() || in.NodePoolLabel.IsNull() {
 		var err error
-		if selection, err = u.reserve(ctx, tx, &p); err != nil {
+		if change, err = u.reserve(ctx, tx, &p); err != nil {
 			return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
 		}
 	}
@@ -205,11 +205,11 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 	if !found {
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, nil
 	}
-	if selection != nil {
-		if err := u.groups.Remove(ctx, tx, u.id, errcode.Update); err != nil {
+	if change != nil {
+		if err := u.groups.Leave(ctx, tx, groupcluster.Selection{Group: change.from, Cluster: u.id}, errcode.Update); err != nil {
 			return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
 		}
-		if err := u.groups.Set(ctx, tx, *selection, errcode.Update); err != nil {
+		if err := u.groups.Set(ctx, tx, change.to, errcode.Update); err != nil {
 			return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
 		}
 	}
@@ -220,11 +220,17 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 	return row.Updated[executionenvironment.ExecutionEnvironment]{Value: v, Change: row.Changed}, nil
 }
 
-// reserve locks the environment and then the group it will be in, and returns the selection of the
-// group after the update, nil for an environment that does not exist. It puts the new node label
-// key in p.
-func (u updateSpec) reserve(ctx context.Context, tx pgx.Tx, p *sqlgen.UpdateExecutionEnvironmentParams) (*groupcluster.Selection, error) {
-	current, found, err := db.Optional(u.q.LockExecutionEnvironment(ctx, tx, u.id))
+// clusterChange is the group the environment leaves and the selection of the group it will be in,
+// which may be the same group.
+type clusterChange struct {
+	from entity.ResourceGroupID
+	to   groupcluster.Selection
+}
+
+// reserve locks the environment and then the group it will be in, and returns the change of the
+// update, nil for an environment that does not exist. It puts the new node label key in p.
+func (u updateSpec) reserve(ctx context.Context, tx pgx.Tx, p *sqlgen.UpdateExecutionEnvironmentParams) (*clusterChange, error) {
+	current, found, err := db.Optional(u.q.LockExecutionEnvironmentCluster(ctx, tx, u.id))
 	if err != nil {
 		return nil, db.TranslateError(err, executionenvironment.Type(), errcode.Update)
 	}
@@ -246,11 +252,11 @@ func (u updateSpec) reserve(ctx context.Context, tx pgx.Tx, p *sqlgen.UpdateExec
 	}
 	label, labeled := executionenvironment.Kind(current.Kind).NodeLabel(poolLabel)
 	p.SetNodeLabelKey, p.NodeLabelKey = true, pgtype.Text{String: label.Key, Valid: labeled}
-	selection := &groupcluster.Selection{Group: group, Cluster: u.id}
+	change := &clusterChange{from: current.ResourceGroupID, to: groupcluster.Selection{Group: group, Cluster: u.id}}
 	if labeled {
-		selection.Values = []string{label.Value}
+		change.to.Values = []string{label.Value}
 	}
-	return selection, nil
+	return change, nil
 }
 
 // setSettings puts the settings of the update in the parameters of the query: a value that is

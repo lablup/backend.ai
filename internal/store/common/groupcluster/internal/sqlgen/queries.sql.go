@@ -23,6 +23,22 @@ func (q *Queries) ClearClusterOfGroups(ctx context.Context, db DBTX, executionEn
 	return err
 }
 
+const clearGroupCluster = `-- name: ClearGroupCluster :exec
+UPDATE resource_groups
+SET execution_environment_id = NULL
+WHERE id = $1 AND execution_environment_id = $2
+`
+
+type ClearGroupClusterParams struct {
+	ID                     entity.ResourceGroupID
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+}
+
+func (q *Queries) ClearGroupCluster(ctx context.Context, db DBTX, arg ClearGroupClusterParams) error {
+	_, err := db.Exec(ctx, clearGroupCluster, arg.ID, arg.ExecutionEnvironmentID)
+	return err
+}
+
 const clusterHasOtherGroup = `-- name: ClusterHasOtherGroup :one
 SELECT EXISTS (SELECT 1 FROM resource_groups WHERE execution_environment_id = $1 AND id <> $2)
 `
@@ -46,6 +62,21 @@ WHERE execution_environment_id = $1
 
 func (q *Queries) DeleteClusterLabelValues(ctx context.Context, db DBTX, executionEnvironmentID entity.ExecutionEnvironmentID) error {
 	_, err := db.Exec(ctx, deleteClusterLabelValues, executionEnvironmentID)
+	return err
+}
+
+const deleteGroupClusterLabelValues = `-- name: DeleteGroupClusterLabelValues :exec
+DELETE FROM resource_group_node_label_values
+WHERE resource_group_id = $1 AND execution_environment_id = $2
+`
+
+type DeleteGroupClusterLabelValuesParams struct {
+	ResourceGroupID        entity.ResourceGroupID
+	ExecutionEnvironmentID entity.ExecutionEnvironmentID
+}
+
+func (q *Queries) DeleteGroupClusterLabelValues(ctx context.Context, db DBTX, arg DeleteGroupClusterLabelValuesParams) error {
+	_, err := db.Exec(ctx, deleteGroupClusterLabelValues, arg.ResourceGroupID, arg.ExecutionEnvironmentID)
 	return err
 }
 
