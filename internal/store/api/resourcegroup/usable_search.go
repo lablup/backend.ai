@@ -47,7 +47,11 @@ func (r usableSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 		return query.Result[resourcegroup.ResourceGroup]{}, err
 	}
 	q.Where = search.And(q.Where, usableCond(r.project))
-	return r.s.searcher.Global(ctx, tx, q)
+	res, err := r.s.searcher.Global(ctx, tx, q)
+	if err != nil {
+		return query.Result[resourcegroup.ResourceGroup]{}, err
+	}
+	return res, r.s.rows.Fill(ctx, tx, res.Items)
 }
 
 // usableCond is the condition that a resource group is active and assigned to the project and

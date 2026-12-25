@@ -69,6 +69,10 @@ func TestSearchUsableReturnsTheActiveGroupsOfTheProjectAndItsDomain(t *testing.T
 	if _, err := e.store.Update(e.admin, inactive.ID, resourcegroup.UpdateInput{IsActive: &off}); err != nil {
 		t.Fatal(err)
 	}
+	cluster := e.addCluster(t, "shared")
+	if _, err := e.store.Update(e.admin, usable.ID, clusterInput(cluster, "b", "a")); err != nil {
+		t.Fatal(err)
+	}
 	// A group of another project of another domain does not count.
 	e.linkProject(t, e.addProject(t), unlinked)
 
@@ -78,6 +82,13 @@ func TestSearchUsableReturnsTheActiveGroupsOfTheProjectAndItsDomain(t *testing.T
 	res, err := e.store.SearchUsable(member, p, resourcegroup.SearchInput{})
 	if err != nil || res.Total != 2 || !slices.Equal(namesOf(res.Items), []string{"usable-a", "usable-b"}) {
 		t.Fatalf("SearchUsable = %v (total %d), %v, want usable-a and usable-b", namesOf(res.Items), res.Total, err)
+	}
+	for _, rg := range res.Items {
+		if rg.ID == usable.ID {
+			checkCluster(t, rg, &cluster, "b", "a")
+		} else {
+			checkCluster(t, rg, nil)
+		}
 	}
 }
 

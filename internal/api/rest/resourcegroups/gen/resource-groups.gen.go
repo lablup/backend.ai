@@ -1092,6 +1092,9 @@ type ResourceGroup struct {
 	// Description Description of the resource group.
 	Description *string `json:"description"`
 
+	// ExecutionEnvironmentId UUID of the execution environment (cluster) of the group. null is none.
+	ExecutionEnvironmentId *openapi_types.UUID `json:"execution_environment_id"`
+
 	// Id UUID of the resource group.
 	Id openapi_types.UUID `json:"id"`
 
@@ -1109,6 +1112,9 @@ type ResourceGroup struct {
 
 	// NetworkDriver Name of the default network driver of the group. null is none.
 	NetworkDriver *string `json:"network_driver"`
+
+	// NodeLabelValues The node label values of the cluster the group selects, in order.
+	NodeLabelValues []string `json:"node_label_values"`
 
 	// ResourceInfo The resources of a resource group, computed on read from the agents.
 	ResourceInfo ResourceInfo `json:"resource_info"`

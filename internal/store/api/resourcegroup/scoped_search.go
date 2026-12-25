@@ -60,7 +60,11 @@ func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Grante
 	if err != nil {
 		return query.Result[resourcegroup.ResourceGroup]{}, err
 	}
-	return r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
+	res, err := r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
+	if err != nil {
+		return query.Result[resourcegroup.ResourceGroup]{}, err
+	}
+	return res, r.s.rows.Fill(ctx, tx, res.Items)
 }
 
 // readableRelated reads the domains, projects, users, sessions and deployments of the resource

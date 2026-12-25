@@ -1731,6 +1731,52 @@ func (ec *executionContext) fieldContext_ResourceGroup_allowedSessionTypes(_ con
 	return graphql.NewScalarFieldContext("ResourceGroup", field, false, false, "SessionType")
 }
 
+func (ec *executionContext) _ResourceGroup_executionEnvironmentId(ctx context.Context, field graphql.CollectedField, obj *ResourceGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ResourceGroup_executionEnvironmentId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExecutionEnvironmentID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ResourceGroup_executionEnvironmentId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ResourceGroup", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _ResourceGroup_nodeLabelValues(ctx context.Context, field graphql.CollectedField, obj *ResourceGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ResourceGroup_nodeLabelValues(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NodeLabelValues, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ResourceGroup_nodeLabelValues(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ResourceGroup", field, false, false, "String")
+}
+
 func (ec *executionContext) _ResourceGroup_resourceInfo(ctx context.Context, field graphql.CollectedField, obj *ResourceGroup) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -6437,6 +6483,16 @@ func (ec *executionContext) _ResourceGroup(ctx context.Context, sel ast.Selectio
 			}
 		case "allowedSessionTypes":
 			out.Values[i] = ec._ResourceGroup_allowedSessionTypes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "executionEnvironmentId":
+			out.Values[i] = ec._ResourceGroup_executionEnvironmentId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "nodeLabelValues":
+			out.Values[i] = ec._ResourceGroup_nodeLabelValues(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

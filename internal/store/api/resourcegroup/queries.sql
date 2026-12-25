@@ -12,18 +12,36 @@ VALUES (
     sqlc.narg(session_profile_id),
     COALESCE(sqlc.narg(allowed_session_types)::varchar[], ARRAY['interactive', 'batch', 'inference']::varchar[])
 )
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at;
+RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at;
 
 -- name: GetResourceGroup :one
-SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at
 FROM resource_groups
 WHERE id = @id;
+
+-- name: GetResourceGroupCluster :one
+SELECT execution_environment_id FROM resource_groups WHERE id = @id;
+
+-- name: ResourceGroupHasAgents :one
+SELECT EXISTS (SELECT 1 FROM agents WHERE resource_group_id = @id);
+
+-- name: ListResourceGroupLabelValues :many
+SELECT resource_group_id, value
+FROM resource_group_node_label_values
+WHERE resource_group_id = ANY(@ids::uuid[])
+ORDER BY resource_group_id, position;
 
 -- name: ExistingResourceGroups :many
 SELECT id FROM resource_groups WHERE id = ANY(@ids::uuid[]);
 
 -- name: LockResourceGroup :one
-SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at
 FROM resource_groups
 WHERE id = @id
 FOR UPDATE;
@@ -50,7 +68,9 @@ SET description = CASE
     allowed_session_types = COALESCE(sqlc.narg(allowed_session_types)::varchar[], allowed_session_types),
     updated_at = now()
 WHERE id = @id
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at;
+RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at;
 
 -- name: DeleteResourceGroup :execrows
 DELETE FROM resource_groups

@@ -3709,39 +3709,41 @@ type ComplexityRoot struct {
 	}
 
 	ResourceGroup struct {
-		Agents              func(childComplexity int, filter *AgentFilter, orderBy []*AgentOrderBy, limit *int, offset *int) int
-		AllowedSessionTypes func(childComplexity int) int
-		CreatedAt           func(childComplexity int) int
-		Deployments         func(childComplexity int, filter *DeploymentFilter, orderBy []*DeploymentOrderBy, limit *int, offset *int) int
-		Description         func(childComplexity int) int
-		DomainFairShares    func(childComplexity int, filter *DomainFairShareFilter, orderBy []*DomainFairShareOrderBy, limit *int, offset *int) int
-		DomainUsageBuckets  func(childComplexity int, filter *DomainUsageBucketFilter, orderBy []*DomainUsageBucketOrderBy, limit *int, offset *int) int
-		Domains             func(childComplexity int, filter *DomainResourceGroupFilter, limit *int, offset *int) int
-		EntityID            func(childComplexity int) int
-		EntityLabels        func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
-		ID                  func(childComplexity int) int
-		IdleCheckers        func(childComplexity int, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) int
-		IsActive            func(childComplexity int) int
-		IsDefault           func(childComplexity int) int
-		IsPublic            func(childComplexity int) int
-		Name                func(childComplexity int) int
-		NetworkDriver       func(childComplexity int) int
-		ProjectFairShares   func(childComplexity int, filter *ProjectFairShareFilter, orderBy []*ProjectFairShareOrderBy, limit *int, offset *int) int
-		ProjectUsageBuckets func(childComplexity int, filter *ProjectUsageBucketFilter, orderBy []*ProjectUsageBucketOrderBy, limit *int, offset *int) int
-		Projects            func(childComplexity int, filter *ProjectResourceGroupFilter, limit *int, offset *int) int
-		ResourceInfo        func(childComplexity int) int
-		ResourcePresets     func(childComplexity int, filter *ResourcePresetFilter, orderBy []*ResourcePresetOrderBy, limit *int, offset *int) int
-		SchedulingProfile   func(childComplexity int) int
-		SchedulingProfileID func(childComplexity int) int
-		SessionProfile      func(childComplexity int) int
-		SessionProfileID    func(childComplexity int) int
-		Sessions            func(childComplexity int, filter *SessionFilter, orderBy []*SessionOrderBy, limit *int, offset *int) int
-		StorageVolumes      func(childComplexity int, filter *ResourceGroupStorageVolumeFilter, limit *int, offset *int) int
-		UpdatedAt           func(childComplexity int) int
-		UseHostNetwork      func(childComplexity int) int
-		UserFairShares      func(childComplexity int, filter *UserFairShareFilter, orderBy []*UserFairShareOrderBy, limit *int, offset *int) int
-		UserUsageBuckets    func(childComplexity int, filter *UserUsageBucketFilter, orderBy []*UserUsageBucketOrderBy, limit *int, offset *int) int
-		Users               func(childComplexity int, filter *UserResourceGroupFilter, limit *int, offset *int) int
+		Agents                 func(childComplexity int, filter *AgentFilter, orderBy []*AgentOrderBy, limit *int, offset *int) int
+		AllowedSessionTypes    func(childComplexity int) int
+		CreatedAt              func(childComplexity int) int
+		Deployments            func(childComplexity int, filter *DeploymentFilter, orderBy []*DeploymentOrderBy, limit *int, offset *int) int
+		Description            func(childComplexity int) int
+		DomainFairShares       func(childComplexity int, filter *DomainFairShareFilter, orderBy []*DomainFairShareOrderBy, limit *int, offset *int) int
+		DomainUsageBuckets     func(childComplexity int, filter *DomainUsageBucketFilter, orderBy []*DomainUsageBucketOrderBy, limit *int, offset *int) int
+		Domains                func(childComplexity int, filter *DomainResourceGroupFilter, limit *int, offset *int) int
+		EntityID               func(childComplexity int) int
+		EntityLabels           func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
+		ExecutionEnvironmentID func(childComplexity int) int
+		ID                     func(childComplexity int) int
+		IdleCheckers           func(childComplexity int, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) int
+		IsActive               func(childComplexity int) int
+		IsDefault              func(childComplexity int) int
+		IsPublic               func(childComplexity int) int
+		Name                   func(childComplexity int) int
+		NetworkDriver          func(childComplexity int) int
+		NodeLabelValues        func(childComplexity int) int
+		ProjectFairShares      func(childComplexity int, filter *ProjectFairShareFilter, orderBy []*ProjectFairShareOrderBy, limit *int, offset *int) int
+		ProjectUsageBuckets    func(childComplexity int, filter *ProjectUsageBucketFilter, orderBy []*ProjectUsageBucketOrderBy, limit *int, offset *int) int
+		Projects               func(childComplexity int, filter *ProjectResourceGroupFilter, limit *int, offset *int) int
+		ResourceInfo           func(childComplexity int) int
+		ResourcePresets        func(childComplexity int, filter *ResourcePresetFilter, orderBy []*ResourcePresetOrderBy, limit *int, offset *int) int
+		SchedulingProfile      func(childComplexity int) int
+		SchedulingProfileID    func(childComplexity int) int
+		SessionProfile         func(childComplexity int) int
+		SessionProfileID       func(childComplexity int) int
+		Sessions               func(childComplexity int, filter *SessionFilter, orderBy []*SessionOrderBy, limit *int, offset *int) int
+		StorageVolumes         func(childComplexity int, filter *ResourceGroupStorageVolumeFilter, limit *int, offset *int) int
+		UpdatedAt              func(childComplexity int) int
+		UseHostNetwork         func(childComplexity int) int
+		UserFairShares         func(childComplexity int, filter *UserFairShareFilter, orderBy []*UserFairShareOrderBy, limit *int, offset *int) int
+		UserUsageBuckets       func(childComplexity int, filter *UserUsageBucketFilter, orderBy []*UserUsageBucketOrderBy, limit *int, offset *int) int
+		Users                  func(childComplexity int, filter *UserResourceGroupFilter, limit *int, offset *int) int
 	}
 
 	ResourceGroupAggregate struct {
@@ -24230,6 +24232,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ResourceGroup.EntityLabels(childComplexity, args["filter"].(*EntityLabelFilter), args["orderBy"].([]*EntityLabelOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "ResourceGroup.executionEnvironmentId":
+		if e.ComplexityRoot.ResourceGroup.ExecutionEnvironmentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ResourceGroup.ExecutionEnvironmentID(childComplexity), true
 	case "ResourceGroup.id":
 		if e.ComplexityRoot.ResourceGroup.ID == nil {
 			break
@@ -24277,6 +24285,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ResourceGroup.NetworkDriver(childComplexity), true
+	case "ResourceGroup.nodeLabelValues":
+		if e.ComplexityRoot.ResourceGroup.NodeLabelValues == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ResourceGroup.NodeLabelValues(childComplexity), true
 	case "ResourceGroup.projectFairShares":
 		if e.ComplexityRoot.ResourceGroup.ProjectFairShares == nil {
 			break
@@ -52449,6 +52463,14 @@ type ResourceGroup implements Node {
   """
   allowedSessionTypes: [SessionType!]!
   """
+  UUID of the execution environment (cluster) of the group. ` + "`" + `null` + "`" + ` is none.
+  """
+  executionEnvironmentId: UUID
+  """
+  The node label values of the cluster the group selects, in order.
+  """
+  nodeLabelValues: [String!]!
+  """
   The resources of the group, computed on read.
   """
   resourceInfo: ResourceInfo!
@@ -72141,6 +72163,10 @@ func (ec *executionContext) childFields_ResourceGroup(ctx context.Context, field
 		return ec.fieldContext_ResourceGroup_sessionProfileId(ctx, field)
 	case "allowedSessionTypes":
 		return ec.fieldContext_ResourceGroup_allowedSessionTypes(ctx, field)
+	case "executionEnvironmentId":
+		return ec.fieldContext_ResourceGroup_executionEnvironmentId(ctx, field)
+	case "nodeLabelValues":
+		return ec.fieldContext_ResourceGroup_nodeLabelValues(ctx, field)
 	case "resourceInfo":
 		return ec.fieldContext_ResourceGroup_resourceInfo(ctx, field)
 	case "createdAt":

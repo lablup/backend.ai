@@ -73,6 +73,14 @@ type ResourceGroup implements Node {
   """
   allowedSessionTypes: [SessionType!]!
   """
+  UUID of the execution environment (cluster) of the group. `null` is none.
+  """
+  executionEnvironmentId: UUID
+  """
+  The node label values of the cluster the group selects, in order.
+  """
+  nodeLabelValues: [String!]!
+  """
   The resources of the group, computed on read.
   """
   resourceInfo: ResourceInfo!

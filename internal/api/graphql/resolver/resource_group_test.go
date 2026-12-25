@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi/resourcegroupapitest"
@@ -148,5 +150,24 @@ func TestAggregateGroupsByABoolean(t *testing.T) {
 	if len(in.GroupBy) != 1 || in.GroupBy[0].Field != resourcegroup.GroupIsActive ||
 		len(in.Order) != 1 || in.Order[0].Field != resourcegroup.PartIsActive || in.Order[0].Direction != query.Desc {
 		t.Errorf("input = %+v", in)
+	}
+}
+
+func TestTheClusterAndTheNodeLabelValuesAreAnswered(t *testing.T) {
+	f := resourcegroupapitest.New()
+	cluster := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	for _, c := range []struct {
+		cluster *entity.ExecutionEnvironmentID
+		values  []string
+		want    string
+	}{
+		{&cluster, []string{"b", "a"}, `{"executionEnvironmentId":"` + cluster.UUID().String() + `","nodeLabelValues":["b","a"]}`},
+		{nil, nil, `{"executionEnvironmentId":null,"nodeLabelValues":[]}`},
+	} {
+		f.RG.ExecutionEnvironmentID, f.RG.NodeLabelValues = c.cluster, c.values
+		r := postResourceGroup(t, f, `mutation { adminCreateResourceGroup(input: {name: "gpu"}) { executionEnvironmentId nodeLabelValues } }`)
+		if got := string(r.Data["adminCreateResourceGroup"]); len(r.Errors) != 0 || got != c.want {
+			t.Errorf("errors = %+v, data = %s, want %s", r.Errors, got, c.want)
+		}
 	}
 }

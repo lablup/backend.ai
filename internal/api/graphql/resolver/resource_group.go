@@ -123,6 +123,7 @@ func resourceGroupNode(rg resourcegroup.ResourceGroup, info resourcegroup.Info) 
 		NetworkDriver:       rg.NetworkDriver,
 		SchedulingProfileID: rg.SchedulingProfileID.UUID(),
 		AllowedSessionTypes: make([]gen.SessionType, len(rg.AllowedSessionTypes)),
+		NodeLabelValues:     append([]string{}, rg.NodeLabelValues...),
 		ResourceInfo: &gen.ResourceInfo{
 			Capacity: resourceSlots(info.Capacity), Used: resourceSlots(info.Used),
 			Free: resourceSlots(info.Free), MaxPerNode: resourceSlots(info.MaxPerNode),
@@ -133,6 +134,10 @@ func resourceGroupNode(rg resourcegroup.ResourceGroup, info resourcegroup.Info) 
 	if rg.SessionProfileID != nil {
 		id := rg.SessionProfileID.UUID()
 		out.SessionProfileID = &id
+	}
+	if rg.ExecutionEnvironmentID != nil {
+		id := rg.ExecutionEnvironmentID.UUID()
+		out.ExecutionEnvironmentID = &id
 	}
 	for i, t := range rg.AllowedSessionTypes {
 		out.AllowedSessionTypes[i] = gen.SessionType(strings.ToUpper(string(t)))

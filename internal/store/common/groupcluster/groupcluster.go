@@ -40,6 +40,26 @@ func (w *Writer) Reserve(ctx context.Context, tx pgx.Tx, s Selection, op errcode
 	return nil
 }
 
+// Lock locks the cluster of the selection, unless zero, and then its group until the end of the
+// transaction; Values is not read. It returns the cluster the group has, zero for none, and false
+// for a group that does not exist. A cluster that does not exist is NotFound.
+func (w *Writer) Lock(ctx context.Context, tx pgx.Tx, s Selection, op errcode.Operation) (entity.ExecutionEnvironmentID, bool, error) {
+	var none entity.ExecutionEnvironmentID
+	if s.Cluster != none {
+		if _, err := w.q.LockClusterNodeLabelKey(ctx, tx, s.Cluster); err != nil {
+			return none, false, db.TranslateError(err, entity.ExecutionEnvironmentKind{}.Type(), op)
+		}
+	}
+	held, found, err := db.Optional(w.q.LockGroupCluster(ctx, tx, s.Group))
+	if err != nil {
+		return none, false, translate(err, op)
+	}
+	if !found || held == nil {
+		return none, found, nil
+	}
+	return *held, true, nil
+}
+
 // Set gives the group the cluster of the selection and replaces its values. A group that has
 // another cluster, a value another group selected and a second group of a cluster without node
 // labels are a Conflict. Values are required for a cluster with a node label key and refused for

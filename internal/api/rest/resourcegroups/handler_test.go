@@ -250,3 +250,23 @@ func TestBulkUpdateKeepsTheResourcesOfTheGroupsThatCanBeRead(t *testing.T) {
 		}
 	}
 }
+
+func TestTheClusterAndTheNodeLabelValuesAreAnswered(t *testing.T) {
+	mux, f := newAPI(t)
+	cluster := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	for _, c := range []struct {
+		cluster *entity.ExecutionEnvironmentID
+		values  []string
+		want    string
+	}{
+		{&cluster, []string{"b", "a"}, `["` + cluster.String() + `",["b","a"]]`},
+		{nil, nil, `[null,[]]`},
+	} {
+		f.RG.ExecutionEnvironmentID, f.RG.NodeLabelValues = c.cluster, c.values
+		status, body := do(mux, http.MethodGet, "/"+f.RG.ID.String(), "")
+		got, err := json.Marshal([]any{body["execution_environment_id"], body["node_label_values"]})
+		if status != http.StatusOK || err != nil || string(got) != c.want {
+			t.Errorf("status = %d, %v, cluster and values = %s, want %s", status, err, got, c.want)
+		}
+	}
+}

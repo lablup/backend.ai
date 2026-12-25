@@ -64,7 +64,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | Rule | Check |
 |---|---|
 | `row`, `graph`, `history` and `groupcluster` run in the transaction of the caller and do not open one | review |
-| Only `groupcluster` writes `resource_groups.execution_environment_id` and `resource_group_node_label_values`. A caller that writes the cluster row locks it first, then the group (`Reserve`) | review, tests |
+| Only `groupcluster` writes `resource_groups.execution_environment_id` and `resource_group_node_label_values`. A caller that writes the cluster row locks it first, then the group (`Reserve`, `Lock`) | review, tests |
 | `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object) | tests |
 | A `runtimeobject` report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
 | `wakeup.Notifier` sends after the commit, on its own connection of the primary pool | tests |

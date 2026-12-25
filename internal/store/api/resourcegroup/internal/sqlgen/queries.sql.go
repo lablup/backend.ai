@@ -27,7 +27,9 @@ VALUES (
     $9,
     COALESCE($10::varchar[], ARRAY['interactive', 'batch', 'inference']::varchar[])
 )
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at
 `
 
 type CreateResourceGroupParams struct {
@@ -44,19 +46,21 @@ type CreateResourceGroupParams struct {
 }
 
 type CreateResourceGroupRow struct {
-	ID                  entity.ResourceGroupID
-	Name                string
-	Description         pgtype.Text
-	IsActive            bool
-	IsPublic            bool
-	IsDefault           bool
-	UseHostNetwork      bool
-	NetworkDriver       pgtype.Text
-	SchedulingProfileID entity.SchedulingProfileID
-	SessionProfileID    *entity.SessionProfileID
-	AllowedSessionTypes []string
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
+	ID                     entity.ResourceGroupID
+	Name                   string
+	Description            pgtype.Text
+	IsActive               bool
+	IsPublic               bool
+	IsDefault              bool
+	UseHostNetwork         bool
+	NetworkDriver          pgtype.Text
+	SchedulingProfileID    entity.SchedulingProfileID
+	SessionProfileID       *entity.SessionProfileID
+	AllowedSessionTypes    []string
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	NodeLabelValues        []string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) CreateResourceGroup(ctx context.Context, db DBTX, arg CreateResourceGroupParams) (CreateResourceGroupRow, error) {
@@ -85,6 +89,8 @@ func (q *Queries) CreateResourceGroup(ctx context.Context, db DBTX, arg CreateRe
 		&i.SchedulingProfileID,
 		&i.SessionProfileID,
 		&i.AllowedSessionTypes,
+		&i.ExecutionEnvironmentID,
+		&i.NodeLabelValues,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -362,25 +368,29 @@ func (q *Queries) GetProjectLifecycle(ctx context.Context, db DBTX, id entity.Pr
 }
 
 const getResourceGroup = `-- name: GetResourceGroup :one
-SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at
 FROM resource_groups
 WHERE id = $1
 `
 
 type GetResourceGroupRow struct {
-	ID                  entity.ResourceGroupID
-	Name                string
-	Description         pgtype.Text
-	IsActive            bool
-	IsPublic            bool
-	IsDefault           bool
-	UseHostNetwork      bool
-	NetworkDriver       pgtype.Text
-	SchedulingProfileID entity.SchedulingProfileID
-	SessionProfileID    *entity.SessionProfileID
-	AllowedSessionTypes []string
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
+	ID                     entity.ResourceGroupID
+	Name                   string
+	Description            pgtype.Text
+	IsActive               bool
+	IsPublic               bool
+	IsDefault              bool
+	UseHostNetwork         bool
+	NetworkDriver          pgtype.Text
+	SchedulingProfileID    entity.SchedulingProfileID
+	SessionProfileID       *entity.SessionProfileID
+	AllowedSessionTypes    []string
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	NodeLabelValues        []string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) GetResourceGroup(ctx context.Context, db DBTX, id entity.ResourceGroupID) (GetResourceGroupRow, error) {
@@ -398,10 +408,23 @@ func (q *Queries) GetResourceGroup(ctx context.Context, db DBTX, id entity.Resou
 		&i.SchedulingProfileID,
 		&i.SessionProfileID,
 		&i.AllowedSessionTypes,
+		&i.ExecutionEnvironmentID,
+		&i.NodeLabelValues,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getResourceGroupCluster = `-- name: GetResourceGroupCluster :one
+SELECT execution_environment_id FROM resource_groups WHERE id = $1
+`
+
+func (q *Queries) GetResourceGroupCluster(ctx context.Context, db DBTX, id entity.ResourceGroupID) (*entity.ExecutionEnvironmentID, error) {
+	row := db.QueryRow(ctx, getResourceGroupCluster, id)
+	var execution_environment_id *entity.ExecutionEnvironmentID
+	err := row.Scan(&execution_environment_id)
+	return execution_environment_id, err
 }
 
 const getResourceGroupStorageVolumeRelation = `-- name: GetResourceGroupStorageVolumeRelation :one
@@ -799,6 +822,38 @@ func (q *Queries) ListProjectsOfResourceGroups(ctx context.Context, db DBTX, arg
 	return items, nil
 }
 
+const listResourceGroupLabelValues = `-- name: ListResourceGroupLabelValues :many
+SELECT resource_group_id, value
+FROM resource_group_node_label_values
+WHERE resource_group_id = ANY($1::uuid[])
+ORDER BY resource_group_id, position
+`
+
+type ListResourceGroupLabelValuesRow struct {
+	ResourceGroupID entity.ResourceGroupID
+	Value           string
+}
+
+func (q *Queries) ListResourceGroupLabelValues(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListResourceGroupLabelValuesRow, error) {
+	rows, err := db.Query(ctx, listResourceGroupLabelValues, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListResourceGroupLabelValuesRow{}
+	for rows.Next() {
+		var i ListResourceGroupLabelValuesRow
+		if err := rows.Scan(&i.ResourceGroupID, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listResourceGroupSlots = `-- name: ListResourceGroupSlots :many
 SELECT a.resource_group_id AS resource_group_id,
     t.slot_name AS slot_name,
@@ -1052,26 +1107,30 @@ func (q *Queries) LockProjectLifecycle(ctx context.Context, db DBTX, id entity.P
 }
 
 const lockResourceGroup = `-- name: LockResourceGroup :one
-SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at
 FROM resource_groups
 WHERE id = $1
 FOR UPDATE
 `
 
 type LockResourceGroupRow struct {
-	ID                  entity.ResourceGroupID
-	Name                string
-	Description         pgtype.Text
-	IsActive            bool
-	IsPublic            bool
-	IsDefault           bool
-	UseHostNetwork      bool
-	NetworkDriver       pgtype.Text
-	SchedulingProfileID entity.SchedulingProfileID
-	SessionProfileID    *entity.SessionProfileID
-	AllowedSessionTypes []string
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
+	ID                     entity.ResourceGroupID
+	Name                   string
+	Description            pgtype.Text
+	IsActive               bool
+	IsPublic               bool
+	IsDefault              bool
+	UseHostNetwork         bool
+	NetworkDriver          pgtype.Text
+	SchedulingProfileID    entity.SchedulingProfileID
+	SessionProfileID       *entity.SessionProfileID
+	AllowedSessionTypes    []string
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	NodeLabelValues        []string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) LockResourceGroup(ctx context.Context, db DBTX, id entity.ResourceGroupID) (LockResourceGroupRow, error) {
@@ -1089,6 +1148,8 @@ func (q *Queries) LockResourceGroup(ctx context.Context, db DBTX, id entity.Reso
 		&i.SchedulingProfileID,
 		&i.SessionProfileID,
 		&i.AllowedSessionTypes,
+		&i.ExecutionEnvironmentID,
+		&i.NodeLabelValues,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -1125,6 +1186,17 @@ type ProjectResourceGroupRelationExistsParams struct {
 
 func (q *Queries) ProjectResourceGroupRelationExists(ctx context.Context, db DBTX, arg ProjectResourceGroupRelationExistsParams) (bool, error) {
 	row := db.QueryRow(ctx, projectResourceGroupRelationExists, arg.ProjectID, arg.ResourceGroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const resourceGroupHasAgents = `-- name: ResourceGroupHasAgents :one
+SELECT EXISTS (SELECT 1 FROM agents WHERE resource_group_id = $1)
+`
+
+func (q *Queries) ResourceGroupHasAgents(ctx context.Context, db DBTX, id entity.ResourceGroupID) (bool, error) {
+	row := db.QueryRow(ctx, resourceGroupHasAgents, id)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -1180,7 +1252,9 @@ SET description = CASE
     allowed_session_types = COALESCE($12::varchar[], allowed_session_types),
     updated_at = now()
 WHERE id = $13
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at
 `
 
 type UpdateResourceGroupParams struct {
@@ -1200,19 +1274,21 @@ type UpdateResourceGroupParams struct {
 }
 
 type UpdateResourceGroupRow struct {
-	ID                  entity.ResourceGroupID
-	Name                string
-	Description         pgtype.Text
-	IsActive            bool
-	IsPublic            bool
-	IsDefault           bool
-	UseHostNetwork      bool
-	NetworkDriver       pgtype.Text
-	SchedulingProfileID entity.SchedulingProfileID
-	SessionProfileID    *entity.SessionProfileID
-	AllowedSessionTypes []string
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
+	ID                     entity.ResourceGroupID
+	Name                   string
+	Description            pgtype.Text
+	IsActive               bool
+	IsPublic               bool
+	IsDefault              bool
+	UseHostNetwork         bool
+	NetworkDriver          pgtype.Text
+	SchedulingProfileID    entity.SchedulingProfileID
+	SessionProfileID       *entity.SessionProfileID
+	AllowedSessionTypes    []string
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	NodeLabelValues        []string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) UpdateResourceGroup(ctx context.Context, db DBTX, arg UpdateResourceGroupParams) (UpdateResourceGroupRow, error) {
@@ -1244,6 +1320,8 @@ func (q *Queries) UpdateResourceGroup(ctx context.Context, db DBTX, arg UpdateRe
 		&i.SchedulingProfileID,
 		&i.SessionProfileID,
 		&i.AllowedSessionTypes,
+		&i.ExecutionEnvironmentID,
+		&i.NodeLabelValues,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
