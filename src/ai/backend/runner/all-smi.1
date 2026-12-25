@@ -1,4 +1,4 @@
-.TH ALL-SMI 1 "December 24, 2026" "all-smi 0.31.1" "User Commands"
+.TH ALL-SMI 1 "December 24, 2026" "all-smi 0.31.2" "User Commands"
 .SH NAME
 all-smi \- Command-line utility for monitoring GPU hardware
 .SH SYNOPSIS
@@ -668,6 +668,10 @@ is unset), macOS \fI~/Library/Caches/all-smi/energy-wal.bin\fR, Windows
 \fI%LOCALAPPDATA%\\all-smi\\energy-wal.bin\fR. The record output
 (\fIall-smi record\fR) and the users-tab CSV export share the same
 \fI<cache>/all-smi/\fR root for consistency.
+If the file cannot be opened, API mode keeps counting in memory, logs a
+warning, and tries again every minute and at shutdown. If it cannot be read
+at startup, the counters start from zero until the next restart, and the
+recorded totals stay in the file.
 See
 .B ENERGY ACCOUNTING
 below for the \fBALL_SMI_ENERGY_WAL_PATH\fR / \fBALL_SMI_ENERGY_NO_WAL\fR
