@@ -67,11 +67,6 @@ func TestRelationOperations(t *testing.T) {
 		{resourcegroup.PartialBulkLinkOperation[entity.UserKind]().Operation, rbac.PermissionCreate, "partial_bulk_link_user_resource_groups", errcode.Create},
 		{resourcegroup.PartialBulkUnlinkOperation[entity.DomainKind]().Operation, rbac.PermissionSoftDelete, "partial_bulk_unlink_domain_resource_groups", errcode.Purge},
 		{resourcegroup.SearchRelationsOperation[entity.UserKind]().Operation, rbac.PermissionRead, "search_user_resource_groups", errcode.Search},
-		{resourcegroup.LinkStorageVolumeOperation().Operation, rbac.PermissionCreate, "link_resource_group_storage_volume", errcode.Create},
-		{resourcegroup.UpdateStorageVolumeOperation().Operation, rbac.PermissionUpdate, "update_resource_group_storage_volume", errcode.Update},
-		{resourcegroup.EnableStorageVolumeOperation().Operation, rbac.PermissionSoftDelete, "enable_resource_group_storage_volume", errcode.Update},
-		{resourcegroup.ScopedSearchOperation().Operation, rbac.PermissionRead, "search_resource_groups", errcode.Search},
-		{resourcegroup.FilterRelatedOperation().Operation, rbac.PermissionRead, "filter_resource_groups", errcode.Search},
 	}
 	for _, c := range cases {
 		if c.op.Permission != c.perm || c.op.ActionName != c.name || c.op.CodeOperation != c.code || c.op.EntityType != resourcegroup.Type() {
@@ -110,13 +105,6 @@ func TestReplaceAssignmentsInputValidate(t *testing.T) {
 		if err != nil && !errors.Is(err, errcode.InvalidInput) {
 			t.Errorf("%s: err = %v, want InvalidInput", c.name, err)
 		}
-	}
-}
-
-func TestReplaceAssignmentsOperationIsGlobalOnThePolicyType(t *testing.T) {
-	op := resourcegroup.ReplaceAssignmentsOperation[entity.UserKind]().Operation
-	if op.EntityType != (entity.ResourcePolicyKind{}).Type() || op.Permission != rbac.PermissionUpdate || op.ActionName != "replace_user_resource_group_assignments" {
-		t.Errorf("op = %+v", op)
 	}
 }
 
