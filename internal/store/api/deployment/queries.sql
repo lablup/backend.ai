@@ -204,6 +204,12 @@ SELECT p.runtime_variant_id, p.image_id, p.cluster_mode, p.cluster_size, p.resou
 FROM deployment_revision_presets p
 WHERE p.id = @id;
 
+-- name: ListRevisionPresetImages :many
+-- The images of the revision presets of ids, for the READ a request that names no image needs.
+SELECT p.id, p.image_id
+FROM deployment_revision_presets p
+WHERE p.id = ANY(@ids::uuid[]);
+
 -- name: ListRevisionPresetSlots :many
 SELECT s.resource_slot_type_id, s.quantity::text AS quantity
 FROM deployment_revision_preset_resource_slots s

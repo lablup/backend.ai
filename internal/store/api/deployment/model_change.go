@@ -38,7 +38,11 @@ func (s *Store) AddModelRevision(ctx context.Context, in deployment.AddModelRevi
 	if err := in.Validate(); err != nil {
 		return deployment.ModelRevision{}, err
 	}
-	v, err := pipeline.Write(ctx, s.std.Pipeline, addModelRevisionWrite{s: s, in: in, file: file})
+	images, err := s.presetImages(ctx, errcode.Update, in.Revision)
+	if err != nil {
+		return deployment.ModelRevision{}, err
+	}
+	v, err := pipeline.Write(ctx, s.std.Pipeline, addModelRevisionWrite{s: s, in: in, images: images, file: file})
 	if err != nil {
 		return deployment.ModelRevision{}, err
 	}
@@ -49,9 +53,10 @@ func (s *Store) AddModelRevision(ctx context.Context, in deployment.AddModelRevi
 }
 
 type addModelRevisionWrite struct {
-	s    *Store
-	in   deployment.AddModelRevisionInput
-	file deployment.ModelFile
+	s      *Store
+	in     deployment.AddModelRevisionInput
+	images presetImages
+	file   deployment.ModelFile
 }
 
 func (w addModelRevisionWrite) Requirement() rbac.Requirement {
@@ -59,7 +64,7 @@ func (w addModelRevisionWrite) Requirement() rbac.Requirement {
 }
 
 func (w addModelRevisionWrite) References() []rbac.Requirement {
-	return revisionReferences(errcode.Update, w.in.Revision)
+	return revisionReferences(errcode.Update, w.in.Revision, w.images)
 }
 
 func (w addModelRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelRevision, error) {
@@ -72,7 +77,7 @@ func (w addModelRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.
 	if err != nil {
 		return none, err
 	}
-	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, model: true, file: w.file})
+	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, images: w.images, model: true, file: w.file})
 	if err != nil {
 		return none, err
 	}

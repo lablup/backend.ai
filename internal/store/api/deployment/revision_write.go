@@ -50,11 +50,46 @@ type presetDefaults struct {
 	strategySettings     []byte
 }
 
-// revisionReferences are the READ of the image and of each folder a revision request names.
-func revisionReferences(op errcode.Operation, in deployment.RevisionInput) []rbac.Requirement {
+// presetImages are the images of the revision presets of a request that names no image, read
+// before its transaction: the request needs their READ, and resolveRevision takes no other
+// image from a preset.
+type presetImages map[entity.DeploymentPresetID]entity.ImageID
+
+// presetImages reads the preset images of revisions in one statement. A preset that does not
+// exist has none; resolveRevision refuses the request.
+func (s *Store) presetImages(ctx context.Context, op errcode.Operation, revisions ...deployment.RevisionInput) (presetImages, error) {
+	var ids []uuid.UUID
+	for _, in := range revisions {
+		if in.ImageID == nil && in.PresetID != nil {
+			ids = append(ids, in.PresetID.UUID())
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := s.q.ListRevisionPresetImages(ctx, s.std.Pipeline.Pools.Primary(), ids)
+	if err != nil {
+		return nil, db.TranslateError(err, deployment.Type(), op)
+	}
+	out := make(presetImages, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.ImageID
+	}
+	return out, nil
+}
+
+// revisionReferences are the READ of the image and of each folder a revision request names,
+// or of the image of its preset when it names no image.
+func revisionReferences(op errcode.Operation, in deployment.RevisionInput, images presetImages) []rbac.Requirement {
 	var refs []rbac.Requirement
-	if in.ImageID != nil {
-		refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadImageOperation(op), ID: in.ImageID.Runtime()})
+	image := in.ImageID
+	if image == nil && in.PresetID != nil {
+		if id, ok := images[*in.PresetID]; ok {
+			image = &id
+		}
+	}
+	if image != nil {
+		refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadImageOperation(op), ID: image.Runtime()})
 	}
 	seen := map[entity.VFolderID]bool{}
 	for _, id := range folderIDs(in) {
@@ -78,10 +113,18 @@ func folderIDs(in deployment.RevisionInput) []entity.VFolderID {
 	return out
 }
 
+// revisionRequest is a revision request and the preset images its references were decided on.
+type revisionRequest struct {
+	op     errcode.Operation
+	in     deployment.RevisionInput
+	images presetImages
+}
+
 // resolveRevision fills the values a request leaves out from its preset, then from the
-// defaults, and checks them against the tables the revision refers to.
-func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Operation, in deployment.RevisionInput) (revisionValues, error) {
-	typ := deployment.Type()
+// defaults, and checks them against the tables the revision refers to. A preset image other
+// than the one of images is a conflict.
+func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequest) (revisionValues, error) {
+	typ, op, in := deployment.Type(), req.op, req.in
 	v := revisionValues{mode: deployment.ClusterSingleNode, size: 1, opts: []byte("{}"), environ: []byte("{}"), termination: deployment.DefaultTerminationGracePeriod}
 	invalid := func(msg string) error { return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(msg) }
 	var variant *entity.RuntimeVariantID
@@ -95,6 +138,8 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 			return v, db.TranslateError(err, typ, op)
 		case !found:
 			return v, invalid("the revision preset does not exist")
+		case in.ImageID == nil && req.images[*in.PresetID] != p.ImageID:
+			return v, deployment.Conflict(op, "the image of the revision preset changed: send the request again")
 		}
 		v.preset, v.hasPreset = in.PresetID, true
 		variant, image = &p.RuntimeVariantID, &p.ImageID

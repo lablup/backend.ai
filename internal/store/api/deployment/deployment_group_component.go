@@ -31,7 +31,11 @@ func (s *Store) AddDeploymentGroupComponent(ctx context.Context, in deployment.A
 	if !ok {
 		return none, errcode.NewEntity(deploymentgroup.Kind{}.Type(), errcode.Update, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	g, err := pipeline.Write(ctx, s.std.Pipeline, addComponentWrite{s: s, in: in, user: actor.ID, file: file})
+	images, err := s.presetImages(ctx, errcode.Update, in.Component.Create.Revision)
+	if err != nil {
+		return none, err
+	}
+	g, err := pipeline.Write(ctx, s.std.Pipeline, addComponentWrite{s: s, in: in, images: images, user: actor.ID, file: file})
 	if err != nil {
 		return none, err
 	}
@@ -40,10 +44,11 @@ func (s *Store) AddDeploymentGroupComponent(ctx context.Context, in deployment.A
 }
 
 type addComponentWrite struct {
-	s    *Store
-	in   deployment.AddDeploymentGroupComponentInput
-	user entity.UserID
-	file deployment.ModelFile
+	s      *Store
+	in     deployment.AddDeploymentGroupComponentInput
+	images presetImages
+	user   entity.UserID
+	file   deployment.ModelFile
 }
 
 func (w addComponentWrite) Requirement() rbac.Requirement {
@@ -53,7 +58,7 @@ func (w addComponentWrite) Requirement() rbac.Requirement {
 // References name the project of the request, which the body checks to be the one of the group.
 func (w addComponentWrite) References() []rbac.Requirement {
 	c := w.in.Component
-	return componentReferences(c.Create.ProjectID, []deployment.DeploymentGroupComponentInput{c})
+	return componentReferences(c.Create.ProjectID, []deployment.DeploymentGroupComponentInput{c}, w.images)
 }
 
 func (w addComponentWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.DeploymentGroup, error) {
@@ -97,7 +102,7 @@ func (w addComponentWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Gran
 	if err := s.checkDependencyPorts(ctx, tx, dependencyCheck{group: id, targets: targets}); err != nil {
 		return none, err
 	}
-	settled, err := s.settleComponent(ctx, tx, componentRequest{in: in, user: w.user, file: w.file})
+	settled, err := s.settleComponent(ctx, tx, componentRequest{in: in, user: w.user, images: w.images, file: w.file})
 	if err != nil {
 		return none, err
 	}
@@ -203,7 +208,11 @@ func (s *Store) touchedDeploymentGroup(ctx context.Context, tx pgx.Tx, id deploy
 // DeploymentGroupComponentFileRequest is DeploymentGroupFileRequests for
 // AddDeploymentGroupComponent.
 func (s *Store) DeploymentGroupComponentFileRequest(ctx context.Context, in deployment.AddDeploymentGroupComponentInput) (deployment.ModelFileRequest, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, componentFileRead{add: addComponentWrite{s: s, in: in}})
+	images, err := s.presetImages(ctx, errcode.Update, in.Component.Create.Revision)
+	if err != nil {
+		return deployment.ModelFileRequest{}, err
+	}
+	return pipeline.Read(ctx, s.std.Pipeline, componentFileRead{add: addComponentWrite{s: s, in: in, images: images}})
 }
 
 type componentFileRead struct{ add addComponentWrite }

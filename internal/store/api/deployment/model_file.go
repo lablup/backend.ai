@@ -16,7 +16,11 @@ import (
 // the gate and the references of CreateModel, so nothing of a folder the acting user cannot use is
 // read. It makes no external call and records no audit entry. CreateModel checks everything again.
 func (s *Store) ModelFileRequest(ctx context.Context, in deployment.CreateInput) (deployment.ModelFileRequest, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, modelFileRead{create: createModelWrite{base: createWrite{s: s, in: in}}})
+	images, err := s.presetImages(ctx, errcode.Create, in.Revision)
+	if err != nil {
+		return deployment.ModelFileRequest{}, err
+	}
+	return pipeline.Read(ctx, s.std.Pipeline, modelFileRead{create: createModelWrite{base: createWrite{s: s, in: in, images: images}}})
 }
 
 // modelFileRead is the read of ModelFileRequest.
@@ -36,7 +40,11 @@ func (r modelFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 
 // ModelRevisionFileRequest is ModelFileRequest for AddModelRevision.
 func (s *Store) ModelRevisionFileRequest(ctx context.Context, in deployment.AddModelRevisionInput) (deployment.ModelFileRequest, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, modelRevisionFileRead{add: addModelRevisionWrite{s: s, in: in}})
+	images, err := s.presetImages(ctx, errcode.Update, in.Revision)
+	if err != nil {
+		return deployment.ModelFileRequest{}, err
+	}
+	return pipeline.Read(ctx, s.std.Pipeline, modelRevisionFileRead{add: addModelRevisionWrite{s: s, in: in, images: images}})
 }
 
 // modelRevisionFileRead is the read of ModelRevisionFileRequest.
@@ -58,7 +66,11 @@ func (r modelRevisionFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.G
 // deployment owns reads a file, and so does one of a model deployment that is not migrated,
 // which AddRevision migrates first.
 func (s *Store) RevisionFileRequest(ctx context.Context, in deployment.AddRevisionInput) (deployment.ModelFileRequest, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, revisionFileRead{add: addRevisionWrite{s: s, in: in}})
+	images, err := s.presetImages(ctx, errcode.Update, in.Revision)
+	if err != nil {
+		return deployment.ModelFileRequest{}, err
+	}
+	return pipeline.Read(ctx, s.std.Pipeline, revisionFileRead{add: addRevisionWrite{s: s, in: in, images: images}})
 }
 
 // revisionFileRead is the read of RevisionFileRequest.

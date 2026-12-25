@@ -234,7 +234,7 @@ type AddModelRevisionInput struct {
 	// ResourceSlots The resources of the revision.
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
-	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
 
 	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used.
@@ -572,7 +572,7 @@ type InitialModelRevisionInput struct {
 	// ResourceSlots The resources of the revision.
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
-	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
 
 	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used.

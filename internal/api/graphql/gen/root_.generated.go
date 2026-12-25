@@ -40072,7 +40072,7 @@ Added in 27.01.0. Input for adding a revision to a deployment. The values are me
 """
 input AddDeploymentRevisionInput {
   """
-  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
   """
   revisionPresetId: UUID = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
@@ -40158,7 +40158,7 @@ Added in 27.01.0. The first revision of a deployment, made with it. It is always
 """
 input InitialDeploymentRevisionInput {
   """
-  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
   """
   revisionPresetId: UUID = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
@@ -48340,7 +48340,7 @@ Added in 27.01.0. The first model revision of a model deployment. It is always a
 """
 input InitialModelRevisionInput {
   """
-  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
   """
   revisionPresetId: UUID = null
   """
@@ -48773,7 +48773,7 @@ Added in 27.01.0. A new model revision of a model deployment. The values are fil
 """
 input AddModelRevisionInput {
   """
-  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
   """
   revisionPresetId: UUID = null
   """
