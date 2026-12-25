@@ -11,6 +11,9 @@
 //     CA bundle, node pool label or GPU and Pod setting clears it to the default of the runtime.
 //     The device attribute map is a jsonb object of strings. `network_isolation` is
 //     never cleared by null; a null `gateway_namespace` clears it to the default of the runtime.
+//   - Create, a change of the resource group or the node pool label and Purge write the cluster of
+//     the resource group (store/common/groupcluster) with the old columns. A group that has
+//     another environment is a conflict.
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with executionEnvironmentRows.
 //   - Purge and PartialBulkPurge delete the row in the request (row.Purge, which tears the

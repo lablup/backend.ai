@@ -42,7 +42,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.s.checkCredential(ctx, tx, errcode.Create, w.in.CredentialID); err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
 	}
-	return row.Create(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, global: w.s.global})
+	return row.Create(ctx, w.s.graph, tx, createSpec{q: w.s.q, groups: w.s.groups, in: w.in, global: w.s.global})
 }
 
 func (createWrite) AuditTargets(v executionenvironment.ExecutionEnvironment) []entity.RuntimeID {

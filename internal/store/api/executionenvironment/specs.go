@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/executionenvironment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
@@ -88,9 +89,11 @@ func int4(v *int32) pgtype.Int4 {
 }
 
 // createSpec is the row.EntityCreator of an execution environment: the row and the node
-// created in the global scope.
+// created in the global scope. It also gives the resource group the environment and its node label
+// value (package groupcluster).
 type createSpec struct {
 	q      *sqlgen.Queries
+	groups *groupcluster.Writer
 	in     executionenvironment.CreateInput
 	global entity.RuntimeID
 }
@@ -101,6 +104,10 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (executionenvironment
 	if err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
 	}
+	if err := c.groups.Reserve(ctx, tx, groupcluster.Selection{Group: in.ResourceGroupID}, errcode.Create); err != nil {
+		return executionenvironment.ExecutionEnvironment{}, err
+	}
+	label, labeled := in.Kind.NodeLabel(in.NodePoolLabel)
 	created, err := c.q.CreateExecutionEnvironment(ctx, tx, sqlgen.CreateExecutionEnvironmentParams{
 		Name:            in.Name,
 		Kind:            string(in.Kind),
@@ -123,9 +130,17 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (executionenvironment
 		DisablePodGroups:     in.DisablePodGroups,
 		NetworkIsolation:     in.NetworkIsolation,
 		GatewayNamespace:     text(in.GatewayNamespace),
+		NodeLabelKey:         pgtype.Text{String: label.Key, Valid: labeled},
 	})
 	if err != nil {
 		return executionenvironment.ExecutionEnvironment{}, db.TranslateError(err, executionenvironment.Type(), errcode.Create)
+	}
+	selection := groupcluster.Selection{Group: created.ResourceGroupID, Cluster: created.ID}
+	if labeled {
+		selection.Values = []string{label.Value}
+	}
+	if err := c.groups.Set(ctx, tx, selection, errcode.Create); err != nil {
+		return executionenvironment.ExecutionEnvironment{}, err
 	}
 	return toExecutionEnvironment(created)
 }
@@ -140,11 +155,13 @@ func (c createSpec) CreatedIn(executionenvironment.ExecutionEnvironment) []entit
 
 func (createSpec) Preconditions() []row.Precondition { return nil }
 
-// updateSpec is the row.Updater of the fields a user edits.
+// updateSpec is the row.Updater of the fields a user edits. A change of the resource group or the
+// node pool label rewrites the cluster of the group with it.
 type updateSpec struct {
-	q  *sqlgen.Queries
-	id entity.ExecutionEnvironmentID
-	in executionenvironment.UpdateInput
+	q      *sqlgen.Queries
+	groups *groupcluster.Writer
+	id     entity.ExecutionEnvironmentID
+	in     executionenvironment.UpdateInput
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executionenvironment.ExecutionEnvironment], error) {
@@ -174,6 +191,13 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 	if err := setSettings(&p, in.SettingsUpdate); err != nil {
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
 	}
+	var selection *groupcluster.Selection
+	if in.ResourceGroupID != nil || in.NodePoolLabel.IsSet() || in.NodePoolLabel.IsNull() {
+		var err error
+		if selection, err = u.reserve(ctx, tx, &p); err != nil {
+			return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
+		}
+	}
 	r, found, err := db.Optional(u.q.UpdateExecutionEnvironment(ctx, tx, p))
 	if err != nil {
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, db.TranslateError(err, executionenvironment.Type(), errcode.Update)
@@ -181,11 +205,52 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 	if !found {
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, nil
 	}
+	if selection != nil {
+		if err := u.groups.Remove(ctx, tx, u.id, errcode.Update); err != nil {
+			return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
+		}
+		if err := u.groups.Set(ctx, tx, *selection, errcode.Update); err != nil {
+			return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
+		}
+	}
 	v, err := toExecutionEnvironment(r)
 	if err != nil {
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
 	}
 	return row.Updated[executionenvironment.ExecutionEnvironment]{Value: v, Change: row.Changed}, nil
+}
+
+// reserve locks the environment and then the group it will be in, and returns the selection of the
+// group after the update, nil for an environment that does not exist. It puts the new node label
+// key in p.
+func (u updateSpec) reserve(ctx context.Context, tx pgx.Tx, p *sqlgen.UpdateExecutionEnvironmentParams) (*groupcluster.Selection, error) {
+	current, found, err := db.Optional(u.q.LockExecutionEnvironment(ctx, tx, u.id))
+	if err != nil {
+		return nil, db.TranslateError(err, executionenvironment.Type(), errcode.Update)
+	}
+	if !found {
+		return nil, nil
+	}
+	group := current.ResourceGroupID
+	if u.in.ResourceGroupID != nil {
+		group = *u.in.ResourceGroupID
+	}
+	if err := u.groups.Reserve(ctx, tx, groupcluster.Selection{Group: group, Cluster: u.id}, errcode.Update); err != nil {
+		return nil, err
+	}
+	poolLabel := textPtr(current.NodePoolLabel)
+	if label, set := u.in.NodePoolLabel.Get(); set {
+		poolLabel = &label
+	} else if u.in.NodePoolLabel.IsNull() {
+		poolLabel = nil
+	}
+	label, labeled := executionenvironment.Kind(current.Kind).NodeLabel(poolLabel)
+	p.SetNodeLabelKey, p.NodeLabelKey = true, pgtype.Text{String: label.Key, Valid: labeled}
+	selection := &groupcluster.Selection{Group: group, Cluster: u.id}
+	if labeled {
+		selection.Values = []string{label.Value}
+	}
+	return selection, nil
 }
 
 // setSettings puts the settings of the update in the parameters of the query: a value that is
@@ -242,13 +307,18 @@ func mapPatch(v patch.Value[map[string]string]) (jsonbPatch, error) {
 func (updateSpec) Guards() []row.Guard { return nil }
 
 // purgeSpec is the row.Purger of an execution environment. An environment that agents name is a
-// conflict. The lease row is the worker's: it deletes it once the environment is gone.
+// conflict. The resource group loses the cluster with it. The lease row is the worker's: it deletes
+// it once the environment is gone.
 type purgeSpec struct {
-	q  *sqlgen.Queries
-	id entity.ExecutionEnvironmentID
+	q      *sqlgen.Queries
+	groups *groupcluster.Writer
+	id     entity.ExecutionEnvironmentID
 }
 
 func (p purgeSpec) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
+	if err := p.groups.Remove(ctx, tx, p.id, errcode.Purge); err != nil {
+		return false, err
+	}
 	n, err := p.q.PurgeExecutionEnvironment(ctx, tx, p.id)
 	if err != nil {
 		return false, db.TranslateError(err, executionenvironment.Type(), errcode.Purge)
@@ -260,7 +330,7 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (purgeSpec) Guards() []row.Guard { return nil }
 
-func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse(p)} }
+func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse{q: p.q, id: p.id}} }
 
 // inUse holds while an agent names the environment.
 type inUse struct {
