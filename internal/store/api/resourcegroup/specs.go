@@ -140,7 +140,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resource
 func (updateSpec) Guards() []row.Guard { return nil }
 
 // setCluster writes the cluster and the node label values of the input. A group that does not
-// exist is not changed. A group with an agent keeps the cluster it has.
+// exist is not changed. A group with an agent takes no change of its cluster, the first one included.
 func (u updateSpec) setCluster(ctx context.Context, tx pgx.Tx) error {
 	var none, target entity.ExecutionEnvironmentID
 	omitted := u.in.ExecutionEnvironmentID.IsOmitted()
@@ -168,7 +168,7 @@ func (u updateSpec) setCluster(ctx context.Context, tx pgx.Tx) error {
 		return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
 			WithMsg("the execution environment of the resource group changed, try again")
 	}
-	if held != target && held != none {
+	if held != target {
 		used, err := u.q.ResourceGroupHasAgents(ctx, tx, u.id)
 		if err != nil {
 			return db.TranslateError(err, resourcegroup.Type(), errcode.Update)
@@ -177,8 +177,10 @@ func (u updateSpec) setCluster(ctx context.Context, tx pgx.Tx) error {
 			return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
 				WithMsg("the execution environment of a resource group with agents cannot change")
 		}
-		if err := u.groups.Leave(ctx, tx, groupcluster.Selection{Group: u.id, Cluster: held}, errcode.Update); err != nil {
-			return err
+		if held != none {
+			if err := u.groups.Leave(ctx, tx, groupcluster.Selection{Group: u.id, Cluster: held}, errcode.Update); err != nil {
+				return err
+			}
 		}
 	}
 	switch {

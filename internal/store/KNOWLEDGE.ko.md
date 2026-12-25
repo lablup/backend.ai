@@ -129,7 +129,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 둘은 `store/common/groupcluster` 가 쓴다. 실행 환경과 자원 그룹의 entity store 가 서로 import 하지 않고 함께 쓴다.
 - 실행 환경의 수정은 이전 열의 자원 그룹 관계를 변경하고, purge 는 그 환경의 모든 관계를 삭제한다.
 - worker 와 자원 그룹의 사용 확인은 이 관계를 읽는다. node label key 도 자원 그룹도 없는 환경의 보고는 agent 를 만들지 않는다.
-- 자원 그룹의 수정은 agent 가 없는 경우만 클러스터를 변경한다. node label 값은 agent 가 있어도 변경한다.
+- 자원 그룹의 수정은 agent 가 없는 경우만 클러스터를 처음 정하거나, 변경하거나, 비운다. node label 값은 agent 가 있어도 변경한다.
 - `agents.node_label_value` 는 노드의 그 label 값이다. 값이 없는 agent(`fake`, 실행 환경 없음)는 NULL 이다.
 - SQL 함수 `agent_label_selected` 는 값이 NULL 이거나 agent 의 자원 그룹이 그 환경에서 고른 값이면 참이다.
 - 배정과 자원 그룹의 남은 자원은 `schedulable` 과 함께 이런 agent 만 대상으로 한다. 읽는 store 들이 서로 import 하지 않아 함수로 둔다.

@@ -108,6 +108,12 @@ func TestAGroupWithAgentsKeepsItsCluster(t *testing.T) {
 	e := newEnv(t)
 	cluster, next := e.addCluster(t, "one"), e.addCluster(t, "two")
 	rg := e.create(t, "gpu")
+	first := e.create(t, "first")
+	e.addAgent(t, first, "a0", agentKind{schedulable: true})
+	if _, err := e.store.Update(e.admin, first.ID, clusterInput(cluster, "z")); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("a first cluster with an agent: %v, want a conflict", err)
+	}
+	e.wantCluster(t, first.ID, nil)
 	if _, err := e.store.Update(e.admin, rg.ID, clusterInput(cluster, "a")); err != nil {
 		t.Fatal(err)
 	}

@@ -7,8 +7,9 @@
 //   - Create is a row.Create spec: the row and the permission graph node, created in the
 //     global scope. A create with no scheduling profile takes the default one.
 //   - The cluster and the node label values are written through store/common/groupcluster.
-//     Naming a cluster needs the READ of it (References), and a group with an agent keeps the
-//     cluster it has. A read returns both; the searches read the values of a page in one query.
+//     Naming a cluster needs the READ of it (References), and the cluster of a group with an
+//     agent cannot be set, changed or cleared. A read returns both; the searches read the values
+//     of a page in one query.
 //   - Get, BulkGet and GlobalSearch are one line each that calls internal/store/api/standard
 //     with resourceGroupRows.
 //   - Update is a pipeline.Writer whose References hold the superadmin gate of the profile

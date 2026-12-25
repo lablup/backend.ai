@@ -66,8 +66,8 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.ResourceGroupID) (quer
 // Update changes the fields a user edits: a field left out stays, and a null description or
 // session profile is cleared. A second default resource group is a conflict. The scheduling
 // profile and the session profile need the superadmin besides UPDATE on the group, and a cluster
-// needs the READ of it. A group with an agent keeps the cluster it has (Conflict); its node label
-// values may change.
+// needs the READ of it. The cluster of a group with an agent cannot be set, changed or cleared
+// (Conflict); its node label values may change.
 func (s *Store) Update(ctx context.Context, id entity.ResourceGroupID, in resourcegroup.UpdateInput) (resourcegroup.ResourceGroup, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, updateWrite{s: s, id: id, in: in})
 }
