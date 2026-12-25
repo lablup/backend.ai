@@ -33,4 +33,5 @@ type ExecutionEnvironment struct {
 	DisablePodGroups     bool
 	NetworkIsolation     bool
 	GatewayNamespace     pgtype.Text
+	NodeLabelKey         pgtype.Text
 }
