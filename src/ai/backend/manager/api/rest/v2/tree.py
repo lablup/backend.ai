@@ -51,6 +51,7 @@ def build_v2_routes(
     from .client_ip_masking.registry import register_v2_client_ip_masking_routes
     from .container_registry.handler import V2ContainerRegistryHandler
     from .container_registry.registry import register_v2_container_registry_routes
+    from .deployment.estimate_handler import V2DeploymentMemoryEstimateHandler
     from .deployment.handler import V2DeploymentHandler
     from .deployment.registry import register_v2_deployment_routes
     from .deployment_revision_preset.handler import V2DeploymentRevisionPresetHandler
@@ -169,6 +170,9 @@ def build_v2_routes(
     entity_label_handler = V2EntityLabelHandler(adapter=adapters.entity_label)
     container_registry_handler = V2ContainerRegistryHandler(adapter=adapters.container_registry)
     deployment_handler = V2DeploymentHandler(adapter=adapters.deployment)
+    deployment_memory_estimate_handler = V2DeploymentMemoryEstimateHandler(
+        adapter=adapters.deployment_memory_estimate
+    )
     domain_handler = V2DomainHandler(adapter=adapters.domain)
     entity_type_handler = V2EntityTypeHandler(adapter=adapters.entity)
     fair_share_handler = V2FairShareHandler(adapter=adapters.fair_share)
@@ -263,7 +267,11 @@ def build_v2_routes(
     v2_reg.add_subregistry(
         register_v2_container_registry_routes(container_registry_handler, route_deps)
     )
-    v2_reg.add_subregistry(register_v2_deployment_routes(deployment_handler, route_deps))
+    v2_reg.add_subregistry(
+        register_v2_deployment_routes(
+            deployment_handler, route_deps, deployment_memory_estimate_handler
+        )
+    )
     v2_reg.add_subregistry(
         register_v2_deployment_revision_preset_routes(
             deployment_revision_preset_handler, route_deps

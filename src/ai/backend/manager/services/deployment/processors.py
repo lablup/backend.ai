@@ -128,6 +128,10 @@ from ai.backend.manager.services.deployment.actions.destroy_deployment import (
     DestroyDeploymentAction,
     DestroyDeploymentActionResult,
 )
+from ai.backend.manager.services.deployment.actions.estimate_memory import (
+    EstimateDeploymentMemoryAction,
+    EstimateDeploymentMemoryActionResult,
+)
 from ai.backend.manager.services.deployment.actions.get_deployment_by_id import (
     GetDeploymentByIdAction,
     GetDeploymentByIdActionResult,
@@ -238,6 +242,9 @@ class DeploymentProcessors:
 
     # Deployment CRUD
     create_deployment: ScopeActionProcessor[CreateDeploymentAction, CreateDeploymentActionResult]
+    estimate_memory: ScopeActionProcessor[
+        EstimateDeploymentMemoryAction, EstimateDeploymentMemoryActionResult
+    ]
     create_legacy_deployment: ScopeActionProcessor[
         CreateLegacyDeploymentAction, CreateLegacyDeploymentActionResult
     ]
@@ -463,6 +470,7 @@ class DeploymentProcessors:
         )
         # Deployment CRUD
         self.create_deployment = group.scope(CreateDeploymentAction, service.create_deployment)
+        self.estimate_memory = group.scope(EstimateDeploymentMemoryAction, service.estimate_memory)
         self.create_legacy_deployment = group.scope(
             CreateLegacyDeploymentAction, service.create_legacy_deployment
         )

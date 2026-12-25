@@ -7294,6 +7294,22 @@ type DeleteVFSStoragePayload
   id: UUID!
 }
 
+"""
+Added in 26.10.0. Memory a replica gets per GPU. A null value could not be computed.
+"""
+type DeploymentAssignedMemory
+  @join__type(graph: STRAWBERRY)
+{
+  """Smallest GPU memory a replica gets, across the candidate agents."""
+  perGpuMinBytes: BinarySizeInfo
+
+  """Largest GPU memory a replica gets, across the candidate agents."""
+  perGpuMaxBytes: BinarySizeInfo
+
+  """Smallest assigned memory per GPU multiplied by the utilization."""
+  usablePerGpuBytes: BinarySizeInfo
+}
+
 """Added in 25.19.0. """
 input DeploymentFilter
   @join__type(graph: STRAWBERRY)
@@ -7343,6 +7359,21 @@ input DeploymentFilter
   AND: [DeploymentFilter!] = null
   OR: [DeploymentFilter!] = null
   NOT: [DeploymentFilter!] = null
+}
+
+"""Added in 26.10.0. Requested GPUs and the GPUs the engine uses."""
+type DeploymentGpuCount
+  @join__type(graph: STRAWBERRY)
+{
+  """
+  GPUs the resource request names. Null for a fractional (shares) request.
+  """
+  requested: Int
+
+  """
+  GPUs the engine uses: tensor parallel x pipeline parallel x data parallel.
+  """
+  engine: Int!
 }
 
 """Added in 26.4.4. Deployment handler-options policy response."""
@@ -7457,6 +7488,113 @@ enum DeploymentHistoryOrderField
   UPDATED_AT @join__enumValue(graph: STRAWBERRY)
 }
 
+"""
+Added in 26.10.0. The engine settings the deployment memory estimate read.
+"""
+type DeploymentMemoryEngineSettings
+  @join__type(graph: STRAWBERRY)
+{
+  """Model path the engine loads."""
+  modelPath: String
+
+  """Share of the GPU memory the engine uses (0 to 1)."""
+  gpuMemoryUtilization: Float!
+
+  """Tensor parallel size."""
+  tensorParallel: Int!
+
+  """Pipeline parallel size."""
+  pipelineParallel: Int!
+
+  """Data parallel size."""
+  dataParallel: Int!
+
+  """Maximum sequence length, if set."""
+  maxLength: Int
+
+  """Data type of the weights."""
+  dtype: String!
+
+  """Data type of the KV cache."""
+  kvCacheDtype: String!
+
+  """Quantization method, if set."""
+  quantization: String
+}
+
+"""
+Added in 26.10.0. The memory a deployment revision needs, what a replica gets and the verdict, computed before the deployment is created.
+"""
+type DeploymentMemoryEstimate
+  @join__type(graph: STRAWBERRY)
+{
+  """The engine settings the estimate read."""
+  engineSettings: DeploymentMemoryEngineSettings!
+
+  """Memory the model needs."""
+  required: DeploymentRequiredMemory!
+
+  """Requested GPUs and GPUs the engine uses."""
+  gpuCount: DeploymentGpuCount!
+
+  """Memory a replica gets per GPU."""
+  assigned: DeploymentAssignedMemory!
+
+  """Whether the assigned memory fits the model."""
+  verdict: DeploymentMemoryVerdict!
+
+  """Reasons of the verdict, as codes."""
+  reasons: [DeploymentMemoryEstimateReason!]!
+}
+
+"""Added in 26.10.0. A reason of the verdict, as a code with values."""
+type DeploymentMemoryEstimateReason
+  @join__type(graph: STRAWBERRY)
+{
+  """Reason code. The client picks the text by code."""
+  code: DeploymentMemoryEstimateReasonCode!
+
+  """Values the reason carries."""
+  values: [DeploymentMemoryEstimateReasonValue!]!
+}
+
+"""
+Added in 26.10.0. Why a deployment memory verdict is what it is. Pick the text by code.
+"""
+enum DeploymentMemoryEstimateReasonCode
+  @join__type(graph: STRAWBERRY)
+{
+  REQUIRED_MEMORY_NOT_COMPUTED @join__enumValue(graph: STRAWBERRY)
+  ASSIGNED_MEMORY_NOT_COMPUTED @join__enumValue(graph: STRAWBERRY)
+  REQUIRED_MEMORY_MISSING @join__enumValue(graph: STRAWBERRY)
+  ASSIGNED_MEMORY_MISSING @join__enumValue(graph: STRAWBERRY)
+  TOO_FEW_GPUS @join__enumValue(graph: STRAWBERRY)
+  UNUSED_GPUS @join__enumValue(graph: STRAWBERRY)
+}
+
+"""Added in 26.10.0. A value a reason carries."""
+type DeploymentMemoryEstimateReasonValue
+  @join__type(graph: STRAWBERRY)
+{
+  """Name of the value."""
+  key: String!
+
+  """The value."""
+  value: String!
+}
+
+"""
+Added in 26.10.0. Whether the memory a replica gets fits the model: sufficient, tight (the engine can fail on its runtime memory), insufficient, or unknown (a value could not be computed).
+"""
+enum DeploymentMemoryVerdict
+  @join__type(graph: STRAWBERRY)
+{
+  SUFFICIENT @join__enumValue(graph: STRAWBERRY)
+  TIGHT @join__enumValue(graph: STRAWBERRY)
+  INSUFFICIENT @join__enumValue(graph: STRAWBERRY)
+  UNKNOWN @join__enumValue(graph: STRAWBERRY)
+}
+
 """Added in 26.4.4. Deployment options payload response."""
 type DeploymentOptionsInfo
   @join__type(graph: STRAWBERRY)
@@ -7519,6 +7657,25 @@ type DeploymentPolicy implements Node
   strategySpec: DeploymentStrategySpec!
   createdAt: DateTime!
   updatedAt: DateTime!
+}
+
+"""
+Added in 26.10.0. Memory the model needs. A null value could not be computed.
+"""
+type DeploymentRequiredMemory
+  @join__type(graph: STRAWBERRY)
+{
+  """Memory for the weights."""
+  weightsBytes: BinarySizeInfo
+
+  """Memory for the KV cache."""
+  kvCacheBytes: BinarySizeInfo
+
+  """Total memory the model needs."""
+  totalBytes: BinarySizeInfo
+
+  """Memory the model needs on each GPU."""
+  perGpuBytes: BinarySizeInfo
 }
 
 """
@@ -9545,6 +9702,27 @@ input EnvironmentVariablesInput
 {
   """List of environment variable entries."""
   entries: [EnvironmentVariableEntryInput!]!
+}
+
+"""
+Added in 26.10.0. Input of the deployment memory estimate: the deployment information and the revision, the same input as deployment creation.
+"""
+input EstimateDeploymentMemoryInput
+  @join__type(graph: STRAWBERRY)
+{
+  """Project ID the deployment is created in."""
+  projectId: ID!
+
+  """Resource group the replicas run in."""
+  resourceGroupName: String!
+
+  """
+  UUIDs of the agents the route sessions are placed on. Each must belong to the resource group.
+  """
+  designatedAgentIds: [UUID!] = null
+
+  """The revision to estimate, the same input as deployment creation."""
+  revision: CreateRevisionInput!
 }
 
 """Added in 26.9.0. Why one pair could not be excluded from idle checks."""
@@ -22327,6 +22505,11 @@ type Query
     limit: Int = null
     offset: Int = null
   ): ModelDeploymentConnection @join__field(graph: STRAWBERRY)
+
+  """
+  Added in 26.10.0. Estimate the memory a model deployment needs, what a replica gets and the verdict, before the deployment is created. The permission checks are those of deployment creation.
+  """
+  estimateModelDeploymentMemory(input: EstimateDeploymentMemoryInput!): DeploymentMemoryEstimate! @join__field(graph: STRAWBERRY)
 
   """
   Added in 26.3.0. Returns a single resource slot type by slot_name, or null.

@@ -215,6 +215,62 @@ def create(
     asyncio.run(_run())
 
 
+@deployment.command(name="estimate-memory")
+@click.option("--project-id", required=True, type=str, help="Project (group) UUID.")
+@click.option("--resource-group", required=True, type=str, help="Resource group name.")
+@click.option(
+    "--designated-agent",
+    "designated_agents",
+    multiple=True,
+    type=click.UUID,
+    help="UUID of an agent of the resource group to place route sessions on. Repeatable.",
+)
+@click.option(
+    "--revision",
+    required=True,
+    type=str,
+    help="Revision as JSON string or @file path, the same input as the initial revision of create.",
+)
+def estimate_memory(
+    project_id: str,
+    resource_group: str,
+    designated_agents: tuple[UUID, ...],
+    revision: str,
+) -> None:
+    """Estimate the memory a deployment needs, before it is created."""
+
+    from pathlib import Path
+
+    from ai.backend.common.data.entity.resource_group import ResourceGroupName
+    from ai.backend.common.dto.manager.v2.deployment.request import CreateRevisionInput
+    from ai.backend.common.dto.manager.v2.deployment_memory_estimate.request import (
+        EstimateDeploymentMemoryInput,
+    )
+
+    if revision.startswith("@"):
+        with Path(revision[1:]).open() as f:
+            rev_data = json.load(f)
+    else:
+        rev_data = json.loads(revision)
+
+    body = EstimateDeploymentMemoryInput(
+        project_id=UUID(project_id),
+        resource_group_name=ResourceGroupName(resource_group),
+        designated_agent_ids=list(designated_agents) or None,
+        revision=CreateRevisionInput.model_validate(rev_data),
+    )
+
+    async def _run() -> None:
+        registry = await create_v2_registry(load_v2_config())
+        try:
+            result = await registry.deployment.estimate_memory(body)
+            print_result(result)
+        finally:
+            await registry.close()
+
+    asyncio.run(_run())
+
+
 @deployment.command()
 @click.argument("deployment_id", type=str)
 @click.option("--name", default=None, type=str, help="Updated deployment name.")
