@@ -807,7 +807,16 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
     a.execution_environment_id, COALESCE(e.node_label_key, '')::text AS node_label_key,
     ARRAY(SELECT v.value FROM resource_group_node_label_values v
         WHERE v.resource_group_id = s.resource_group_id AND v.execution_environment_id = a.execution_environment_id
-        ORDER BY v.position)::text[] AS node_label_values
+        ORDER BY v.position)::text[] AS node_label_values,
+    -- The agents of other resource groups whose node has a value this one selects: their label
+    -- changed and they have not moved.
+    COALESCE(e.name, '')::text AS environment_name,
+    ARRAY(SELECT o.name FROM agents o
+        JOIN resource_group_node_label_values v
+            ON v.execution_environment_id = o.execution_environment_id AND v.value = o.node_label_value
+        WHERE o.execution_environment_id = a.execution_environment_id AND v.resource_group_id = s.resource_group_id
+            AND o.resource_group_id IS DISTINCT FROM s.resource_group_id
+        ORDER BY o.name)::text[] AS other_group_agents
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
 LEFT JOIN agents a ON a.id = k.agent_id

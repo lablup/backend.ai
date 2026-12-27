@@ -36,6 +36,7 @@ func TestOperations(t *testing.T) {
 		{agent.PurgeImagesOperation().Operation, own, rbac.PermissionUpdate, "purge_agent_images", errcode.Update},
 		{agent.SearchSessionsOperation().Operation, session, rbac.PermissionRead, "search_sessions_of_agent", errcode.Search},
 		{agent.RelatedSessionsOperation().Operation, session, rbac.PermissionRead, "filter_agents_by_sessions", errcode.Search},
+		{agent.ListDeviceSessionsOperation().Operation, own, rbac.PermissionRead, "list_agent_device_sessions", errcode.Search},
 		{agent.ResourceSearchOperation().Operation, own, rbac.PermissionRead, "search_agent_resources", errcode.Search},
 		{agent.ResourceScopedSearchOperation().Operation, own, rbac.PermissionRead, "scoped_search_agent_resources", errcode.Search},
 		{agent.ResourceScopedGroupOperation().Operation, own, rbac.PermissionRead, "scoped_aggregate_agent_resources", errcode.Search},
