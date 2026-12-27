@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -20,9 +21,22 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// A session starts from a recipe over both APIs with the first suggestion, what the request
-// writes wins over the recipe, and what the caller cannot use is refused without its id.
-func TestServerStartsASessionFromARecipe(t *testing.T) {
+// recipeStartEnv is a server with a project whose user may create sessions from its recipes,
+// a resource group with two H100 and helpers that post to it.
+type recipeStartEnv struct {
+	pool                  *pgxpool.Pool
+	w                     *sessionstoretest.World
+	model, folder, hidden uuid.UUID
+	text                  func(any) string
+	post                  func(token, path string, body map[string]any) reply
+	made                  func(name, kind string, common map[string]any, inputs []any, configurations ...any) string
+	configuration         func(name string, condition, settings map[string]any) map[string]any
+	slot                  func(name, quantity string) map[string]any
+	configurationID       func(recipeID, name string) string
+}
+
+func newRecipeStartEnv(t *testing.T) recipeStartEnv {
+	t.Helper()
 	pool := dbtest.New(t)
 	w := sessionstoretest.New(t, pool)
 	user := entity.NewID[entity.UserKind](w.User)
@@ -63,7 +77,6 @@ func TestServerStartsASessionFromARecipe(t *testing.T) {
 	configuration := func(name string, condition, settings map[string]any) map[string]any {
 		return map[string]any{"name": name, "settings": settings, "device_condition": condition}
 	}
-	cpu := map[string]any{"type": "cpu"}
 	slot := func(name, quantity string) map[string]any {
 		return map[string]any{"slotName": name, "quantity": quantity}
 	}
@@ -75,17 +88,29 @@ func TestServerStartsASessionFromARecipe(t *testing.T) {
 		wantStatus(t, name, r, http.StatusCreated)
 		return r.body["id"].(string)
 	}
-	common := map[string]any{"imageId": w.Image, "resources": []any{slot("cpu", "1")}}
-	inputs := []any{map[string]any{"name": "mode", "type": "text", "default": "fast", "target": map[string]any{"environ": "MODE"}}}
-	plain := made("plain", "session", common, inputs,
-		configuration("first", cpu, map[string]any{"tag": "a"}), configuration("second", cpu, map[string]any{"tag": "b"}))
-
 	configurationID := func(recipeID, name string) string {
 		var id uuid.UUID
 		w.Scan(t, &id, `SELECT c.id FROM recipe_configurations c JOIN recipes r ON r.current_revision_id = c.revision_id
 			WHERE r.id = @id AND c.name = @name`, pgx.NamedArgs{"id": recipeID, "name": name})
 		return id.String()
 	}
+	return recipeStartEnv{
+		pool: pool, w: w, model: model, folder: folder, hidden: hidden, text: text, post: post, made: made,
+		configuration: configuration, slot: slot, configurationID: configurationID,
+	}
+}
+
+// A session starts from a recipe over both APIs with the first suggestion, what the request
+// writes wins over the recipe, and what the caller cannot use is refused without its id.
+func TestServerStartsASessionFromARecipe(t *testing.T) {
+	e := newRecipeStartEnv(t)
+	pool, w, post, made, configuration, slot, configurationID := e.pool, e.w, e.post, e.made, e.configuration, e.slot, e.configurationID
+	model, folder, hidden, text := e.model, e.folder, e.hidden, e.text
+	common := map[string]any{"imageId": w.Image, "resources": []any{slot("cpu", "1")}}
+	cpu := map[string]any{"type": "cpu"}
+	inputs := []any{map[string]any{"name": "mode", "type": "text", "default": "fast", "target": map[string]any{"environ": "MODE"}}}
+	plain := made("plain", "session", common, inputs,
+		configuration("first", cpu, map[string]any{"tag": "a"}), configuration("second", cpu, map[string]any{"tag": "b"}))
 	var revision uuid.UUID
 	w.Scan(t, &revision, `SELECT current_revision_id FROM recipes WHERE id = @id`, pgx.NamedArgs{"id": plain})
 
