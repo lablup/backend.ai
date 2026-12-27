@@ -8,16 +8,19 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
@@ -157,6 +160,41 @@ func TestListSessionsLeavesOutTheSessionsTheUserMayNotRead(t *testing.T) {
 	noDeployment := e.userWithRole(t, stranger, roleGrant{ScopeType: projectType, ScopeID: other, On: entity.SessionKind{}.Type(), Perm: rbac.PermissionRead})
 	_, err = e.store.ListSessions(noDeployment, id, session.SearchInput{})
 	wantKind(t, err, errcode.Forbidden)
+}
+
+// The list holds the sessions of the deployment that Gate.Bulk allows the user, over every page.
+func TestDeploymentSessionsAreThoseTheBulkDecisionAllows(t *testing.T) {
+	e := newEnv(t)
+	listed := e.insert(t, fixture{name: "listed"})
+	other := e.insert(t, fixture{name: "other"})
+	e.provisionIn(t, listed.Runtime())
+	e.provisionIn(t, other.Runtime())
+	newSession := func(dep entity.DeploymentID, project entity.ProjectID) entity.SessionID {
+		return e.sessionOfUser(t, sessionSeed{dep: dep, project: project.UUID()}, project.Runtime())
+	}
+	sessionstoretest.ListContrast{
+		Op:      deployment.ListSessionsOperation(),
+		Parents: []entity.RuntimeID{listed.Runtime()},
+		NewSession: func(_ int, project entity.ProjectID) entity.SessionID {
+			return newSession(listed, project)
+		},
+		NewOtherSession: func(project entity.ProjectID) { newSession(other, project) },
+		List: func(pool *pgxpool.Pool) sessionstoretest.PageList {
+			store := newStoreOn(t, pool)
+			return func(ctx context.Context, page query.Page) ([]sessionstoretest.ListedPage, error) {
+				res, err := store.ListSessions(ctx, listed, session.SearchInput{Page: page})
+				return []sessionstoretest.ListedPage{listedPage(res)}, err
+			}
+		},
+	}.Run(sessionstoretest.NewFixture(t, e.pool))
+}
+
+func listedPage(res query.Result[session.Session]) sessionstoretest.ListedPage {
+	out := sessionstoretest.ListedPage{Total: res.Total}
+	for _, s := range res.Items {
+		out.IDs = append(out.IDs, s.ID)
+	}
+	return out
 }
 
 func TestListSessionsOrdersAreServedByAnIndex(t *testing.T) {

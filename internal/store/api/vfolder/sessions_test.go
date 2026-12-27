@@ -1,18 +1,22 @@
 package vfolderstore_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
@@ -105,4 +109,34 @@ func TestListSessionsFollowsTheReadOfTheVFolderAndOfEachSession(t *testing.T) {
 	if err != nil || len(res.Items) != 1 || res.Items[0].ID != visible || res.Total != 1 {
 		t.Fatalf("ListSessions of the one readable session = %+v, %v", res, err)
 	}
+}
+
+// The list holds the sessions of the vfolder that Gate.Bulk allows the user, over every page.
+func TestVFolderSessionsAreThoseTheBulkDecisionAllows(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	_, vol := w.addGroup(t)
+	listed := w.readyVFolder(t, w.project, vol)
+	other := w.readyVFolder(t, w.project, vol)
+	w.provision(t, listed.Runtime(), w.project.Runtime())
+	w.provision(t, other.Runtime(), w.project.Runtime())
+	sessionstoretest.ListContrast{
+		Op:      vfolder.ListSessionsOperation(),
+		Parents: []entity.RuntimeID{listed.Runtime()},
+		NewSession: func(_ int, project entity.ProjectID) entity.SessionID {
+			return w.mountedSession(t, listed, project)
+		},
+		NewOtherSession: func(project entity.ProjectID) { w.mountedSession(t, other, project) },
+		List: func(pool *pgxpool.Pool) sessionstoretest.PageList {
+			store := newStore(t, pool)
+			return func(ctx context.Context, page query.Page) ([]sessionstoretest.ListedPage, error) {
+				res, err := store.ListSessions(ctx, listed, session.SearchInput{Page: page})
+				out := sessionstoretest.ListedPage{Total: res.Total}
+				for _, s := range res.Items {
+					out.IDs = append(out.IDs, s.ID)
+				}
+				return []sessionstoretest.ListedPage{out}, err
+			}
+		},
+	}.Run(sessionstoretest.NewFixture(t, pool))
 }

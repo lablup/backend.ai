@@ -102,24 +102,8 @@ func (e *env) provision(t *testing.T, id entity.RuntimeID) {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	ctx := t.Context()
-	singletons, err := rbacstore.LoadSingletons(ctx, pool)
-	if err != nil {
-		t.Fatal(err)
-	}
 	wake := &counter{}
-	store, err := deploymentstore.New(deploymentstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     noAudit{},
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake,
-		Graph:     graph.New(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := buildStore(t, pool, wake)
 	e := &env{store: store, pool: pool, wake: wake}
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	e.domain = domain.UUID()
@@ -133,6 +117,33 @@ func newEnv(t *testing.T) *env {
 	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](e.user), Role: rbac.Superadmin}
 	e.admin = requestctx.WithActor(r, requestctx.UserActor(u, u))
 	return e
+}
+
+// newStoreOn is a store over the pool, for a test that does not read the wakeups.
+func newStoreOn(t *testing.T, pool *pgxpool.Pool) *deploymentstore.Store {
+	t.Helper()
+	return buildStore(t, pool, &counter{})
+}
+
+func buildStore(t *testing.T, pool *pgxpool.Pool, wake *counter) *deploymentstore.Store {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := deploymentstore.New(deploymentstore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit:     noAudit{},
+		History:   history.New(),
+		Positions: writepos.New(),
+		Wakeup:    wake,
+		Graph:     graph.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
 }
 
 // fixture is the columns of a deployment a test sets; the rest take the defaults.
