@@ -208,3 +208,59 @@ func TestAnEmptyListWrittenInTheQueryIsNotLeftOut(t *testing.T) {
 		}
 	}
 }
+
+// A variable the request gives is the value given, whatever default the variable declares.
+func TestAGivenVariableIsNotReplacedByItsDefault(t *testing.T) {
+	create := func(variables, common, settings, def, sent string) string {
+		ops := &createdRecipe{}
+		root := &resolver.Resolver{}
+		root.UseRecipes(ops)
+		h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), nil)
+		q := `mutation ` + variables + `{ createRecipe(input: {name: "r", kind: SESSION, scope: {public: true}, commonSettings: ` + common + `,
+			inputs: [{name: "a", type: NUMBER, default: ` + def + `, target: {environ: "A"}}],
+			configurations: [{name: "cpu", settings: ` + settings + `, deviceCondition: {type: CPU}}]}) { name } }`
+		body, err := json.Marshal(map[string]any{"query": q, "variables": json.RawMessage(sent)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/gql", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		var out response
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("body %q: %v", rec.Body, err)
+		}
+		got := ""
+		for _, e := range out.Errors {
+			got += e.Message + "; "
+		}
+		if len(ops.in.Inputs) == 1 && len(ops.in.Configurations) == 1 {
+			got += "default " + string(ops.in.Inputs[0].Default)
+			if s := ops.in.Configurations[0].Settings; s != nil {
+				raw, err := recipe.Marshal(s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got += " settings " + string(raw)
+			}
+		}
+		return got
+	}
+	for name, c := range map[string]struct{ declared, settings, def, sent string }{
+		"a number with an exponent": {`$v: JSON = 0.0000001`, `{}`, `$v`, `{"v":1e-7}`},
+		"null in a JSON":            {`$v: JSON = []`, `{preopenPorts: $v}`, `1`, `{"v":null}`},
+		"null in an object":         {`$v: JSON = {preopenPorts: []}`, `$v`, `1`, `{"v":{"preopenPorts":null}}`},
+	} {
+		declared, _, _ := strings.Cut(c.declared, " = ")
+		got := create(`(`+c.declared+`) `, `{}`, c.settings, c.def, c.sent)
+		want := create(`(`+declared+`) `, `{}`, c.settings, c.def, c.sent)
+		if got != want {
+			t.Errorf("%s: with a default %q, without %q", name, got, want)
+		}
+	}
+	// A nullable variable with a default fills the required settings; a null given in it does not.
+	if got := create(`($v: JSON = {}) `, `$v`, `{}`, `1`, `{"v":null}`); got != "common: the settings are a JSON object; " {
+		t.Errorf("null common settings: %q", got)
+	}
+}

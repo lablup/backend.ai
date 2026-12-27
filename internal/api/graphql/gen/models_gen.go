@@ -4622,11 +4622,11 @@ type CreateRecipeInput struct {
 	Scope *RecipeScopeInput `json:"scope"`
 	// Settings every configuration starts from: fields of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named.
 	CommonSettings any `json:"commonSettings"`
-	// The values that differ from user to user.
+	// The values that differ from user to user, at most 100.
 	Inputs []*RecipeInputItemInput `json:"inputs,omitempty" validate:"omitnil,max=100,dive"`
 	// The run configurations, 1 to 20. Their order here is their order in the recipe.
 	Configurations []*RecipeConfigurationInput `json:"configurations" validate:"min=1,max=20,dive"`
-	// The device models the recipe does not run on.
+	// The device models the recipe does not run on, at most 100.
 	UnsupportedDevices []*UnsupportedRecipeDeviceInput `json:"unsupportedDevices,omitempty" validate:"omitnil,max=100,dive"`
 }
 
@@ -12278,7 +12278,7 @@ type RecipeDeviceCondition struct {
 type RecipeDeviceConditionInput struct {
 	// Kind of the condition.
 	Type RecipeDeviceConditionType `json:"type"`
-	// UUIDs of the device models of a `NAMED` condition.
+	// UUIDs of the device models of a `NAMED` condition: 1 to 100, each once.
 	DeviceModelIds []uuid.UUID `json:"deviceModelIds,omitempty" validate:"omitnil,min=1,max=100,unique"`
 	// Least memory of a device of a `GENERIC` condition.
 	MinMemory *BinarySizeInput `json:"minMemory,omitempty"`
@@ -12333,7 +12333,7 @@ type RecipeInputItemInput struct {
 	Type RecipeInputType `json:"type"`
 	// Whether a value must be given.
 	Required bool `json:"required"`
-	// Choices of a `SELECT` input, at most 100. Not set for another type.
+	// Choices of a `SELECT` input, 1 to 100. Not set for another type.
 	Options []string `json:"options,omitempty" validate:"omitnil,max=100"`
 	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input.
 	Default any `json:"default,omitempty"`
@@ -17315,7 +17315,7 @@ type UnschedulableReasonHint struct {
 type UnsupportedRecipeDeviceInput struct {
 	// UUID of the device model. No configuration names it.
 	DeviceModelID uuid.UUID `json:"deviceModelId" validate:"required"`
-	// Why the device is not supported.
+	// Why the device is not supported. At least 1 character.
 	Reason string `json:"reason" validate:"min=1"`
 }
 

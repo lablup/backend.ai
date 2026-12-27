@@ -7711,7 +7711,7 @@ input CreateRecipeInput {
   """
   commonSettings: JSON!
   """
-  The values that differ from user to user.
+  The values that differ from user to user, at most 100.
   """
   inputs: [RecipeInputItemInput!] = null
   """
@@ -7719,7 +7719,7 @@ input CreateRecipeInput {
   """
   configurations: [RecipeConfigurationInput!]!
   """
-  The device models the recipe does not run on.
+  The device models the recipe does not run on, at most 100.
   """
   unsupportedDevices: [UnsupportedRecipeDeviceInput!] = null
 }
@@ -20977,7 +20977,7 @@ input RecipeDeviceConditionInput {
   """
   type: RecipeDeviceConditionType!
   """
-  UUIDs of the device models of a `NAMED` condition.
+  UUIDs of the device models of a `NAMED` condition: 1 to 100, each once.
   """
   deviceModelIds: [UUID!] = null
   """
@@ -21089,7 +21089,7 @@ input RecipeInputItemInput {
   """
   required: Boolean! = false
   """
-  Choices of a `SELECT` input, at most 100. Not set for another type.
+  Choices of a `SELECT` input, 1 to 100. Not set for another type.
   """
   options: [String!] = null
   """
@@ -29428,7 +29428,7 @@ input UnsupportedRecipeDeviceInput {
   """
   deviceModelId: UUID!
   """
-  Why the device is not supported.
+  Why the device is not supported. At least 1 character.
   """
   reason: String!
 }

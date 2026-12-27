@@ -53304,7 +53304,7 @@ input RecipeInputItemInput {
   """
   required: Boolean! = false
   """
-  Choices of a ` + "`" + `SELECT` + "`" + ` input, at most 100. Not set for another type.
+  Choices of a ` + "`" + `SELECT` + "`" + ` input, 1 to 100. Not set for another type.
   """
   options: [String!] = null @goTag(key: "validate", value: "omitnil,max=100")
   """
@@ -53330,7 +53330,7 @@ input RecipeDeviceConditionInput {
   """
   type: RecipeDeviceConditionType!
   """
-  UUIDs of the device models of a ` + "`" + `NAMED` + "`" + ` condition.
+  UUIDs of the device models of a ` + "`" + `NAMED` + "`" + ` condition: 1 to 100, each once.
   """
   deviceModelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1,max=100,unique")
   """
@@ -53366,7 +53366,7 @@ input UnsupportedRecipeDeviceInput {
   """
   deviceModelId: UUID! @goTag(key: "validate", value: "required")
   """
-  Why the device is not supported.
+  Why the device is not supported. At least 1 character.
   """
   reason: String! @goTag(key: "validate", value: "min=1")
 }
@@ -53396,7 +53396,7 @@ input CreateRecipeInput {
   """
   commonSettings: JSON!
   """
-  The values that differ from user to user.
+  The values that differ from user to user, at most 100.
   """
   inputs: [RecipeInputItemInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
@@ -53404,7 +53404,7 @@ input CreateRecipeInput {
   """
   configurations: [RecipeConfigurationInput!]! @goTag(key: "validate", value: "min=1,max=20,dive")
   """
-  The device models the recipe does not run on.
+  The device models the recipe does not run on, at most 100.
   """
   unsupportedDevices: [UnsupportedRecipeDeviceInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
 }

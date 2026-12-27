@@ -27,6 +27,7 @@ func NewHandler(es graphql.ExecutableSchema, v *validate.Validator, res *Resolve
 	srv.AroundFields(v.FieldMiddleware())
 	srv.AddTransport(transport.POST{})
 	srv.Use(extension.Introspection{})
+	srv.Use(sentVariableNames{})
 	srv.SetErrorPresenter(ErrorPresenter)
 	srv.SetRecoverFunc(func(ctx context.Context, v any) error {
 		slog.ErrorContext(ctx, "graphql resolver panicked", "panic", v, "stack", string(debug.Stack()))
