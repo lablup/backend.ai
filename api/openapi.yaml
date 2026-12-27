@@ -56076,7 +56076,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such revision, or the caller may not read its recipe.
+          description: No such revision, or the caller may not read its recipe. The answer does not tell the two apart.
         "404":
           content:
             application/problem+json:
@@ -56108,7 +56108,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such revision, or the caller may not read its recipe.
+          description: No such revision, or the caller may not read its recipe. The answer does not tell the two apart.
         "404":
           content:
             application/problem+json:
@@ -56140,7 +56140,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such revision, or the caller may not read its recipe.
+          description: No such revision, or the caller may not read its recipe. The answer does not tell the two apart.
         "404":
           content:
             application/problem+json:
