@@ -39,7 +39,7 @@ func (s *Store) fillKernelModels(ctx context.Context, name string) error {
 		models = append(models, r.DeviceModelID)
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		locked, err := s.q.LockFillDeviceModels(ctx, tx, models)
+		locked, err := s.q.LockDeviceModels(ctx, tx, models)
 		if err != nil {
 			return err
 		}

@@ -3,9 +3,11 @@ package workeragent
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -74,12 +76,16 @@ func optional(s string) *string {
 	return &s
 }
 
-// applyDevices writes the devices that differ from the stored ones: it updates them, marks the
-// stored devices the list lacks as gone, except those of an unknown pool, and adds the new ones.
-func (s *Store) applyDevices(ctx context.Context, tx pgx.Tx, id entity.AgentID, list agent.DeviceList) error {
+// deviceWrite is the devices and the unknown pools of a report as the device queries read them.
+type deviceWrite struct {
+	agent          entity.AgentID
+	devices, pools []byte
+}
+
+func encodeDevices(id entity.AgentID, list agent.DeviceList) (deviceWrite, error) {
 	devices, err := json.Marshal(deviceRows(list.Devices))
 	if err != nil {
-		return errcode.NewEntity(agent.Type(), errcode.Update, errcode.Internal).Wrap(err)
+		return deviceWrite{}, errcode.NewEntity(agent.Type(), errcode.Update, errcode.Internal).Wrap(err)
 	}
 	unknown := make([]poolRow, 0, len(list.UnknownPools))
 	for _, p := range list.UnknownPools {
@@ -87,43 +93,125 @@ func (s *Store) applyDevices(ctx context.Context, tx pgx.Tx, id entity.AgentID, 
 	}
 	pools, err := json.Marshal(unknown)
 	if err != nil {
-		return errcode.NewEntity(agent.Type(), errcode.Update, errcode.Internal).Wrap(err)
+		return deviceWrite{}, errcode.NewEntity(agent.Type(), errcode.Update, errcode.Internal).Wrap(err)
 	}
-	if err := s.ensureDeviceModels(ctx, tx, devices); err != nil {
-		return err
-	}
-	if err := s.q.UpdateAgentDevices(ctx, tx, sqlgen.UpdateAgentDevicesParams{AgentID: id, Devices: devices}); err != nil {
+	return deviceWrite{agent: id, devices: devices, pools: pools}, nil
+}
+
+// applyDevices writes the devices that differ from the stored ones: it updates them, marks the
+// stored devices the list lacks as gone, except those of an unknown pool, and adds the new ones.
+// lockDeviceModels runs before it in the same transaction.
+func (s *Store) applyDevices(ctx context.Context, tx pgx.Tx, w deviceWrite) error {
+	if err := s.q.UpdateAgentDevices(ctx, tx, sqlgen.UpdateAgentDevicesParams{AgentID: w.agent, Devices: w.devices}); err != nil {
 		return db.TranslateError(err, agent.Type(), errcode.Update)
 	}
-	if err := s.q.MarkGoneAgentDevices(ctx, tx, sqlgen.MarkGoneAgentDevicesParams{AgentID: id, Devices: devices, UnknownPools: pools}); err != nil {
+	if err := s.q.MarkGoneAgentDevices(ctx, tx, sqlgen.MarkGoneAgentDevicesParams{AgentID: w.agent, Devices: w.devices, UnknownPools: w.pools}); err != nil {
 		return db.TranslateError(err, agent.Type(), errcode.Update)
 	}
-	err = s.q.InsertAgentDevices(ctx, tx, sqlgen.InsertAgentDevicesParams{AgentID: id.UUID(), Devices: devices})
+	err := s.q.InsertAgentDevices(ctx, tx, sqlgen.InsertAgentDevicesParams{AgentID: w.agent.UUID(), Devices: w.devices})
 	return db.TranslateError(err, agent.Type(), errcode.Update)
 }
 
-// ensureDeviceModels makes a device model for each driver, model name and memory that has none.
+// lockDeviceModels makes the device models the report needs and locks those of the device rows
+// it writes, in the order of their ids, as a merge locks its two. A report takes these locks
+// before it locks a device, a capacity or an agent row. A report that changes no device locks
+// none.
+func (s *Store) lockDeviceModels(ctx context.Context, tx pgx.Tx, w deviceWrite) error {
+	for {
+		need, err := s.reportDeviceModels(ctx, tx, w)
+		if err != nil {
+			return err
+		}
+		if len(need.missing) > 0 {
+			if err := s.makeDeviceModels(ctx, tx, w, need.missing); err != nil {
+				return err
+			}
+			continue
+		}
+		if len(need.models) == 0 {
+			return nil
+		}
+		// A merge or a purge that committed while the lock waited moved or removed names, so the
+		// report starts again from what it reads now.
+		held, err := s.tryLockDeviceModels(ctx, tx, w, need.models)
+		if err != nil || held {
+			return err
+		}
+	}
+}
+
+// tryLockDeviceModels locks models in a savepoint and reads again what the report writes. It is
+// true when that needs no device model to be made and no other one locked; the locks then stay
+// until the transaction ends. Otherwise they are released, so the next try locks in the order of
+// the ids.
+func (s *Store) tryLockDeviceModels(ctx context.Context, tx pgx.Tx, w deviceWrite, models []uuid.UUID) (bool, error) {
+	kind := devicemodelentity.Kind{}.Type()
+	savepoint, err := tx.Begin(ctx)
+	if err != nil {
+		return false, db.TranslateError(err, kind, errcode.Update)
+	}
+	// Rolls back to the savepoint, which releases the locks. It does nothing after the Commit.
+	defer func() { _ = savepoint.Rollback(ctx) }()
+	locked, err := s.q.LockDeviceModels(ctx, savepoint, models)
+	if err != nil {
+		return false, db.TranslateError(err, kind, errcode.Update)
+	}
+	need, err := s.reportDeviceModels(ctx, savepoint, w)
+	if err != nil || len(need.missing) > 0 {
+		return false, err
+	}
+	for _, id := range need.models {
+		if !slices.Contains(locked, id) {
+			return false, nil
+		}
+	}
+	if err := savepoint.Commit(ctx); err != nil {
+		return false, db.TranslateError(err, kind, errcode.Update)
+	}
+	return true, nil
+}
+
+// neededModels is what ReportDeviceModels reads.
+type neededModels struct {
+	missing []sqlgen.ReportDeviceModelsRow
+	models  []uuid.UUID
+}
+
+func (s *Store) reportDeviceModels(ctx context.Context, tx pgx.Tx, w deviceWrite) (neededModels, error) {
+	rows, err := s.q.ReportDeviceModels(ctx, tx, sqlgen.ReportDeviceModelsParams{AgentID: w.agent.UUID(), Devices: w.devices, UnknownPools: w.pools})
+	if err != nil {
+		return neededModels{}, db.TranslateError(err, devicemodelentity.Kind{}.Type(), errcode.Update)
+	}
+	var need neededModels
+	for _, r := range rows {
+		if r.DeviceModelID == uuid.Nil {
+			need.missing = append(need.missing, r)
+		} else {
+			need.models = append(need.models, r.DeviceModelID)
+		}
+	}
+	return need, nil
+}
+
+// makeDeviceModels makes a device model for each driver, model name and memory of missing.
 // It locks each combination in their order before it looks again, so two reports that see one for
 // the first time make one device model.
-func (s *Store) ensureDeviceModels(ctx context.Context, tx pgx.Tx, devices []byte) error {
+func (s *Store) makeDeviceModels(ctx context.Context, tx pgx.Tx, w deviceWrite, missing []sqlgen.ReportDeviceModelsRow) error {
 	kind := devicemodelentity.Kind{}.Type()
-	missing, err := s.q.MissingDeviceModels(ctx, tx, devices)
-	if err != nil || len(missing) == 0 {
-		return db.TranslateError(err, kind, errcode.Create)
-	}
 	for _, m := range missing {
 		if err := s.q.LockDeviceModelName(ctx, tx, strings.Join([]string{m.Driver, m.ModelName, m.Memory}, "\x1f")); err != nil {
 			return db.TranslateError(err, kind, errcode.Create)
 		}
 	}
-	if missing, err = s.q.MissingDeviceModels(ctx, tx, devices); err != nil || len(missing) == 0 {
-		return db.TranslateError(err, kind, errcode.Create)
+	need, err := s.reportDeviceModels(ctx, tx, w)
+	if err != nil || len(need.missing) == 0 {
+		return err
 	}
 	public, err := s.q.PublicScopeID(ctx, tx)
 	if err != nil {
 		return db.TranslateError(err, kind, errcode.Create)
 	}
-	for _, m := range missing {
+	for _, m := range need.missing {
 		id, err := s.q.InsertDeviceModel(ctx, tx, sqlgen.InsertDeviceModelParams{DisplayName: m.ModelName, Generation: m.Generation, Memory: m.Memory})
 		if err != nil {
 			return db.TranslateError(err, kind, errcode.Create)

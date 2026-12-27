@@ -549,6 +549,31 @@ func (q *Queries) LockDeviceModelName(ctx context.Context, db DBTX, key string) 
 	return err
 }
 
+const lockDeviceModels = `-- name: LockDeviceModels :many
+SELECT id::uuid AS id FROM device_models WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+// In the order of their ids, as a merge locks its two.
+func (q *Queries) LockDeviceModels(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockDeviceModels, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockEnvironmentLease = `-- name: LockEnvironmentLease :one
 SELECT term FROM leases
 WHERE name = $1 AND holder = $2 AND term = $3 AND expires_at > now()
@@ -568,31 +593,6 @@ func (q *Queries) LockEnvironmentLease(ctx context.Context, db DBTX, arg LockEnv
 	var term int64
 	err := row.Scan(&term)
 	return term, err
-}
-
-const lockFillDeviceModels = `-- name: LockFillDeviceModels :many
-SELECT id::uuid AS id FROM device_models WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
-`
-
-// In the order of their ids, as a merge locks its two.
-func (q *Queries) LockFillDeviceModels(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, lockFillDeviceModels, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const lockFillKernels = `-- name: LockFillKernels :many
@@ -738,50 +738,6 @@ func (q *Queries) MarkLostAgents(ctx context.Context, db DBTX, arg MarkLostAgent
 	return items, nil
 }
 
-const missingDeviceModels = `-- name: MissingDeviceModels :many
-SELECT r.driver::text AS driver, r.model_name::text AS model_name, r.memory::text AS memory,
-    coalesce(max(r.generation), '')::text AS generation
-FROM jsonb_to_recordset($1::jsonb) AS r(driver text, model_name text, generation text, memory numeric)
-WHERE r.model_name IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM device_model_names n WHERE n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory)
-GROUP BY r.driver, r.model_name, r.memory
-ORDER BY r.driver, r.model_name, r.memory
-`
-
-type MissingDeviceModelsRow struct {
-	Driver     string
-	ModelName  string
-	Memory     string
-	Generation string
-}
-
-// The combinations of the devices that have a model name and no device model, in the order they
-// are locked. An empty generation is none.
-func (q *Queries) MissingDeviceModels(ctx context.Context, db DBTX, devices []byte) ([]MissingDeviceModelsRow, error) {
-	rows, err := db.Query(ctx, missingDeviceModels, devices)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MissingDeviceModelsRow{}
-	for rows.Next() {
-		var i MissingDeviceModelsRow
-		if err := rows.Scan(
-			&i.Driver,
-			&i.ModelName,
-			&i.Memory,
-			&i.Generation,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const moveAgentToGroup = `-- name: MoveAgentToGroup :exec
 UPDATE agents
 SET resource_group_id = $1, updated_at = now()
@@ -830,6 +786,97 @@ func (q *Queries) PublicScopeID(ctx context.Context, db DBTX) (uuid.UUID, error)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const reportDeviceModels = `-- name: ReportDeviceModels :many
+WITH written AS (
+    SELECT d.device_model_id AS before, n.device_model_id AS after
+    FROM agent_devices d
+    JOIN jsonb_to_recordset($1::jsonb) AS r(device_uuid text, driver text, pool text, device_name text,
+            model_name text, memory numeric, shareable boolean, attributes jsonb)
+        ON d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
+            AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name)
+    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory
+    WHERE d.agent_id = $2::uuid
+        AND (d.device_model_id, d.driver, d.pool, d.device_name, d.memory, d.shareable, d.attributes, d.gone_at)
+            IS DISTINCT FROM (n.device_model_id, r.driver, r.pool, r.device_name, r.memory, r.shareable, r.attributes, NULL::timestamptz)
+    UNION ALL
+    SELECT d.device_model_id, NULL
+    FROM agent_devices d
+    WHERE d.agent_id = $2::uuid AND d.gone_at IS NULL
+        AND NOT EXISTS (
+            SELECT 1 FROM jsonb_to_recordset($1::jsonb) AS g(device_uuid text, driver text, pool text, device_name text)
+            WHERE d.device_uuid = g.device_uuid OR (d.device_uuid IS NULL AND g.device_uuid IS NULL
+                AND d.driver = g.driver AND d.pool = g.pool AND d.device_name = g.device_name))
+        AND NOT EXISTS (
+            SELECT 1 FROM jsonb_to_recordset($3::jsonb) AS p(driver text, pool text)
+            WHERE p.driver = d.driver AND p.pool = d.pool)
+    UNION ALL
+    SELECT NULL, n.device_model_id
+    FROM jsonb_to_recordset($1::jsonb) AS a(device_uuid text, driver text, pool text, device_name text,
+            model_name text, memory numeric)
+    JOIN device_model_names n ON n.driver = a.driver AND n.model_name = a.model_name AND n.memory = a.memory
+    WHERE NOT EXISTS (
+        SELECT 1 FROM agent_devices d
+        WHERE d.agent_id = $2::uuid AND (d.device_uuid = a.device_uuid OR (d.device_uuid IS NULL AND a.device_uuid IS NULL
+            AND d.driver = a.driver AND d.pool = a.pool AND d.device_name = a.device_name)))
+)
+SELECT m.driver::text AS driver, m.model_name::text AS model_name, m.memory::text AS memory,
+    coalesce(max(m.generation), '')::text AS generation, '00000000-0000-0000-0000-000000000000'::uuid AS device_model_id
+FROM jsonb_to_recordset($1::jsonb) AS m(driver text, model_name text, generation text, memory numeric)
+WHERE m.model_name IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM device_model_names x WHERE x.driver = m.driver AND x.model_name = m.model_name AND x.memory = m.memory)
+GROUP BY m.driver, m.model_name, m.memory
+UNION ALL
+SELECT DISTINCT '', '', '', '', v.id::uuid
+FROM written CROSS JOIN LATERAL (VALUES (written.before), (written.after)) AS v(id)
+WHERE v.id IS NOT NULL
+ORDER BY 1, 2, 3
+`
+
+type ReportDeviceModelsParams struct {
+	Devices      []byte
+	AgentID      uuid.UUID
+	UnknownPools []byte
+}
+
+type ReportDeviceModelsRow struct {
+	Driver        string
+	ModelName     string
+	Memory        string
+	Generation    string
+	DeviceModelID uuid.UUID
+}
+
+// What a device report needs of the device models. A row with a model_name is a combination of
+// the devices that has no device model, in the order they are locked; an empty generation is
+// none. A row with a device_model_id is a device model that a row the report writes (the rows of
+// UpdateAgentDevices, MarkGoneAgentDevices and InsertAgentDevices) has before or after it. A
+// report that changes no device gets no such row.
+func (q *Queries) ReportDeviceModels(ctx context.Context, db DBTX, arg ReportDeviceModelsParams) ([]ReportDeviceModelsRow, error) {
+	rows, err := db.Query(ctx, reportDeviceModels, arg.Devices, arg.AgentID, arg.UnknownPools)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportDeviceModelsRow{}
+	for rows.Next() {
+		var i ReportDeviceModelsRow
+		if err := rows.Scan(
+			&i.Driver,
+			&i.ModelName,
+			&i.Memory,
+			&i.Generation,
+			&i.DeviceModelID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const resourceGroupIDByName = `-- name: ResourceGroupIDByName :one
