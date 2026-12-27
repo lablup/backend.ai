@@ -141,7 +141,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (recipe.Recipe, error
 	if err != nil {
 		return recipe.Recipe{}, translate(err)
 	}
-	if err := c.insertRevision(ctx, tx, id); err != nil {
+	if _, err := c.insertRevision(ctx, tx, id, 1); err != nil {
 		return recipe.Recipe{}, translate(err)
 	}
 	return c.s.rows.Read(ctx, tx, id, errcode.Create)
@@ -256,17 +256,24 @@ func (c createSpec) item(r reference) string {
 	return "common: " + r.Path
 }
 
-// insertRevision writes the first revision of the recipe and makes it current.
-func (c createSpec) insertRevision(ctx context.Context, tx pgx.Tx, id recipeentity.RecipeID) error {
+// writtenRevision is a revision insertRevision wrote; configurations are in the order of the
+// input.
+type writtenRevision struct {
+	id             recipeentity.RevisionID
+	configurations []recipeentity.ConfigurationID
+}
+
+// insertRevision writes a revision of the recipe and makes it current.
+func (c createSpec) insertRevision(ctx context.Context, tx pgx.Tx, id recipeentity.RecipeID, number int32) (writtenRevision, error) {
 	q := c.s.q
 	revision, err := q.CreateRevision(ctx, tx, sqlgen.CreateRevisionParams{
-		RecipeID: id, Number: 1, CommonSettings: c.content.common, Inputs: c.content.inputs,
+		RecipeID: id, Number: number, CommonSettings: c.content.common, Inputs: c.content.inputs,
 	})
 	if err != nil {
-		return err
+		return writtenRevision{}, err
 	}
 	if err := q.SetCurrentRevision(ctx, tx, sqlgen.SetCurrentRevisionParams{ID: id, RevisionID: &revision}); err != nil {
-		return err
+		return writtenRevision{}, err
 	}
 	configurations := make([]recipeentity.ConfigurationID, len(c.in.Configurations))
 	for i, g := range c.in.Configurations {
@@ -277,32 +284,32 @@ func (c createSpec) insertRevision(ctx context.Context, tx pgx.Tx, id recipeenti
 		if g.Condition.MinMemory != nil {
 			n, err := strconv.ParseInt(g.Condition.MinMemory.Expr, 10, 64)
 			if err != nil {
-				return fmt.Errorf("read the minimum memory: %w", err)
+				return writtenRevision{}, fmt.Errorf("read the minimum memory: %w", err)
 			}
 			p.MinDeviceMemory = pgtype.Int8{Int64: n, Valid: true}
 		}
 		if configurations[i], err = q.CreateConfiguration(ctx, tx, p); err != nil {
-			return err
+			return writtenRevision{}, err
 		}
 		if err := c.insertSupports(ctx, tx, sqlgen.CreateDeviceSupportParams{
 			RevisionID: revision, ConfigurationID: &configurations[i],
 		}, g.Condition); err != nil {
-			return err
+			return writtenRevision{}, err
 		}
 	}
 	for _, u := range c.in.Unsupported {
 		if err := q.CreateUnsupportedDevice(ctx, tx, sqlgen.CreateUnsupportedDeviceParams{
 			RevisionID: revision, DeviceModelID: &u.DeviceModelID, Reason: pgtype.Text{String: u.Reason, Valid: true},
 		}); err != nil {
-			return err
+			return writtenRevision{}, err
 		}
 	}
 	for _, r := range c.content.references {
 		if err := q.CreateReference(ctx, tx, referenceParams(revision, configurations, r)); err != nil {
-			return err
+			return writtenRevision{}, err
 		}
 	}
-	return nil
+	return writtenRevision{id: revision, configurations: configurations}, nil
 }
 
 // insertSupports writes the unverified supports of a configuration: one for each model of a
