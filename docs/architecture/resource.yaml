@@ -102,6 +102,15 @@ panels:
         external: true
         label: {en: "Resource of the agent", ko: "agent 의 자원"}
         note: {en: "Capacity and occupied amount", ko: "용량과 점유량"}
+      - id: agent_device
+        type: AgentDevice
+        state: exists
+        kind: field
+        owner: agent
+        external: true
+        label: {en: "Device of the node", ko: "노드의 장치"}
+        note: {en: "A GPU of the node", ko: "노드의 GPU"}
+        refs: [{field: deviceModelId, to: device_model, member: true}]
       - id: cluster
         type: ExecutionEnvironment
         state: exists

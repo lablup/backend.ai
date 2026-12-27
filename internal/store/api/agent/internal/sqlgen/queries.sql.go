@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
 const agentIDsByStatus = `-- name: AgentIDsByStatus :many
@@ -388,6 +389,63 @@ func (q *Queries) ListAgentStatuses(ctx context.Context, db DBTX, ids []uuid.UUI
 	for rows.Next() {
 		var i ListAgentStatusesRow
 		if err := rows.Scan(&i.TargetID, &i.ObservedState); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDevicesByID = `-- name: ListDevicesByID :many
+SELECT id, agent_id, device_model_id, device_uuid, driver, pool, device_name, trim_scale(memory)::text AS memory,
+    shareable, attributes, gone_at, created_at, updated_at
+FROM agent_devices
+WHERE id = ANY($1::uuid[])
+`
+
+type ListDevicesByIDRow struct {
+	ID            uuid.UUID
+	AgentID       entity.AgentID
+	DeviceModelID *devicemodel.DeviceModelID
+	DeviceUuid    pgtype.Text
+	Driver        string
+	Pool          string
+	DeviceName    string
+	Memory        string
+	Shareable     bool
+	Attributes    []byte
+	GoneAt        pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ListDevicesByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListDevicesByIDRow, error) {
+	rows, err := db.Query(ctx, listDevicesByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDevicesByIDRow{}
+	for rows.Next() {
+		var i ListDevicesByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.DeviceModelID,
+			&i.DeviceUuid,
+			&i.Driver,
+			&i.Pool,
+			&i.DeviceName,
+			&i.Memory,
+			&i.Shareable,
+			&i.Attributes,
+			&i.GoneAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

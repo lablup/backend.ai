@@ -17,7 +17,7 @@ panels:
     span: 2
     uses: [organization, resource]
     boxes:
-      - id: preset_and_card
+      - id: recipe
         type: DeploymentRevisionPreset
         state: partial
         with: [ModelCard]

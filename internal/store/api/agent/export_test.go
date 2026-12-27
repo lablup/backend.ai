@@ -19,5 +19,8 @@ func SessionSpecOf(s *Store) (*search.Spec, search.OrderMap[session.OrderField])
 	return s.sessionSpec, s.sessionOrders
 }
 
+// DeviceSpecOf exposes the search Spec of the devices of a node to the tests.
+func DeviceSpecOf(s *Store) *search.Spec { return s.deviceSpec }
+
 // NewFilters builds the filter declaration of a global search, which needs no database.
 func NewFilters() search.FilterSpec[agent.Filter] { return newFilters(readable{}) }

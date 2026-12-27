@@ -20,6 +20,19 @@ func (r *agentResolver) Resources(ctx context.Context, obj *gen.Agent) ([]*gen.A
 	return obj.Resources, nil
 }
 
+// Devices is the resolver for the devices field.
+func (r *agentResolver) Devices(ctx context.Context, obj *gen.Agent, filter *gen.AgentDeviceFilter, limit *int, offset *int) (*gen.AgentDevicePage, error) {
+	in, err := agentDeviceSearchInput(ctx, filter, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Agents.SearchDevices(ctx, agentID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return agentDevicePage(res), nil
+}
+
 // ResourceGroup is the resolver for the resourceGroup field.
 func (r *agentResolver) ResourceGroup(ctx context.Context, obj *gen.Agent) (*gen.ResourceGroup, error) {
 	loader, ok := r.loadersOf(ctx).nodes[resourceGroupTypeName]

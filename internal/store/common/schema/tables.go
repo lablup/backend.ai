@@ -872,6 +872,7 @@ const (
 	KernelGroupsBootstrapScript                                        Col[string]                              = "kernel_groups.bootstrap_script"
 	KernelGroupsCreatedAt                                              Col[time.Time]                           = "kernel_groups.created_at"
 	KernelGroupsCudaDevices                                            Col[int32]                               = "kernel_groups.cuda_devices"
+	KernelGroupsDeviceModelID                                          Col[devicemodel.DeviceModelID]           = "kernel_groups.device_model_id"
 	KernelGroupsID                                                     Col[uuid.UUID]                           = "kernel_groups.id"
 	KernelGroupsImageID                                                Col[entity.ImageID]                      = "kernel_groups.image_id"
 	KernelGroupsImageName                                              Col[string]                              = "kernel_groups.image_name"

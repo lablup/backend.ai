@@ -39,6 +39,8 @@ type Fake struct {
 	infoMu     sync.Mutex
 	InfoErr    error
 	InfoFailed map[entity.ResourceGroupID]error
+	// InfoDevices are the devices Info answers for each id.
+	InfoDevices []resourcegroup.DeviceCount
 
 	// The fakes of the relations and of the assignments, which Stores gives to the API.
 	Domains            *RelationFake[entity.DomainKind]
@@ -156,7 +158,7 @@ func (f *Fake) Info(_ context.Context, ids []entity.ResourceGroupID) (query.Part
 			out.Failed = append(out.Failed, query.Failure[entity.ResourceGroupID]{ID: id, Err: err})
 			continue
 		}
-		out.Successes = append(out.Successes, resourcegroup.Info{ID: id, Capacity: []resourcegroup.Slot{{Name: "cpu", Quantity: "8"}}})
+		out.Successes = append(out.Successes, resourcegroup.Info{ID: id, Capacity: []resourcegroup.Slot{{Name: "cpu", Quantity: "8"}}, Devices: f.InfoDevices})
 	}
 	return out, nil
 }

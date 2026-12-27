@@ -31,6 +31,8 @@ type Ops interface {
 	ListUnderGroups(ctx context.Context, in agent.GroupListInput) ([]agent.GroupList, error)
 	// SearchSessions reads one page of the sessions that have a current kernel on the agents.
 	SearchSessions(ctx context.Context, agents []entity.AgentID, in session.SearchInput) (query.Result[session.Session], error)
+	// SearchDevices reads one page of the devices of the node of an agent.
+	SearchDevices(ctx context.Context, id entity.AgentID, in agent.NodeDeviceSearchInput) (query.Result[agent.NodeDevice], error)
 	// PurgeImages records the request to delete images from the disk of an agent (a superadmin).
 	PurgeImages(ctx context.Context, in agent.PurgeImagesInput) (agent.Agent, error)
 	// InstalledAgents returns one page of the agents an image is installed on.

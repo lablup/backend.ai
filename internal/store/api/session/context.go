@@ -538,7 +538,7 @@ func int4(v pgtype.Int4) *int32 {
 }
 
 // settleReferences checks the network, the session group, the dependencies, the designated
-// agents and the folders the request names, and settles the network type.
+// agents, the device models and the folders the request names, and settles the network type.
 func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.CreateInput, c *created) error {
 	op := errcode.Create
 	bad := func(msg string) error {
@@ -601,6 +601,21 @@ func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.Crea
 		}
 		if int(n) != len(uniqueUUIDs(ids)) {
 			return bad("an agent is not an agent of the resource group")
+		}
+	}
+	var models []uuid.UUID
+	for _, g := range c.plan.Groups {
+		if g.DeviceModelID != nil {
+			models = append(models, g.DeviceModelID.UUID())
+		}
+	}
+	if len(models) > 0 {
+		n, err := s.q.CountDeviceModelsOfResourceGroup(ctx, tx, sqlgen.CountDeviceModelsOfResourceGroupParams{ResourceGroupID: c.resourceGroup, Ids: uniqueUUIDs(models)})
+		if err != nil {
+			return wrap(err)
+		}
+		if int(n) != len(uniqueUUIDs(models)) {
+			return bad("a device model is not of a device of the resource group")
 		}
 	}
 	var folders []uuid.UUID

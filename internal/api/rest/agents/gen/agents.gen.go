@@ -520,6 +520,80 @@ type AgentComputePlugin struct {
 	Value string `json:"value"`
 }
 
+// AgentDevice One device of the node of an agent, such as a GPU. The reports of the agent write it.
+type AgentDevice struct {
+	// AgentId UUID of the agent.
+	AgentId openapi_types.UUID `json:"agent_id"`
+
+	// Attributes Any JSON value.
+	Attributes JSON `json:"attributes"`
+
+	// CreatedAt Time the device was first recorded.
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeviceModelId UUID of the device model. null when the driver reports no model name.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id"`
+
+	// DeviceName Name of the device in its pool.
+	DeviceName string `json:"device_name"`
+
+	// DeviceUuid UUID the driver gives the device. null when the driver gives none.
+	DeviceUuid *string `json:"device_uuid"`
+
+	// Driver Name of the driver that publishes the device.
+	Driver string `json:"driver"`
+
+	// GoneAt Time the reports of the agent stopped listing the device. null while they list it.
+	GoneAt *time.Time `json:"gone_at"`
+
+	// Id UUID of the device of the node.
+	Id openapi_types.UUID `json:"id"`
+
+	// Memory Decimal (fixed-point), written as a string.
+	Memory Decimal `json:"memory"`
+
+	// Pool Name of the resource pool of the device.
+	Pool string `json:"pool"`
+
+	// Shareable Whether several kernels can share the device.
+	Shareable bool `json:"shareable"`
+
+	// UpdatedAt Time the device was last updated.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// AgentDeviceFilter Filter on the fields of a device of a node. The conditions that are set apply together.
+type AgentDeviceFilter struct {
+	// DeviceModelId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	DeviceModelId *UUIDFilter `json:"device_model_id,omitempty"`
+
+	// DeviceUuid Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	DeviceUuid *StringFilter `json:"device_uuid,omitempty"`
+
+	// Gone true for the gone devices only, false for the others only.
+	Gone *bool `json:"gone,omitempty"`
+
+	// Id Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	Id *UUIDFilter `json:"id,omitempty"`
+}
+
+// AgentDevicePage One page of the devices of a node.
+type AgentDevicePage struct {
+	// Items The devices of the page.
+	Items []AgentDevice `json:"items"`
+
+	// TotalCount Number of devices that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
 // AgentFilter Filter on the fields of an agent. The conditions that are set apply together.
 type AgentFilter struct {
 	// Architecture Comprehensive string field filter supporting multiple match operations.
@@ -1077,6 +1151,9 @@ type IntFilter struct {
 	NotEquals *int `json:"not_equals,omitempty"`
 }
 
+// JSON Any JSON value.
+type JSON = any
+
 // Kernel One kernel of a session. A rerun ends the previous kernel and makes a new row.
 type Kernel struct {
 	// AgentId UUID of the agent.
@@ -1382,6 +1459,18 @@ type ScopedSearchAgentsInput struct {
 
 	// Scope The scope of a scoped agent search. The ids of every list are ORed, and at least one id is needed. A domain, a project or a user reads the agents of the resource groups related to it.
 	Scope AgentScope `json:"scope" validate:"required"`
+}
+
+// SearchDevicesOfAgentInput The filter and the page of the search of the devices of the node of the agent. The page arguments are those of PageInput.
+type SearchDevicesOfAgentInput struct {
+	// Filter Filter on the fields of a device of a node. The conditions that are set apply together.
+	Filter *AgentDeviceFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
 }
 
 // SearchImagesOfAgentInput The filter, the order and the page of the search of the images on the node of the agent. The page arguments are those of PageInput.
@@ -1947,6 +2036,9 @@ type AdminSearchAgentsJSONRequestBody = AdminSearchAgentsInput
 // UpdateAgentJSONRequestBody defines body for UpdateAgent for application/json ContentType.
 type UpdateAgentJSONRequestBody = UpdateAgentInput
 
+// SearchDevicesOfAgentJSONRequestBody defines body for SearchDevicesOfAgent for application/json ContentType.
+type SearchDevicesOfAgentJSONRequestBody = SearchDevicesOfAgentInput
+
 // SearchImagesOfAgentJSONRequestBody defines body for SearchImagesOfAgent for application/json ContentType.
 type SearchImagesOfAgentJSONRequestBody = SearchImagesOfAgentInput
 
@@ -1982,6 +2074,9 @@ type ServerInterface interface {
 	// UpdateAgent Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
 	// (PATCH /v2/agents/{agent_id})
 	UpdateAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
+	// SearchDevicesOfAgent Search the devices of the node of the agent, the gone ones included. The caller needs the read permission of the agent.
+	// (POST /v2/agents/{agent_id}/devices/search)
+	SearchDevicesOfAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
 	// SearchImagesOfAgent Search the images on the node of the agent. Without a condition on `state`, only the ready images are returned. The caller needs the read permission of the agent and of each image.
 	// (POST /v2/agents/{agent_id}/installed-images/search)
 	SearchImagesOfAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
@@ -2121,6 +2216,32 @@ func (siw *ServerInterfaceWrapper) UpdateAgent(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateAgent(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchDevicesOfAgent operation middleware
+func (siw *ServerInterfaceWrapper) SearchDevicesOfAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchDevicesOfAgent(w, r, agentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2382,6 +2503,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/agents/{agent_id}", wrapper.GetAgent)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/agents/{agent_id}", wrapper.UpdateAgent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/agents/{agent_id}/devices/search", wrapper.SearchDevicesOfAgent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/agents/{agent_id}/installed-images/search", wrapper.SearchImagesOfAgent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/agents/{agent_id}/kernels/search", wrapper.SearchKernelsOfAgent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/agents/{agent_id}/purge", wrapper.PurgeAgent)
@@ -2722,6 +2844,71 @@ func (response UpdateAgent403ApplicationProblemPlusJSONResponse) VisitUpdateAgen
 type UpdateAgent404ApplicationProblemPlusJSONResponse Problem
 
 func (response UpdateAgent404ApplicationProblemPlusJSONResponse) VisitUpdateAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchDevicesOfAgentRequestObject struct {
+	AgentId openapi_types.UUID `json:"agent_id"`
+	Body    *SearchDevicesOfAgentJSONRequestBody
+}
+
+type SearchDevicesOfAgentResponseObject interface {
+	VisitSearchDevicesOfAgentResponse(w http.ResponseWriter) error
+}
+
+type SearchDevicesOfAgent200JSONResponse AgentDevicePage
+
+func (response SearchDevicesOfAgent200JSONResponse) VisitSearchDevicesOfAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchDevicesOfAgent400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchDevicesOfAgent400ApplicationProblemPlusJSONResponse) VisitSearchDevicesOfAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchDevicesOfAgent403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchDevicesOfAgent403ApplicationProblemPlusJSONResponse) VisitSearchDevicesOfAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchDevicesOfAgent404ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchDevicesOfAgent404ApplicationProblemPlusJSONResponse) VisitSearchDevicesOfAgentResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -3094,6 +3281,9 @@ type StrictServerInterface interface {
 	// UpdateAgent Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
 	// (PATCH /v2/agents/{agent_id})
 	UpdateAgent(ctx context.Context, request UpdateAgentRequestObject) (UpdateAgentResponseObject, error)
+	// SearchDevicesOfAgent Search the devices of the node of the agent, the gone ones included. The caller needs the read permission of the agent.
+	// (POST /v2/agents/{agent_id}/devices/search)
+	SearchDevicesOfAgent(ctx context.Context, request SearchDevicesOfAgentRequestObject) (SearchDevicesOfAgentResponseObject, error)
 	// SearchImagesOfAgent Search the images on the node of the agent. Without a condition on `state`, only the ready images are returned. The caller needs the read permission of the agent and of each image.
 	// (POST /v2/agents/{agent_id}/installed-images/search)
 	SearchImagesOfAgent(ctx context.Context, request SearchImagesOfAgentRequestObject) (SearchImagesOfAgentResponseObject, error)
@@ -3360,6 +3550,39 @@ func (sh *strictHandler) UpdateAgent(w http.ResponseWriter, r *http.Request, age
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateAgentResponseObject); ok {
 		if err := validResponse.VisitUpdateAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchDevicesOfAgent operation middleware
+func (sh *strictHandler) SearchDevicesOfAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID) {
+	var request SearchDevicesOfAgentRequestObject
+
+	request.AgentId = agentId
+
+	var body SearchDevicesOfAgentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchDevicesOfAgent(ctx, request.(SearchDevicesOfAgentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchDevicesOfAgent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchDevicesOfAgentResponseObject); ok {
+		if err := validResponse.VisitSearchDevicesOfAgentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

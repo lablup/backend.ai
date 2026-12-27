@@ -22,7 +22,8 @@ DELETE FROM device_models WHERE id = @id;
 
 -- name: DeviceModelInUse :one
 SELECT EXISTS (SELECT 1 FROM agent_devices a WHERE a.device_model_id = @id)
-    OR EXISTS (SELECT 1 FROM kernels k WHERE k.device_model_id = @id);
+    OR EXISTS (SELECT 1 FROM kernels k WHERE k.device_model_id = @id)
+    OR EXISTS (SELECT 1 FROM kernel_groups g WHERE g.device_model_id = @id);
 
 -- name: KernelWaitsForDevice :one
 -- A kernel waits for its allocation when its device model is set, it has not ended and no device
@@ -41,6 +42,9 @@ UPDATE agent_devices SET device_model_id = @target_id, updated_at = now() WHERE 
 
 -- name: MoveKernels :exec
 UPDATE kernels SET device_model_id = @target_id, updated_at = now() WHERE device_model_id = @source_id;
+
+-- name: MoveKernelGroups :exec
+UPDATE kernel_groups SET device_model_id = @target_id WHERE device_model_id = @source_id;
 
 -- name: DeleteOverlappingRecipeDeviceSupports :exec
 -- Run before MoveRecipeDeviceSupports. Where the two device models meet, the support of the

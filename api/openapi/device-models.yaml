@@ -305,7 +305,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A kernel waits for the allocation of a GPU of one of the device models.
-      summary: Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels and the recipe device supports of the source move to the target and the source is purged. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays.
+      summary: Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests and the recipe device supports of the source move to the target and the source is purged. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays.
       tags:
       - device-models
   /v2/device-models/partial-bulk-purge:
@@ -523,7 +523,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A device of a node or a kernel refers to the device model.
+          description: A device of a node, a kernel or a kernel group refers to the device model.
       summary: Purge a device model (superadmin only). The row and the model names drivers report for it are removed; the next report of a node with one of the names makes a new device model.
       tags:
       - device-models

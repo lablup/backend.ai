@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -49,6 +50,7 @@ type PlannedGroup struct {
 	// CudaDevices is the number of whole devices each kernel of the group asks for, 0 for a
 	// request of memory.
 	CudaDevices     int32
+	DeviceModelID   *devicemodelentity.DeviceModelID
 	Shmem           *int64
 	Environ         []EnvironInput
 	Mounts          []MountInput
@@ -149,7 +151,7 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 	}
 	for _, g := range groups {
 		pg := PlannedGroup{
-			Role: g.Role, ReplicaCount: g.replicas(), Resources: g.Resources, Shmem: g.Shmem,
+			Role: g.Role, ReplicaCount: g.replicas(), DeviceModelID: g.DeviceModelID, Resources: g.Resources, Shmem: g.Shmem,
 			Environ: g.Environ, Mounts: g.Mounts, PreopenPorts: g.PreopenPorts, BootstrapScript: g.BootstrapScript,
 		}
 		switch image := g.ImageID; {
@@ -180,6 +182,10 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 			return Plan{}, err
 		}
 		pg.Resources, pg.CudaDevices = gpu.Slots, gpu.Devices
+		// The conversion keeps the slot cuda.mem for a GPU request only.
+		if pg.DeviceModelID != nil && !slices.ContainsFunc(pg.Resources, func(s SlotInput) bool { return s.SlotName == SlotCudaMem }) {
+			return Plan{}, invalid(op, "kernel group "+g.Role+" names a device model and requests no GPU")
+		}
 		if len(pg.Environ) == 0 {
 			for _, pr := range profiles {
 				if len(pr.Environ) > 0 {

@@ -77,12 +77,22 @@ func (r *refs) got(t *testing.T, kernel, device uuid.UUID) {
 	r.exec(t, `INSERT INTO kernel_devices (kernel_id, agent_device_id, memory) SELECT $1, id, memory FROM agent_devices WHERE id = $2`, kernel, device)
 }
 
+// group adds a kernel group that requests the device model.
+func (r *refs) group(t *testing.T, id devicemodelentity.DeviceModelID) {
+	t.Helper()
+	domain := r.fix.Domain()
+	session := r.fix.Session(sessionstoretest.SessionSpec{Project: r.fix.Project(domain), User: r.fix.User(domain), Group: r.fix.Group("kg")})
+	_, group := r.fix.Kernel(sessionstoretest.KernelSpec{Session: session, State: "pending"})
+	r.exec(t, `UPDATE kernel_groups SET device_model_id = $2 WHERE id = $1`, group, id.UUID())
+}
+
 // referrers are the tables with a foreign key to device_models and how a test adds a row of
 // each that refers to a device model. A new foreign key has no entry here, so
 // TestMergeMovesEveryReference fails until the merge moves it.
 func referrers() map[string]func(*refs, *testing.T, devicemodelentity.DeviceModelID) {
 	return map[string]func(*refs, *testing.T, devicemodelentity.DeviceModelID){
 		"device_model_names": func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.name(t, id, "A100-"+id.String()) },
+		"kernel_groups":      func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.group(t, id) },
 		"agent_devices":      func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.device(t, id) },
 		"kernels": func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) {
 			r.kernel(t, id, "terminated")
@@ -237,9 +247,11 @@ func TestPurge(t *testing.T) {
 	free := e.add(t, deviceModelRow{name: "C", memory: 100})
 	r.device(t, onNode)
 	r.kernel(t, onKernel, "terminated")
+	requested := e.add(t, deviceModelRow{name: "D", memory: 100})
+	r.group(t, requested)
 	r.name(t, free, "C")
 
-	for name, id := range map[string]devicemodelentity.DeviceModelID{"node device": onNode, "kernel": onKernel} {
+	for name, id := range map[string]devicemodelentity.DeviceModelID{"node device": onNode, "kernel": onKernel, "kernel group": requested} {
 		if _, err := e.store.Purge(e.admin, id); !errors.Is(err, errcode.Conflict) {
 			t.Errorf("Purge of a model of a %s = %v, want Conflict", name, err)
 		}

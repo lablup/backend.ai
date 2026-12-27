@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -72,14 +73,14 @@ func sessionCreateInput(in gen.CreateSessionInput) (session.CreateInput, error) 
 	var err error
 	out.KernelGroup, err = kernelGroupInput(kernelGroupFields{
 		Resources: in.Resources, Shmem: in.Shmem, Environ: in.Environ, Mounts: in.Mounts,
-		Ports: in.PreopenPorts, Bootstrap: in.BootstrapScript, ImageID: in.ImageID,
+		Ports: in.PreopenPorts, Bootstrap: in.BootstrapScript, ImageID: in.ImageID, DeviceModelID: in.DeviceModelID,
 	})
 	if err != nil {
 		return out, err
 	}
 	for _, g := range in.KernelGroups {
 		kg, err := kernelGroupInput(kernelGroupFields{
-			Role: g.Role, Replicas: g.ReplicaCount, ImageID: g.ImageID, Resources: g.Resources, Shmem: g.Shmem,
+			Role: g.Role, Replicas: g.ReplicaCount, ImageID: g.ImageID, DeviceModelID: g.DeviceModelID, Resources: g.Resources, Shmem: g.Shmem,
 			Environ: g.Environ, Mounts: g.Mounts, Ports: g.PreopenPorts, Bootstrap: g.BootstrapScript,
 		})
 		if err != nil {
@@ -93,15 +94,17 @@ func sessionCreateInput(in gen.CreateSessionInput) (session.CreateInput, error) 
 // kernelGroupFields are the fields the top level of createSession and a kernel group of it
 // share.
 type kernelGroupFields struct {
-	Role      string
-	Replicas  *int
-	ImageID   *uuid.UUID
-	Resources []*gen.KernelGroupResourceSlotInput
-	Shmem     *gen.BinarySizeInput
-	Environ   []*gen.KernelGroupEnvironInput
-	Mounts    []*gen.KernelGroupVFolderMountInput
-	Ports     []int
-	Bootstrap *string
+	Role     string
+	Replicas *int
+	ImageID  *uuid.UUID
+	// DeviceModelID is the requested device model.
+	DeviceModelID *uuid.UUID
+	Resources     []*gen.KernelGroupResourceSlotInput
+	Shmem         *gen.BinarySizeInput
+	Environ       []*gen.KernelGroupEnvironInput
+	Mounts        []*gen.KernelGroupVFolderMountInput
+	Ports         []int
+	Bootstrap     *string
 }
 
 func kernelGroupInput(f kernelGroupFields) (session.KernelGroupInput, error) {
@@ -109,6 +112,10 @@ func kernelGroupInput(f kernelGroupFields) (session.KernelGroupInput, error) {
 	if f.ImageID != nil {
 		id := entity.NewID[entity.ImageKind](*f.ImageID)
 		out.ImageID = &id
+	}
+	if f.DeviceModelID != nil {
+		id := entity.NewID[devicemodelentity.Kind](*f.DeviceModelID)
+		out.DeviceModelID = &id
 	}
 	for _, r := range f.Resources {
 		out.Resources = append(out.Resources, session.SlotInput{SlotName: r.SlotName, Quantity: string(r.Quantity)})

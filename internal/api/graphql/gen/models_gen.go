@@ -1829,6 +1829,8 @@ type Agent struct {
 	ComputePlugins []*AgentComputePlugin `json:"computePlugins"`
 	// The resource slots of the agent.
 	Resources []*AgentResource `json:"resources"`
+	// The devices of the node, the gone ones included, newest first. With no `limit` the page has 10 devices. The caller needs the read permission of the agent.
+	Devices *AgentDevicePage `json:"devices"`
 	// Time the agent was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the agent was last updated.
@@ -1888,6 +1890,62 @@ type AgentComputePlugin struct {
 	PluginName string `json:"pluginName"`
 	// The value the agent reports for the plugin, as a JSON string.
 	Value string `json:"value"`
+}
+
+// Added in 27.01.0. One device of the node of an agent, such as a GPU. Read only: the reports of the agent write it.
+type AgentDevice struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the device of the node.
+	FieldID uuid.UUID `json:"fieldId"`
+	// UUID of the agent.
+	AgentID uuid.UUID `json:"agentId"`
+	// UUID of the device model. `null` when the driver reports no model name.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// The device model of the device. `null` when it has none.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
+	// UUID the driver gives the device. `null` when the driver gives none.
+	DeviceUUID *string `json:"deviceUuid,omitempty"`
+	// Name of the driver that publishes the device.
+	Driver string `json:"driver"`
+	// Name of the resource pool of the device.
+	Pool string `json:"pool"`
+	// Name of the device in its pool.
+	DeviceName string `json:"deviceName"`
+	// Memory of the device in bytes.
+	Memory scalar.Decimal `json:"memory"`
+	// Whether several kernels can share the device.
+	Shareable bool `json:"shareable"`
+	// The attributes the driver publishes, as they are.
+	Attributes any `json:"attributes"`
+	// Time the reports of the agent stopped listing the device. `null` while they list it.
+	GoneAt *time.Time `json:"goneAt,omitempty"`
+	// Time the device was first recorded.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the device was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func (AgentDevice) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this AgentDevice) GetID() string { return this.ID }
+
+// Added in 27.01.0. Filter on the fields of a device of a node. The conditions that are set apply together.
+type AgentDeviceFilter struct {
+	FieldID       *UUIDFilter   `json:"fieldId,omitempty"`
+	DeviceModelID *UUIDFilter   `json:"deviceModelId,omitempty"`
+	DeviceUUID    *StringFilter `json:"deviceUuid,omitempty"`
+	// `true` for the gone devices only, `false` for the others only.
+	Gone *bool `json:"gone,omitempty"`
+}
+
+// Added in 27.01.0. One page of the devices of a node.
+type AgentDevicePage struct {
+	// The devices of the page.
+	Items []*AgentDevice `json:"items"`
+	// Number of devices that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
 }
 
 // Added in 27.01.0. Filter on the fields of an agent. The conditions that are set apply together.
@@ -4780,7 +4838,7 @@ type CreateSessionGroupInput struct {
 	PlacementEnforcement SessionGroupPlacementEnforcement `json:"placementEnforcement"`
 }
 
-// Added in 27.01.0. Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
+// Added in 27.01.0. Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `deviceModelId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
 type CreateSessionInput struct {
 	// UUID of the project. It must be `READY`.
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
@@ -4792,6 +4850,8 @@ type CreateSessionInput struct {
 	SessionType *SessionType `json:"sessionType,omitempty" validate:"omitnil,oneof=INTERACTIVE BATCH"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 	// Shared memory size.
@@ -4848,6 +4908,8 @@ type CreateSessionKernelGroupInput struct {
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=1"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 	// Shared memory size.
@@ -6020,6 +6082,20 @@ func (DeviceModel) IsNode() {}
 
 // The Globally Unique ID of this object
 func (this DeviceModel) GetID() string { return this.ID }
+
+// Added in 27.01.0. The GPU devices of one device model and memory in a resource group.
+type DeviceModelCount struct {
+	// UUID of the device model. `null` for the devices with no model name.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// The device model. `null` for the devices with no model name.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
+	// Memory of one device in bytes.
+	Memory scalar.Decimal `json:"memory"`
+	// Number of devices.
+	Total int `json:"total"`
+	// Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+	Free int `json:"free"`
+}
 
 // Added in 27.01.0. Filter on the fields of a device model. The conditions that are set apply together.
 type DeviceModelFilter struct {
@@ -7682,6 +7758,10 @@ type KernelGroup struct {
 	PreopenPorts []int `json:"preopenPorts"`
 	// Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
 	CudaDevices int `json:"cudaDevices"`
+	// Added in 27.01.0. UUID of the device model the group requested. `null` requested no particular model. It is the request, not the model a kernel got.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// Added in 27.01.0. The device model the group requested.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
 	// Time the group was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// The session of the group.
@@ -12659,6 +12739,8 @@ type ResourceInfo struct {
 	Free []*ResourceSlotQuantity `json:"free"`
 	// The largest amount one agent has.
 	MaxPerNode []*ResourceSlotQuantity `json:"maxPerNode"`
+	// The GPU devices per device model and memory, of the agents that are `ALIVE` and schedulable and whose node label value the group selects. Devices that are gone are not counted. In the order of the memory, then the named device models first.
+	Devices []*DeviceModelCount `json:"devices"`
 }
 
 // Added in 27.01.0. A limit on one resource slot. A slot with no limit has a null `quantity`.

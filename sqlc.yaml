@@ -161,6 +161,7 @@ overrides:
       - {column: images.namespace_id, go_type: *container_registry_namespace_id}
       - {column: kernel_group_resource_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
       - {column: kernel_group_vfolder_mounts.vfolder_id, go_type: &v_folder_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderID}}
+      - {column: kernel_groups.device_model_id, go_type: *device_model_id_ptr}
       - {column: kernel_groups.image_id, go_type: *image_id_ptr}
       - {column: kernel_groups.session_id, go_type: &session_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionID}}
       - {column: kernel_usage_record_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}

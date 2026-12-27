@@ -17,7 +17,7 @@ func invalid(msg string) error {
 // that entered the same values directly makes.
 //
 // The kernel groups of the template are the groups of the session. A top level kernel group
-// value of the request (image, resources, shmem, environment, mounts, ports, bootstrap script)
+// value of the request (image, device model, resources, shmem, environment, mounts, ports, bootstrap script)
 // replaces that value of every group; a list (resources, environment, mounts, ports) is
 // replaced as a whole, not merged by key. A request with clusterSize makes the main group of
 // the template the main group and the sub group of clusterSize - 1 replicas, both with the
@@ -137,6 +137,9 @@ func groupInput(g sessiontemplate.KernelGroup) session.KernelGroupInput {
 func override(g, top session.KernelGroupInput) session.KernelGroupInput {
 	if top.ImageID != nil {
 		g.ImageID = top.ImageID
+	}
+	if top.DeviceModelID != nil {
+		g.DeviceModelID = top.DeviceModelID
 	}
 	if len(top.Resources) > 0 {
 		g.Resources = top.Resources

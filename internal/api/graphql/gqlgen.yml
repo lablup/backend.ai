@@ -44,8 +44,14 @@ models:
     model: github.com/lablup/backend.ai/internal/api/graphql/scalar.Decimal
   JSON:
     model: github.com/99designs/gqlgen/graphql.Any
+  AgentDevice:
+    fields:
+      deviceModel:
+        resolver: true
   Agent:
     fields:
+      devices:
+        resolver: true
       dataSources:
         resolver: true
       resources:
@@ -296,6 +302,8 @@ models:
         resolver: true
       image:
         resolver: true
+      deviceModel:
+        resolver: true
       environ:
         resolver: true
       resourceSlots:
@@ -481,6 +489,10 @@ models:
       targetRevision:
         resolver: true
       replicas:
+        resolver: true
+  DeviceModelCount:
+    fields:
+      deviceModel:
         resolver: true
   ResourceGroup:
     fields:

@@ -822,6 +822,43 @@ func (q *Queries) ListProjectsOfResourceGroups(ctx context.Context, db DBTX, arg
 	return items, nil
 }
 
+const listResourceGroupDeviceAgents = `-- name: ListResourceGroupDeviceAgents :many
+SELECT a.resource_group_id AS resource_group_id, a.id AS agent_id
+FROM agents a
+WHERE a.resource_group_id = ANY($1::uuid[])
+    AND a.schedulable
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+ORDER BY a.resource_group_id, a.id
+`
+
+type ListResourceGroupDeviceAgentsRow struct {
+	ResourceGroupID entity.ResourceGroupID
+	AgentID         entity.AgentID
+}
+
+// The agents whose devices count, the same agents as ListResourceGroupSlots: alive, schedulable
+// and with no node label value the group does not select.
+func (q *Queries) ListResourceGroupDeviceAgents(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListResourceGroupDeviceAgentsRow, error) {
+	rows, err := db.Query(ctx, listResourceGroupDeviceAgents, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListResourceGroupDeviceAgentsRow{}
+	for rows.Next() {
+		var i ListResourceGroupDeviceAgentsRow
+		if err := rows.Scan(&i.ResourceGroupID, &i.AgentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listResourceGroupLabelValues = `-- name: ListResourceGroupLabelValues :many
 SELECT resource_group_id, value
 FROM resource_group_node_label_values
