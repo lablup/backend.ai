@@ -53173,7 +53173,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the project, the image, a folder or an agent.
+          description: The caller lacks the permission on the project, the image, a folder or an agent, or with `recipe` the read permission of the recipe.
         "404":
           content:
             application/problem+json:
@@ -53392,7 +53392,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the model deployment, the image or a folder.
+          description: The caller lacks the permission on the model deployment, the image or a folder, or with `recipe` the read permission of the recipe.
         "404":
           content:
             application/problem+json:

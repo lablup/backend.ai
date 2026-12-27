@@ -167,6 +167,30 @@ func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
 	hiddenFolder := map[string]any{"recipe_id": plain, "inputs": map[string]any{"model": e.folder}}
 	create("folder", http.StatusForbidden, map[string]any{"recipe": hiddenFolder}, "")
 	add("add folder", id, http.StatusForbidden, map[string]any{"recipe": hiddenFolder}, "")
+	// A zero id is not one left out: no group is chosen for it, and no folder comes from the inputs.
+	create("zero group", http.StatusBadRequest, map[string]any{"recipe": using(plain), "resource_group_id": uuid.Nil}, "resource_group_id")
+	zeroMount := map[string]any{"vfolder_id": uuid.Nil}
+	create("zero folder", http.StatusBadRequest, map[string]any{
+		"recipe": using(plain), "initial_revision": map[string]any{"model_mount_config": zeroMount},
+	}, "")
+	add("add zero folder", id, http.StatusBadRequest, map[string]any{"recipe": using(plain), "model_mount_config": zeroMount}, "")
+	refusedGQL := func(name, query string, variables map[string]any) {
+		r := post("user", "/admin/gql", map[string]any{"query": query, "variables": variables})
+		wantStatus(t, name, r, http.StatusOK)
+		require.NotNil(t, r.body["errors"], "%s: %v", name, r.body)
+	}
+	createGQL := `mutation ($input: CreateModelDeploymentInput!) { createModelDeployment(input: $input) { entityId } }`
+	refusedGQL("zero group", createGQL, map[string]any{"input": map[string]any{
+		"projectId": w.Project, "name": "zero-gql", "resourceGroupId": uuid.Nil, "recipe": graphqlRecipe,
+	}})
+	zeroMountGQL := map[string]any{"vfolderId": uuid.Nil}
+	refusedGQL("zero folder", createGQL, map[string]any{"input": map[string]any{
+		"projectId": w.Project, "name": "zero-gql", "recipe": graphqlRecipe,
+		"initialRevision": map[string]any{"modelMountConfig": zeroMountGQL},
+	}})
+	refusedGQL("add zero folder", `mutation ($id: UUID!, $input: AddModelRevisionInput!) { addModelRevision(modelDeploymentId: $id, input: $input) { fieldId } }`,
+		map[string]any{"id": id, "input": map[string]any{"recipe": graphqlRecipe, "modelMountConfig": zeroMountGQL}})
+
 	// Without a recipe the resource group and the first revision are needed as before.
 	create("bare", http.StatusBadRequest, map[string]any{}, "")
 
