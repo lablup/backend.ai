@@ -31,7 +31,7 @@ func (*devicesByID) Requirement() rbac.BulkRequirement {
 	return rbac.BulkRequirement{Op: agent.BulkGetNodeDevicesOperation(), Kind: rbac.BulkFieldOwners}
 }
 
-func (*devicesByID) ReadTarget() db.ReadTarget { return db.ReadStandby }
+func (*devicesByID) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r *devicesByID) Items() []agent.NodeDeviceID { return r.ids }
 

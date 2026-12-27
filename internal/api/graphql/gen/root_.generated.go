@@ -46351,55 +46351,55 @@ Added in 27.01.0. One GPU a kernel got. The identity and the location of the dev
 """
 type KernelDevice implements Node {
   """
-  The Globally Unique ID of this object
+  Added in 27.01.0. The Globally Unique ID of this object
   """
   id: ID!
   """
-  UUID of the received device.
+  Added in 27.01.0. UUID of the received device.
   """
   fieldId: UUID!
   """
-  UUID of the kernel.
+  Added in 27.01.0. UUID of the kernel.
   """
   kernelId: UUID!
   """
-  UUID of the device model. ` + "`" + `null` + "`" + ` when the driver reports no model name.
+  Added in 27.01.0. UUID of the device model. ` + "`" + `null` + "`" + ` when the driver reports no model name.
   """
   deviceModelId: UUID
   """
-  The device model of the device. ` + "`" + `null` + "`" + ` when it has none.
+  Added in 27.01.0. The device model of the device. ` + "`" + `null` + "`" + ` when it has none.
   """
   deviceModel: DeviceModel
   """
-  Memory of the device the kernel got, in bytes.
+  Added in 27.01.0. Memory of the device the kernel got, in bytes.
   """
   memory: Decimal!
   """
-  UUID of the device of the node.
+  Added in 27.01.0. UUID of the device of the node.
   """
   agentDeviceId: UUID
   """
-  The device of the node.
+  Added in 27.01.0. The device of the node.
   """
   agentDevice: AgentDevice
   """
-  UUID the driver gives the device. Also ` + "`" + `null` + "`" + ` when the driver gives none.
+  Added in 27.01.0. UUID the driver gives the device. Also ` + "`" + `null` + "`" + ` when the driver gives none.
   """
   deviceUuid: String
   """
-  Name of the driver that publishes the device.
+  Added in 27.01.0. Name of the driver that publishes the device.
   """
   driver: String
   """
-  Name of the resource pool of the device.
+  Added in 27.01.0. Name of the resource pool of the device.
   """
   pool: String
   """
-  Name of the device in its pool.
+  Added in 27.01.0. Name of the device in its pool.
   """
   deviceName: String
   """
-  The attributes the driver publishes, as they are.
+  Added in 27.01.0. The attributes the driver publishes, as they are.
   """
   attributes: JSON
 }
@@ -46861,7 +46861,7 @@ type Kernel implements Node {
   """
   agent: Agent
   """
-  The GPUs the kernel got. ` + "`" + `[]` + "`" + ` for a kernel that got none and ` + "`" + `null` + "`" + ` when they are unknown: the kernel ran and ended before they were recorded. A kernel that asked for a GPU also answers ` + "`" + `[]` + "`" + ` until it ends or they are recorded.
+  Added in 27.01.0. The GPUs the kernel got. ` + "`" + `[]` + "`" + ` for a kernel that got none and ` + "`" + `null` + "`" + ` when they are unknown: the kernel ran and ended before they were recorded. A kernel that asked for a GPU also answers ` + "`" + `[]` + "`" + ` until it ends or they are recorded.
   """
   devices: [KernelDevice!]
   """
