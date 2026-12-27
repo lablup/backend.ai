@@ -2,14 +2,20 @@ package agentstore_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // deviceRow is a row of agent_devices a test inserts.
@@ -89,5 +95,30 @@ func TestSearchDevicesOfAnAgent(t *testing.T) {
 
 	if _, err := e.store.SearchDevices(e.user, a.ID, agent.NodeDeviceSearchInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("without READ of the agent: %v", err)
+	}
+}
+
+// The devices have no order field, so searchtest.CheckOrderIndexes does not reach the default order.
+func TestDeviceOrderIndex(t *testing.T) {
+	pool := dbtest.ReadOnly(t)
+	spec := agentstore.DeviceSpecOf(buildStore(t, pool, rbacstore.Singletons{}))
+	stmt, err := spec.Statement(search.Query{Columns: []schema.AnyCol{spec.IDColumn()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), "SET LOCAL enable_seqscan = off"); err != nil {
+		t.Fatal(err)
+	}
+	var plan string
+	if err := tx.QueryRow(t.Context(), "EXPLAIN (FORMAT JSON) "+stmt.SQL, stmt.Args...).Scan(&plan); err != nil {
+		t.Fatalf("explain: %v\n%s", err, stmt.SQL)
+	}
+	if !strings.Contains(plan, "ix_agent_devices_created_at") {
+		t.Errorf("the default order does not use ix_agent_devices_created_at:\n%s\n%s", stmt.SQL, plan)
 	}
 }
