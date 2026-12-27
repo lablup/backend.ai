@@ -24,8 +24,9 @@
 //     written.
 //   - A replica health state is the observed_state of the runtime_objects row whose
 //     external_kind is health_check and target_type replica.
-//   - ReadableSessionIDs is a pipeline.ReadNested: the READ of the deployment, then the READ of
-//     each session of its replicas.
+//   - ListSessions is a pipeline.ReadNestedSessions: one page of the sessions of the replicas,
+//     after the READ of the deployment, with the READ of each session as a condition of the
+//     statement.
 //   - A revision names no model when the request gives no preset, runtime variant, model folder,
 //     model definition or preset value; its runtime_variant_id is NULL and it is answered with no
 //     model mount. A request that names a model needs a runtime variant (or a preset) and a

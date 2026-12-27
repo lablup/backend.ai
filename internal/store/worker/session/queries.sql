@@ -1530,19 +1530,43 @@ recorded AS (
 )
 SELECT DISTINCT kernel_id FROM recorded;
 
+-- name: LockKernelDeviceModels :many
+-- Locks the device models of the devices of the kernels in the order of their ids, as a merge
+-- locks its two, before FillKernelDeviceModels refers to them.
+SELECT id::uuid AS id FROM device_models
+WHERE id IN (
+    SELECT d.device_model_id
+    FROM kernel_devices kd
+    JOIN agent_devices d ON d.id = kd.agent_device_id
+    WHERE kd.kernel_id = ANY(@kernel_ids::uuid[])
+)
+ORDER BY id
+FOR KEY SHARE;
+
 -- name: FillKernelDeviceModels :exec
--- Fills the empty device model and device memory of the kernels from their devices. A kernel with
--- devices of several models or memories stays empty; devices with no model give the memory only.
+-- Sets the device model and device memory of the kernels from their devices. Devices of several
+-- models or memories leave both empty; devices with no model give the memory only. A value an
+-- ended kernel has stays. A device model that is not locked, which a merge put on a device after
+-- the lock, leaves both empty for the node report to fill.
 WITH got AS (
-    SELECT kd.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
+    SELECT kd.kernel_id,
+        count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) <= 1
+            AND count(d.device_model_id) IN (0, count(*))
+            AND bool_and(d.device_model_id IS NULL OR d.device_model_id = ANY(@model_ids::uuid[])) AS one_kind,
+        (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
     FROM kernel_devices kd
     JOIN agent_devices d ON d.id = kd.agent_device_id
     WHERE kd.kernel_id = ANY(@kernel_ids::uuid[])
     GROUP BY kd.kernel_id
-    HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) <= 1
-        AND count(d.device_model_id) IN (0, count(*))
+),
+filled AS (
+    SELECT kernel_id, CASE WHEN one_kind THEN device_model_id END AS device_model_id,
+        CASE WHEN one_kind THEN memory END AS memory
+    FROM got
 )
 UPDATE kernels k
-SET device_model_id = got.device_model_id, device_memory = got.memory, updated_at = now()
-FROM got
-WHERE k.id = got.kernel_id AND k.device_model_id IS NULL AND k.device_memory IS NULL;
+SET device_model_id = f.device_model_id, device_memory = f.memory, updated_at = now()
+FROM filled f
+WHERE k.id = f.kernel_id
+    AND (k.state NOT IN ('terminated', 'cancelled') OR (k.device_model_id IS NULL AND k.device_memory IS NULL))
+    AND (k.device_model_id, k.device_memory) IS DISTINCT FROM (f.device_model_id, f.memory);

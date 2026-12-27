@@ -5,7 +5,9 @@
 //     group the report names, else the default one, with its runtime object and its permission
 //     graph node), a later one updates the observed columns, the capacities and the images when
 //     it is newer than the stored observation. It never changes the resource group or
-//     `schedulable`, and an older report changes nothing.
+//     `schedulable`, and an older report changes nothing. A first report into a group with an
+//     execution environment is a conflict; the group is read FOR SHARE, so its environment does
+//     not change until the registration commits.
 //   - ReportFromEnvironment is Report for a node an execution environment observed. It sets the
 //     environment of the agent, and writes only while the lease of the environment is held with the
 //     term of the write: the lease row is read FOR SHARE in the transaction, so a newer term
@@ -25,6 +27,10 @@
 //     first time make a device model with its graph node in the public scope, once even when two
 //     reports see it at the same time (an advisory lock for each). The names and the generation of
 //     an existing device model are not changed.
+//   - After a report with a device list commits, a second transaction fills the empty device
+//     model of the unended kernels that got a device of the agent, when all their devices have one
+//     model and memory. It locks the device models and then the kernels, and skips a locked
+//     kernel. A failure is logged; the report stays stored and the next one fills.
 //   - PurgeGoneDevices deletes the devices gone for longer than a time that no kernel record
 //     refers to (`routines/agentdevicepurge` calls it).
 //   - PendingImagePurges reads the pending rows of `agent_image_purges`, and FinishImagePurge

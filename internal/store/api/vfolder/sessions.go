@@ -25,7 +25,7 @@ import (
 // may not read is left out before the page is cut. It reads from the standby when the standby
 // replayed the write positions of the request and records no audit entry.
 func (s *Store) ListSessions(ctx context.Context, id entity.VFolderID, in session.SearchInput) (query.Result[session.Session], error) {
-	res, err := pipeline.ReadNested(ctx, s.std.Pipeline, sessionListRead{s: s, id: id, in: in})
+	res, err := pipeline.ReadNestedSessions(ctx, s.std.Pipeline, sessionListRead{s: s, id: id, in: in})
 	if err != nil {
 		return query.Result[session.Session]{}, err
 	}
@@ -52,41 +52,14 @@ func (sessionListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r sessionListRead) Parents() []entity.VFolderID { return []entity.VFolderID{r.id} }
 
-// Targets are the sessions of the vfolder; the gate decides the READ of each.
-func (r sessionListRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.VFolderID) ([]entity.RuntimeID, error) {
-	ids, err := r.s.sessionIDsOf(ctx, tx, r.id)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]entity.RuntimeID, len(ids))
-	for i, id := range ids {
-		out[i] = id.Runtime()
-	}
-	return out, nil
-}
-
-func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.VFolderID, readable pipeline.Readable) ([]query.Result[session.Session], error) {
-	var ids []entity.SessionID
-	if readable.All {
-		var err error
-		if ids, err = r.s.sessionIDsOf(ctx, tx, r.id); err != nil {
-			return nil, err
-		}
-	} else {
-		for _, rt := range readable.IDs {
-			id, err := entity.As[entity.SessionKind](rt)
-			if err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-	}
+func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.VFolderID, readable search.Cond) ([]query.Result[session.Session], error) {
 	order, err := search.Resolve(r.s.sessionSpec, r.s.sessionOrders, r.in.Order)
 	if err != nil {
 		return nil, err
 	}
+	// The sessions of the vfolder and those the user may read are conditions of the statement.
 	q := search.Query{
-		Where: search.And(sessionFilterCond(r.in.Filter), search.In(schema.SessionsID, ids)),
+		Where: search.And(sessionFilterCond(r.in.Filter), vfolderSessionsCond(r.id), readable),
 		Order: order, Page: r.in.Page, Columns: sessionColumns(), Skip: r.in.Skip,
 	}
 	res, err := r.s.sessionSearcher.Global(ctx, tx, q)
@@ -96,13 +69,13 @@ func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.VFolder
 	return []query.Result[session.Session]{res}, nil
 }
 
-// sessionIDsOf reads the ids of the sessions that have a kernel group that mounts the vfolder.
-func (s *Store) sessionIDsOf(ctx context.Context, tx pgx.Tx, id entity.VFolderID) ([]entity.SessionID, error) {
-	ids, err := s.q.ListVFolderSessionIDs(ctx, tx, id)
-	if err != nil {
-		return nil, db.TranslateError(err, vfolder.Type(), errcode.Search)
-	}
-	return ids, nil
+// vfolderSessionsCond matches the sessions with a kernel group that mounts the vfolder. The
+// condition is an EXISTS, so several mounts of one session match it once.
+func vfolderSessionsCond(id entity.VFolderID) search.Cond {
+	return search.Reach([]search.Link{
+		{Child: schema.KernelGroupsSessionID, Parent: schema.SessionsID},
+		{Child: schema.KernelGroupVfolderMountsKernelGroupID, Parent: schema.KernelGroupsID},
+	}, search.Eq(schema.KernelGroupVfolderMountsVfolderID, id))
 }
 
 // sessionScanner reads the columns of sessionColumns.

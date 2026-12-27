@@ -188,6 +188,78 @@ func (q *Queries) EnvironmentNodeName(ctx context.Context, db DBTX, arg Environm
 	return i, err
 }
 
+const fillKernelDeviceModels = `-- name: FillKernelDeviceModels :exec
+WITH got AS (
+    SELECT kd.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
+    FROM kernel_devices kd
+    JOIN agent_devices d ON d.id = kd.agent_device_id
+    WHERE kd.kernel_id = ANY($2::uuid[])
+    GROUP BY kd.kernel_id
+    HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) = 1
+        AND count(d.device_model_id) = count(*)
+)
+UPDATE kernels k
+SET device_model_id = got.device_model_id, device_memory = got.memory, updated_at = now()
+FROM got
+WHERE k.id = got.kernel_id AND k.device_model_id IS NULL AND k.state NOT IN ('terminated', 'cancelled')
+    AND got.device_model_id = ANY($1::uuid[])
+`
+
+type FillKernelDeviceModelsParams struct {
+	ModelIds  []uuid.UUID
+	KernelIds []uuid.UUID
+}
+
+// Reads the devices again after the kernels are locked. Only a locked device model is written.
+func (q *Queries) FillKernelDeviceModels(ctx context.Context, db DBTX, arg FillKernelDeviceModelsParams) error {
+	_, err := db.Exec(ctx, fillKernelDeviceModels, arg.ModelIds, arg.KernelIds)
+	return err
+}
+
+const fillableKernelDeviceModels = `-- name: FillableKernelDeviceModels :many
+WITH held AS (
+    SELECT DISTINCT kd.kernel_id
+    FROM agent_devices d
+    JOIN kernel_devices kd ON kd.agent_device_id = d.id
+    JOIN kernels k ON k.id = kd.kernel_id
+    WHERE d.agent_id = $1 AND k.device_model_id IS NULL AND k.state NOT IN ('terminated', 'cancelled')
+)
+SELECT h.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id
+FROM held h
+JOIN kernel_devices kd ON kd.kernel_id = h.kernel_id
+JOIN agent_devices d ON d.id = kd.agent_device_id
+GROUP BY h.kernel_id
+HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) = 1 AND count(d.device_model_id) = count(*)
+`
+
+type FillableKernelDeviceModelsRow struct {
+	KernelID      uuid.UUID
+	DeviceModelID uuid.UUID
+}
+
+// The unended kernels that got a device of the agent, have no device model and can have one: all
+// their devices have one model and memory. It reads from the devices of the agent; the agent id
+// of a kernel may be that of an earlier agent.
+func (q *Queries) FillableKernelDeviceModels(ctx context.Context, db DBTX, agentID entity.AgentID) ([]FillableKernelDeviceModelsRow, error) {
+	rows, err := db.Query(ctx, fillableKernelDeviceModels, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FillableKernelDeviceModelsRow{}
+	for rows.Next() {
+		var i FillableKernelDeviceModelsRow
+		if err := rows.Scan(&i.KernelID, &i.DeviceModelID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findImageIDs = `-- name: FindImageIDs :many
 SELECT id, name, architecture
 FROM images
@@ -498,6 +570,57 @@ func (q *Queries) LockEnvironmentLease(ctx context.Context, db DBTX, arg LockEnv
 	return term, err
 }
 
+const lockFillDeviceModels = `-- name: LockFillDeviceModels :many
+SELECT id::uuid AS id FROM device_models WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+// In the order of their ids, as a merge locks its two.
+func (q *Queries) LockFillDeviceModels(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockFillDeviceModels, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockFillKernels = `-- name: LockFillKernels :many
+SELECT id FROM kernels WHERE id = ANY($1::uuid[]) FOR UPDATE SKIP LOCKED
+`
+
+// A kernel another transaction holds is left to the next report, so the fill waits for none. FOR
+// UPDATE also skips a kernel an observation is recording the devices of.
+func (q *Queries) LockFillKernels(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockFillKernels, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockGoneAgentDevices = `-- name: LockGoneAgentDevices :many
 SELECT d.id
 FROM agent_devices d
@@ -531,6 +654,18 @@ func (q *Queries) LockGoneAgentDevices(ctx context.Context, db DBTX, arg LockGon
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockResourceGroupCluster = `-- name: LockResourceGroupCluster :one
+SELECT execution_environment_id FROM resource_groups WHERE id = $1 FOR SHARE
+`
+
+// The execution environment of the group, which FOR SHARE keeps from changing until the commit.
+func (q *Queries) LockResourceGroupCluster(ctx context.Context, db DBTX, id entity.ResourceGroupID) (*entity.ExecutionEnvironmentID, error) {
+	row := db.QueryRow(ctx, lockResourceGroupCluster, id)
+	var execution_environment_id *entity.ExecutionEnvironmentID
+	err := row.Scan(&execution_environment_id)
+	return execution_environment_id, err
 }
 
 const markGoneAgentDevices = `-- name: MarkGoneAgentDevices :exec

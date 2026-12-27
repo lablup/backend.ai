@@ -2857,32 +2857,6 @@ func (q *Queries) ReplicaHealthStates(ctx context.Context, db DBTX, replicaIds [
 	return items, nil
 }
 
-const replicaIDsOfDeployment = `-- name: ReplicaIDsOfDeployment :many
-SELECT r.id
-FROM replicas r
-WHERE r.deployment_id = $1
-`
-
-func (q *Queries) ReplicaIDsOfDeployment(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, replicaIDsOfDeployment, deploymentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const replicaOwners = `-- name: ReplicaOwners :many
 SELECT r.id, r.deployment_id
 FROM replicas r
@@ -3015,35 +2989,6 @@ func (q *Queries) RuntimeVariantExists(ctx context.Context, db DBTX, id entity.R
 	var found bool
 	err := row.Scan(&found)
 	return found, err
-}
-
-const sessionIDsOfDeployment = `-- name: SessionIDsOfDeployment :many
-SELECT s.id
-FROM sessions s
-JOIN replicas r ON r.id = s.replica_id
-WHERE r.deployment_id = $1
-ORDER BY s.id
-`
-
-// The sessions of the replicas of a deployment.
-func (q *Queries) SessionIDsOfDeployment(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, sessionIDsOfDeployment, deploymentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.SessionID{}
-	for rows.Next() {
-		var id entity.SessionID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const setDeploymentGroupAndRevision = `-- name: SetDeploymentGroupAndRevision :exec
