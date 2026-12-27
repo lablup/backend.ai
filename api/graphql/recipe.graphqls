@@ -1,0 +1,295 @@
+"""
+Added in 27.01.0. What a recipe starts: a session, a deployment or a model deployment.
+"""
+enum RecipeKind {
+  SESSION
+  DEPLOYMENT
+  MODEL_DEPLOYMENT
+}
+
+"""
+Added in 27.01.0. The scope a recipe belongs to.
+"""
+enum RecipeScopeType {
+  PUBLIC
+  PROJECT
+  USER
+}
+
+"""
+Added in 27.01.0. The state of a recipe: `READY` or `DELETED` (soft deleted, restorable).
+"""
+enum RecipeState {
+  READY
+  DELETED
+}
+
+"""
+Added in 27.01.0. The form of the value of an input of a recipe.
+"""
+enum RecipeInputType {
+  TEXT
+  NUMBER
+  BOOLEAN
+  SELECT
+  VFOLDER
+}
+
+"""
+Added in 27.01.0. What a run configuration runs on: the named device models, any device with enough memory, or the CPU.
+"""
+enum RecipeDeviceConditionType {
+  NAMED
+  GENERIC
+  CPU
+}
+
+"""
+Added in 27.01.0. Whether a revision was checked on a device.
+"""
+enum RecipeDeviceSupportStatus {
+  UNVERIFIED
+  VERIFIED
+  UNSUPPORTED
+}
+
+"""
+Added in 27.01.0. Where the value of an input goes: exactly one field is set, unless the runtime variant preset was deleted.
+"""
+type RecipeInputTarget {
+  """
+  Name of an environment variable.
+  """
+  environ: String
+  """
+  Path a folder is mounted at.
+  """
+  mountDestination: String
+  """
+  UUID of the runtime variant preset. `null` after the preset is purged.
+  """
+  runtimeVariantPresetId: UUID
+}
+
+"""
+Added in 27.01.0. A value of a recipe that differs from user to user.
+"""
+type RecipeInputItem {
+  """
+  Name of the input.
+  """
+  name: String!
+  """
+  Form of the value.
+  """
+  type: RecipeInputType!
+  """
+  Whether a value must be given.
+  """
+  required: Boolean!
+  """
+  Choices of a `SELECT` input. Empty for another type.
+  """
+  options: [String!]!
+  """
+  Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input.
+  """
+  default: JSON
+  """
+  Where the value goes.
+  """
+  target: RecipeInputTarget!
+}
+
+"""
+Added in 27.01.0. The devices a run configuration is for.
+"""
+type RecipeDeviceCondition {
+  """
+  Kind of the condition.
+  """
+  type: RecipeDeviceConditionType!
+  """
+  The device models of a `NAMED` condition. Empty after all of them are purged, and for another type.
+  """
+  deviceModels: [DeviceModel!]!
+  """
+  Least memory of a device of a `GENERIC` condition.
+  """
+  minMemory: BinarySizeInfo
+}
+
+"""
+Added in 27.01.0. One run configuration of a recipe revision.
+"""
+type RecipeConfiguration implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the configuration.
+  """
+  fieldId: UUID!
+  """
+  Name of the configuration.
+  """
+  name: String!
+  """
+  Order of the configuration. A lower value comes first.
+  """
+  order: Int!
+  """
+  Settings of this configuration over the common settings, in the form of the create input of the kind of the recipe. The images they refer to are left out. A runtime variant or preset that was purged is `null`.
+  """
+  settings: JSON!
+  """
+  The devices the configuration is for.
+  """
+  deviceCondition: RecipeDeviceCondition!
+}
+
+"""
+Added in 27.01.0. The status of a device in a recipe revision.
+"""
+type RecipeDeviceSupport implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the device support.
+  """
+  fieldId: UUID!
+  """
+  Status of the device.
+  """
+  status: RecipeDeviceSupportStatus!
+  """
+  `fieldId` of the configuration. `null` for an unsupported device.
+  """
+  configurationId: UUID
+  """
+  The device model. `null` for a CPU configuration.
+  """
+  deviceModel: DeviceModel
+  """
+  Why the device is not supported.
+  """
+  reason: String
+  """
+  The user that verified the device.
+  """
+  verifiedBy: User
+  """
+  Time the device was verified.
+  """
+  verifiedAt: DateTime
+}
+
+"""
+Added in 27.01.0. One revision of a recipe.
+"""
+type RecipeRevision implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the revision.
+  """
+  fieldId: UUID!
+  """
+  Number of the revision, from 1.
+  """
+  revisionNumber: Int!
+  """
+  Time the revision was created.
+  """
+  createdAt: DateTime!
+  """
+  Settings every configuration starts from, in the form of the create input of the kind of the recipe. The images they refer to are left out. A runtime variant or preset that was purged is `null`.
+  """
+  commonSettings: JSON!
+  """
+  The values that differ from user to user.
+  """
+  inputs: [RecipeInputItem!]!
+  """
+  The run configurations, in their order.
+  """
+  configurations: [RecipeConfiguration!]!
+  """
+  The status of each device of the configurations, and the unsupported devices.
+  """
+  deviceSupports: [RecipeDeviceSupport!]!
+}
+
+"""
+Added in 27.01.0. Saved settings a session, a deployment or a model deployment starts from.
+"""
+type Recipe implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the recipe.
+  """
+  entityId: UUID!
+  """
+  Name of the recipe. At most 128 characters.
+  """
+  name: String!
+  """
+  Description of the recipe.
+  """
+  description: String
+  """
+  What the recipe starts.
+  """
+  kind: RecipeKind!
+  """
+  Scope the recipe belongs to.
+  """
+  scopeType: RecipeScopeType!
+  """
+  The project of a project recipe.
+  """
+  project: Project
+  """
+  The user of a user recipe.
+  """
+  user: User
+  """
+  The user that created the recipe. `null` after the user is purged.
+  """
+  creator: User
+  """
+  State of the recipe.
+  """
+  state: RecipeState!
+  """
+  Time the recipe was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the recipe was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the recipe was soft deleted.
+  """
+  deletedAt: DateTime
+  """
+  The current revision.
+  """
+  currentRevision: RecipeRevision!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a recipe with its current revision. A public recipe is read by every user; another needs the READ of the recipe.
+  """
+  recipe(id: UUID!): Recipe
+}

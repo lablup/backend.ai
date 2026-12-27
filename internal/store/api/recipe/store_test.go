@@ -612,3 +612,21 @@ func TestCreateHoldsItsCreatorBeforeItsScope(t *testing.T) {
 		t.Fatal("the create did not end")
 	}
 }
+
+func TestAProjectRecipeIsReadWithItsProjectRole(t *testing.T) {
+	e := newEnv(t)
+	in := e.input(t, "shared")
+	in.ScopeType, in.ProjectID = recipe.ScopeProject, &e.project
+	made, err := e.store.Create(e.admin, in)
+	require.NoError(t, err)
+	seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
+		{On: recipe.Type(), Perm: rbac.PermissionRead},
+	}})
+	_, err = e.store.Get(e.member, made.ID)
+	require.NoError(t, err)
+
+	_, refused := e.store.Get(e.outsider, made.ID)
+	require.ErrorIs(t, refused, errcode.Forbidden)
+	_, missing := e.store.Get(e.outsider, entity.NewID[recipeentity.Kind](uuid.Must(uuid.NewV7())))
+	require.EqualError(t, missing, refused.Error(), "a missing recipe is refused as an unreadable one")
+}

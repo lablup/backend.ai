@@ -192,6 +192,7 @@ type QueryResolver interface {
 	MyProjects(ctx context.Context, filter *ScopedProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) (*ProjectPage, error)
 	AdminProjectAggregate(ctx context.Context, filter *AdminProjectFilter, groupBy *ProjectGroupBy, orderBy []*ProjectAggregateOrderBy, limit *int) (*ProjectAggregate, error)
 	AdminProjectContainerRegistries(ctx context.Context, filter *AdminProjectContainerRegistryFilter, limit *int, offset *int) (*ProjectContainerRegistryPage, error)
+	Recipe(ctx context.Context, id uuid.UUID) (*Recipe, error)
 	Replica(ctx context.Context, id uuid.UUID) (*Replica, error)
 	AdminReplicas(ctx context.Context, filter *AdminReplicaFilter, orderBy []*ReplicaOrderBy, limit *int, offset *int) (*ReplicaPage, error)
 	ReplicaGroup(ctx context.Context, id uuid.UUID) (*ReplicaGroup, error)
@@ -6299,6 +6300,20 @@ func (ec *executionContext) field_Query_readableArtifactRegistries_args(ctx cont
 		return nil, err
 	}
 	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_recipe_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (uuid.UUID, error) {
+			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -17018,6 +17033,50 @@ func (ec *executionContext) fieldContext_Query_adminProjectContainerRegistries(c
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_recipe(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_recipe(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().Recipe(ctx, fc.Args["id"].(uuid.UUID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Recipe) graphql.Marshaler {
+			return ec.marshalORecipe2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipe(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_recipe(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Recipe(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_recipe_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_replica(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -23981,6 +24040,34 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._Replica(ctx, sel, obj)
+	case RecipeRevision:
+		return ec._RecipeRevision(ctx, sel, &obj)
+	case *RecipeRevision:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._RecipeRevision(ctx, sel, obj)
+	case RecipeDeviceSupport:
+		return ec._RecipeDeviceSupport(ctx, sel, &obj)
+	case *RecipeDeviceSupport:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._RecipeDeviceSupport(ctx, sel, obj)
+	case RecipeConfiguration:
+		return ec._RecipeConfiguration(ctx, sel, &obj)
+	case *RecipeConfiguration:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._RecipeConfiguration(ctx, sel, obj)
+	case Recipe:
+		return ec._Recipe(ctx, sel, &obj)
+	case *Recipe:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._Recipe(ctx, sel, obj)
 	case ProjectUsageBucket:
 		return ec._ProjectUsageBucket(ctx, sel, &obj)
 	case *ProjectUsageBucket:
@@ -25775,6 +25862,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_adminProjectContainerRegistries(ctx, field)
+				})
+		case "recipe":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_recipe(ctx, field)
 				})
 		case "replica":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

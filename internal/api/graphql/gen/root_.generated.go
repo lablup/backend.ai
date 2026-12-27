@@ -79,6 +79,10 @@ type ResolverRoot interface {
 	ProjectStorageGroupAssignment() ProjectStorageGroupAssignmentResolver
 	ProjectUsageBucket() ProjectUsageBucketResolver
 	Query() QueryResolver
+	Recipe() RecipeResolver
+	RecipeDeviceCondition() RecipeDeviceConditionResolver
+	RecipeDeviceSupport() RecipeDeviceSupportResolver
+	RecipeRevision() RecipeRevisionResolver
 	Replica() ReplicaResolver
 	ReplicaGroup() ReplicaGroupResolver
 	ResourceGroup() ResourceGroupResolver
@@ -3601,6 +3605,7 @@ type ComplexityRoot struct {
 		RbacEntityOperationCombinations          func(childComplexity int) int
 		RbacScopeEntityCombinations              func(childComplexity int) int
 		ReadableArtifactRegistries               func(childComplexity int, filter *ArtifactRegistryFilter, orderBy []*ArtifactRegistryOrderBy, limit *int, offset *int) int
+		Recipe                                   func(childComplexity int, id uuid.UUID) int
 		Replica                                  func(childComplexity int, id uuid.UUID) int
 		ReplicaGroup                             func(childComplexity int, id uuid.UUID) int
 		ResourceGroup                            func(childComplexity int, id uuid.UUID) int
@@ -3689,6 +3694,75 @@ type ComplexityRoot struct {
 		User                                     func(childComplexity int, id uuid.UUID) int
 		Vfolder                                  func(childComplexity int, id uuid.UUID) int
 		VfolderAutoMount                         func(childComplexity int, id uuid.UUID) int
+	}
+
+	Recipe struct {
+		CreatedAt       func(childComplexity int) int
+		Creator         func(childComplexity int) int
+		CurrentRevision func(childComplexity int) int
+		DeletedAt       func(childComplexity int) int
+		Description     func(childComplexity int) int
+		EntityID        func(childComplexity int) int
+		ID              func(childComplexity int) int
+		Kind            func(childComplexity int) int
+		Name            func(childComplexity int) int
+		Project         func(childComplexity int) int
+		ScopeType       func(childComplexity int) int
+		State           func(childComplexity int) int
+		UpdatedAt       func(childComplexity int) int
+		User            func(childComplexity int) int
+	}
+
+	RecipeConfiguration struct {
+		DeviceCondition func(childComplexity int) int
+		FieldID         func(childComplexity int) int
+		ID              func(childComplexity int) int
+		Name            func(childComplexity int) int
+		Order           func(childComplexity int) int
+		Settings        func(childComplexity int) int
+	}
+
+	RecipeDeviceCondition struct {
+		DeviceModels func(childComplexity int) int
+		MinMemory    func(childComplexity int) int
+		Type         func(childComplexity int) int
+	}
+
+	RecipeDeviceSupport struct {
+		ConfigurationID func(childComplexity int) int
+		DeviceModel     func(childComplexity int) int
+		FieldID         func(childComplexity int) int
+		ID              func(childComplexity int) int
+		Reason          func(childComplexity int) int
+		Status          func(childComplexity int) int
+		VerifiedAt      func(childComplexity int) int
+		VerifiedBy      func(childComplexity int) int
+	}
+
+	RecipeInputItem struct {
+		Default  func(childComplexity int) int
+		Name     func(childComplexity int) int
+		Options  func(childComplexity int) int
+		Required func(childComplexity int) int
+		Target   func(childComplexity int) int
+		Type     func(childComplexity int) int
+	}
+
+	RecipeInputTarget struct {
+		Environ                func(childComplexity int) int
+		MountDestination       func(childComplexity int) int
+		RuntimeVariantPresetID func(childComplexity int) int
+	}
+
+	RecipeRevision struct {
+		CommonSettings func(childComplexity int) int
+		Configurations func(childComplexity int) int
+		CreatedAt      func(childComplexity int) int
+		DeviceSupports func(childComplexity int) int
+		FieldID        func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Inputs         func(childComplexity int) int
+		RevisionNumber func(childComplexity int) int
 	}
 
 	RemovedImageAlias struct {
@@ -23279,6 +23353,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ReadableArtifactRegistries(childComplexity, args["filter"].(*ArtifactRegistryFilter), args["orderBy"].([]*ArtifactRegistryOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.recipe":
+		if e.ComplexityRoot.Query.Recipe == nil {
+			break
+		}
+
+		args, err := ec.field_Query_recipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.Recipe(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.replica":
 		if e.ComplexityRoot.Query.Replica == nil {
 			break
@@ -24237,6 +24322,301 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.VfolderAutoMount(childComplexity, args["id"].(uuid.UUID)), true
+
+	case "Recipe.createdAt":
+		if e.ComplexityRoot.Recipe.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.CreatedAt(childComplexity), true
+	case "Recipe.creator":
+		if e.ComplexityRoot.Recipe.Creator == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.Creator(childComplexity), true
+	case "Recipe.currentRevision":
+		if e.ComplexityRoot.Recipe.CurrentRevision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.CurrentRevision(childComplexity), true
+	case "Recipe.deletedAt":
+		if e.ComplexityRoot.Recipe.DeletedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.DeletedAt(childComplexity), true
+	case "Recipe.description":
+		if e.ComplexityRoot.Recipe.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.Description(childComplexity), true
+	case "Recipe.entityId":
+		if e.ComplexityRoot.Recipe.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.EntityID(childComplexity), true
+	case "Recipe.id":
+		if e.ComplexityRoot.Recipe.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.ID(childComplexity), true
+	case "Recipe.kind":
+		if e.ComplexityRoot.Recipe.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.Kind(childComplexity), true
+	case "Recipe.name":
+		if e.ComplexityRoot.Recipe.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.Name(childComplexity), true
+	case "Recipe.project":
+		if e.ComplexityRoot.Recipe.Project == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.Project(childComplexity), true
+	case "Recipe.scopeType":
+		if e.ComplexityRoot.Recipe.ScopeType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.ScopeType(childComplexity), true
+	case "Recipe.state":
+		if e.ComplexityRoot.Recipe.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.State(childComplexity), true
+	case "Recipe.updatedAt":
+		if e.ComplexityRoot.Recipe.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.UpdatedAt(childComplexity), true
+	case "Recipe.user":
+		if e.ComplexityRoot.Recipe.User == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recipe.User(childComplexity), true
+
+	case "RecipeConfiguration.deviceCondition":
+		if e.ComplexityRoot.RecipeConfiguration.DeviceCondition == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeConfiguration.DeviceCondition(childComplexity), true
+	case "RecipeConfiguration.fieldId":
+		if e.ComplexityRoot.RecipeConfiguration.FieldID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeConfiguration.FieldID(childComplexity), true
+	case "RecipeConfiguration.id":
+		if e.ComplexityRoot.RecipeConfiguration.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeConfiguration.ID(childComplexity), true
+	case "RecipeConfiguration.name":
+		if e.ComplexityRoot.RecipeConfiguration.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeConfiguration.Name(childComplexity), true
+	case "RecipeConfiguration.order":
+		if e.ComplexityRoot.RecipeConfiguration.Order == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeConfiguration.Order(childComplexity), true
+	case "RecipeConfiguration.settings":
+		if e.ComplexityRoot.RecipeConfiguration.Settings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeConfiguration.Settings(childComplexity), true
+
+	case "RecipeDeviceCondition.deviceModels":
+		if e.ComplexityRoot.RecipeDeviceCondition.DeviceModels == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceCondition.DeviceModels(childComplexity), true
+	case "RecipeDeviceCondition.minMemory":
+		if e.ComplexityRoot.RecipeDeviceCondition.MinMemory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceCondition.MinMemory(childComplexity), true
+	case "RecipeDeviceCondition.type":
+		if e.ComplexityRoot.RecipeDeviceCondition.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceCondition.Type(childComplexity), true
+
+	case "RecipeDeviceSupport.configurationId":
+		if e.ComplexityRoot.RecipeDeviceSupport.ConfigurationID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceSupport.ConfigurationID(childComplexity), true
+	case "RecipeDeviceSupport.deviceModel":
+		if e.ComplexityRoot.RecipeDeviceSupport.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceSupport.DeviceModel(childComplexity), true
+	case "RecipeDeviceSupport.fieldId":
+		if e.ComplexityRoot.RecipeDeviceSupport.FieldID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceSupport.FieldID(childComplexity), true
+	case "RecipeDeviceSupport.id":
+		if e.ComplexityRoot.RecipeDeviceSupport.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceSupport.ID(childComplexity), true
+	case "RecipeDeviceSupport.reason":
+		if e.ComplexityRoot.RecipeDeviceSupport.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceSupport.Reason(childComplexity), true
+	case "RecipeDeviceSupport.status":
+		if e.ComplexityRoot.RecipeDeviceSupport.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceSupport.Status(childComplexity), true
+	case "RecipeDeviceSupport.verifiedAt":
+		if e.ComplexityRoot.RecipeDeviceSupport.VerifiedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceSupport.VerifiedAt(childComplexity), true
+	case "RecipeDeviceSupport.verifiedBy":
+		if e.ComplexityRoot.RecipeDeviceSupport.VerifiedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceSupport.VerifiedBy(childComplexity), true
+
+	case "RecipeInputItem.default":
+		if e.ComplexityRoot.RecipeInputItem.Default == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputItem.Default(childComplexity), true
+	case "RecipeInputItem.name":
+		if e.ComplexityRoot.RecipeInputItem.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputItem.Name(childComplexity), true
+	case "RecipeInputItem.options":
+		if e.ComplexityRoot.RecipeInputItem.Options == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputItem.Options(childComplexity), true
+	case "RecipeInputItem.required":
+		if e.ComplexityRoot.RecipeInputItem.Required == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputItem.Required(childComplexity), true
+	case "RecipeInputItem.target":
+		if e.ComplexityRoot.RecipeInputItem.Target == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputItem.Target(childComplexity), true
+	case "RecipeInputItem.type":
+		if e.ComplexityRoot.RecipeInputItem.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputItem.Type(childComplexity), true
+
+	case "RecipeInputTarget.environ":
+		if e.ComplexityRoot.RecipeInputTarget.Environ == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputTarget.Environ(childComplexity), true
+	case "RecipeInputTarget.mountDestination":
+		if e.ComplexityRoot.RecipeInputTarget.MountDestination == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputTarget.MountDestination(childComplexity), true
+	case "RecipeInputTarget.runtimeVariantPresetId":
+		if e.ComplexityRoot.RecipeInputTarget.RuntimeVariantPresetID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputTarget.RuntimeVariantPresetID(childComplexity), true
+
+	case "RecipeRevision.commonSettings":
+		if e.ComplexityRoot.RecipeRevision.CommonSettings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeRevision.CommonSettings(childComplexity), true
+	case "RecipeRevision.configurations":
+		if e.ComplexityRoot.RecipeRevision.Configurations == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeRevision.Configurations(childComplexity), true
+	case "RecipeRevision.createdAt":
+		if e.ComplexityRoot.RecipeRevision.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeRevision.CreatedAt(childComplexity), true
+	case "RecipeRevision.deviceSupports":
+		if e.ComplexityRoot.RecipeRevision.DeviceSupports == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeRevision.DeviceSupports(childComplexity), true
+	case "RecipeRevision.fieldId":
+		if e.ComplexityRoot.RecipeRevision.FieldID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeRevision.FieldID(childComplexity), true
+	case "RecipeRevision.id":
+		if e.ComplexityRoot.RecipeRevision.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeRevision.ID(childComplexity), true
+	case "RecipeRevision.inputs":
+		if e.ComplexityRoot.RecipeRevision.Inputs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeRevision.Inputs(childComplexity), true
+	case "RecipeRevision.revisionNumber":
+		if e.ComplexityRoot.RecipeRevision.RevisionNumber == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeRevision.RevisionNumber(childComplexity), true
 
 	case "RemovedImageAlias.alias":
 		if e.ComplexityRoot.RemovedImageAlias.Alias == nil {
@@ -52496,6 +52876,302 @@ extend type Mutation {
   updateProjectContainerRegistry(input: UpdateProjectContainerRegistryInput!): ProjectContainerRegistry!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/recipe.graphqls", Input: `"""
+Added in 27.01.0. What a recipe starts: a session, a deployment or a model deployment.
+"""
+enum RecipeKind {
+  SESSION
+  DEPLOYMENT
+  MODEL_DEPLOYMENT
+}
+
+"""
+Added in 27.01.0. The scope a recipe belongs to.
+"""
+enum RecipeScopeType {
+  PUBLIC
+  PROJECT
+  USER
+}
+
+"""
+Added in 27.01.0. The state of a recipe: ` + "`" + `READY` + "`" + ` or ` + "`" + `DELETED` + "`" + ` (soft deleted, restorable).
+"""
+enum RecipeState {
+  READY
+  DELETED
+}
+
+"""
+Added in 27.01.0. The form of the value of an input of a recipe.
+"""
+enum RecipeInputType {
+  TEXT
+  NUMBER
+  BOOLEAN
+  SELECT
+  VFOLDER
+}
+
+"""
+Added in 27.01.0. What a run configuration runs on: the named device models, any device with enough memory, or the CPU.
+"""
+enum RecipeDeviceConditionType {
+  NAMED
+  GENERIC
+  CPU
+}
+
+"""
+Added in 27.01.0. Whether a revision was checked on a device.
+"""
+enum RecipeDeviceSupportStatus {
+  UNVERIFIED
+  VERIFIED
+  UNSUPPORTED
+}
+
+"""
+Added in 27.01.0. Where the value of an input goes: exactly one field is set, unless the runtime variant preset was deleted.
+"""
+type RecipeInputTarget {
+  """
+  Name of an environment variable.
+  """
+  environ: String
+  """
+  Path a folder is mounted at.
+  """
+  mountDestination: String
+  """
+  UUID of the runtime variant preset. ` + "`" + `null` + "`" + ` after the preset is purged.
+  """
+  runtimeVariantPresetId: UUID
+}
+
+"""
+Added in 27.01.0. A value of a recipe that differs from user to user.
+"""
+type RecipeInputItem {
+  """
+  Name of the input.
+  """
+  name: String!
+  """
+  Form of the value.
+  """
+  type: RecipeInputType!
+  """
+  Whether a value must be given.
+  """
+  required: Boolean!
+  """
+  Choices of a ` + "`" + `SELECT` + "`" + ` input. Empty for another type.
+  """
+  options: [String!]!
+  """
+  Default value of a ` + "`" + `TEXT` + "`" + `, ` + "`" + `NUMBER` + "`" + `, ` + "`" + `BOOLEAN` + "`" + ` or ` + "`" + `SELECT` + "`" + ` input.
+  """
+  default: JSON
+  """
+  Where the value goes.
+  """
+  target: RecipeInputTarget!
+}
+
+"""
+Added in 27.01.0. The devices a run configuration is for.
+"""
+type RecipeDeviceCondition {
+  """
+  Kind of the condition.
+  """
+  type: RecipeDeviceConditionType!
+  """
+  The device models of a ` + "`" + `NAMED` + "`" + ` condition. Empty after all of them are purged, and for another type.
+  """
+  deviceModels: [DeviceModel!]!
+  """
+  Least memory of a device of a ` + "`" + `GENERIC` + "`" + ` condition.
+  """
+  minMemory: BinarySizeInfo
+}
+
+"""
+Added in 27.01.0. One run configuration of a recipe revision.
+"""
+type RecipeConfiguration implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the configuration.
+  """
+  fieldId: UUID!
+  """
+  Name of the configuration.
+  """
+  name: String!
+  """
+  Order of the configuration. A lower value comes first.
+  """
+  order: Int!
+  """
+  Settings of this configuration over the common settings, in the form of the create input of the kind of the recipe. The images they refer to are left out. A runtime variant or preset that was purged is ` + "`" + `null` + "`" + `.
+  """
+  settings: JSON!
+  """
+  The devices the configuration is for.
+  """
+  deviceCondition: RecipeDeviceCondition!
+}
+
+"""
+Added in 27.01.0. The status of a device in a recipe revision.
+"""
+type RecipeDeviceSupport implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the device support.
+  """
+  fieldId: UUID!
+  """
+  Status of the device.
+  """
+  status: RecipeDeviceSupportStatus!
+  """
+  ` + "`" + `fieldId` + "`" + ` of the configuration. ` + "`" + `null` + "`" + ` for an unsupported device.
+  """
+  configurationId: UUID
+  """
+  The device model. ` + "`" + `null` + "`" + ` for a CPU configuration.
+  """
+  deviceModel: DeviceModel
+  """
+  Why the device is not supported.
+  """
+  reason: String
+  """
+  The user that verified the device.
+  """
+  verifiedBy: User
+  """
+  Time the device was verified.
+  """
+  verifiedAt: DateTime
+}
+
+"""
+Added in 27.01.0. One revision of a recipe.
+"""
+type RecipeRevision implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the revision.
+  """
+  fieldId: UUID!
+  """
+  Number of the revision, from 1.
+  """
+  revisionNumber: Int!
+  """
+  Time the revision was created.
+  """
+  createdAt: DateTime!
+  """
+  Settings every configuration starts from, in the form of the create input of the kind of the recipe. The images they refer to are left out. A runtime variant or preset that was purged is ` + "`" + `null` + "`" + `.
+  """
+  commonSettings: JSON!
+  """
+  The values that differ from user to user.
+  """
+  inputs: [RecipeInputItem!]!
+  """
+  The run configurations, in their order.
+  """
+  configurations: [RecipeConfiguration!]!
+  """
+  The status of each device of the configurations, and the unsupported devices.
+  """
+  deviceSupports: [RecipeDeviceSupport!]!
+}
+
+"""
+Added in 27.01.0. Saved settings a session, a deployment or a model deployment starts from.
+"""
+type Recipe implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the recipe.
+  """
+  entityId: UUID!
+  """
+  Name of the recipe. At most 128 characters.
+  """
+  name: String!
+  """
+  Description of the recipe.
+  """
+  description: String
+  """
+  What the recipe starts.
+  """
+  kind: RecipeKind!
+  """
+  Scope the recipe belongs to.
+  """
+  scopeType: RecipeScopeType!
+  """
+  The project of a project recipe.
+  """
+  project: Project
+  """
+  The user of a user recipe.
+  """
+  user: User
+  """
+  The user that created the recipe. ` + "`" + `null` + "`" + ` after the user is purged.
+  """
+  creator: User
+  """
+  State of the recipe.
+  """
+  state: RecipeState!
+  """
+  Time the recipe was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the recipe was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the recipe was soft deleted.
+  """
+  deletedAt: DateTime
+  """
+  The current revision.
+  """
+  currentRevision: RecipeRevision!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a recipe with its current revision. A public recipe is read by every user; another needs the READ of the recipe.
+  """
+  recipe(id: UUID!): Recipe
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/replica.graphqls", Input: `"""
 Added in 27.01.0. The state of a replica: ` + "`" + `CREATING` + "`" + `, ` + "`" + `RUNNING` + "`" + `, ` + "`" + `TERMINATING` + "`" + ` or ` + "`" + `TERMINATED` + "`" + `. Read only.
 """
@@ -73059,6 +73735,144 @@ func (ec *executionContext) childFields_PublicDataSourcePage(ctx context.Context
 		return ec.fieldContext_PublicDataSourcePage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PublicDataSourcePage", field.Name)
+}
+
+func (ec *executionContext) childFields_Recipe(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Recipe_id(ctx, field)
+	case "entityId":
+		return ec.fieldContext_Recipe_entityId(ctx, field)
+	case "name":
+		return ec.fieldContext_Recipe_name(ctx, field)
+	case "description":
+		return ec.fieldContext_Recipe_description(ctx, field)
+	case "kind":
+		return ec.fieldContext_Recipe_kind(ctx, field)
+	case "scopeType":
+		return ec.fieldContext_Recipe_scopeType(ctx, field)
+	case "project":
+		return ec.fieldContext_Recipe_project(ctx, field)
+	case "user":
+		return ec.fieldContext_Recipe_user(ctx, field)
+	case "creator":
+		return ec.fieldContext_Recipe_creator(ctx, field)
+	case "state":
+		return ec.fieldContext_Recipe_state(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Recipe_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_Recipe_updatedAt(ctx, field)
+	case "deletedAt":
+		return ec.fieldContext_Recipe_deletedAt(ctx, field)
+	case "currentRevision":
+		return ec.fieldContext_Recipe_currentRevision(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Recipe", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeConfiguration(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_RecipeConfiguration_id(ctx, field)
+	case "fieldId":
+		return ec.fieldContext_RecipeConfiguration_fieldId(ctx, field)
+	case "name":
+		return ec.fieldContext_RecipeConfiguration_name(ctx, field)
+	case "order":
+		return ec.fieldContext_RecipeConfiguration_order(ctx, field)
+	case "settings":
+		return ec.fieldContext_RecipeConfiguration_settings(ctx, field)
+	case "deviceCondition":
+		return ec.fieldContext_RecipeConfiguration_deviceCondition(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeConfiguration", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeDeviceCondition(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "type":
+		return ec.fieldContext_RecipeDeviceCondition_type(ctx, field)
+	case "deviceModels":
+		return ec.fieldContext_RecipeDeviceCondition_deviceModels(ctx, field)
+	case "minMemory":
+		return ec.fieldContext_RecipeDeviceCondition_minMemory(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeDeviceCondition", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeDeviceSupport(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_RecipeDeviceSupport_id(ctx, field)
+	case "fieldId":
+		return ec.fieldContext_RecipeDeviceSupport_fieldId(ctx, field)
+	case "status":
+		return ec.fieldContext_RecipeDeviceSupport_status(ctx, field)
+	case "configurationId":
+		return ec.fieldContext_RecipeDeviceSupport_configurationId(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_RecipeDeviceSupport_deviceModel(ctx, field)
+	case "reason":
+		return ec.fieldContext_RecipeDeviceSupport_reason(ctx, field)
+	case "verifiedBy":
+		return ec.fieldContext_RecipeDeviceSupport_verifiedBy(ctx, field)
+	case "verifiedAt":
+		return ec.fieldContext_RecipeDeviceSupport_verifiedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeDeviceSupport", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeInputItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_RecipeInputItem_name(ctx, field)
+	case "type":
+		return ec.fieldContext_RecipeInputItem_type(ctx, field)
+	case "required":
+		return ec.fieldContext_RecipeInputItem_required(ctx, field)
+	case "options":
+		return ec.fieldContext_RecipeInputItem_options(ctx, field)
+	case "default":
+		return ec.fieldContext_RecipeInputItem_default(ctx, field)
+	case "target":
+		return ec.fieldContext_RecipeInputItem_target(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeInputItem", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeInputTarget(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "environ":
+		return ec.fieldContext_RecipeInputTarget_environ(ctx, field)
+	case "mountDestination":
+		return ec.fieldContext_RecipeInputTarget_mountDestination(ctx, field)
+	case "runtimeVariantPresetId":
+		return ec.fieldContext_RecipeInputTarget_runtimeVariantPresetId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeInputTarget", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeRevision(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_RecipeRevision_id(ctx, field)
+	case "fieldId":
+		return ec.fieldContext_RecipeRevision_fieldId(ctx, field)
+	case "revisionNumber":
+		return ec.fieldContext_RecipeRevision_revisionNumber(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_RecipeRevision_createdAt(ctx, field)
+	case "commonSettings":
+		return ec.fieldContext_RecipeRevision_commonSettings(ctx, field)
+	case "inputs":
+		return ec.fieldContext_RecipeRevision_inputs(ctx, field)
+	case "configurations":
+		return ec.fieldContext_RecipeRevision_configurations(ctx, field)
+	case "deviceSupports":
+		return ec.fieldContext_RecipeRevision_deviceSupports(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeRevision", field.Name)
 }
 
 func (ec *executionContext) childFields_RemovedImageAlias(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

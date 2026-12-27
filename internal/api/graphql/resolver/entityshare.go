@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -208,6 +209,7 @@ func (r *Resolver) entityNode(ctx context.Context, typ string, id uuid.UUID) (ge
 func entityNodeTypes() map[entity.Type]string {
 	return map[entity.Type]string{
 		entity.AgentKind{}.Type():                      agentTypeName,
+		recipeentity.Kind{}.Type():                     recipeTypeName,
 		entity.AppConfigAllowListItemKind{}.Type():     appConfigAllowListItemTypeName,
 		entity.AppConfigDefinitionKind{}.Type():        appConfigDefinitionTypeName,
 		entity.AppConfigFragmentKind{}.Type():          appConfigFragmentTypeName,

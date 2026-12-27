@@ -172,6 +172,7 @@ func newSlots() []slot {
 		&projectSlot{},
 		&projectUsageBucketSlot{},
 		&resourceAllocationSlot{},
+		&recipeSlot{},
 		&resourceGroupSlot{},
 		&resourcePolicySlot{},
 		&resourcePresetSlot{},
