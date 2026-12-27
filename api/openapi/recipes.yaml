@@ -1228,7 +1228,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The recipe is deleted.
-      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment.
+      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them.
       tags:
       - recipes
   /v2/recipes/{recipe_id}:

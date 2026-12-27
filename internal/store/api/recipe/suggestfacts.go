@@ -39,7 +39,11 @@ type suggestFacts struct {
 	// configurations are those of the revision merged over the common settings, by name.
 	configurations map[string]recipe.Effective
 	groups         []*groupFacts
-	slotTypes      []string
+	// slotTypes are the enabled slots, requiredSlots those of them a session has to ask for.
+	slotTypes     []string
+	requiredSlots []string
+	// maxPlacements is Options.MaxPlacements.
+	maxPlacements int32
 	// images are the images the caller can use: ready and readable, with their architecture.
 	images map[uuid.UUID]string
 	// unreadableInputs are the inputs whose default folder the caller cannot read.
@@ -52,6 +56,8 @@ type suggestFacts struct {
 type groupFacts struct {
 	id   entity.ResourceGroupID
 	name string
+	// isDefault puts the group before the others.
+	isDefault bool
 	// unit is the memory of one cuda.shares.
 	unit int64
 	// profileIDs are those of a session in the group, the first first.
@@ -65,6 +71,8 @@ type groupFacts struct {
 	policies []boundPolicy
 	// used is the quantity of each slot the sessions of a scope occupy in the group.
 	used map[string]map[string]*big.Rat
+	// sessions is the number of sessions of a scope that hold resources in the group.
+	sessions map[string]int64
 }
 
 // boundPolicy is a resource policy of a scope, of the whole scope or of its assignment to the
@@ -79,11 +87,13 @@ type boundPolicy struct {
 type policyFacts struct {
 	unlimited bool
 	limits    map[string]*big.Rat
+	// maxSessions and maxContainers are nil for no limit.
+	maxSessions, maxContainers *int32
 }
 
 // suggestFacts reads the facts of the revision in the target.
 func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarget, revision recipe.SavedRevision) (suggestFacts, error) {
-	out := suggestFacts{target: target, configurations: map[string]recipe.Effective{}}
+	out := suggestFacts{target: target, configurations: map[string]recipe.Effective{}, maxPlacements: s.maxPlacements}
 	for _, c := range revision.Configurations {
 		v, err := recipe.EffectiveSettings(revision.Common, c.Settings, revision.Inputs)
 		if err != nil {
@@ -95,11 +105,22 @@ func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarge
 	if err != nil {
 		return out, err
 	}
+	// A deployment is checked by suggestTarget; a create takes a ready project only.
+	if target.only == nil && owners.ProjectState != projectStateReady {
+		return out, projectNotReady(target.kind)
+	}
 	if out.groups, err = s.suggestGroups(ctx, tx, target, owners); err != nil {
 		return out, err
 	}
-	if out.slotTypes, err = s.q.ListSuggestionSlotTypes(ctx, tx); err != nil {
+	slots, err := s.q.ListSuggestionSlotTypes(ctx, tx)
+	if err != nil {
 		return out, err
+	}
+	for _, v := range slots {
+		out.slotTypes = append(out.slotTypes, v.SlotName)
+		if v.Required {
+			out.requiredSlots = append(out.requiredSlots, v.SlotName)
+		}
 	}
 	if err := s.suggestNodes(ctx, tx, out.groups); err != nil {
 		return out, err
@@ -194,8 +215,8 @@ func (s *Store) suggestGroups(ctx context.Context, tx pgx.Tx, target suggestTarg
 			continue
 		}
 		g := &groupFacts{
-			id: r.ID, name: r.Name, unit: session.DefaultCudaShareUnitMemory, allowed: r.AllowedSessionTypes,
-			used: map[string]map[string]*big.Rat{},
+			id: r.ID, name: r.Name, isDefault: r.IsDefault, unit: session.DefaultCudaShareUnitMemory, allowed: r.AllowedSessionTypes,
+			used: map[string]map[string]*big.Rat{}, sessions: map[string]int64{},
 		}
 		if r.CudaShareUnitMemory.Valid {
 			g.unit = r.CudaShareUnitMemory.Int64
@@ -294,7 +315,9 @@ func (s *Store) suggestNodes(ctx context.Context, tx pgx.Tx, groups []*groupFact
 				memory[g.id][v.Model] = max(memory[g.id][v.Model], n)
 			}
 		}
-		g.free, g.empty = append(g.free, node), append(g.empty, bare)
+		if a.Placeable {
+			g.free, g.empty = append(g.free, node), append(g.empty, bare)
+		}
 	}
 	for _, g := range groups {
 		for _, id := range slices.SortedFunc(maps.Keys(memory[g.id]), compareUUID) {
@@ -310,11 +333,8 @@ func (s *Store) suggestNodes(ctx context.Context, tx pgx.Tx, groups []*groupFact
 func (s *Store) suggestLimits(ctx context.Context, tx pgx.Tx, out *suggestFacts, owners sqlgen.GetSuggestionOwnersRow) error {
 	var profileIDs, policyIDs []uuid.UUID
 	for _, g := range out.groups {
-		// A deployment revision takes no session profile.
-		if out.target.kind == recipe.KindSession {
-			for _, id := range g.profileIDs {
-				profileIDs = append(profileIDs, id.UUID())
-			}
+		for _, id := range g.profileIDs {
+			profileIDs = append(profileIDs, id.UUID())
 		}
 		for _, p := range g.policies {
 			policyIDs = append(policyIDs, p.id.UUID())
@@ -350,6 +370,12 @@ func (s *Store) suggestLimits(ctx context.Context, tx pgx.Tx, out *suggestFacts,
 		p, ok := out.policies[r.PolicyID]
 		if !ok {
 			p = policyFacts{unlimited: r.DefaultForUnspecified == defaultUnlimited, limits: map[string]*big.Rat{}}
+			if r.MaxConcurrentSessions.Valid {
+				p.maxSessions = &r.MaxConcurrentSessions.Int32
+			}
+			if r.MaxContainersPerSession.Valid {
+				p.maxContainers = &r.MaxContainersPerSession.Int32
+			}
 		}
 		if r.SlotName != "" {
 			p.limits[r.SlotName] = nil
@@ -403,6 +429,20 @@ func (s *Store) suggestOccupied(ctx context.Context, tx pgx.Tx, out *suggestFact
 		add(whole, r.Scope, r.SlotName, q)
 		if g, ok := byGroup[r.ResourceGroupID]; ok {
 			add(g.used, r.Scope, r.SlotName, q)
+		}
+	}
+	counts, err := s.q.ListSuggestionSessionCounts(ctx, tx, sqlgen.ListSuggestionSessionCountsParams{
+		UserID: &out.target.user, ProjectID: out.target.project, DomainID: domain, Holding: holding,
+	})
+	if err != nil {
+		return err
+	}
+	for _, r := range counts {
+		for _, g := range out.groups {
+			g.sessions[wholeScope+r.Scope] += r.Sessions
+			if g.id == r.ResourceGroupID {
+				g.sessions[r.Scope] += r.Sessions
+			}
 		}
 	}
 	for _, g := range out.groups {

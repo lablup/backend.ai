@@ -149,7 +149,7 @@ JOIN recipe_revisions v ON v.recipe_id = r.id
 WHERE r.id = @id AND v.id = @revision_id;
 
 -- name: GetSuggestionDeployment :one
-SELECT d.project_id, d.resource_group_id, d.owner_id, d.desired_replica_count,
+SELECT d.project_id, d.resource_group_id, d.owner_id, d.desired_replica_count, d.desired_state,
     EXISTS (SELECT 1 FROM model_deployments m WHERE m.id = d.id) AS is_model
 FROM deployments d
 WHERE d.id = @id;
@@ -157,7 +157,7 @@ WHERE d.id = @id;
 -- name: GetSuggestionOwners :one
 -- The domain of the project, and the own session profile and resource policy of the project, the
 -- user and the domain.
-SELECT p.domain_id, p.session_profile_id AS project_profile_id, p.resource_policy_id AS project_policy_id,
+SELECT p.domain_id, p.state AS project_state, p.session_profile_id AS project_profile_id, p.resource_policy_id AS project_policy_id,
     u.session_profile_id AS user_profile_id, u.resource_policy_id AS user_policy_id,
     d.session_profile_id AS domain_profile_id, d.resource_policy_id AS domain_policy_id
 FROM projects p
@@ -169,7 +169,7 @@ WHERE p.id = @project_id;
 -- The resource groups a session of the user in the project may be created in, as
 -- ListUsableResourceGroups of the session store. A resource group named by @only_group is that of a
 -- deployment and is taken as it is.
-SELECT rg.id, rg.name, rg.session_profile_id, sp.cuda_share_unit_memory, rg.allowed_session_types
+SELECT rg.id, rg.name, rg.is_default, rg.session_profile_id, sp.cuda_share_unit_memory, rg.allowed_session_types
 FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
 WHERE CASE WHEN sqlc.narg(only_group)::uuid IS NOT NULL THEN rg.id = sqlc.narg(only_group)::uuid
@@ -213,12 +213,14 @@ ORDER BY p.session_profile_id, t.slot_name;
 SELECT id, state, architecture FROM images WHERE id = ANY(@ids::uuid[]);
 
 -- name: ListSuggestionAgents :many
--- The agents a session may be placed on, as ComputeAgents of the session store.
-SELECT a.id, a.resource_group_id, a.architecture
+-- The agents of the groups. A session is placed on a placeable one, as ComputeAgents of the
+-- session store; the devices of the others are still those of the group.
+SELECT a.id, a.resource_group_id, a.architecture,
+    (a.schedulable AND EXISTS (SELECT 1 FROM runtime_objects o
+        WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive'))::boolean AS placeable
 FROM agents a
-WHERE a.resource_group_id = ANY(@group_ids::uuid[]) AND a.schedulable
+WHERE a.resource_group_id = ANY(@group_ids::uuid[])
     AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
-    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
 ORDER BY a.id;
 
 -- name: ListSuggestionAgentResources :many
@@ -232,12 +234,13 @@ WHERE r.agent_id = ANY(@agent_ids::uuid[]);
 SELECT id, display_name FROM device_models WHERE id = ANY(@ids::uuid[]);
 
 -- name: ListSuggestionSlotTypes :many
-SELECT slot_name FROM resource_slot_types WHERE enabled ORDER BY rank, slot_name;
+SELECT slot_name, required FROM resource_slot_types WHERE enabled ORDER BY rank, slot_name;
 
 -- name: ListSuggestionPolicyLimits :many
 -- One row for each total limit of each policy, and one with no slot for a policy with none. A
 -- NULL quantity of the policy is no limit.
-SELECT p.id AS policy_id, p.default_for_unspecified, COALESCE(t.slot_name, '')::text AS slot_name,
+SELECT p.id AS policy_id, p.default_for_unspecified, p.max_concurrent_sessions, p.max_containers_per_session,
+    COALESCE(t.slot_name, '')::text AS slot_name,
     trim_scale(COALESCE(s.quantity, 0))::text AS quantity, (s.quantity IS NOT NULL)::boolean AS limited
 FROM resource_policies p
 LEFT JOIN resource_policy_slots s ON s.resource_policy_id = p.id AND s.limit_type = 'total'
@@ -261,3 +264,17 @@ JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
 WHERE s.state = ANY(@holding::text[])
 GROUP BY x.scope, s.resource_group_id, t.slot_name;
+
+-- name: ListSuggestionSessionCounts :many
+-- The sessions of the user, the project and the domain that hold resources in each resource
+-- group, as the scheduler counts them against max_concurrent_sessions.
+SELECT x.scope, x.resource_group_id, count(*) AS sessions
+FROM (
+    SELECT 'user'::text AS scope, se.resource_group_id, se.state FROM sessions se WHERE se.user_id = @user_id
+    UNION ALL
+    SELECT 'project', se.resource_group_id, se.state FROM sessions se WHERE se.project_id = @project_id
+    UNION ALL
+    SELECT 'domain', se.resource_group_id, se.state FROM sessions se JOIN projects p ON p.id = se.project_id WHERE p.domain_id = @domain_id
+) x
+WHERE x.state = ANY(@holding::text[])
+GROUP BY x.scope, x.resource_group_id;

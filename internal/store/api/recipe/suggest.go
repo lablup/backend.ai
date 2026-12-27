@@ -96,7 +96,7 @@ func (r suggestRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (r
 	if err != nil {
 		return none, db.TranslateError(err, recipe.Type(), errcode.Read)
 	}
-	request, err := facts.request(revision)
+	request, err := facts.request(ctx, revision)
 	if err != nil {
 		return none, err
 	}
@@ -152,10 +152,26 @@ func (s *Store) suggestTarget(ctx context.Context, tx pgx.Tx, r suggestRead) (su
 		return out, errcode.NewEntity(recipe.Type(), errcode.Read, errcode.InvalidInput).
 			WithMsg("the recipe is not of the kind of the deployment")
 	}
+	// As the add of a revision refuses it.
+	if err := deployment.CheckActivatable(errcode.Update, deployment.DesiredState(d.DesiredState)); err != nil {
+		return out, err
+	}
 	out.project, out.user, out.only = d.ProjectID, d.OwnerID, &d.ResourceGroupID
 	if out.replicas == nil {
 		n := max(d.DesiredReplicaCount.Int32, 1)
 		out.replicas = &n
 	}
 	return out, nil
+}
+
+// projectStateReady is the state of a project a create takes.
+const projectStateReady = "ready"
+
+// projectNotReady is the error of the create of the kind in a project that is not ready.
+func projectNotReady(kind recipe.Kind) error {
+	const msg = "the project is not ready"
+	if kind == recipe.KindSession {
+		return errcode.NewEntity(session.Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg)
+	}
+	return errcode.NewEntity(deployment.Type(), errcode.Create, errcode.Conflict).WithMsg(msg)
 }

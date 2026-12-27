@@ -1,7 +1,9 @@
 package recipestore
 
 import (
+	"context"
 	"math/big"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -73,17 +75,19 @@ func modeOf(v *string, fallback session.ClusterMode) session.ClusterMode {
 func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload {
 	out := workload{mode: session.SingleNode, replicas: 1}
 	var written *int32
+	var slots []session.SlotInput
+	for _, id := range g.profileIDs {
+		if slots = f.profiles[id].Slots; len(slots) > 0 {
+			break
+		}
+	}
 	switch s := settings.(type) {
 	case *recipe.SessionSettings:
 		var image *uuid.UUID
-		var slots []session.SlotInput
 		for _, id := range g.profileIDs {
-			p := f.profiles[id]
-			if image == nil && p.ImageID != nil {
+			if p := f.profiles[id]; p.ImageID != nil {
 				image = new(p.ImageID.UUID())
-			}
-			if slots == nil {
-				slots = p.Slots
+				break
 			}
 		}
 		for _, id := range g.profileIDs {
@@ -112,12 +116,12 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 	case *recipe.DeploymentSettings:
 		written = s.ReplicaCount
 		if r := s.InitialRevision; r != nil {
-			out.revision(r.RevisionValues)
+			out.revision(r.RevisionValues, slots)
 		}
 	case *recipe.ModelDeploymentSettings:
 		written = s.ReplicaCount
 		if r := s.InitialRevision; r != nil {
-			out.revision(r.RevisionValues)
+			out.revision(r.RevisionValues, slots)
 		}
 	}
 	switch {
@@ -129,67 +133,175 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 	return out
 }
 
-func (w *workload) revision(r recipe.RevisionValues) {
+// revision takes the values of the initial revision. A replica session of the worker fills only
+// the slots from the session profiles: not the image, and the cluster mode is that of the revision.
+func (w *workload) revision(r recipe.RevisionValues, profile []session.SlotInput) {
 	w.mode = modeOf(r.ClusterMode, w.mode)
-	w.groups = []kernelGroup{{image: imageOf(r.ImageID), slots: slotsOf(r.ResourceSlots), count: valueOr(r.ClusterSize, 1)}}
+	group := kernelGroup{image: imageOf(r.ImageID), slots: slotsOf(r.ResourceSlots), count: valueOr(r.ClusterSize, 1)}
+	if len(group.slots) == 0 {
+		group.slots = profile
+	}
+	w.groups = []kernelGroup{group}
 }
 
-// fit computes how the workload fits the group on the device model. A zero model is a CPU
-// configuration.
-func (f suggestFacts) fit(w workload, g *groupFacts, device recipe.SuggestionDevice) (recipe.Fit, error) {
+// size is the number of kernels of one replica.
+func (w workload) size() int64 {
+	var n int64
+	for _, g := range w.groups {
+		n += int64(g.count)
+	}
+	return n
+}
+
+// fitQuery asks how the workload fits the group on the device.
+type fitQuery struct {
+	workload workload
+	group    *groupFacts
+	// device is zero for a CPU configuration.
+	device recipe.SuggestionDevice
+	// place is false for a combination that is excluded already.
+	place bool
+}
+
+// startable reports whether a create takes the slots of each kernel group: it asks for some, for
+// enabled ones only and for each required one. A create fails on the others whatever the free
+// quantities are.
+func (f suggestFacts) startable(w workload, unit int64) (bool, error) {
+	for _, group := range w.groups {
+		if len(group.slots) == 0 {
+			return false, nil
+		}
+		gpu, err := session.ConvertGPUSlots(group.slots, unit)
+		if err != nil {
+			return false, err
+		}
+		named := make(map[string]bool, len(gpu.Slots))
+		for _, s := range gpu.Slots {
+			if !slices.Contains(f.slotTypes, s.SlotName) {
+				return false, nil
+			}
+			named[s.SlotName] = true
+		}
+		for _, required := range f.requiredSlots {
+			if !named[required] {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+// overSize reports whether a session cannot hold the kernels: more than a session has at most, or
+// than a resource policy allows.
+func (f suggestFacts) overSize(g *groupFacts, kernels int64) bool {
+	if kernels > session.MaxClusterSize {
+		return true
+	}
+	for _, bound := range g.policies {
+		if m := f.policies[bound.id].maxContainers; m != nil && kernels > int64(*m) {
+			return true
+		}
+	}
+	return false
+}
+
+func (f suggestFacts) imagesUsable(w workload) bool {
+	return !slices.ContainsFunc(w.groups, func(g kernelGroup) bool { return g.image == nil || f.images[*g.image] == "" })
+}
+
+// fit computes how the workload fits. The slots of its groups have to be startable.
+func (f suggestFacts) fit(q fitQuery) (recipe.Fit, error) {
+	w, g := q.workload, q.group
+	// A larger session is never created, and its kernels are not laid out here.
+	if f.overSize(g, w.size()) {
+		return recipe.Fit{Limit: recipe.LimitOver}, nil
+	}
 	var kernels []session.FitKernel
+	var distinct []session.FitKernel
 	demand := session.Quantities{}
 	for _, group := range w.groups {
-		if group.image == nil || f.images[*group.image] == "" {
-			return recipe.Fit{ImageUnusable: true}, nil
-		}
 		gpu, err := session.ConvertGPUSlots(group.slots, g.unit)
 		if err != nil {
 			return recipe.Fit{}, err
 		}
 		kernel := session.FitKernel{Demand: session.Quantities{}, Architecture: f.images[*group.image], Devices: gpu.Devices}
 		for _, s := range gpu.Slots {
-			q, err := number(s.Quantity)
+			v, err := number(s.Quantity)
 			if err != nil {
 				return recipe.Fit{}, err
 			}
-			kernel.Demand[s.SlotName] = q
+			kernel.Demand[s.SlotName] = v
 		}
-		if mem := kernel.Demand[session.SlotCudaMem]; device.ModelID != (devicemodelentity.DeviceModelID{}) &&
+		if mem := kernel.Demand[session.SlotCudaMem]; q.device.ModelID != (devicemodelentity.DeviceModelID{}) &&
 			(gpu.Devices > 0 || mem != nil && mem.Sign() > 0) {
-			kernel.DeviceModelID = &device.ModelID
+			kernel.DeviceModelID = &q.device.ModelID
 		}
 		count := big.NewRat(int64(group.count)*int64(w.replicas), 1)
-		for slot, q := range kernel.Demand {
-			demand = session.SumQuantities(demand, session.Quantities{slot: new(big.Rat).Mul(q, count)})
+		for slot, v := range kernel.Demand {
+			demand = session.SumQuantities(demand, session.Quantities{slot: new(big.Rat).Mul(v, count)})
 		}
 		// The limits count the memory of the whole devices, which the placement settles.
 		if gpu.Devices > 0 {
-			held := new(big.Rat).Mul(big.NewRat(int64(gpu.Devices), 1), big.NewRat(device.Memory, 1))
+			held := new(big.Rat).Mul(big.NewRat(int64(gpu.Devices), 1), big.NewRat(q.device.Memory, 1))
 			demand = session.SumQuantities(demand, session.Quantities{session.SlotCudaMem: held.Mul(held, count)})
 		}
+		distinct = append(distinct, kernel)
 		for range group.count {
 			kernels = append(kernels, kernel)
 		}
 	}
-	out := recipe.Fit{Placement: recipe.PlacementWait, Limit: f.limit(g, demand)}
+	out := recipe.Fit{Limit: f.limit(g, demand, w.replicas)}
+	if !q.place || out.Limit == recipe.LimitOver {
+		return out, nil
+	}
+	out.Placement = recipe.PlacementWait
 	switch {
-	case !session.FitsReplicas(session.Placement{Nodes: g.empty}, w.mode, 1, kernels):
+	case !fitsOneNode(g.empty, w.mode, distinct, kernels):
 		out.Placement = recipe.PlacementOverNode
-	case session.FitsReplicas(session.Placement{Nodes: g.free}, w.mode, w.replicas, kernels):
+	// A placement is tried for each kernel, so past the bound the workload is told as waiting.
+	case int64(w.replicas)*int64(len(kernels)) <= int64(f.maxPlacements) &&
+		session.FitsReplicas(session.Placement{Nodes: g.free}, w.mode, w.replicas, kernels):
 		out.Placement = recipe.PlacementNow
 	}
 	return out, nil
 }
 
-// limit compares the demand with each policy that binds the group.
-func (f suggestFacts) limit(g *groupFacts, demand session.Quantities) recipe.Limit {
+// fitsOneNode reports whether what has to be on one node fits an empty one: all the kernels of a
+// single-node replica, and each kernel of a multi-node one by itself. With no node of the
+// architecture to compare with, nothing is over a node: the session waits for one.
+func fitsOneNode(empty []session.PlacementNode, mode session.ClusterMode, distinct, kernels []session.FitKernel) bool {
+	nodes := session.Placement{Nodes: empty}
+	fits := func(unit []session.FitKernel) bool {
+		var archs []string
+		for _, k := range unit {
+			archs = append(archs, k.Architecture)
+		}
+		return len(nodes.Eligible(session.PlacementRequest{Architectures: archs})) == 0 ||
+			session.FitsReplicas(nodes, mode, 1, unit)
+	}
+	if mode != session.MultiNode {
+		return fits(kernels)
+	}
+	return !slices.ContainsFunc(distinct, func(k session.FitKernel) bool { return !fits([]session.FitKernel{k}) })
+}
+
+// limit compares the demand, and the sessions that hold it, with each policy that binds the
+// group.
+func (f suggestFacts) limit(g *groupFacts, demand session.Quantities, sessions int32) recipe.Limit {
 	out := recipe.LimitWithin
 	for _, bound := range g.policies {
 		policy := f.policies[bound.id]
 		scope := bound.scope
 		if !bound.perGroup {
 			scope = wholeScope + scope
+		}
+		if m := policy.maxSessions; m != nil {
+			if sessions > *m {
+				return recipe.LimitOver
+			}
+			if g.sessions[scope]+int64(sessions) > int64(*m) {
+				out = recipe.LimitShort
+			}
 		}
 		for _, slot := range f.slotTypes {
 			want := demand[slot]
@@ -231,7 +343,7 @@ func sessionKind(settings recipe.Settings) session.Kind {
 }
 
 // request makes the input of recipe.Suggest from the facts.
-func (f suggestFacts) request(revision recipe.SavedRevision) (recipe.SuggestionRequest, error) {
+func (f suggestFacts) request(ctx context.Context, revision recipe.SavedRevision) (recipe.SuggestionRequest, error) {
 	out := recipe.SuggestionRequest{Verified: map[recipe.SupportKey]bool{}, Fits: map[recipe.Combination]recipe.Fit{}}
 	names := map[uuid.UUID]string{}
 	for _, c := range revision.Configurations {
@@ -259,30 +371,67 @@ func (f suggestFacts) request(revision recipe.SavedRevision) (recipe.SuggestionR
 		}
 	}
 	for _, g := range f.groups {
-		group := recipe.SuggestionGroup{ID: g.id, Name: g.name, Devices: g.devices}
+		group := recipe.SuggestionGroup{ID: g.id, Name: g.name, Default: g.isDefault, Devices: g.devices}
 		for _, c := range out.Configurations {
-			if !session.AllowsKind(g.allowed, sessionKind(f.configurations[c.Name].Settings)) {
+			refused, err := f.fits(ctx, &out, g, c)
+			if err != nil {
+				return out, err
+			}
+			if refused {
 				group.Refused = append(group.Refused, c.Name)
-				continue
-			}
-			// A deleted reference excludes the configuration by itself.
-			if len(c.DeletedReferences) > 0 {
-				continue
-			}
-			w := f.workload(f.configurations[c.Name].Settings, g)
-			devices := g.devices
-			if c.Condition.Type == recipe.ConditionCPU {
-				devices = []recipe.SuggestionDevice{{}}
-			}
-			for _, d := range devices {
-				fit, err := f.fit(w, g, d)
-				if err != nil {
-					return out, err
-				}
-				out.Fits[recipe.Combination{ResourceGroupID: g.id, Configuration: c.Name, DeviceModelID: d.ModelID}] = fit
 			}
 		}
 		out.Groups = append(out.Groups, group)
 	}
 	return out, nil
+}
+
+// fits puts the fit of the configuration on each device of the group into the request. It
+// reports whether the group does not take the configuration: not its session type, or slots no
+// create takes.
+func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g *groupFacts, c recipe.SuggestionConfiguration) (bool, error) {
+	settings := f.configurations[c.Name].Settings
+	if !session.AllowsKind(g.allowed, sessionKind(settings)) {
+		return true, nil
+	}
+	// A deleted reference excludes the configuration by itself.
+	if len(c.DeletedReferences) > 0 {
+		return false, nil
+	}
+	w := f.workload(settings, g)
+	usable := f.imagesUsable(w)
+	// So does an unusable image.
+	if usable {
+		startable, err := f.startable(w, g.unit)
+		if err != nil || !startable {
+			return !startable, err
+		}
+	}
+	devices := g.devices
+	if c.Condition.Type == recipe.ConditionCPU {
+		devices = []recipe.SuggestionDevice{{}}
+	}
+	for _, d := range devices {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		key := recipe.Combination{ResourceGroupID: g.id, Configuration: c.Name, DeviceModelID: d.ModelID}
+		if !usable {
+			out.Fits[key] = recipe.Fit{ImageUnusable: true}
+			continue
+		}
+		excluded := false
+		if c.Condition.Type != recipe.ConditionCPU {
+			var err error
+			if excluded, err = out.DeviceExcludes(c, d); err != nil {
+				return false, err
+			}
+		}
+		fit, err := f.fit(fitQuery{workload: w, group: g, device: d, place: !excluded})
+		if err != nil {
+			return false, err
+		}
+		out.Fits[key] = fit
+	}
+	return false, nil
 }

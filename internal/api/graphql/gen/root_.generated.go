@@ -83,9 +83,12 @@ type ResolverRoot interface {
 	RecipeConfiguration() RecipeConfigurationResolver
 	RecipeDeviceCondition() RecipeDeviceConditionResolver
 	RecipeDeviceSupport() RecipeDeviceSupportResolver
+	RecipeExclusion() RecipeExclusionResolver
 	RecipeImageReference() RecipeImageReferenceResolver
 	RecipeInputItem() RecipeInputItemResolver
 	RecipeRevision() RecipeRevisionResolver
+	RecipeSuggestion() RecipeSuggestionResolver
+	RecipeSuggestionResult() RecipeSuggestionResultResolver
 	Replica() ReplicaResolver
 	ReplicaGroup() ReplicaGroupResolver
 	ResourceGroup() ResourceGroupResolver
@@ -3485,7 +3488,6 @@ type ComplexityRoot struct {
 		AdminProjectUsageBuckets                 func(childComplexity int, filter *AdminProjectUsageBucketFilter, orderBy []*ProjectUsageBucketOrderBy, limit *int, offset *int) int
 		AdminProjects                            func(childComplexity int, filter *AdminProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) int
 		AdminProjectsConnection                  func(childComplexity int, filter *AdminProjectFilter, first *int, after *string) int
-		AdminRecipes                             func(childComplexity int, filter *AdminRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) int
 		AdminReplicas                            func(childComplexity int, filter *AdminReplicaFilter, orderBy []*ReplicaOrderBy, limit *int, offset *int) int
 		AdminResourceAllocationAggregate         func(childComplexity int, filter *AdminResourceAllocationFilter, groupBy *ResourceAllocationGroupBy, orderBy []*ResourceAllocationAggregateOrderBy, limit *int) int
 		AdminResourceAllocations                 func(childComplexity int, filter *AdminResourceAllocationFilter, orderBy []*ResourceAllocationOrderBy, limit *int, offset *int) int
@@ -3598,7 +3600,6 @@ type ComplexityRoot struct {
 		MyMetricCharts                           func(childComplexity int, filter *ScopedMetricChartFilter, orderBy []*MetricChartOrderBy, limit *int, offset *int) int
 		MyModelDeployments                       func(childComplexity int, filter *ScopedModelDeploymentFilter, orderBy []*ModelDeploymentOrderBy, limit *int, offset *int) int
 		MyProjects                               func(childComplexity int, filter *ScopedProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) int
-		MyRecipes                                func(childComplexity int, filter *ScopedRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) int
 		MyRoleUsers                              func(childComplexity int, filter *ScopedRoleUserFilter, orderBy []*RoleUserOrderBy, limit *int, offset *int) int
 		MySSHKeys                                func(childComplexity int, filter *ScopedSSHKeyFilter, orderBy []*SSHKeyOrderBy, limit *int, offset *int) int
 		MySessionTemplates                       func(childComplexity int, filter *ScopedSessionTemplateFilter, orderBy []*SessionTemplateOrderBy, limit *int, offset *int) int
@@ -3623,7 +3624,6 @@ type ComplexityRoot struct {
 		PublicLoginClientTypes                   func(childComplexity int, filter *LoginClientTypeFilter, orderBy []*LoginClientTypeOrderBy, limit *int, offset *int) int
 		PublicMetricPresetCategories             func(childComplexity int, filter *MetricPresetCategoryFilter, orderBy []*MetricPresetCategoryOrderBy, limit *int, offset *int) int
 		PublicMetricPresets                      func(childComplexity int, filter *MetricPresetFilter, orderBy []*MetricPresetOrderBy, limit *int, offset *int) int
-		PublicRecipes                            func(childComplexity int, filter *ScopedRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) int
 		PublicResourcePresets                    func(childComplexity int, filter *ResourcePresetFilter, orderBy []*ResourcePresetOrderBy, limit *int, offset *int) int
 		PublicResourceSlotTypes                  func(childComplexity int, filter *ResourceSlotTypeFilter, orderBy []*ResourceSlotTypeOrderBy, limit *int, offset *int) int
 		PublicRuntimeVariantPresets              func(childComplexity int, filter *RuntimeVariantPresetFilter, orderBy []*RuntimeVariantPresetOrderBy, limit *int, offset *int) int
@@ -3633,6 +3633,7 @@ type ComplexityRoot struct {
 		RbacScopeEntityCombinations              func(childComplexity int) int
 		ReadableArtifactRegistries               func(childComplexity int, filter *ArtifactRegistryFilter, orderBy []*ArtifactRegistryOrderBy, limit *int, offset *int) int
 		Recipe                                   func(childComplexity int, id uuid.UUID) int
+		RecipeSuggestions                        func(childComplexity int, input RecipeSuggestionsInput) int
 		Replica                                  func(childComplexity int, id uuid.UUID) int
 		ReplicaGroup                             func(childComplexity int, id uuid.UUID) int
 		ResourceGroup                            func(childComplexity int, id uuid.UUID) int
@@ -3680,7 +3681,6 @@ type ComplexityRoot struct {
 		ScopedProjectFairShares                  func(childComplexity int, scope ProjectFairShareScope, filter *ScopedProjectFairShareFilter, orderBy []*ProjectFairShareOrderBy, limit *int, offset *int) int
 		ScopedProjectUsageBuckets                func(childComplexity int, scope ProjectUsageBucketScope, filter *ScopedProjectUsageBucketFilter, orderBy []*ProjectUsageBucketOrderBy, limit *int, offset *int) int
 		ScopedProjects                           func(childComplexity int, scope ProjectScope, filter *ScopedProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) int
-		ScopedRecipes                            func(childComplexity int, scope RecipeScope, filter *ScopedRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) int
 		ScopedResourceAllocationAggregates       func(childComplexity int, scope []*ResourceAllocationAggregateScope, filter *ScopedResourceAllocationFilter, groupBy *ResourceAllocationGroupBy, orderBy []*ResourceAllocationAggregateOrderBy, limit *int) int
 		ScopedResourceAllocations                func(childComplexity int, scope ResourceAllocationScope, filter *ScopedResourceAllocationFilter, orderBy []*ResourceAllocationOrderBy, limit *int, offset *int) int
 		ScopedResourceGroups                     func(childComplexity int, scope ResourceGroupScope, filter *ScopedResourceGroupFilter, orderBy []*ResourceGroupOrderBy, limit *int, offset *int) int
@@ -3769,6 +3769,21 @@ type ComplexityRoot struct {
 		VerifiedBy      func(childComplexity int) int
 	}
 
+	RecipeExclusion struct {
+		Configuration func(childComplexity int) int
+		DeviceModel   func(childComplexity int) int
+		Reasons       func(childComplexity int) int
+		ResourceGroup func(childComplexity int) int
+	}
+
+	RecipeExclusionReason struct {
+		Memory    func(childComplexity int) int
+		Message   func(childComplexity int) int
+		MinMemory func(childComplexity int) int
+		Paths     func(childComplexity int) int
+		Type      func(childComplexity int) int
+	}
+
 	RecipeImageReference struct {
 		Deleted func(childComplexity int) int
 		Image   func(childComplexity int) int
@@ -3791,11 +3806,6 @@ type ComplexityRoot struct {
 		RuntimeVariantPresetID func(childComplexity int) int
 	}
 
-	RecipePage struct {
-		Items      func(childComplexity int) int
-		TotalCount func(childComplexity int) int
-	}
-
 	RecipeRevision struct {
 		CommonSettings func(childComplexity int) int
 		Configurations func(childComplexity int) int
@@ -3806,6 +3816,22 @@ type ComplexityRoot struct {
 		Images         func(childComplexity int) int
 		Inputs         func(childComplexity int) int
 		RevisionNumber func(childComplexity int) int
+	}
+
+	RecipeSuggestion struct {
+		Configuration  func(childComplexity int) int
+		DeviceModel    func(childComplexity int) int
+		InputsToChoose func(childComplexity int) int
+		ResourceGroup  func(childComplexity int) int
+		StartsNow      func(childComplexity int) int
+		Verified       func(childComplexity int) int
+		Waits          func(childComplexity int) int
+	}
+
+	RecipeSuggestionResult struct {
+		Exclusions  func(childComplexity int) int
+		Revision    func(childComplexity int) int
+		Suggestions func(childComplexity int) int
 	}
 
 	RemovedImageAlias struct {
@@ -22025,17 +22051,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminProjectsConnection(childComplexity, args["filter"].(*AdminProjectFilter), args["first"].(*int), args["after"].(*string)), true
-	case "Query.adminRecipes":
-		if e.ComplexityRoot.Query.AdminRecipes == nil {
-			break
-		}
-
-		args, err := ec.field_Query_adminRecipes_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.AdminRecipes(childComplexity, args["filter"].(*AdminRecipeFilter), args["orderBy"].([]*RecipeOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminReplicas":
 		if e.ComplexityRoot.Query.AdminReplicas == nil {
 			break
@@ -23219,17 +23234,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MyProjects(childComplexity, args["filter"].(*ScopedProjectFilter), args["orderBy"].([]*ProjectOrderBy), args["limit"].(*int), args["offset"].(*int)), true
-	case "Query.myRecipes":
-		if e.ComplexityRoot.Query.MyRecipes == nil {
-			break
-		}
-
-		args, err := ec.field_Query_myRecipes_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.MyRecipes(childComplexity, args["filter"].(*ScopedRecipeFilter), args["orderBy"].([]*RecipeOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.myRoleUsers":
 		if e.ComplexityRoot.Query.MyRoleUsers == nil {
 			break
@@ -23469,17 +23473,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.PublicMetricPresets(childComplexity, args["filter"].(*MetricPresetFilter), args["orderBy"].([]*MetricPresetOrderBy), args["limit"].(*int), args["offset"].(*int)), true
-	case "Query.publicRecipes":
-		if e.ComplexityRoot.Query.PublicRecipes == nil {
-			break
-		}
-
-		args, err := ec.field_Query_publicRecipes_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.PublicRecipes(childComplexity, args["filter"].(*ScopedRecipeFilter), args["orderBy"].([]*RecipeOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.publicResourcePresets":
 		if e.ComplexityRoot.Query.PublicResourcePresets == nil {
 			break
@@ -23569,6 +23562,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Recipe(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.recipeSuggestions":
+		if e.ComplexityRoot.Query.RecipeSuggestions == nil {
+			break
+		}
+
+		args, err := ec.field_Query_recipeSuggestions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.RecipeSuggestions(childComplexity, args["input"].(RecipeSuggestionsInput)), true
 	case "Query.replica":
 		if e.ComplexityRoot.Query.Replica == nil {
 			break
@@ -24081,17 +24085,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ScopedProjects(childComplexity, args["scope"].(ProjectScope), args["filter"].(*ScopedProjectFilter), args["orderBy"].([]*ProjectOrderBy), args["limit"].(*int), args["offset"].(*int)), true
-	case "Query.scopedRecipes":
-		if e.ComplexityRoot.Query.ScopedRecipes == nil {
-			break
-		}
-
-		args, err := ec.field_Query_scopedRecipes_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.ScopedRecipes(childComplexity, args["scope"].(RecipeScope), args["filter"].(*ScopedRecipeFilter), args["orderBy"].([]*RecipeOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.scopedResourceAllocationAggregates":
 		if e.ComplexityRoot.Query.ScopedResourceAllocationAggregates == nil {
 			break
@@ -24741,6 +24734,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RecipeDeviceSupport.VerifiedBy(childComplexity), true
 
+	case "RecipeExclusion.configuration":
+		if e.ComplexityRoot.RecipeExclusion.Configuration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusion.Configuration(childComplexity), true
+	case "RecipeExclusion.deviceModel":
+		if e.ComplexityRoot.RecipeExclusion.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusion.DeviceModel(childComplexity), true
+	case "RecipeExclusion.reasons":
+		if e.ComplexityRoot.RecipeExclusion.Reasons == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusion.Reasons(childComplexity), true
+	case "RecipeExclusion.resourceGroup":
+		if e.ComplexityRoot.RecipeExclusion.ResourceGroup == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusion.ResourceGroup(childComplexity), true
+
+	case "RecipeExclusionReason.memory":
+		if e.ComplexityRoot.RecipeExclusionReason.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.Memory(childComplexity), true
+	case "RecipeExclusionReason.message":
+		if e.ComplexityRoot.RecipeExclusionReason.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.Message(childComplexity), true
+	case "RecipeExclusionReason.minMemory":
+		if e.ComplexityRoot.RecipeExclusionReason.MinMemory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.MinMemory(childComplexity), true
+	case "RecipeExclusionReason.paths":
+		if e.ComplexityRoot.RecipeExclusionReason.Paths == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.Paths(childComplexity), true
+	case "RecipeExclusionReason.type":
+		if e.ComplexityRoot.RecipeExclusionReason.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.Type(childComplexity), true
+
 	case "RecipeImageReference.deleted":
 		if e.ComplexityRoot.RecipeImageReference.Deleted == nil {
 			break
@@ -24822,19 +24871,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RecipeInputTarget.RuntimeVariantPresetID(childComplexity), true
 
-	case "RecipePage.items":
-		if e.ComplexityRoot.RecipePage.Items == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RecipePage.Items(childComplexity), true
-	case "RecipePage.totalCount":
-		if e.ComplexityRoot.RecipePage.TotalCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RecipePage.TotalCount(childComplexity), true
-
 	case "RecipeRevision.commonSettings":
 		if e.ComplexityRoot.RecipeRevision.CommonSettings == nil {
 			break
@@ -24889,6 +24925,68 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RecipeRevision.RevisionNumber(childComplexity), true
+
+	case "RecipeSuggestion.configuration":
+		if e.ComplexityRoot.RecipeSuggestion.Configuration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.Configuration(childComplexity), true
+	case "RecipeSuggestion.deviceModel":
+		if e.ComplexityRoot.RecipeSuggestion.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.DeviceModel(childComplexity), true
+	case "RecipeSuggestion.inputsToChoose":
+		if e.ComplexityRoot.RecipeSuggestion.InputsToChoose == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.InputsToChoose(childComplexity), true
+	case "RecipeSuggestion.resourceGroup":
+		if e.ComplexityRoot.RecipeSuggestion.ResourceGroup == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.ResourceGroup(childComplexity), true
+	case "RecipeSuggestion.startsNow":
+		if e.ComplexityRoot.RecipeSuggestion.StartsNow == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.StartsNow(childComplexity), true
+	case "RecipeSuggestion.verified":
+		if e.ComplexityRoot.RecipeSuggestion.Verified == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.Verified(childComplexity), true
+	case "RecipeSuggestion.waits":
+		if e.ComplexityRoot.RecipeSuggestion.Waits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.Waits(childComplexity), true
+
+	case "RecipeSuggestionResult.exclusions":
+		if e.ComplexityRoot.RecipeSuggestionResult.Exclusions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestionResult.Exclusions(childComplexity), true
+	case "RecipeSuggestionResult.revision":
+		if e.ComplexityRoot.RecipeSuggestionResult.Revision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestionResult.Revision(childComplexity), true
+	case "RecipeSuggestionResult.suggestions":
+		if e.ComplexityRoot.RecipeSuggestionResult.Suggestions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestionResult.Suggestions(childComplexity), true
 
 	case "RemovedImageAlias.alias":
 		if e.ComplexityRoot.RemovedImageAlias.Alias == nil {
@@ -31324,7 +31422,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminProjectFilter", ec.unmarshalInputAdminProjectFilter),
 			graphql.NewInputUnmarshaler("AdminProjectResourceGroupFilter", ec.unmarshalInputAdminProjectResourceGroupFilter),
 			graphql.NewInputUnmarshaler("AdminProjectUsageBucketFilter", ec.unmarshalInputAdminProjectUsageBucketFilter),
-			graphql.NewInputUnmarshaler("AdminRecipeFilter", ec.unmarshalInputAdminRecipeFilter),
 			graphql.NewInputUnmarshaler("AdminReplicaFilter", ec.unmarshalInputAdminReplicaFilter),
 			graphql.NewInputUnmarshaler("AdminResourceAllocationFilter", ec.unmarshalInputAdminResourceAllocationFilter),
 			graphql.NewInputUnmarshaler("AdminResourceGroupFilter", ec.unmarshalInputAdminResourceGroupFilter),
@@ -31932,15 +32029,10 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("RecipeConfigurationInput", ec.unmarshalInputRecipeConfigurationInput),
 			graphql.NewInputUnmarshaler("RecipeDeviceConditionInput", ec.unmarshalInputRecipeDeviceConditionInput),
 			graphql.NewInputUnmarshaler("RecipeDeviceInput", ec.unmarshalInputRecipeDeviceInput),
-			graphql.NewInputUnmarshaler("RecipeFilter", ec.unmarshalInputRecipeFilter),
 			graphql.NewInputUnmarshaler("RecipeInputItemInput", ec.unmarshalInputRecipeInputItemInput),
 			graphql.NewInputUnmarshaler("RecipeInputTargetInput", ec.unmarshalInputRecipeInputTargetInput),
-			graphql.NewInputUnmarshaler("RecipeKindEnumFilter", ec.unmarshalInputRecipeKindEnumFilter),
-			graphql.NewInputUnmarshaler("RecipeOrderBy", ec.unmarshalInputRecipeOrderBy),
-			graphql.NewInputUnmarshaler("RecipeScope", ec.unmarshalInputRecipeScope),
 			graphql.NewInputUnmarshaler("RecipeScopeInput", ec.unmarshalInputRecipeScopeInput),
-			graphql.NewInputUnmarshaler("RecipeScopeTypeEnumFilter", ec.unmarshalInputRecipeScopeTypeEnumFilter),
-			graphql.NewInputUnmarshaler("RecipeStateEnumFilter", ec.unmarshalInputRecipeStateEnumFilter),
+			graphql.NewInputUnmarshaler("RecipeSuggestionsInput", ec.unmarshalInputRecipeSuggestionsInput),
 			graphql.NewInputUnmarshaler("ReplaceResourceGroupAssignmentsInput", ec.unmarshalInputReplaceResourceGroupAssignmentsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePermissionsInput", ec.unmarshalInputReplaceRolePermissionsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePresetPermissionsInput", ec.unmarshalInputReplaceRolePresetPermissionsInput),
@@ -32052,7 +32144,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ScopedProjectFairShareFilter", ec.unmarshalInputScopedProjectFairShareFilter),
 			graphql.NewInputUnmarshaler("ScopedProjectFilter", ec.unmarshalInputScopedProjectFilter),
 			graphql.NewInputUnmarshaler("ScopedProjectUsageBucketFilter", ec.unmarshalInputScopedProjectUsageBucketFilter),
-			graphql.NewInputUnmarshaler("ScopedRecipeFilter", ec.unmarshalInputScopedRecipeFilter),
 			graphql.NewInputUnmarshaler("ScopedResourceAllocationFilter", ec.unmarshalInputScopedResourceAllocationFilter),
 			graphql.NewInputUnmarshaler("ScopedResourceGroupFilter", ec.unmarshalInputScopedResourceGroupFilter),
 			graphql.NewInputUnmarshaler("ScopedResourcePolicyFilter", ec.unmarshalInputScopedResourcePolicyFilter),
@@ -53258,196 +53349,6 @@ extend type Mutation {
   updateProjectContainerRegistry(input: UpdateProjectContainerRegistryInput!): ProjectContainerRegistry!
 }
 `, BuiltIn: false},
-	{Name: "../../../../api/graphql/recipe-search.graphqls", Input: `"""
-Added in 27.01.0. Condition on a ` + "`" + `RecipeKind` + "`" + `. The operators that are set apply together.
-"""
-input RecipeKindEnumFilter {
-  equals: RecipeKind = null
-  """
-  At least one value.
-  """
-  in: [RecipeKind!] = null @goTag(key: "validate", value: "omitnil,min=1")
-  notEquals: RecipeKind = null
-  """
-  At least one value.
-  """
-  notIn: [RecipeKind!] = null @goTag(key: "validate", value: "omitnil,min=1")
-}
-
-"""
-Added in 27.01.0. Condition on a ` + "`" + `RecipeScopeType` + "`" + `. The operators that are set apply together.
-"""
-input RecipeScopeTypeEnumFilter {
-  equals: RecipeScopeType = null
-  """
-  At least one value.
-  """
-  in: [RecipeScopeType!] = null @goTag(key: "validate", value: "omitnil,min=1")
-  notEquals: RecipeScopeType = null
-  """
-  At least one value.
-  """
-  notIn: [RecipeScopeType!] = null @goTag(key: "validate", value: "omitnil,min=1")
-}
-
-"""
-Added in 27.01.0. Condition on a ` + "`" + `RecipeState` + "`" + `. The operators that are set apply together.
-"""
-input RecipeStateEnumFilter {
-  equals: RecipeState = null
-  """
-  At least one value.
-  """
-  in: [RecipeState!] = null @goTag(key: "validate", value: "omitnil,min=1")
-  notEquals: RecipeState = null
-  """
-  At least one value.
-  """
-  notIn: [RecipeState!] = null @goTag(key: "validate", value: "omitnil,min=1")
-}
-
-"""
-Added in 27.01.0. Filter on the fields of a recipe. The conditions that are set apply together.
-"""
-input RecipeFilter {
-  entityId: UUIDFilter = null
-  name: StringFilter = null
-  kind: RecipeKindEnumFilter = null
-  scopeType: RecipeScopeTypeEnumFilter = null
-  projectId: UUIDFilter = null
-  userId: UUIDFilter = null
-  """
-  Without a condition on ` + "`" + `state` + "`" + `, only the recipes with ` + "`" + `state` + "`" + ` ` + "`" + `READY` + "`" + ` are returned.
-  """
-  state: RecipeStateEnumFilter = null
-  createdAt: DateTimeFilter = null
-  updatedAt: DateTimeFilter = null
-}
-
-"""
-Added in 27.01.0. Filter for the top-level search of a recipe: the fields of ` + "`" + `RecipeFilter` + "`" + `, the labels, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
-"""
-input AdminRecipeFilter {
-  entityId: UUIDFilter = null
-  name: StringFilter = null
-  kind: RecipeKindEnumFilter = null
-  scopeType: RecipeScopeTypeEnumFilter = null
-  projectId: UUIDFilter = null
-  userId: UUIDFilter = null
-  """
-  Without a condition on ` + "`" + `state` + "`" + `, only the recipes with ` + "`" + `state` + "`" + ` ` + "`" + `READY` + "`" + ` are returned.
-  """
-  state: RecipeStateEnumFilter = null
-  createdAt: DateTimeFilter = null
-  updatedAt: DateTimeFilter = null
-  """
-  Select by the labels on the entity. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `.
-  """
-  labels: EntityLabelRelationFilter = null
-  """
-  All of these conditions apply. At least one condition.
-  """
-  AND: [AdminRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
-  """
-  At least one of these conditions applies. At least one condition.
-  """
-  OR: [AdminRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
-  """
-  None of these conditions applies. At least one condition.
-  """
-  NOT: [AdminRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
-}
-
-"""
-Added in 27.01.0. Filter for the scoped and public searches of a recipe: the fields of ` + "`" + `RecipeFilter` + "`" + `, the labels, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
-"""
-input ScopedRecipeFilter {
-  entityId: UUIDFilter = null
-  name: StringFilter = null
-  kind: RecipeKindEnumFilter = null
-  scopeType: RecipeScopeTypeEnumFilter = null
-  projectId: UUIDFilter = null
-  userId: UUIDFilter = null
-  """
-  Without a condition on ` + "`" + `state` + "`" + `, only the recipes with ` + "`" + `state` + "`" + ` ` + "`" + `READY` + "`" + ` are returned.
-  """
-  state: RecipeStateEnumFilter = null
-  createdAt: DateTimeFilter = null
-  updatedAt: DateTimeFilter = null
-  """
-  Select by the labels on the entity. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `.
-  """
-  labels: EntityLabelRelationFilter = null
-  """
-  All of these conditions apply. At least one condition.
-  """
-  AND: [ScopedRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
-  """
-  At least one of these conditions applies. At least one condition.
-  """
-  OR: [ScopedRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
-  """
-  None of these conditions applies. At least one condition.
-  """
-  NOT: [ScopedRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
-}
-
-"""
-Added in 27.01.0. Order of a recipe search. Set exactly one field. In a list of these, the list order is the priority.
-"""
-input RecipeOrderBy @oneOf {
-  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
-  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
-  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
-}
-
-"""
-Added in 27.01.0. The scope of a scoped recipe search. The ids of every list are ORed, and at least one id is needed.
-"""
-input RecipeScope {
-  """
-  UUIDs of the projects. At most 100.
-  """
-  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=UserIds,omitnil,min=1,max=100,unique")
-  """
-  UUIDs of the users. At most 100.
-  """
-  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds,omitnil,min=1,max=100,unique")
-}
-
-"""
-Added in 27.01.0. One page of a recipe search.
-"""
-type RecipePage {
-  """
-  The recipes of the page.
-  """
-  items: [Recipe!]!
-  """
-  Number of recipes that match the filter, not only those of the page.
-  """
-  totalCount: Int!
-}
-
-extend type Query {
-  """
-  Added in 27.01.0. Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` recipes are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 recipes.
-  """
-  adminRecipes(filter: AdminRecipeFilter = null, orderBy: [RecipeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RecipePage!
-  """
-  Added in 27.01.0. Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` recipes are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 recipes.
-  """
-  scopedRecipes(scope: RecipeScope!, filter: ScopedRecipeFilter = null, orderBy: [RecipeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RecipePage!
-  """
-  Added in 27.01.0. Search the recipes of the caller. Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` recipes are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 recipes.
-  """
-  myRecipes(filter: ScopedRecipeFilter = null, orderBy: [RecipeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RecipePage!
-  """
-  Added in 27.01.0. Search the public recipes. Every user reads them. Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` recipes are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 recipes.
-  """
-  publicRecipes(filter: ScopedRecipeFilter = null, orderBy: [RecipeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RecipePage!
-}
-`, BuiltIn: false},
 	{Name: "../../../../api/graphql/recipe.graphqls", Input: `"""
 Added in 27.01.0. What a recipe starts: a session, a deployment or a model deployment.
 """
@@ -53964,6 +53865,193 @@ extend type Mutation {
   Added in 27.01.0. Remove the verified mark of a device of a run configuration of the current revision. Returns the support of the device. A device that is not verified stays as it is. The permission and the refusals are those of ` + "`" + `verifyRecipeDevice` + "`" + `.
   """
   unverifyRecipeDevice(id: UUID!, input: RecipeDeviceInput!): RecipeDeviceSupport!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/recipe_suggestion.graphqls", Input: `"""
+Added in 27.01.0. Why a suggestion does not start now: ` + "`" + `RESOURCES` + "`" + ` when the free resources do not hold all the replicas, ` + "`" + `LIMIT` + "`" + ` when what is left of a resource limit does not.
+"""
+enum RecipeWait {
+  RESOURCES
+  LIMIT
+}
+
+"""
+Added in 27.01.0. Why a combination cannot start.
+"""
+enum RecipeExclusionType {
+  """
+  The configuration does not name the device model.
+  """
+  NOT_NAMED
+  """
+  Another configuration names the device model of a generic one.
+  """
+  NAMED_ELSEWHERE
+  """
+  No resource group has a device for the configuration.
+  """
+  NO_DEVICE
+  """
+  The device has no device model.
+  """
+  NO_DEVICE_MODEL
+  """
+  The recipe marks the device model as not supported.
+  """
+  UNSUPPORTED
+  """
+  A device has less memory than the configuration asks.
+  """
+  MEMORY
+  """
+  The request is over all the resources of any one node.
+  """
+  OVER_NODE
+  """
+  The request is over a resource limit.
+  """
+  OVER_LIMIT
+  """
+  The image cannot be used.
+  """
+  IMAGE
+  """
+  The recipe refers to a deleted entity.
+  """
+  DELETED_REFERENCE
+}
+
+"""
+Added in 27.01.0. One reason of an exclusion.
+"""
+type RecipeExclusionReason {
+  """
+  Kind of the reason.
+  """
+  type: RecipeExclusionType!
+  """
+  The reason written in the recipe, for ` + "`" + `UNSUPPORTED` + "`" + `.
+  """
+  message: String
+  """
+  Least memory of a device in bytes the configuration asks, for ` + "`" + `MEMORY` + "`" + `.
+  """
+  minMemory: BigInt
+  """
+  Memory of the device in bytes, for ` + "`" + `MEMORY` + "`" + `.
+  """
+  memory: BigInt
+  """
+  Fields of the settings that refer to a deleted entity, for ` + "`" + `DELETED_REFERENCE` + "`" + `.
+  """
+  paths: [String!]!
+}
+
+"""
+Added in 27.01.0. A combination of a resource group, a run configuration and a device model that can start.
+"""
+type RecipeSuggestion {
+  """
+  Resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  Run configuration.
+  """
+  configuration: RecipeConfiguration
+  """
+  Device model. ` + "`" + `null` + "`" + ` for a CPU configuration.
+  """
+  deviceModel: DeviceModel
+  """
+  Whether the configuration is verified on the device model.
+  """
+  verified: Boolean!
+  """
+  Whether all the replicas can start now.
+  """
+  startsNow: Boolean!
+  """
+  Why it does not start now. Empty when ` + "`" + `startsNow` + "`" + `.
+  """
+  waits: [RecipeWait!]!
+  """
+  Names of the inputs to choose before the start.
+  """
+  inputsToChoose: [String!]!
+}
+
+"""
+Added in 27.01.0. A combination that cannot start.
+"""
+type RecipeExclusion {
+  """
+  Resource group. ` + "`" + `null` + "`" + ` for ` + "`" + `NO_DEVICE` + "`" + `.
+  """
+  resourceGroup: ResourceGroup
+  """
+  Run configuration.
+  """
+  configuration: RecipeConfiguration
+  """
+  Device model. ` + "`" + `null` + "`" + ` for a CPU configuration, a device with no model and ` + "`" + `NO_DEVICE` + "`" + `.
+  """
+  deviceModel: DeviceModel
+  """
+  Every reason it cannot start.
+  """
+  reasons: [RecipeExclusionReason!]!
+}
+
+"""
+Added in 27.01.0. What the suggestions of a recipe are asked for. Exactly one of ` + "`" + `projectId` + "`" + ` and ` + "`" + `deploymentId` + "`" + ` is set.
+"""
+input RecipeSuggestionsInput {
+  """
+  UUID of the recipe.
+  """
+  recipeId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the revision of the recipe. The current revision when left out.
+  """
+  revisionId: UUID = null
+  """
+  UUID of the project the workload would be made in. The caller needs the create permission of the kind of the recipe in the project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without=DeploymentID,excluded_with=DeploymentID")
+  """
+  UUID of the deployment a revision would be added to. The caller needs the update permission of the deployment, and only its resource group is used.
+  """
+  deploymentId: UUID = null @goTag(key: "validate", value: "required_without=ProjectID,excluded_with=ProjectID")
+  """
+  Number of replicas, 1 to 100. That of the deployment, else of the recipe, when left out.
+  """
+  replicas: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=100")
+}
+
+"""
+Added in 27.01.0. The suggestions of a recipe revision.
+"""
+type RecipeSuggestionResult {
+  """
+  Revision the suggestions are of.
+  """
+  revision: RecipeRevision
+  """
+  The combinations that can start: verified first, then those that start now, then the order of the configurations and the names of the resource group and the device model.
+  """
+  suggestions: [RecipeSuggestion!]!
+  """
+  The combinations that cannot start.
+  """
+  exclusions: [RecipeExclusion!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. Only the resource groups the caller may read and that take sessions of the kind of the configuration are told. A deployment whose resource group does not take inference sessions is an error. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them.
+  """
+  recipeSuggestions(input: RecipeSuggestionsInput!): RecipeSuggestionResult!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/replica.graphqls", Input: `"""
@@ -74699,6 +74787,36 @@ func (ec *executionContext) childFields_RecipeDeviceSupport(ctx context.Context,
 	return nil, fmt.Errorf("no field named %q was found under type RecipeDeviceSupport", field.Name)
 }
 
+func (ec *executionContext) childFields_RecipeExclusion(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "resourceGroup":
+		return ec.fieldContext_RecipeExclusion_resourceGroup(ctx, field)
+	case "configuration":
+		return ec.fieldContext_RecipeExclusion_configuration(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_RecipeExclusion_deviceModel(ctx, field)
+	case "reasons":
+		return ec.fieldContext_RecipeExclusion_reasons(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeExclusion", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeExclusionReason(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "type":
+		return ec.fieldContext_RecipeExclusionReason_type(ctx, field)
+	case "message":
+		return ec.fieldContext_RecipeExclusionReason_message(ctx, field)
+	case "minMemory":
+		return ec.fieldContext_RecipeExclusionReason_minMemory(ctx, field)
+	case "memory":
+		return ec.fieldContext_RecipeExclusionReason_memory(ctx, field)
+	case "paths":
+		return ec.fieldContext_RecipeExclusionReason_paths(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeExclusionReason", field.Name)
+}
+
 func (ec *executionContext) childFields_RecipeImageReference(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "path":
@@ -74743,16 +74861,6 @@ func (ec *executionContext) childFields_RecipeInputTarget(ctx context.Context, f
 	return nil, fmt.Errorf("no field named %q was found under type RecipeInputTarget", field.Name)
 }
 
-func (ec *executionContext) childFields_RecipePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "items":
-		return ec.fieldContext_RecipePage_items(ctx, field)
-	case "totalCount":
-		return ec.fieldContext_RecipePage_totalCount(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type RecipePage", field.Name)
-}
-
 func (ec *executionContext) childFields_RecipeRevision(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -74775,6 +74883,38 @@ func (ec *executionContext) childFields_RecipeRevision(ctx context.Context, fiel
 		return ec.fieldContext_RecipeRevision_images(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RecipeRevision", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeSuggestion(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "resourceGroup":
+		return ec.fieldContext_RecipeSuggestion_resourceGroup(ctx, field)
+	case "configuration":
+		return ec.fieldContext_RecipeSuggestion_configuration(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_RecipeSuggestion_deviceModel(ctx, field)
+	case "verified":
+		return ec.fieldContext_RecipeSuggestion_verified(ctx, field)
+	case "startsNow":
+		return ec.fieldContext_RecipeSuggestion_startsNow(ctx, field)
+	case "waits":
+		return ec.fieldContext_RecipeSuggestion_waits(ctx, field)
+	case "inputsToChoose":
+		return ec.fieldContext_RecipeSuggestion_inputsToChoose(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeSuggestion", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeSuggestionResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "revision":
+		return ec.fieldContext_RecipeSuggestionResult_revision(ctx, field)
+	case "suggestions":
+		return ec.fieldContext_RecipeSuggestionResult_suggestions(ctx, field)
+	case "exclusions":
+		return ec.fieldContext_RecipeSuggestionResult_exclusions(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeSuggestionResult", field.Name)
 }
 
 func (ec *executionContext) childFields_RemovedImageAlias(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

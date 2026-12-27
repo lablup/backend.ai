@@ -1,6 +1,7 @@
 package recipestore
 
 import (
+	"cmp"
 	"errors"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -18,6 +19,17 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
+// DefaultMaxPlacements is the placement bound of a store whose Options give none.
+const DefaultMaxPlacements = 1000
+
+// Options are the tunable values of the store.
+type Options struct {
+	// MaxPlacements is the number of kernels a suggestion places at most to tell whether a
+	// combination starts now; a larger workload is told as waiting. Zero means
+	// DefaultMaxPlacements.
+	MaxPlacements int32
+}
+
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
 	Pools     *db.Pools
@@ -27,7 +39,8 @@ type Deps struct {
 	History   *history.Writer
 	Positions *writepos.Recorder
 	// Wakeup is passed to the standard operations; the recipe has no reconciler.
-	Wakeup standard.Waker
+	Wakeup  standard.Waker
+	Options Options
 }
 
 // Store runs the operations of the recipe entity. Build it with New.
@@ -42,6 +55,8 @@ type Store struct {
 	searcher *search.Searcher[recipe.Recipe]
 	orders   search.OrderMap[recipe.OrderField]
 	filters  search.FilterSpec[recipe.Filter]
+	// maxPlacements is Options.MaxPlacements.
+	maxPlacements int32
 }
 
 // New returns the Store. It builds the sqlc queries.
@@ -61,6 +76,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("recipe store: Positions is required")
 	case d.Wakeup == nil:
 		return nil, errors.New("recipe store: Wakeup is required")
+	case d.Options.MaxPlacements < 0:
+		return nil, errors.New("recipe store: MaxPlacements must not be negative")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.Recipes,
@@ -90,6 +107,7 @@ func New(d Deps) (*Store, error) {
 			recipe.OrderUpdatedAt: search.Col(schema.RecipesUpdatedAt),
 			recipe.OrderName:      search.Col(schema.RecipesName),
 		},
+		maxPlacements: cmp.Or(d.Options.MaxPlacements, DefaultMaxPlacements),
 	}
 	s.rows = recipeRows{s: s}
 	return s, nil

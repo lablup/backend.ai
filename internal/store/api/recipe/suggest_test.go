@@ -37,7 +37,8 @@ func (e *env) group(t *testing.T, name string, model devicemodelentity.DeviceMod
 	e.exec(t, `INSERT INTO agent_devices (agent_id, device_model_id, driver, pool, device_name, memory, shareable)
 		SELECT $1, $2, 'gpu.nvidia.com', 'p', uuid_generate_v7()::text, $3, true FROM generate_series(1, $4::int)`, agent, model.UUID(), memory, devices)
 	e.exec(t, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity)
-		SELECT $1, id, $2 FROM resource_slot_types WHERE slot_name = 'cuda.mem'`, agent, memory*devices)
+		SELECT $1, id, CASE slot_name WHEN 'cuda.mem' THEN $2::bigint WHEN 'mem' THEN $3::bigint ELSE 64 END
+		FROM resource_slot_types WHERE slot_name IN ('cpu', 'mem', 'cuda.mem')`, agent, memory*devices, int64(512)<<30)
 	return id
 }
 
@@ -261,6 +262,10 @@ func TestSuggestLeavesOutAGroupThatRefusesTheKind(t *testing.T) {
 	for _, x := range got.Excluded {
 		require.NotEqual(t, batch, x.ResourceGroupID)
 	}
+
+	// With every group refusing the kind, no configuration is told as one without a device.
+	e.allow(t, h, "batch")
+	require.Empty(t, e.suggest(t, made).Suggestions)
 }
 
 // deployed is a deployment of the project on the group, with a recipe of its kind.
@@ -277,7 +282,7 @@ func (e *env) deployed(t *testing.T, group entity.ResourceGroupID, kind recipe.K
 		e.node(t, entity.NewID[modeldeployment.Kind](id.UUID()).Runtime(), e.project)
 	}
 	common, err := recipe.Parse(kind, []byte(`{"initialRevision":{"imageId":"`+e.image.String()+`",
-		"resourceSlots":[{"slotName":"cuda.device","quantity":"1"}]}}`))
+		"resourceSlots":[`+slots("1")+`]}}`))
 	require.NoError(t, err)
 	made, err := e.store.Create(e.admin, recipe.CreateInput{
 		Name: "r-" + string(kind), Kind: kind, ScopeType: recipe.ScopePublic, Common: common,

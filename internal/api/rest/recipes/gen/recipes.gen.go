@@ -17,24 +17,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for OrderDirection.
-const (
-	Asc  OrderDirection = "asc"
-	Desc OrderDirection = "desc"
-)
-
-// Valid indicates whether the value is a known member of the OrderDirection enum.
-func (e OrderDirection) Valid() bool {
-	switch e {
-	case Asc:
-		return true
-	case Desc:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for RecipeDeviceConditionType.
 const (
 	Cpu     RecipeDeviceConditionType = "cpu"
@@ -58,19 +40,61 @@ func (e RecipeDeviceConditionType) Valid() bool {
 
 // Defines values for RecipeDeviceSupportStatus.
 const (
-	Unsupported RecipeDeviceSupportStatus = "unsupported"
-	Unverified  RecipeDeviceSupportStatus = "unverified"
-	Verified    RecipeDeviceSupportStatus = "verified"
+	RecipeDeviceSupportStatusUnsupported RecipeDeviceSupportStatus = "unsupported"
+	RecipeDeviceSupportStatusUnverified  RecipeDeviceSupportStatus = "unverified"
+	RecipeDeviceSupportStatusVerified    RecipeDeviceSupportStatus = "verified"
 )
 
 // Valid indicates whether the value is a known member of the RecipeDeviceSupportStatus enum.
 func (e RecipeDeviceSupportStatus) Valid() bool {
 	switch e {
-	case Unsupported:
+	case RecipeDeviceSupportStatusUnsupported:
 		return true
-	case Unverified:
+	case RecipeDeviceSupportStatusUnverified:
 		return true
-	case Verified:
+	case RecipeDeviceSupportStatusVerified:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecipeExclusionType.
+const (
+	RecipeExclusionTypeDeletedReference RecipeExclusionType = "deleted_reference"
+	RecipeExclusionTypeImage            RecipeExclusionType = "image"
+	RecipeExclusionTypeMemory           RecipeExclusionType = "memory"
+	RecipeExclusionTypeNamedElsewhere   RecipeExclusionType = "named_elsewhere"
+	RecipeExclusionTypeNoDevice         RecipeExclusionType = "no_device"
+	RecipeExclusionTypeNoDeviceModel    RecipeExclusionType = "no_device_model"
+	RecipeExclusionTypeNotNamed         RecipeExclusionType = "not_named"
+	RecipeExclusionTypeOverLimit        RecipeExclusionType = "over_limit"
+	RecipeExclusionTypeOverNode         RecipeExclusionType = "over_node"
+	RecipeExclusionTypeUnsupported      RecipeExclusionType = "unsupported"
+)
+
+// Valid indicates whether the value is a known member of the RecipeExclusionType enum.
+func (e RecipeExclusionType) Valid() bool {
+	switch e {
+	case RecipeExclusionTypeDeletedReference:
+		return true
+	case RecipeExclusionTypeImage:
+		return true
+	case RecipeExclusionTypeMemory:
+		return true
+	case RecipeExclusionTypeNamedElsewhere:
+		return true
+	case RecipeExclusionTypeNoDevice:
+		return true
+	case RecipeExclusionTypeNoDeviceModel:
+		return true
+	case RecipeExclusionTypeNotNamed:
+		return true
+	case RecipeExclusionTypeOverLimit:
+		return true
+	case RecipeExclusionTypeOverNode:
+		return true
+	case RecipeExclusionTypeUnsupported:
 		return true
 	default:
 		return false
@@ -164,72 +188,26 @@ func (e RecipeState) Valid() bool {
 	}
 }
 
-// AdminRecipeFilter Filter for the top-level search of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.
-type AdminRecipeFilter struct {
-	// AND All of these conditions apply. At least one condition.
-	AND *[]AdminRecipeFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+// Defines values for RecipeWait.
+const (
+	Limit     RecipeWait = "limit"
+	Resources RecipeWait = "resources"
+)
 
-	// NOT None of these conditions applies. At least one condition.
-	NOT *[]AdminRecipeFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
-
-	// OR At least one of these conditions applies. At least one condition.
-	OR *[]AdminRecipeFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
-
-	// CreatedAt Filter for datetime fields supporting range and equality operations.
-	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
-
-	// Id Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	Id *UUIDFilter `json:"id,omitempty"`
-
-	// Kind Filter for RecipeKind: equals, in, not_equals and not_in. The operators that are set apply together.
-	Kind *RecipeKindEnumFilter `json:"kind,omitempty"`
-
-	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
-	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
-
-	// Name Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	Name *StringFilter `json:"name,omitempty"`
-
-	// ProjectId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	ProjectId *UUIDFilter `json:"project_id,omitempty"`
-
-	// ScopeType Filter for RecipeScopeType: equals, in, not_equals and not_in. The operators that are set apply together.
-	ScopeType *RecipeScopeTypeEnumFilter `json:"scope_type,omitempty"`
-
-	// State Filter for RecipeState: equals, in, not_equals and not_in. The operators that are set apply together.
-	State *RecipeStateEnumFilter `json:"state,omitempty"`
-
-	// UpdatedAt Filter for datetime fields supporting range and equality operations.
-	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
-
-	// UserId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	UserId *UUIDFilter `json:"user_id,omitempty"`
+// Valid indicates whether the value is a known member of the RecipeWait enum.
+func (e RecipeWait) Valid() bool {
+	switch e {
+	case Limit:
+		return true
+	case Resources:
+		return true
+	default:
+		return false
+	}
 }
 
-// AdminSearchRecipesInput The filter, the order and the page of a search of recipes. The page arguments are those of PageInput.
-type AdminSearchRecipesInput struct {
-	// Filter Filter for the top-level search of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.
-	Filter *AdminRecipeFilter `json:"filter,omitempty"`
-
-	// Limit The number of rows of the page.
-	Limit *int `json:"limit,omitempty"`
-
-	// Offset The number of rows to skip.
-	Offset *int `json:"offset,omitempty"`
-
-	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
-	OrderBy *[]RecipeOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
-}
+// BigInt A 64-bit integer.
+type BigInt = int64
 
 // BinarySizeInfo Binary size with both raw bytes and human-readable format.
 type BinarySizeInfo struct {
@@ -273,76 +251,6 @@ type CreateRecipeInput struct {
 	UnsupportedDevices *[]UnsupportedRecipeDeviceInput `json:"unsupported_devices,omitempty" validate:"omitnil,max=100,dive"`
 }
 
-// DateTimeFilter Filter for datetime fields supporting range and equality operations.
-type DateTimeFilter struct {
-	// After After this datetime (exclusive)
-	After *time.Time `json:"after,omitempty"`
-
-	// Before Before this datetime (exclusive)
-	Before *time.Time `json:"before,omitempty"`
-
-	// Equals Exact datetime match
-	Equals *time.Time `json:"equals,omitempty"`
-
-	// NotEquals Not equal to this datetime
-	NotEquals *time.Time `json:"not_equals,omitempty"`
-}
-
-// EntityLabelFilter Filter on the fields of a label. The conditions that are set apply together.
-type EntityLabelFilter struct {
-	// CreatedAt Filter for datetime fields supporting range and equality operations.
-	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
-
-	// EntityId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	EntityId *UUIDFilter `json:"entity_id,omitempty"`
-
-	// EntityType Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	EntityType *StringFilter `json:"entity_type,omitempty"`
-
-	// Id Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	Id *UUIDFilter `json:"id,omitempty"`
-
-	// Key Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	Key *StringFilter `json:"key,omitempty"`
-
-	// UpdatedAt Filter for datetime fields supporting range and equality operations.
-	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
-
-	// Value Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	Value *StringFilter `json:"value,omitempty"`
-}
-
-// EntityLabelRelationFilter Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
-type EntityLabelRelationFilter struct {
-	// Every Filter on the fields of a label. The conditions that are set apply together.
-	Every *EntityLabelFilter `json:"every,omitempty"`
-
-	// Exists true for a parent with labels, false for a parent with none.
-	Exists *bool `json:"exists,omitempty"`
-
-	// None Filter on the fields of a label. The conditions that are set apply together.
-	None *EntityLabelFilter `json:"none,omitempty"`
-
-	// Some Filter on the fields of a label. The conditions that are set apply together.
-	Some *EntityLabelFilter `json:"some,omitempty"`
-}
-
 // FieldError An input field that broke a rule.
 type FieldError struct {
 	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
@@ -357,33 +265,6 @@ type FieldError struct {
 
 // JSON Any JSON value.
 type JSON = any
-
-// MySearchRecipesInput The filter, the order and the page of a search of recipes. The page arguments are those of PageInput.
-type MySearchRecipesInput struct {
-	// Filter Filter for the scoped and public searches of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.
-	Filter *ScopedRecipeFilter `json:"filter,omitempty"`
-
-	// Limit The number of rows of the page.
-	Limit *int `json:"limit,omitempty"`
-
-	// Offset The number of rows to skip.
-	Offset *int `json:"offset,omitempty"`
-
-	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
-	OrderBy *[]RecipeOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
-}
-
-// OrderDirection Order direction for sorting.
-type OrderDirection string
-
-// PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.
-type PageInput struct {
-	// Limit The number of rows of the page.
-	Limit *int `json:"limit,omitempty"`
-
-	// Offset The number of rows to skip.
-	Offset *int `json:"offset,omitempty"`
-}
 
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
@@ -407,21 +288,6 @@ type Problem struct {
 type ProblemData struct {
 	// Errors The fields that broke a rule, Present on an input validation error.
 	Errors *[]FieldError `json:"errors,omitempty"`
-}
-
-// PublicSearchRecipesInput The filter, the order and the page of a search of recipes. The page arguments are those of PageInput.
-type PublicSearchRecipesInput struct {
-	// Filter Filter for the scoped and public searches of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.
-	Filter *ScopedRecipeFilter `json:"filter,omitempty"`
-
-	// Limit The number of rows of the page.
-	Limit *int `json:"limit,omitempty"`
-
-	// Offset The number of rows to skip.
-	Offset *int `json:"offset,omitempty"`
-
-	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
-	OrderBy *[]RecipeOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // Recipe Saved settings a session, a deployment or a model deployment starts from.
@@ -574,45 +440,41 @@ type RecipeDeviceSupportList struct {
 // RecipeDeviceSupportStatus Whether a revision was checked on a device.
 type RecipeDeviceSupportStatus string
 
-// RecipeFilter Filter on the fields of a recipe. The conditions that are set apply together.
-type RecipeFilter struct {
-	// CreatedAt Filter for datetime fields supporting range and equality operations.
-	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+// RecipeExclusion A combination that cannot start.
+type RecipeExclusion struct {
+	// ConfigurationId UUID of the run configuration.
+	ConfigurationId *openapi_types.UUID `json:"configuration_id,omitempty"`
 
-	// Id Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	Id *UUIDFilter `json:"id,omitempty"`
+	// DeviceModelId UUID of the device model. Absent for a CPU configuration, a device with no model and `no_device`.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
 
-	// Kind Filter for RecipeKind: equals, in, not_equals and not_in. The operators that are set apply together.
-	Kind *RecipeKindEnumFilter `json:"kind,omitempty"`
+	// Reasons Every reason it cannot start.
+	Reasons []RecipeExclusionReason `json:"reasons"`
 
-	// Name Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	Name *StringFilter `json:"name,omitempty"`
-
-	// ProjectId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	ProjectId *UUIDFilter `json:"project_id,omitempty"`
-
-	// ScopeType Filter for RecipeScopeType: equals, in, not_equals and not_in. The operators that are set apply together.
-	ScopeType *RecipeScopeTypeEnumFilter `json:"scope_type,omitempty"`
-
-	// State Filter for RecipeState: equals, in, not_equals and not_in. The operators that are set apply together.
-	State *RecipeStateEnumFilter `json:"state,omitempty"`
-
-	// UpdatedAt Filter for datetime fields supporting range and equality operations.
-	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
-
-	// UserId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	UserId *UUIDFilter `json:"user_id,omitempty"`
+	// ResourceGroupId UUID of the resource group. Absent for `no_device`.
+	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
 }
+
+// RecipeExclusionReason One reason of an exclusion.
+type RecipeExclusionReason struct {
+	// Memory Memory of the device in bytes, for `memory`.
+	Memory *BigInt `json:"memory,omitempty"`
+
+	// Message The reason written in the recipe, for `unsupported`.
+	Message *string `json:"message,omitempty"`
+
+	// MinMemory Least memory of a device in bytes the configuration asks, for `memory`.
+	MinMemory *BigInt `json:"min_memory,omitempty"`
+
+	// Paths Fields of the settings that refer to a deleted entity, for `deleted_reference`.
+	Paths []string `json:"paths"`
+
+	// Type Why a combination cannot start.
+	Type RecipeExclusionType `json:"type"`
+}
+
+// RecipeExclusionType Why a combination cannot start.
+type RecipeExclusionType string
 
 // RecipeImageReference An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
 type RecipeImageReference struct {
@@ -704,42 +566,6 @@ type RecipeInputType string
 // RecipeKind What a recipe starts: a session, a deployment or a model deployment.
 type RecipeKind string
 
-// RecipeKindEnumFilter Filter for RecipeKind: equals, in, not_equals and not_in. The operators that are set apply together.
-type RecipeKindEnumFilter struct {
-	// Equals What a recipe starts: a session, a deployment or a model deployment.
-	Equals *RecipeKind `json:"equals,omitempty"`
-
-	// In At least one value.
-	In *[]RecipeKind `json:"in,omitempty" validate:"omitnil,min=1"`
-
-	// NotEquals What a recipe starts: a session, a deployment or a model deployment.
-	NotEquals *RecipeKind `json:"not_equals,omitempty"`
-
-	// NotIn At least one value.
-	NotIn *[]RecipeKind `json:"not_in,omitempty" validate:"omitnil,min=1"`
-}
-
-// RecipeOrderBy Order of a recipe search. Set exactly one property. In a list of these, the list order is the priority.
-type RecipeOrderBy struct {
-	// CreatedAt Order direction for sorting.
-	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt"`
-
-	// Name Order direction for sorting.
-	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"`
-
-	// UpdatedAt Order direction for sorting.
-	UpdatedAt *OrderDirection `json:"updated_at,omitempty" validate:"required_without_all=Name CreatedAt,excluded_with=Name CreatedAt"`
-}
-
-// RecipePage One page of a recipe search.
-type RecipePage struct {
-	// Items The recipes of the page.
-	Items []Recipe `json:"items"`
-
-	// TotalCount Number of recipes that match the filter, not only those of the page.
-	TotalCount int `json:"total_count"`
-}
-
 // RecipeRevision One revision of a recipe.
 type RecipeRevision struct {
 	// CommonSettings Settings every configuration starts from, in the form of the create input of the kind of the recipe. The images they refer to are left out. A runtime variant or preset that was purged is `null`.
@@ -761,15 +587,6 @@ type RecipeRevision struct {
 	RevisionNumber int `json:"revision_number"`
 }
 
-// RecipeScope The scope of a scoped recipe search. The ids of every list are ORed, and at least one id is needed.
-type RecipeScope struct {
-	// ProjectIds UUIDs of the projects. At most 100.
-	ProjectIds *[]openapi_types.UUID `json:"project_ids,omitempty" validate:"required_without_all=UserIds,omitnil,min=1,max=100,unique"`
-
-	// UserIds UUIDs of the users. At most 100.
-	UserIds *[]openapi_types.UUID `json:"user_ids,omitempty" validate:"required_without_all=ProjectIds,omitnil,min=1,max=100,unique"`
-}
-
 // RecipeScopeInput The scope of a new recipe: exactly one property is set.
 type RecipeScopeInput struct {
 	// ProjectId UUID of the project of a project recipe.
@@ -785,192 +602,65 @@ type RecipeScopeInput struct {
 // RecipeScopeType The scope a recipe belongs to.
 type RecipeScopeType string
 
-// RecipeScopeTypeEnumFilter Filter for RecipeScopeType: equals, in, not_equals and not_in. The operators that are set apply together.
-type RecipeScopeTypeEnumFilter struct {
-	// Equals The scope a recipe belongs to.
-	Equals *RecipeScopeType `json:"equals,omitempty"`
-
-	// In At least one value.
-	In *[]RecipeScopeType `json:"in,omitempty" validate:"omitnil,min=1"`
-
-	// NotEquals The scope a recipe belongs to.
-	NotEquals *RecipeScopeType `json:"not_equals,omitempty"`
-
-	// NotIn At least one value.
-	NotIn *[]RecipeScopeType `json:"not_in,omitempty" validate:"omitnil,min=1"`
-}
-
 // RecipeState The state of a recipe: `ready` or `deleted` (soft deleted, restorable).
 type RecipeState string
 
-// RecipeStateEnumFilter Filter for RecipeState: equals, in, not_equals and not_in. The operators that are set apply together.
-type RecipeStateEnumFilter struct {
-	// Equals The state of a recipe: `ready` or `deleted` (soft deleted, restorable).
-	Equals *RecipeState `json:"equals,omitempty"`
+// RecipeSuggestion A combination of a resource group, a run configuration and a device model that can start.
+type RecipeSuggestion struct {
+	// ConfigurationId UUID of the run configuration.
+	ConfigurationId *openapi_types.UUID `json:"configuration_id,omitempty"`
 
-	// In At least one value.
-	In *[]RecipeState `json:"in,omitempty" validate:"omitnil,min=1"`
+	// DeviceModelId UUID of the device model. Absent for a CPU configuration.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
 
-	// NotEquals The state of a recipe: `ready` or `deleted` (soft deleted, restorable).
-	NotEquals *RecipeState `json:"not_equals,omitempty"`
+	// InputsToChoose Names of the inputs to choose before the start.
+	InputsToChoose []string `json:"inputs_to_choose"`
 
-	// NotIn At least one value.
-	NotIn *[]RecipeState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+	// ResourceGroupId UUID of the resource group.
+	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
+
+	// StartsNow Whether all the replicas can start now.
+	StartsNow bool `json:"starts_now"`
+
+	// Verified Whether the configuration is verified on the device model.
+	Verified bool `json:"verified"`
+
+	// Waits Why it does not start now. Empty when `starts_now`.
+	Waits []RecipeWait `json:"waits"`
 }
 
-// ScopedRecipeFilter Filter for the scoped and public searches of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.
-type ScopedRecipeFilter struct {
-	// AND All of these conditions apply. At least one condition.
-	AND *[]ScopedRecipeFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+// RecipeSuggestionResult The suggestions of a recipe revision.
+type RecipeSuggestionResult struct {
+	// Exclusions The combinations that cannot start.
+	Exclusions []RecipeExclusion `json:"exclusions"`
 
-	// NOT None of these conditions applies. At least one condition.
-	NOT *[]ScopedRecipeFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+	// RevisionId UUID of the revision the suggestions are of.
+	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
 
-	// OR At least one of these conditions applies. At least one condition.
-	OR *[]ScopedRecipeFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
-
-	// CreatedAt Filter for datetime fields supporting range and equality operations.
-	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
-
-	// Id Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	Id *UUIDFilter `json:"id,omitempty"`
-
-	// Kind Filter for RecipeKind: equals, in, not_equals and not_in. The operators that are set apply together.
-	Kind *RecipeKindEnumFilter `json:"kind,omitempty"`
-
-	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
-	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
-
-	// Name Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	Name *StringFilter `json:"name,omitempty"`
-
-	// ProjectId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	ProjectId *UUIDFilter `json:"project_id,omitempty"`
-
-	// ScopeType Filter for RecipeScopeType: equals, in, not_equals and not_in. The operators that are set apply together.
-	ScopeType *RecipeScopeTypeEnumFilter `json:"scope_type,omitempty"`
-
-	// State Filter for RecipeState: equals, in, not_equals and not_in. The operators that are set apply together.
-	State *RecipeStateEnumFilter `json:"state,omitempty"`
-
-	// UpdatedAt Filter for datetime fields supporting range and equality operations.
-	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
-
-	// UserId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	UserId *UUIDFilter `json:"user_id,omitempty"`
+	// Suggestions The combinations that can start: verified first, then those that start now, then the order of the configurations and the names of the resource group and the device model.
+	Suggestions []RecipeSuggestion `json:"suggestions"`
 }
 
-// ScopedSearchRecipesInput The filter, the order and the page of a search of recipes. The page arguments are those of PageInput.
-type ScopedSearchRecipesInput struct {
-	// Filter Filter for the scoped and public searches of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.
-	Filter *ScopedRecipeFilter `json:"filter,omitempty"`
+// RecipeSuggestionsInput What the suggestions of a recipe are asked for. Exactly one of `project_id` and `deployment_id` is set.
+type RecipeSuggestionsInput struct {
+	// DeploymentId UUID of the deployment a revision would be added to. The caller needs the update permission of the deployment, and only its resource group is used.
+	DeploymentId *openapi_types.UUID `json:"deployment_id,omitempty" validate:"required_without=ProjectId,excluded_with=ProjectId"`
 
-	// Limit The number of rows of the page.
-	Limit *int `json:"limit,omitempty"`
+	// ProjectId UUID of the project the workload would be made in. The caller needs the create permission of the kind of the recipe in the project.
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty" validate:"required_without=DeploymentId,excluded_with=DeploymentId"`
 
-	// Offset The number of rows to skip.
-	Offset *int `json:"offset,omitempty"`
+	// RecipeId UUID of the recipe.
+	RecipeId openapi_types.UUID `json:"recipe_id" validate:"required"`
 
-	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
-	OrderBy *[]RecipeOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+	// Replicas Number of replicas, 1 to 100. That of the deployment, else of the recipe, when left out.
+	Replicas *int `json:"replicas,omitempty" validate:"omitnil,min=1,max=100"`
 
-	// Scope The scope of a scoped recipe search. The ids of every list are ORed, and at least one id is needed.
-	Scope RecipeScope `json:"scope" validate:"required"`
+	// RevisionId UUID of the revision of the recipe. The current revision when left out.
+	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
 }
 
-// StringFilter Comprehensive string field filter supporting multiple match operations.
-//
-// Provides flexible string matching with four operation types (equals, contains,
-// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-// and negated variants for complete filtering control.
-type StringFilter struct {
-	// Contains Contains (case-sensitive)
-	Contains *string `json:"contains,omitempty"`
-
-	// EndsWith Ends with (case-sensitive)
-	EndsWith *string `json:"ends_with,omitempty"`
-
-	// Equals Exact match (case-sensitive)
-	Equals *string `json:"equals,omitempty"`
-
-	// IContains Contains (case-insensitive)
-	IContains *string `json:"i_contains,omitempty"`
-
-	// IEndsWith Ends with (case-insensitive)
-	IEndsWith *string `json:"i_ends_with,omitempty"`
-
-	// IEquals Exact match (case-insensitive)
-	IEquals *string `json:"i_equals,omitempty"`
-
-	// IIn Value is in the provided list (case-insensitive)
-	IIn *[]string `json:"i_in,omitempty"`
-
-	// INotContains Not contains (case-insensitive)
-	INotContains *string `json:"i_not_contains,omitempty"`
-
-	// INotEndsWith Not ends with (case-insensitive)
-	INotEndsWith *string `json:"i_not_ends_with,omitempty"`
-
-	// INotEquals Not equals (case-insensitive)
-	INotEquals *string `json:"i_not_equals,omitempty"`
-
-	// INotIn Value is not in the provided list (case-insensitive)
-	INotIn *[]string `json:"i_not_in,omitempty"`
-
-	// INotStartsWith Not starts with (case-insensitive)
-	INotStartsWith *string `json:"i_not_starts_with,omitempty"`
-
-	// IStartsWith Starts with (case-insensitive)
-	IStartsWith *string `json:"i_starts_with,omitempty"`
-
-	// In Value is in the provided list (case-sensitive)
-	In *[]string `json:"in,omitempty"`
-
-	// NotContains Not contains (case-sensitive)
-	NotContains *string `json:"not_contains,omitempty"`
-
-	// NotEndsWith Not ends with (case-sensitive)
-	NotEndsWith *string `json:"not_ends_with,omitempty"`
-
-	// NotEquals Not equals (case-sensitive)
-	NotEquals *string `json:"not_equals,omitempty"`
-
-	// NotIn Value is not in the provided list (case-sensitive)
-	NotIn *[]string `json:"not_in,omitempty"`
-
-	// NotStartsWith Not starts with (case-sensitive)
-	NotStartsWith *string `json:"not_starts_with,omitempty"`
-
-	// StartsWith Starts with (case-sensitive)
-	StartsWith *string `json:"starts_with,omitempty"`
-}
-
-// UUIDFilter Filter for UUID fields supporting equality and set operations.
-//
-// Provides UUID matching with equals/not_equals and in/not_in operations.
-type UUIDFilter struct {
-	// Equals Exact UUID match
-	Equals *openapi_types.UUID `json:"equals,omitempty"`
-
-	// In UUID is in list
-	In *[]openapi_types.UUID `json:"in,omitempty"`
-
-	// NotEquals Not equals UUID
-	NotEquals *openapi_types.UUID `json:"not_equals,omitempty"`
-
-	// NotIn UUID is not in list
-	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
-}
+// RecipeWait Why a suggestion does not start now: `resources` when the free resources do not hold all the replicas, `limit` when what is left of a resource limit does not.
+type RecipeWait string
 
 // UnsupportedRecipeDeviceInput A device model a new recipe does not run on.
 type UnsupportedRecipeDeviceInput struct {
@@ -984,17 +674,8 @@ type UnsupportedRecipeDeviceInput struct {
 // CreateRecipeJSONRequestBody defines body for CreateRecipe for application/json ContentType.
 type CreateRecipeJSONRequestBody = CreateRecipeInput
 
-// MySearchRecipesJSONRequestBody defines body for MySearchRecipes for application/json ContentType.
-type MySearchRecipesJSONRequestBody = MySearchRecipesInput
-
-// PublicSearchRecipesJSONRequestBody defines body for PublicSearchRecipes for application/json ContentType.
-type PublicSearchRecipesJSONRequestBody = PublicSearchRecipesInput
-
-// ScopedSearchRecipesJSONRequestBody defines body for ScopedSearchRecipes for application/json ContentType.
-type ScopedSearchRecipesJSONRequestBody = ScopedSearchRecipesInput
-
-// AdminSearchRecipesJSONRequestBody defines body for AdminSearchRecipes for application/json ContentType.
-type AdminSearchRecipesJSONRequestBody = AdminSearchRecipesInput
+// RecipeSuggestionsJSONRequestBody defines body for RecipeSuggestions for application/json ContentType.
+type RecipeSuggestionsJSONRequestBody = RecipeSuggestionsInput
 
 // UnverifyRecipeDeviceJSONRequestBody defines body for UnverifyRecipeDevice for application/json ContentType.
 type UnverifyRecipeDeviceJSONRequestBody = RecipeDeviceInput
@@ -1016,18 +697,9 @@ type ServerInterface interface {
 	// CreateRecipe Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
 	// (POST /v2/recipes)
 	CreateRecipe(w http.ResponseWriter, r *http.Request)
-	// MySearchRecipes Search the recipes of the caller. Without a condition on `state`, only the `ready` recipes are returned.
-	// (POST /v2/recipes/my/search)
-	MySearchRecipes(w http.ResponseWriter, r *http.Request)
-	// PublicSearchRecipes Search the public recipes. Every user reads them. Without a condition on `state`, only the `ready` recipes are returned.
-	// (POST /v2/recipes/public/search)
-	PublicSearchRecipes(w http.ResponseWriter, r *http.Request)
-	// ScopedSearchRecipes Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `ready` recipes are returned.
-	// (POST /v2/recipes/scoped/search)
-	ScopedSearchRecipes(w http.ResponseWriter, r *http.Request)
-	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
-	// (POST /v2/recipes/search)
-	AdminSearchRecipes(w http.ResponseWriter, r *http.Request)
+	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them.
+	// (POST /v2/recipes/suggestions)
+	RecipeSuggestions(w http.ResponseWriter, r *http.Request)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
 	// (GET /v2/recipes/{recipe_id})
 	GetRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
@@ -1140,53 +812,11 @@ func (siw *ServerInterfaceWrapper) CreateRecipe(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
-// MySearchRecipes operation middleware
-func (siw *ServerInterfaceWrapper) MySearchRecipes(w http.ResponseWriter, r *http.Request) {
+// RecipeSuggestions operation middleware
+func (siw *ServerInterfaceWrapper) RecipeSuggestions(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.MySearchRecipes(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PublicSearchRecipes operation middleware
-func (siw *ServerInterfaceWrapper) PublicSearchRecipes(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PublicSearchRecipes(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ScopedSearchRecipes operation middleware
-func (siw *ServerInterfaceWrapper) ScopedSearchRecipes(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ScopedSearchRecipes(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// AdminSearchRecipes operation middleware
-func (siw *ServerInterfaceWrapper) AdminSearchRecipes(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AdminSearchRecipes(w, r)
+		siw.Handler.RecipeSuggestions(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1401,10 +1031,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/recipes/{recipe_id}", wrapper.GetRecipe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/unverify-device", wrapper.UnverifyRecipeDevice)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/verify-device", wrapper.VerifyRecipeDevice)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/my/search", wrapper.MySearchRecipes)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/public/search", wrapper.PublicSearchRecipes)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/scoped/search", wrapper.ScopedSearchRecipes)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/search", wrapper.AdminSearchRecipes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/suggestions", wrapper.RecipeSuggestions)
 
 	return m
 }
@@ -1637,17 +1264,17 @@ func (response CreateRecipe409ApplicationProblemPlusJSONResponse) VisitCreateRec
 	return err
 }
 
-type MySearchRecipesRequestObject struct {
-	Body *MySearchRecipesJSONRequestBody
+type RecipeSuggestionsRequestObject struct {
+	Body *RecipeSuggestionsJSONRequestBody
 }
 
-type MySearchRecipesResponseObject interface {
-	VisitMySearchRecipesResponse(w http.ResponseWriter) error
+type RecipeSuggestionsResponseObject interface {
+	VisitRecipeSuggestionsResponse(w http.ResponseWriter) error
 }
 
-type MySearchRecipes200JSONResponse RecipePage
+type RecipeSuggestions200JSONResponse RecipeSuggestionResult
 
-func (response MySearchRecipes200JSONResponse) VisitMySearchRecipesResponse(w http.ResponseWriter) error {
+func (response RecipeSuggestions200JSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1659,59 +1286,9 @@ func (response MySearchRecipes200JSONResponse) VisitMySearchRecipesResponse(w ht
 	return err
 }
 
-type MySearchRecipes400ApplicationProblemPlusJSONResponse Problem
+type RecipeSuggestions400ApplicationProblemPlusJSONResponse Problem
 
-func (response MySearchRecipes400ApplicationProblemPlusJSONResponse) VisitMySearchRecipesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type MySearchRecipes403ApplicationProblemPlusJSONResponse Problem
-
-func (response MySearchRecipes403ApplicationProblemPlusJSONResponse) VisitMySearchRecipesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PublicSearchRecipesRequestObject struct {
-	Body *PublicSearchRecipesJSONRequestBody
-}
-
-type PublicSearchRecipesResponseObject interface {
-	VisitPublicSearchRecipesResponse(w http.ResponseWriter) error
-}
-
-type PublicSearchRecipes200JSONResponse RecipePage
-
-func (response PublicSearchRecipes200JSONResponse) VisitPublicSearchRecipesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PublicSearchRecipes400ApplicationProblemPlusJSONResponse Problem
-
-func (response PublicSearchRecipes400ApplicationProblemPlusJSONResponse) VisitPublicSearchRecipesResponse(w http.ResponseWriter) error {
+func (response RecipeSuggestions400ApplicationProblemPlusJSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1723,59 +1300,9 @@ func (response PublicSearchRecipes400ApplicationProblemPlusJSONResponse) VisitPu
 	return err
 }
 
-type PublicSearchRecipes403ApplicationProblemPlusJSONResponse Problem
+type RecipeSuggestions403ApplicationProblemPlusJSONResponse Problem
 
-func (response PublicSearchRecipes403ApplicationProblemPlusJSONResponse) VisitPublicSearchRecipesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ScopedSearchRecipesRequestObject struct {
-	Body *ScopedSearchRecipesJSONRequestBody
-}
-
-type ScopedSearchRecipesResponseObject interface {
-	VisitScopedSearchRecipesResponse(w http.ResponseWriter) error
-}
-
-type ScopedSearchRecipes200JSONResponse RecipePage
-
-func (response ScopedSearchRecipes200JSONResponse) VisitScopedSearchRecipesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ScopedSearchRecipes400ApplicationProblemPlusJSONResponse Problem
-
-func (response ScopedSearchRecipes400ApplicationProblemPlusJSONResponse) VisitScopedSearchRecipesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ScopedSearchRecipes403ApplicationProblemPlusJSONResponse Problem
-
-func (response ScopedSearchRecipes403ApplicationProblemPlusJSONResponse) VisitScopedSearchRecipesResponse(w http.ResponseWriter) error {
+func (response RecipeSuggestions403ApplicationProblemPlusJSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1787,52 +1314,30 @@ func (response ScopedSearchRecipes403ApplicationProblemPlusJSONResponse) VisitSc
 	return err
 }
 
-type AdminSearchRecipesRequestObject struct {
-	Body *AdminSearchRecipesJSONRequestBody
-}
+type RecipeSuggestions404ApplicationProblemPlusJSONResponse Problem
 
-type AdminSearchRecipesResponseObject interface {
-	VisitAdminSearchRecipesResponse(w http.ResponseWriter) error
-}
-
-type AdminSearchRecipes200JSONResponse RecipePage
-
-func (response AdminSearchRecipes200JSONResponse) VisitAdminSearchRecipesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminSearchRecipes400ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminSearchRecipes400ApplicationProblemPlusJSONResponse) VisitAdminSearchRecipesResponse(w http.ResponseWriter) error {
+func (response RecipeSuggestions404ApplicationProblemPlusJSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
 
-type AdminSearchRecipes403ApplicationProblemPlusJSONResponse Problem
+type RecipeSuggestions409ApplicationProblemPlusJSONResponse Problem
 
-func (response AdminSearchRecipes403ApplicationProblemPlusJSONResponse) VisitAdminSearchRecipesResponse(w http.ResponseWriter) error {
+func (response RecipeSuggestions409ApplicationProblemPlusJSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2059,18 +1564,9 @@ type StrictServerInterface interface {
 	// CreateRecipe Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
 	// (POST /v2/recipes)
 	CreateRecipe(ctx context.Context, request CreateRecipeRequestObject) (CreateRecipeResponseObject, error)
-	// MySearchRecipes Search the recipes of the caller. Without a condition on `state`, only the `ready` recipes are returned.
-	// (POST /v2/recipes/my/search)
-	MySearchRecipes(ctx context.Context, request MySearchRecipesRequestObject) (MySearchRecipesResponseObject, error)
-	// PublicSearchRecipes Search the public recipes. Every user reads them. Without a condition on `state`, only the `ready` recipes are returned.
-	// (POST /v2/recipes/public/search)
-	PublicSearchRecipes(ctx context.Context, request PublicSearchRecipesRequestObject) (PublicSearchRecipesResponseObject, error)
-	// ScopedSearchRecipes Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `ready` recipes are returned.
-	// (POST /v2/recipes/scoped/search)
-	ScopedSearchRecipes(ctx context.Context, request ScopedSearchRecipesRequestObject) (ScopedSearchRecipesResponseObject, error)
-	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
-	// (POST /v2/recipes/search)
-	AdminSearchRecipes(ctx context.Context, request AdminSearchRecipesRequestObject) (AdminSearchRecipesResponseObject, error)
+	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them.
+	// (POST /v2/recipes/suggestions)
+	RecipeSuggestions(ctx context.Context, request RecipeSuggestionsRequestObject) (RecipeSuggestionsResponseObject, error)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
 	// (GET /v2/recipes/{recipe_id})
 	GetRecipe(ctx context.Context, request GetRecipeRequestObject) (GetRecipeResponseObject, error)
@@ -2233,11 +1729,11 @@ func (sh *strictHandler) CreateRecipe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// MySearchRecipes operation middleware
-func (sh *strictHandler) MySearchRecipes(w http.ResponseWriter, r *http.Request) {
-	var request MySearchRecipesRequestObject
+// RecipeSuggestions operation middleware
+func (sh *strictHandler) RecipeSuggestions(w http.ResponseWriter, r *http.Request) {
+	var request RecipeSuggestionsRequestObject
 
-	var body MySearchRecipesJSONRequestBody
+	var body RecipeSuggestionsJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
 		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
 		return
@@ -2245,111 +1741,18 @@ func (sh *strictHandler) MySearchRecipes(w http.ResponseWriter, r *http.Request)
 	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.MySearchRecipes(ctx, request.(MySearchRecipesRequestObject))
+		return sh.ssi.RecipeSuggestions(ctx, request.(RecipeSuggestionsRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "MySearchRecipes")
+		handler = middleware(handler, "RecipeSuggestions")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(MySearchRecipesResponseObject); ok {
-		if err := validResponse.VisitMySearchRecipesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PublicSearchRecipes operation middleware
-func (sh *strictHandler) PublicSearchRecipes(w http.ResponseWriter, r *http.Request) {
-	var request PublicSearchRecipesRequestObject
-
-	var body PublicSearchRecipesJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.PublicSearchRecipes(ctx, request.(PublicSearchRecipesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PublicSearchRecipes")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PublicSearchRecipesResponseObject); ok {
-		if err := validResponse.VisitPublicSearchRecipesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ScopedSearchRecipes operation middleware
-func (sh *strictHandler) ScopedSearchRecipes(w http.ResponseWriter, r *http.Request) {
-	var request ScopedSearchRecipesRequestObject
-
-	var body ScopedSearchRecipesJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.ScopedSearchRecipes(ctx, request.(ScopedSearchRecipesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ScopedSearchRecipes")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ScopedSearchRecipesResponseObject); ok {
-		if err := validResponse.VisitScopedSearchRecipesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// AdminSearchRecipes operation middleware
-func (sh *strictHandler) AdminSearchRecipes(w http.ResponseWriter, r *http.Request) {
-	var request AdminSearchRecipesRequestObject
-
-	var body AdminSearchRecipesJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.AdminSearchRecipes(ctx, request.(AdminSearchRecipesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "AdminSearchRecipes")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(AdminSearchRecipesResponseObject); ok {
-		if err := validResponse.VisitAdminSearchRecipesResponse(w); err != nil {
+	} else if validResponse, ok := response.(RecipeSuggestionsResponseObject); ok {
+		if err := validResponse.VisitRecipeSuggestionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

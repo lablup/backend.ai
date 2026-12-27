@@ -164,7 +164,13 @@ func settings(t *testing.T, raw string) recipe.Settings {
 
 func common(t *testing.T, image uuid.UUID) recipe.Settings {
 	t.Helper()
-	return settings(t, `{"imageId":"`+image.String()+`","resources":[{"slotName":"cuda.device","quantity":"1"}]}`)
+	return settings(t, `{"imageId":"`+image.String()+`","resources":[`+slots("1")+`]}`)
+}
+
+// slots are the resources of a kernel: the required slots and the GPU devices.
+func slots(devices string) string {
+	return `{"slotName":"cpu","quantity":"1"},{"slotName":"mem","quantity":"1073741824"},{"slotName":"cuda.device","quantity":"` +
+		devices + `"}`
 }
 
 func named(id devicemodelentity.DeviceModelID) recipe.DeviceCondition {

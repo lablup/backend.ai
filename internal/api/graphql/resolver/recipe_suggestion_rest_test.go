@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -19,8 +18,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
-// suggestionAnswer is the suggestions of one API as sorted-free lines of ids and values, so
-// that the two APIs are compared whatever they call a field.
+// suggestionAnswer is the suggestions of one API as lines of ids and values in the order
+// answered, so that the two APIs are compared whatever they call a field.
 type suggestionAnswer struct {
 	lines []string
 	code  string
@@ -152,11 +151,12 @@ func compareSuggestionAPIs(ctx context.Context, t *testing.T, graphQL http.Handl
 		},
 	} {
 		gql, rest := graphQLSuggestions(c.ctx, t, graphQL, c.in), restSuggestions(c.ctx, t, mux, c.in)
-		slices.Sort(gql.lines)
-		slices.Sort(rest.lines)
 		require.Equal(t, gql, rest, name)
 		if c.code == "" {
 			require.NotEmpty(t, rest.lines, name)
+			// The named configuration g0 is suggested in its group first; the exclusions start with
+			// the default group.
+			require.True(t, strings.HasPrefix(rest.lines[1], w.first.String()), strings.Join(rest.lines, "\n"))
 		} else {
 			require.Contains(t, rest.code, c.code, name)
 		}

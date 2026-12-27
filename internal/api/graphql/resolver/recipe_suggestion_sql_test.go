@@ -104,11 +104,13 @@ func TestRecipeSuggestionObjectsTakeAFixedNumberOfStatements(t *testing.T) {
 		exec(`INSERT INTO agent_devices (agent_id, device_model_id, driver, pool, device_name, memory, shareable)
 			VALUES ($1, $2, 'gpu.nvidia.com', 'p', $3, $4, true)`, agent, model.UUID(), name, memory)
 		exec(`INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity)
-			SELECT $1, id, $2 FROM resource_slot_types WHERE slot_name = 'cuda.mem'`, agent, memory)
+			SELECT $1, id, CASE slot_name WHEN 'cpu' THEN 8 ELSE $2::bigint END
+			FROM resource_slot_types WHERE slot_name IN ('cpu', 'mem', 'cuda.mem')`, agent, memory)
 		return model
 	}
 	image := images.Image(t, images.Namespace(t, "reg"), "img", `{}`)
-	settings, err := recipe.Parse(recipe.KindSession, []byte(`{"imageId":"`+image.String()+`","resources":[{"slotName":"cuda.device","quantity":"1"}]}`))
+	settings, err := recipe.Parse(recipe.KindSession, []byte(`{"imageId":"`+image.String()+`","resources":[
+		{"slotName":"cpu","quantity":"1"},{"slotName":"mem","quantity":"1073741824"},{"slotName":"cuda.device","quantity":"1"}]}`))
 	require.NoError(t, err)
 	create := func(name string, configurations int) uuid.UUID {
 		in := recipe.CreateInput{Name: name, Kind: recipe.KindSession, ScopeType: recipe.ScopePublic, Common: settings}
@@ -168,8 +170,10 @@ func TestRecipeSuggestionObjectsTakeAFixedNumberOfStatements(t *testing.T) {
 		}},
 	})
 	require.NoError(t, err)
+	// The default group is told first, though its name sorts last.
+	last := scan(`UPDATE resource_groups SET is_default = true WHERE name = 'g2' RETURNING id`)
 	compareSuggestionAPIs(ctx, t, h, suggestionWorld{
-		recipes: recipes, recipe: named.ID.UUID(), project: project,
+		recipes: recipes, recipe: named.ID.UUID(), project: project, first: last,
 		outsider: seed.NewUser(t, pool, seed.User{Domain: domain}),
 	})
 }
@@ -180,4 +184,6 @@ type suggestionWorld struct {
 	recipe   uuid.UUID
 	project  entity.ProjectID
 	outsider entity.UserID
+	// first is the resource group of the first exclusion.
+	first uuid.UUID
 }
