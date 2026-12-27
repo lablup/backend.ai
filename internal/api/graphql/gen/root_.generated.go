@@ -54500,7 +54500,7 @@ extend type Mutation {
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/recipe_suggestion.graphqls", Input: `"""
-Added in 27.01.0. Why a suggestion does not start now: ` + "`" + `RESOURCES` + "`" + ` when the free resources do not hold all the replicas, ` + "`" + `LIMIT` + "`" + ` when what is left of a resource limit does not.
+Added in 27.01.0. Why a suggestion does not start now: ` + "`" + `RESOURCES` + "`" + ` when the free resources do not hold all the replicas, ` + "`" + `LIMIT` + "`" + ` when what is left of a resource limit does not. A request computes the free resources up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for ` + "`" + `RESOURCES` + "`" + `.
 """
 enum RecipeWait {
   RESOURCES
@@ -54600,7 +54600,7 @@ type RecipeSuggestion {
   """
   verified: Boolean!
   """
-  Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at.
+  Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at. A request computes this up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for ` + "`" + `RESOURCES` + "`" + `.
   """
   startsNow: Boolean!
   """

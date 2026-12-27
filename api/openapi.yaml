@@ -25750,7 +25750,7 @@ components:
           format: uuid
           type: string
         starts_now:
-          description: Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at.
+          description: Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at. A request computes this up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for `resources`.
           type: boolean
         verified:
           description: Whether the configuration is verified on the device model.
@@ -25815,7 +25815,7 @@ components:
         - recipe_id
       type: object
     RecipeWait:
-      description: 'Why a suggestion does not start now: `resources` when the free resources do not hold all the replicas, `limit` when what is left of a resource limit does not.'
+      description: 'Why a suggestion does not start now: `resources` when the free resources do not hold all the replicas, `limit` when what is left of a resource limit does not. A request computes the free resources up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for `resources`.'
       enum:
         - resources
         - limit
@@ -57470,7 +57470,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or the deployment does not take the recipe.
+          description: A field broke an input rule, the deployment does not take the recipe, or the project of a session recipe is not ready.
         "403":
           content:
             application/problem+json:
@@ -57488,7 +57488,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The recipe is deleted.
+          description: The recipe is deleted, the project of a deployment recipe is not ready, or the termination of the deployment is requested.
       summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
       tags:
         - recipes

@@ -253,6 +253,17 @@ func TestSuggestWaitsWhenNoNodeCompares(t *testing.T) {
 	}
 }
 
+func TestSuggestPlacesTheDefaultGroupBeforeTheBound(t *testing.T) {
+	e := newEnvWith(t, recipestore.Options{MaxPlacements: 1})
+	e.launcher(t)
+	a, z := e.group(t, "a", e.h100, nil), e.group(t, "z", e.h100, nil)
+	e.exec(t, `UPDATE resource_groups SET is_default = true WHERE id = $1`, z)
+	got := e.suggest(t, e.session(t, slots("1")))
+	require.Equal(t, []string{"h100 " + z.String(), "h100 " + a.String()}, suggested(got))
+	require.Empty(t, got.Suggested[0].Waits)
+	require.Equal(t, []recipe.WaitType{recipe.WaitResources}, got.Suggested[1].Waits)
+}
+
 func TestSuggestPutsTheDefaultGroupFirst(t *testing.T) {
 	e := newEnv(t)
 	e.launcher(t)

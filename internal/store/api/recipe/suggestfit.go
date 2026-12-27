@@ -183,6 +183,7 @@ type fitQuery struct {
 	device recipe.SuggestionDevice
 	// place is false for a combination that is excluded already.
 	place bool
+	key   recipe.Combination
 }
 
 // startable reports whether a create takes the request of each kernel group: it has an image,
@@ -279,15 +280,42 @@ func (f suggestFacts) fit(q fitQuery) (recipe.Fit, error) {
 	if !q.place || out.Limit == recipe.LimitOver {
 		return out, nil
 	}
-	out.Placement = recipe.PlacementWait
-	switch {
-	case !fitsOneNode(g.empty, w.mode, distinct, kernels):
+	if !fitsOneNode(g.empty, w.mode, distinct, kernels) {
 		out.Placement = recipe.PlacementOverNode
-	case f.spend(int64(w.replicas)*int64(len(kernels)), len(g.free)) &&
-		session.FitsReplicas(session.Placement{Nodes: g.free}, w.mode, w.replicas, kernels):
-		out.Placement = recipe.PlacementNow
+		return out, nil
+	}
+	// place computes later whether it starts now.
+	out.Placement = recipe.PlacementWait
+	f.starts[q.key] = func() bool {
+		return f.spend(int64(w.replicas)*int64(len(kernels)), len(g.free)) &&
+			session.FitsReplicas(session.Placement{Nodes: g.free}, w.mode, w.replicas, kernels)
 	}
 	return out, nil
+}
+
+// place computes which combinations start now. It takes them in the order of the suggestions,
+// whether they start now aside, so the bound of the request goes to the first ones.
+func (f suggestFacts) place(ctx context.Context, request recipe.SuggestionRequest) error {
+	// Every placement still waits, so this order does not depend on the free quantities.
+	waiting, err := recipe.Suggest(request)
+	if err != nil {
+		return err
+	}
+	for _, s := range waiting.Suggested {
+		now, ok := f.starts[s.Combination]
+		if !ok {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if now() {
+			fit := request.Fits[s.Combination]
+			fit.Placement = recipe.PlacementNow
+			request.Fits[s.Combination] = fit
+		}
+	}
+	return nil
 }
 
 // spend takes the placement of the kernels on the nodes off what the request has left. Each
@@ -419,7 +447,7 @@ func (f suggestFacts) request(ctx context.Context, revision recipe.SavedRevision
 		}
 		out.Groups = append(out.Groups, group)
 	}
-	return out, nil
+	return out, f.place(ctx, out)
 }
 
 // fits puts the fit of the configuration on each device of the group into the request. It
@@ -461,7 +489,7 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 				return false, err
 			}
 		}
-		fit, err := f.fit(fitQuery{workload: w, group: g, device: d, place: !excluded})
+		fit, err := f.fit(fitQuery{workload: w, group: g, device: d, place: !excluded, key: key})
 		if err != nil {
 			return false, err
 		}

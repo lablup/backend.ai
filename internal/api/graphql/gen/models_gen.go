@@ -12659,7 +12659,7 @@ type RecipeSuggestion struct {
 	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
 	// Whether the configuration is verified on the device model.
 	Verified bool `json:"verified"`
-	// Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at.
+	// Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at. A request computes this up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for `RESOURCES`.
 	StartsNow bool `json:"startsNow"`
 	// Why it does not start now. Empty when `startsNow`.
 	Waits []RecipeWait `json:"waits"`
@@ -23784,7 +23784,7 @@ func (e RecipeState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. Why a suggestion does not start now: `RESOURCES` when the free resources do not hold all the replicas, `LIMIT` when what is left of a resource limit does not.
+// Added in 27.01.0. Why a suggestion does not start now: `RESOURCES` when the free resources do not hold all the replicas, `LIMIT` when what is left of a resource limit does not. A request computes the free resources up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for `RESOURCES`.
 type RecipeWait string
 
 const (

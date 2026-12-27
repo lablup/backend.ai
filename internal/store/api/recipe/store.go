@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -50,6 +51,8 @@ type Store struct {
 	q     *sqlgen.Queries
 	graph *graph.Writer
 	gate  *rbacstore.Gate
+	// devices reads the devices of the agents and what holds them.
+	devices *devicecount.Store
 
 	revisionSpec   *search.Spec
 	revisions      *search.Searcher[recipe.SavedRevision]
@@ -107,10 +110,11 @@ func New(d Deps) (*Store, error) {
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:   standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
-		q:     sqlgen.New(),
-		graph: d.Graph,
-		gate:  d.Gate,
+		std:     standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
+		q:       sqlgen.New(),
+		graph:   d.Graph,
+		gate:    d.Gate,
+		devices: devicecount.New(),
 
 		revisionSpec: revisionSpec,
 		revisions:    search.New(revisionSpec, revisionScanner{}),

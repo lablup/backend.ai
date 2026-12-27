@@ -44,6 +44,8 @@ type suggestFacts struct {
 	requiredSlots []string
 	// placements is what is left of Options.MaxPlacements for the request.
 	placements *int64
+	// starts computes, for each combination to place, whether it starts now.
+	starts map[recipe.Combination]func() bool
 	// images are the images the caller can use: ready and readable, with their architecture.
 	images map[uuid.UUID]string
 	// unreadableInputs are the inputs whose default folder the caller cannot read.
@@ -94,7 +96,10 @@ type policyFacts struct {
 
 // suggestFacts reads the facts of the revision in the target.
 func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarget, revision recipe.SavedRevision) (suggestFacts, error) {
-	out := suggestFacts{target: target, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements)}
+	out := suggestFacts{
+		target: target, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements),
+		starts: map[recipe.Combination]func() bool{},
+	}
 	for _, c := range revision.Configurations {
 		v, err := recipe.EffectiveSettings(revision.Common, c.Settings, revision.Inputs)
 		if err != nil {
@@ -262,7 +267,7 @@ func (s *Store) suggestNodes(ctx context.Context, tx pgx.Tx, groups []*groupFact
 	if err != nil {
 		return err
 	}
-	devices, err := devicecount.New().Agents(ctx, tx, agentIDs)
+	devices, err := s.devices.Agents(ctx, tx, agentIDs)
 	if err != nil {
 		return err
 	}

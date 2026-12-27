@@ -1049,7 +1049,7 @@ type RecipeSuggestion struct {
 	// ResourceGroupId UUID of the resource group.
 	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
 
-	// StartsNow Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at.
+	// StartsNow Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at. A request computes this up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for `resources`.
 	StartsNow bool `json:"starts_now"`
 
 	// Verified Whether the configuration is verified on the device model.
@@ -1089,7 +1089,7 @@ type RecipeSuggestionsInput struct {
 	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
 }
 
-// RecipeWait Why a suggestion does not start now: `resources` when the free resources do not hold all the replicas, `limit` when what is left of a resource limit does not.
+// RecipeWait Why a suggestion does not start now: `resources` when the free resources do not hold all the replicas, `limit` when what is left of a resource limit does not. A request computes the free resources up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for `resources`.
 type RecipeWait string
 
 // ScopedRecipeFilter Filter for the scoped and public searches of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.
