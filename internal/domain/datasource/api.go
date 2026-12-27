@@ -187,10 +187,12 @@ type SearchInput struct {
 // OffsetPage returns Page.
 func (in SearchInput) OffsetPage() query.Page { return in.Page }
 
-// AgentPair is one data source and one agent, the two ends of a link.
+// AgentPair is one data source and one agent, the two ends of a link. AgentID is the first
+// field so that a bulk write runs the pairs by agent (pipeline.WriteBulk orders the items by
+// their printed form): a link change locks its agent until the end of the transaction.
 type AgentPair struct {
-	DataSourceID datasourceentity.DataSourceID
 	AgentID      entity.AgentID
+	DataSourceID datasourceentity.DataSourceID
 }
 
 // Ends are the two entities of the pair.
