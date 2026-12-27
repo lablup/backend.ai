@@ -4,18 +4,20 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
 
-// Limits of the values. The entity packages do not import each other, so each repeats the
-// limit of the create input it names.
+// Limits of the values. The entity packages do not import each other, so these repeat the
+// limits of the create they name; internal/api/graphql/resolver tests that they stay equal.
 const (
 	maxClusterSize   = 100   // session.MaxClusterSize
 	maxRoleLength    = 16    // session.MaxRoleLength
@@ -33,10 +35,12 @@ const (
 	maxPorts         = 32    // deployment.MaxPorts
 	maxURLPath       = 1024  // deployment.MaxURLPathLength
 	maxStrategyName  = 64    // deployment.MaxStrategyNameLen
-	maxStrategyBytes = 8192  // deploymentrevisionpreset.MaxStrategySettingsBytes
 	maxPort          = 65535
 	minStatusCode    = 100
 	maxStatusCode    = 599
+	maxCanaryWeight  = 100
+	// defaultMaxSurge is the max_surge of a rolling strategy that gives none, in percent.
+	defaultMaxSurge = 0.5
 )
 
 // checker keeps the first failed check and rewrites the values in one form.
@@ -66,6 +70,12 @@ func (c *checker) notNegative(field string, v *float64) {
 	}
 }
 
+func (c *checker) positive(field string, v *float64) {
+	if v != nil {
+		c.require(*v > 0, field+" is more than 0")
+	}
+}
+
 func (c *checker) text(field string, v *string, limit int) {
 	if v != nil {
 		c.require(utf8.RuneCountInString(*v) <= limit, fmt.Sprintf("%s has at most %d characters", field, limit))
@@ -81,7 +91,7 @@ func (c *checker) oneOf(field string, v *string, allowed ...string) {
 func (c *checker) clusterMode(v *string) { c.oneOf("clusterMode", v, "SINGLE_NODE", "MULTI_NODE") }
 
 func (c *checker) permission(field string, v *string) {
-	c.oneOf(field, v, "NONE", "READ_ONLY", "READ_WRITE")
+	c.oneOf(field, v, "READ_ONLY", "READ_WRITE")
 }
 
 func (c *checker) size(v *Size) {
@@ -94,7 +104,6 @@ func (c *checker) size(v *Size) {
 }
 
 func (c *checker) slots(field string, slots []Slot) {
-	c.require(len(slots) <= maxSlots, fmt.Sprintf("%s takes at most %d slots", field, maxSlots))
 	for i, s := range slots {
 		n := utf8.RuneCountInString(s.SlotName)
 		c.require(n >= 1 && n <= maxSlotName, fmt.Sprintf("a slot name has 1 to %d characters", maxSlotName))
@@ -104,6 +113,8 @@ func (c *checker) slots(field string, slots []Slot) {
 			"the quantity of "+s.SlotName+" is a decimal of 0 or more")
 		slots[i].Quantity = shortDecimal(s.Quantity)
 	}
+	// The names differ and their order says nothing.
+	slices.SortFunc(slots, func(a, b Slot) int { return strings.Compare(a.SlotName, b.SlotName) })
 }
 
 // shortDecimal drops the zeros that do not change a fixed-point number.
@@ -132,12 +143,9 @@ func (c *checker) object(field string, v *jsontext.Value) {
 }
 
 func (c *checker) mounts(mounts []Mount) {
-	c.require(len(mounts) <= maxMounts, fmt.Sprintf("mounts takes at most %d folders", maxMounts))
 	var taken []string
 	for _, m := range mounts {
 		c.permission("mountPermission", m.MountPermission)
-		c.text("subpath", m.Subpath, maxMountPath)
-		c.text("mountDestination", m.MountDestination, maxMountPath)
 		if d := m.MountDestination; d != nil && *d != "" {
 			c.require(!slices.Contains(taken, *d), "mount destination "+*d+" is given twice")
 			taken = append(taken, *d)
@@ -150,19 +158,42 @@ func (c *checker) environKey(key string) {
 	c.require(ok, fmt.Sprintf("%q is not an environment variable name", key))
 }
 
+// reservedPort repeats the ports of the session create that the kernel runner uses.
+func reservedPort(p int32) bool {
+	switch p {
+	case 2000, 2001, 2200, 7681:
+		return true
+	}
+	return false
+}
+
 func (c *checker) group(g *GroupValues) {
 	c.slots("resources", g.Resources)
 	c.size(g.Shmem)
+	c.shmemBelowMemory(g)
 	for i, e := range g.Environ {
 		c.environKey(e.Key)
+		c.require(e.Value != nil, "environment variable "+e.Key+" has no value")
 		c.require(!slices.ContainsFunc(g.Environ[:i], func(o Environ) bool { return o.Key == e.Key }),
 			"environment variable "+e.Key+" is given twice")
 	}
+	slices.SortFunc(g.Environ, func(a, b Environ) int { return strings.Compare(a.Key, b.Key) })
 	c.mounts(g.Mounts)
 	for _, p := range g.PreopenPorts {
 		c.intIn("preopenPorts", &p, 1, maxPort)
+		c.require(!reservedPort(p), fmt.Sprintf("preopenPorts: port %d is reserved", p))
 	}
 	c.text("bootstrapScript", g.BootstrapScript, maxSessionScript)
+}
+
+func (c *checker) shmemBelowMemory(g *GroupValues) {
+	i := slices.IndexFunc(g.Resources, func(s Slot) bool { return s.SlotName == "mem" })
+	if g.Shmem == nil || i < 0 {
+		return
+	}
+	mem, ok := new(big.Rat).SetString(g.Resources[i].Quantity)
+	shmem, sized := new(big.Rat).SetString(g.Shmem.Expr)
+	c.require(!ok || !sized || shmem.Cmp(mem) < 0, "shmem is smaller than the memory")
 }
 
 // kernelGroups checks groups that replace the whole list: the role names each group.
@@ -198,7 +229,7 @@ func (s *SessionSettings) normalize(c *checker) {
 	c.group(&s.GroupValues)
 	c.intIn("clusterSize", s.ClusterSize, 1, maxClusterSize)
 	c.kernelGroups(s.KernelGroups)
-	c.require(s.KernelGroups == nil || (s.ClusterSize == nil && s.Resources == nil && s.ImageID == nil),
+	c.require(s.KernelGroups == nil || (s.ClusterSize == nil && len(s.Resources) == 0 && s.ImageID == nil),
 		"kernelGroups replaces clusterSize, imageId and resources")
 	c.clusterMode(s.ClusterMode)
 	c.intIn("tier", s.Tier, 0, maxTier)
@@ -219,35 +250,42 @@ func (s *SessionSettings) normalize(c *checker) {
 func (c *checker) deployment(d *DeploymentValues) {
 	c.intIn("routePort", d.RoutePort, 1, maxPort)
 	c.atLeast("replicaCount", d.ReplicaCount, 0)
-	if d.Strategy != nil {
-		c.require(*d.Strategy != "", "strategy is empty")
-		c.text("strategy", d.Strategy, maxStrategyName)
-	}
 	c.object("strategySettings", &d.StrategySettings)
-	c.require(len(d.StrategySettings) <= maxStrategyBytes,
-		fmt.Sprintf("strategySettings has at most %d bytes", maxStrategyBytes))
+	c.strategy(d.Strategy, d.StrategySettings)
 	c.atLeast("revisionHistoryLimit", d.RevisionHistoryLimit, 1)
 }
 
 func (c *checker) revision(r *RevisionValues) {
 	c.clusterMode(r.ClusterMode)
 	c.atLeast("clusterSize", r.ClusterSize, 1)
+	c.require(len(r.ResourceSlots) <= maxSlots, fmt.Sprintf("resourceSlots takes at most %d slots", maxSlots))
 	c.slots("resourceSlots", r.ResourceSlots)
 	c.resourceOpts(&r.ResourceOpts)
-	c.object("environ", &r.Environ)
-	if r.Environ != nil {
-		var env map[string]string
-		c.require(json.Unmarshal(r.Environ, &env) == nil, "environ is a JSON object of text values")
-		for key := range env {
-			c.environKey(key)
-		}
+	c.textObject("environ", &r.Environ)
+	c.require(len(r.Mounts) <= maxMounts, fmt.Sprintf("mounts takes at most %d folders", maxMounts))
+	for _, m := range r.Mounts {
+		c.text("subpath", m.Subpath, maxMountPath)
+		c.text("mountDestination", m.MountDestination, maxMountPath)
 	}
 	c.mounts(r.Mounts)
 }
 
-// resourceOpts writes shmem as a number of bytes.
+// textObject is an object whose values are all text.
+func (c *checker) textObject(field string, v *jsontext.Value) {
+	c.object(field, v)
+	if *v == nil {
+		return
+	}
+	var values map[string]jsontext.Value
+	c.require(json.Unmarshal(*v, &values) == nil, field+" is a JSON object")
+	for key, value := range values {
+		c.require(value.Kind() == '"', fmt.Sprintf("%s: the value of %q is text", field, key))
+	}
+}
+
+// resourceOpts writes shmem as the text of a number of bytes.
 func (c *checker) resourceOpts(v *jsontext.Value) {
-	c.object("resourceOpts", v)
+	c.textObject("resourceOpts", v)
 	if *v == nil {
 		return
 	}
@@ -257,7 +295,57 @@ func (c *checker) resourceOpts(v *jsontext.Value) {
 		return
 	}
 	if shmem != nil {
-		*v = jsontext.Value(`{"shmem":` + strconv.FormatInt(*shmem, 10) + `}`)
+		*v = jsontext.Value(`{"shmem":"` + strconv.FormatInt(*shmem, 10) + `"}`)
+	}
+}
+
+func (c *checker) healthCheck(h *HealthCheck) {
+	if h == nil {
+		return
+	}
+	c.intIn("healthCheck.port", h.Port, 1, maxPort)
+	if h.Path != nil {
+		c.require(*h.Path != "", "healthCheck.path is empty")
+		c.text("healthCheck.path", h.Path, maxURLPath)
+	}
+	c.positive("healthCheck.interval", h.Interval)
+	c.atLeast("healthCheck.maxRetries", h.MaxRetries, 1)
+	c.notNegative("healthCheck.initialDelay", h.InitialDelay)
+	c.positive("healthCheck.maxWaitTime", h.MaxWaitTime)
+	c.intIn("healthCheck.expectedStatusCode", h.ExpectedStatusCode, minStatusCode+1, maxStatusCode)
+}
+
+func (c *checker) metricsEndpoint(m *MetricsEndpoint) {
+	if m == nil {
+		return
+	}
+	// A value left out is checked as one in range.
+	e := metricsendpoint.Endpoint{Port: 1, Path: "/"}
+	if m.Port != nil {
+		e.Port = *m.Port
+	}
+	if m.Path != nil {
+		e.Path = *m.Path
+	}
+	if err := e.Check(); err != nil {
+		c.require(false, err.Error())
+	}
+}
+
+// portsNamed checks that the health check and the metrics endpoint name one of the ports,
+// when the ports are given.
+func (c *checker) portsNamed(r *DeploymentRevision) {
+	named := func(field string, port *int32) {
+		if r.Ports != nil && port != nil {
+			has := slices.ContainsFunc(r.Ports, func(p Port) bool { return p.Port == *port })
+			c.require(has, "the port of "+field+" is not in ports")
+		}
+	}
+	if r.HealthCheck != nil {
+		named("healthCheck", r.HealthCheck.Port)
+	}
+	if r.MetricsEndpoint != nil {
+		named("metricsEndpoint", r.MetricsEndpoint.Port)
 	}
 }
 
@@ -275,19 +363,9 @@ func (s *DeploymentSettings) normalize(c *checker) {
 		c.require(!slices.ContainsFunc(r.Ports[:i], func(o Port) bool { return o.Port == p.Port }),
 			fmt.Sprintf("port %d is given twice", p.Port))
 	}
-	if h := r.HealthCheck; h != nil {
-		c.intIn("healthCheck.port", h.Port, 1, maxPort)
-		c.text("healthCheck.path", h.Path, maxURLPath)
-		c.notNegative("healthCheck.interval", h.Interval)
-		c.atLeast("healthCheck.maxRetries", h.MaxRetries, 0)
-		c.notNegative("healthCheck.initialDelay", h.InitialDelay)
-		c.notNegative("healthCheck.maxWaitTime", h.MaxWaitTime)
-		c.intIn("healthCheck.expectedStatusCode", h.ExpectedStatusCode, minStatusCode, maxStatusCode)
-	}
-	if m := r.MetricsEndpoint; m != nil {
-		c.intIn("metricsEndpoint.port", m.Port, 1, maxPort)
-		c.text("metricsEndpoint.path", m.Path, maxURLPath)
-	}
+	c.healthCheck(r.HealthCheck)
+	c.metricsEndpoint(r.MetricsEndpoint)
+	c.portsNamed(r)
 	c.text("bootstrapScript", r.BootstrapScript, maxDeployScript)
 	c.notNegative("terminationGracePeriod", r.TerminationGracePeriod)
 }
@@ -313,6 +391,9 @@ func (s *ModelDeploymentSettings) normalize(c *checker) {
 		c.permission("modelMountConfig.permission", m.Permission)
 		c.text("modelMountConfig.subpath", m.Subpath, maxMountPath)
 		c.text("modelMountConfig.mountDestination", m.MountDestination, maxMountPath)
+		if d := m.MountDestination; d != nil && *d != "" {
+			c.require(strings.HasPrefix(*d, "/"), "modelMountConfig.mountDestination is an absolute path")
+		}
 		c.text("modelMountConfig.definitionPath", m.DefinitionPath, maxDefinition)
 	}
 	c.object("modelDefinition", &r.ModelDefinition)

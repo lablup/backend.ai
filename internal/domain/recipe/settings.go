@@ -33,8 +33,8 @@ type Slot struct {
 
 // Environ is an environment variable.
 type Environ struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
+	Key   string  `json:"key"`
+	Value *string `json:"value,omitzero"`
 }
 
 // Mount is where and how a folder is mounted. The folder itself is not part of the settings.
