@@ -623,7 +623,7 @@ type ServerInterface interface {
 	// PurgeRecipe Delete a soft deleted recipe with its revisions. Needs the purge permission of the recipe. A recipe whose `state` is not `deleted` answers a conflict. The workloads that started from it keep their settings.
 	// (POST /v2/recipes/{recipe_id}/purge)
 	PurgeRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
-	// RestoreRecipe Restore a soft deleted recipe. The request sets `state` to `ready`. Needs the update permission of the recipe.
+	// RestoreRecipe Restore a soft deleted recipe. The request sets `state` to `ready`. Needs the soft delete permission of the recipe.
 	// (POST /v2/recipes/{recipe_id}/restore)
 	RestoreRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
 }
@@ -1783,7 +1783,7 @@ type StrictServerInterface interface {
 	// PurgeRecipe Delete a soft deleted recipe with its revisions. Needs the purge permission of the recipe. A recipe whose `state` is not `deleted` answers a conflict. The workloads that started from it keep their settings.
 	// (POST /v2/recipes/{recipe_id}/purge)
 	PurgeRecipe(ctx context.Context, request PurgeRecipeRequestObject) (PurgeRecipeResponseObject, error)
-	// RestoreRecipe Restore a soft deleted recipe. The request sets `state` to `ready`. Needs the update permission of the recipe.
+	// RestoreRecipe Restore a soft deleted recipe. The request sets `state` to `ready`. Needs the soft delete permission of the recipe.
 	// (POST /v2/recipes/{recipe_id}/restore)
 	RestoreRecipe(ctx context.Context, request RestoreRecipeRequestObject) (RestoreRecipeResponseObject, error)
 }

@@ -34162,7 +34162,7 @@ extend type Mutation {
   """
   deleteRecipe(id: UUID!): Recipe!
   """
-  Added in 27.01.0. Restore a soft deleted recipe. The request sets `state` to `READY`. Needs the update permission of the recipe. The project or the user of the recipe must be `READY`, and a name the scope has answers a conflict.
+  Added in 27.01.0. Restore a soft deleted recipe. The request sets `state` to `READY`. Needs the soft delete permission of the recipe. The project or the user of the recipe must be `READY`, and a name the scope has answers a conflict.
   """
   restoreRecipe(id: UUID!): Recipe!
   """
