@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
+	"github.com/lablup/backend.ai/internal/manager/roleseed"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
@@ -56,7 +57,7 @@ func TestSeedCommandNeedsTheDatabase(t *testing.T) {
 // The seed files of the repository pass the checks of a create: each preset has a scope type
 // the API takes, and each permission is a pair of the matrix, in lists the limit allows.
 func TestRolePresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
-	presets, err := ReadRolePresetSeeds(repoRolePresetSeeds)
+	presets, err := roleseed.Read(repoRolePresetSeeds)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestRolePresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 // The role of a user gives the user every operation on a credential, so a user makes the
 // credential of its own scope (createCredential with its user id) and reads it back.
 func TestUserOwnerSeedGivesEveryOperationOnACredential(t *testing.T) {
-	presets, err := ReadRolePresetSeeds(repoRolePresetSeeds)
+	presets, err := roleseed.Read(repoRolePresetSeeds)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +140,7 @@ func TestRolePresetSeedFileRejectsAnUnknownKeyAndOperation(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "a.yaml"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := ReadRolePresetSeeds(dir); err == nil {
+		if _, err := roleseed.Read(dir); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
@@ -477,7 +478,7 @@ func TestMetricPresetSeedFilesRejectADuplicateId(t *testing.T) {
 // needs the directory.
 func copyRolePresetSeeds(t *testing.T, dir string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Join(dir, rolePresetSeedKind), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, roleseed.Kind), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	names, err := filepath.Glob(filepath.Join(repoRolePresetSeeds, "*.yaml"))
@@ -489,7 +490,7 @@ func copyRolePresetSeeds(t *testing.T, dir string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, rolePresetSeedKind, filepath.Base(name)), data, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, roleseed.Kind, filepath.Base(name)), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

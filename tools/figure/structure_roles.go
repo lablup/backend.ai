@@ -17,13 +17,11 @@ const rolePresetSeeds = "seeds/manager/role_preset"
 
 // addRoles adds the bits of the default roles on each entity: those of the role preset seeds,
 // every bit for a superadmin and READ for a monitor on the entities with a permission type. A
-// pair without a bit is left out. An entity type of a seed that is no entity goes to
+// pair without a bit is left out. A type of a seed that is no permission type goes to
 // unclassified.
 func addRoles(s *structure, presets []rolepreset.CreateInput) {
 	bits := make(map[role]rbac.Permission)
-	entities := make(map[string]bool, len(s.Entities))
 	for _, e := range s.Entities {
-		entities[e.Name] = true
 		if permission.Known(e.Name) {
 			bits[role{Role: string(user.RoleSuperadmin), Entity: e.Name}] = rbac.PermissionFull()
 			bits[role{Role: string(user.RoleMonitor), Entity: e.Name}] = rbac.PermissionRead
@@ -32,7 +30,7 @@ func addRoles(s *structure, presets []rolepreset.CreateInput) {
 	unknown := make(map[string]bool)
 	for _, p := range presets {
 		for _, item := range p.Permissions {
-			if !entities[item.EntityType] {
+			if !permission.Known(item.EntityType) {
 				unknown[item.EntityType] = true
 				continue
 			}
@@ -48,7 +46,7 @@ func addRoles(s *structure, presets []rolepreset.CreateInput) {
 	})
 	for _, name := range slices.Sorted(maps.Keys(unknown)) {
 		s.Unclassified = append(s.Unclassified, unclassified{
-			Source: "role", Name: name, Reason: "a role preset seed gives it a bit and no box of the data files is the entity",
+			Source: "role", Name: name, Reason: "a role preset seed gives it a bit and it is no permission type",
 		})
 	}
 	sortUnclassified(s.Unclassified)
