@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -30,6 +31,7 @@ type sessionSlot struct {
 	agents       capability.Getter[entity.AgentID, agent.Agent]
 	idleCheckers sessionapi.SessionCheckLister
 	export       *exportapi.Exporter
+	recipes      *recipestore.Store
 }
 
 func (s *sessionSlot) build(d storeDeps) error {
@@ -57,14 +59,18 @@ func (s *sessionSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	s.agents, s.idleCheckers, s.export = agents.store, checkers.store, d.export
+	recipes, err := slotOf[*recipeSlot](d)
+	if err != nil {
+		return err
+	}
+	s.agents, s.idleCheckers, s.export, s.recipes = agents.store, checkers.store, d.export, recipes.store
 	s.store = store
 	s.ops = sessiontemplateapi.WithTemplates(store, templates.store)
 	return nil
 }
 
 func (s *sessionSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	sessionsrest.Mount(mux, baseURL, sessionsrest.Stores{Sessions: s.ops, IdleCheckers: s.idleCheckers, Export: s.export}, v)
+	sessionsrest.Mount(mux, baseURL, sessionsrest.Stores{Sessions: s.ops, Recipes: s.recipes, IdleCheckers: s.idleCheckers, Export: s.export}, v)
 }
 
 func (s *sessionSlot) connect(r *resolver.Resolver) error {

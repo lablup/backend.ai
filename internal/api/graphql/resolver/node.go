@@ -84,6 +84,8 @@ type requestLoaders struct {
 	artifacts           *artifactLoaders
 	latest              *latestRevisions
 	dataSources         *dataSourceLoaders
+	// workloadRecipes reads the recipe a workload started from, by the revision of the recipe.
+	workloadRecipes *workloadRecipeLoader
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -128,6 +130,7 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		artifacts:           newArtifactLoaders(r, opts...),
 		latest:              newLatestRevisions(r, opts...),
 		dataSources:         newDataSourceLoaders(r, opts...),
+		workloadRecipes:     newWorkloadRecipeLoader(r, opts...),
 	}
 }
 

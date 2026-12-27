@@ -78,7 +78,7 @@ func newServer(t *testing.T) (*httptest.Server, *fakeOps) {
 		UpdatedAt:            time.Unix(2, 0).UTC(),
 	}}
 	mux := http.NewServeMux()
-	deploymentsrest.Mount(mux, "/api", ops, validate.New())
+	deploymentsrest.Mount(mux, "/api", deploymentsrest.Stores{Deployments: ops}, validate.New())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, ops

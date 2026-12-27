@@ -7,12 +7,14 @@ import (
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -34,7 +36,7 @@ func Responses(ctx context.Context, st Stores, ss []session.Session) ([]gen.Sess
 	if len(ss) == 0 {
 		return []gen.Session{}, nil
 	}
-	return (&Handler{ops: st.Sessions, checks: st.IdleCheckers}).responses(ctx, ss)
+	return (&Handler{recipes: st.Recipes, ops: st.Sessions, checks: st.IdleCheckers}).responses(ctx, ss)
 }
 
 // response converts one session.
@@ -56,10 +58,20 @@ func (h *Handler) responses(ctx context.Context, ss []session.Session) ([]gen.Se
 	if err != nil {
 		return nil, err
 	}
+	sources := make([]recipeentity.Source, len(ss))
+	for i, s := range ss {
+		sources[i] = details[s.ID].Recipe
+	}
+	refs, err := recipeapi.ReadRefs(ctx, h.recipes, sources)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]gen.Session, len(ss))
 	for i, s := range ss {
 		d := details[s.ID]
 		out[i] = sessionResponse(s, d)
+		ref := refs.Of(d.Recipe)
+		out[i].RecipeId, out[i].RecipeRevisionId, out[i].RecipeConfigurationId = ref.RecipeID, ref.RevisionID, ref.ConfigurationID
 	}
 	return out, nil
 }
@@ -86,10 +98,11 @@ func sessionResponse(s session.Session, d session.Detail) gen.Session {
 		DesiredState:         gen.SessionDesiredState(s.DesiredState), State: gen.SessionState(s.State), Result: gen.SessionResult(s.Result),
 		StartedAt: s.StartedAt, TerminatedAt: s.TerminatedAt, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		DomainId: d.DomainID.UUID(), MainKernelGroupId: d.MainKernelGroupID.UUID(), ProjectId: s.ProjectID.UUID(),
-		ResourceGroupId:    s.ResourceGroupID.UUID(),
-		DependencyIds:      idsOf(d.Dependencies),
-		DesignatedAgentIds: idsOf(d.DesignatedAgents),
-		ResourceAllocation: allocationResponse(d.Allocation),
+		ResourceGroupId:     s.ResourceGroupID.UUID(),
+		DependencyIds:       idsOf(d.Dependencies),
+		DesignatedAgentIds:  idsOf(d.DesignatedAgents),
+		ResourceAllocation:  allocationResponse(d.Allocation),
+		RecipeChangedFields: recipeapi.ChangedFields(d.Recipe),
 	}
 	if s.UserID != nil {
 		id := s.UserID.UUID()

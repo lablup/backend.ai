@@ -1607,6 +1607,18 @@ type Session struct {
 	// ProjectId UUID of the project.
 	ProjectId openapi_types.UUID `json:"project_id"`
 
+	// RecipeChangedFields Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
+	RecipeChangedFields []string `json:"recipe_changed_fields"`
+
+	// RecipeConfigurationId UUID of the run configuration of that revision the session started from. `null` as `recipe_id` is.
+	RecipeConfigurationId *openapi_types.UUID `json:"recipe_configuration_id"`
+
+	// RecipeId UUID of the recipe the session started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+	RecipeId *openapi_types.UUID `json:"recipe_id"`
+
+	// RecipeRevisionId UUID of the revision of the recipe the session started from, which may no longer be the current one. `null` as `recipe_id` is.
+	RecipeRevisionId *openapi_types.UUID `json:"recipe_revision_id"`
+
 	// ReplicaId UUID of the replica.
 	ReplicaId *openapi_types.UUID `json:"replica_id"`
 

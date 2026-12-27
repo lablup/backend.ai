@@ -7,6 +7,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
 // Type is the entity type of a session.
@@ -202,7 +203,7 @@ type SlotTotal struct {
 
 // Detail is what a session response shows besides the row: the domain of its project, the id of
 // its main kernel group, the requested and used slots of its current kernels, the sessions it
-// depends on and the agents it names.
+// depends on, the agents it names and the recipe it started from.
 type Detail struct {
 	SessionID         entity.SessionID
 	DomainID          entity.DomainID
@@ -210,6 +211,7 @@ type Detail struct {
 	Allocation        []SlotTotal
 	Dependencies      []entity.SessionID
 	DesignatedAgents  []entity.AgentID
+	Recipe            recipeentity.Source
 }
 
 // KernelGroupList is the kernel groups of one session, the main group first.

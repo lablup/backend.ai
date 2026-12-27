@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
@@ -21,14 +22,17 @@ import (
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops    sessionapi.Ops
-	checks sessionapi.SessionCheckLister
-	export *exportapi.Exporter
+	recipes recipeapi.RevisionReader
+	ops     sessionapi.Ops
+	checks  sessionapi.SessionCheckLister
+	export  *exportapi.Exporter
 }
 
 // Stores are the stores the handler reads: the sessions and the idle checks of a session.
 type Stores struct {
-	Sessions     sessionapi.Ops
+	Sessions sessionapi.Ops
+	// Recipes reads the recipes the sessions started from.
+	Recipes      recipeapi.RevisionReader
 	IdleCheckers sessionapi.SessionCheckLister
 	// Export holds the limits of the CSV exports.
 	Export *exportapi.Exporter
@@ -38,7 +42,7 @@ type Stores struct {
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: st.Sessions, checks: st.IdleCheckers, export: st.Export}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{recipes: st.Recipes, ops: st.Sessions, checks: st.IdleCheckers, export: st.Export}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

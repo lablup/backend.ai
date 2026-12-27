@@ -86,6 +86,21 @@ func (r *modelRevisionResolver) RevisionPreset(ctx context.Context, obj *gen.Mod
 	return linkedNode[*gen.DeploymentRevisionPreset](ctx, r.Resolver, deploymentRevisionPresetTypeName, *obj.RevisionPresetID)
 }
 
+// Recipe is the resolver for the recipe field.
+func (r *modelRevisionResolver) Recipe(ctx context.Context, obj *gen.ModelRevision) (*gen.Recipe, error) {
+	return r.recipeOfWorkload(ctx, obj.RecipeSource)
+}
+
+// RecipeRevision is the resolver for the recipeRevision field.
+func (r *modelRevisionResolver) RecipeRevision(ctx context.Context, obj *gen.ModelRevision) (*gen.RecipeRevision, error) {
+	return r.recipeRevisionOfWorkload(ctx, obj.RecipeSource)
+}
+
+// RecipeConfiguration is the resolver for the recipeConfiguration field.
+func (r *modelRevisionResolver) RecipeConfiguration(ctx context.Context, obj *gen.ModelRevision) (*gen.RecipeConfiguration, error) {
+	return r.recipeConfigurationOfWorkload(ctx, obj.RecipeSource)
+}
+
 // CreateModelDeployment is the resolver for the createModelDeployment field.
 func (r *mutationResolver) CreateModelDeployment(ctx context.Context, input gen.CreateModelDeploymentInput) (*gen.ModelDeployment, error) {
 	in, err := modelCreateInput(input)

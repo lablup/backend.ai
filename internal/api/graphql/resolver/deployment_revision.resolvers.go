@@ -60,6 +60,21 @@ func (r *deploymentRevisionResolver) RevisionPreset(ctx context.Context, obj *ge
 	return linkedNode[*gen.DeploymentRevisionPreset](ctx, r.Resolver, deploymentRevisionPresetTypeName, *obj.RevisionPresetID)
 }
 
+// Recipe is the resolver for the recipe field.
+func (r *deploymentRevisionResolver) Recipe(ctx context.Context, obj *gen.DeploymentRevision) (*gen.Recipe, error) {
+	return r.recipeOfWorkload(ctx, obj.RecipeSource)
+}
+
+// RecipeRevision is the resolver for the recipeRevision field.
+func (r *deploymentRevisionResolver) RecipeRevision(ctx context.Context, obj *gen.DeploymentRevision) (*gen.RecipeRevision, error) {
+	return r.recipeRevisionOfWorkload(ctx, obj.RecipeSource)
+}
+
+// RecipeConfiguration is the resolver for the recipeConfiguration field.
+func (r *deploymentRevisionResolver) RecipeConfiguration(ctx context.Context, obj *gen.DeploymentRevision) (*gen.RecipeConfiguration, error) {
+	return r.recipeConfigurationOfWorkload(ctx, obj.RecipeSource)
+}
+
 // Vfolder is the resolver for the vfolder field.
 func (r *modelMountConfigResolver) Vfolder(ctx context.Context, obj *gen.ModelMountConfig) (*gen.VFolder, error) {
 	if obj.VfolderID == nil {

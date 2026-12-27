@@ -1397,6 +1397,26 @@ components:
             $ref: '#/components/schemas/DeploymentRevisionPresetValue'
           type: array
           x-deprecated-reason: Use the ModelRevision of the model deployment.
+        recipe_changed_fields:
+          description: Names of the settings the request changed over the recipe. They are settings of the revision itself, so the READ of the recipe is not needed.
+          items:
+            type: string
+          type: array
+        recipe_configuration_id:
+          description: UUID of the run configuration of that revision the revision started from. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_id:
+          description: UUID of the recipe the revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_revision_id:
+          description: UUID of the revision of the recipe the revision started from, which may no longer be the current one. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
         resource_group_id:
           description: UUID of the resource group.
           format: uuid
@@ -1447,6 +1467,7 @@ components:
         - mounts
         - termination_grace_period
         - created_at
+        - recipe_changed_fields
       type: object
     DeploymentRevisionFilter:
       description: Filter on the fields of a deployment revision. The conditions that are set apply together.

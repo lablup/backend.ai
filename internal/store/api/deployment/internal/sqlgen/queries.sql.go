@@ -14,6 +14,7 @@ import (
 	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
 const accessTokenIssuedByGroup = `-- name: AccessTokenIssuedByGroup :one
@@ -1025,7 +1026,8 @@ SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id
     v.model_mount_permission, v.model_definition_path, v.model_definition, v.startup_command, v.bootstrap_script,
     v.callback_url, v.termination_grace_period, v.revision_preset_id, v.health_check_port, v.health_check_path,
     v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
-    v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at
+    v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at,
+    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields
 FROM deployment_revisions v
 WHERE v.id = $1
 `
@@ -1063,6 +1065,9 @@ type GetRevisionRow struct {
 	MetricsPath                   pgtype.Text
 	DeviceModelID                 *devicemodel.DeviceModelID
 	CreatedAt                     pgtype.Timestamptz
+	RecipeRevisionID              *recipe.RevisionID
+	RecipeConfigurationID         *recipe.ConfigurationID
+	RecipeChangedFields           []string
 }
 
 func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRevisionRow, error) {
@@ -1101,6 +1106,9 @@ func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRe
 		&i.MetricsPath,
 		&i.DeviceModelID,
 		&i.CreatedAt,
+		&i.RecipeRevisionID,
+		&i.RecipeConfigurationID,
+		&i.RecipeChangedFields,
 	)
 	return i, err
 }

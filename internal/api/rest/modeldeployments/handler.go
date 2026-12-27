@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/modeldeployments/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/validate"
@@ -20,12 +21,21 @@ import (
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
 	ops deploymentapi.Models
+	// recipes reads the recipes the revisions started from.
+	recipes recipeapi.RevisionReader
+}
+
+// Stores are the stores the handlers of the tag call.
+type Stores struct {
+	Deployments deploymentapi.Models
+	// Recipes reads the recipes the revisions started from.
+	Recipes recipeapi.RevisionReader
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
-func Mount(mux *http.ServeMux, baseURL string, ops deploymentapi.Models, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: st.Deployments, recipes: st.Recipes}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -73,10 +83,11 @@ func (h *Handler) SearchModelRevisionsOfModelDeployment(ctx context.Context, req
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ModelRevisionPage{Items: make([]gen.ModelRevision, 0, len(res.Items)), TotalCount: res.Total}
-	for _, v := range res.Items {
-		out.Items = append(out.Items, revisionResponse(v))
+	items, err := h.revisionResponses(ctx, res.Items)
+	if err != nil {
+		return nil, err
 	}
+	out := gen.ModelRevisionPage{Items: items, TotalCount: res.Total}
 	return gen.SearchModelRevisionsOfModelDeployment200JSONResponse(out), nil
 }
 
@@ -91,7 +102,11 @@ func (h *Handler) AddModelRevision(ctx context.Context, req gen.AddModelRevision
 	if err != nil {
 		return nil, err
 	}
-	return gen.AddModelRevision201JSONResponse(revisionResponse(v)), nil
+	out, err := h.revisionResponses(ctx, []deployment.ModelRevision{v})
+	if err != nil {
+		return nil, err
+	}
+	return gen.AddModelRevision201JSONResponse(out[0]), nil
 }
 
 // ActivateModelRevision activates the deployment revision of a model revision.

@@ -2670,6 +2670,13 @@ func (ec *executionContext) marshalORecipe2ᚖgithubᚗcomᚋlablupᚋbackendᚗ
 	return ec._Recipe(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalORecipeConfiguration2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeConfiguration(ctx context.Context, sel ast.SelectionSet, v *RecipeConfiguration) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RecipeConfiguration(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalORecipeInputItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeInputItemInputᚄ(ctx context.Context, v any) ([]*RecipeInputItemInput, error) {
 	if v == nil {
 		return nil, nil
@@ -2685,6 +2692,13 @@ func (ec *executionContext) unmarshalORecipeInputItemInput2ᚕᚖgithubᚗcomᚋ
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) marshalORecipeRevision2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevision(ctx context.Context, sel ast.SelectionSet, v *RecipeRevision) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RecipeRevision(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOUnsupportedRecipeDeviceInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUnsupportedRecipeDeviceInputᚄ(ctx context.Context, v any) ([]*UnsupportedRecipeDeviceInput, error) {

@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
@@ -54,6 +55,7 @@ func modelRevisionNode(v deployment.ModelRevision) *gen.ModelRevision {
 		},
 		ResourceSlots: make([]*gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]*gen.DeploymentRevisionMount, 0, len(v.Mounts)),
 		PresetValues: make([]*gen.DeploymentRevisionPresetValue, 0, len(v.PresetValues)),
+		RecipeSource: v.Recipe, RecipeChangedFields: recipeapi.ChangedFields(v.Recipe),
 	}
 	if d := v.DeploymentRevisionID; d != nil {
 		u := d.UUID()
