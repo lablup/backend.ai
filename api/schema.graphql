@@ -21126,6 +21126,20 @@ enum RecipeDeviceConditionType {
 }
 
 """
+Added in 27.01.0. A device of a run configuration of a recipe.
+"""
+input RecipeDeviceInput {
+  """
+  `fieldId` of a configuration of the current revision.
+  """
+  configurationId: UUID!
+  """
+  UUID of the device model. Left out for a `CPU` configuration.
+  """
+  deviceModelId: UUID = null
+}
+
+"""
 Added in 27.01.0. The status of a device in a recipe revision.
 """
 type RecipeDeviceSupport implements Node {
@@ -34185,6 +34199,14 @@ extend type Mutation {
   Added in 27.01.0. Delete several soft deleted recipes. Each item is answered for separately.
   """
   partialBulkPurgeRecipe(input: PartialBulkPurgeRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported. A deleted recipe and a configuration of an earlier revision are refused as a conflict.
+  """
+  verifyRecipeDevice(id: UUID!, input: RecipeDeviceInput!): RecipeDeviceSupport!
+  """
+  Added in 27.01.0. Remove the verified mark of a device of a run configuration of the current revision. Returns the support of the device. A device that is not verified stays as it is. The permission and the refusals are those of `verifyRecipeDevice`.
+  """
+  unverifyRecipeDevice(id: UUID!, input: RecipeDeviceInput!): RecipeDeviceSupport!
 }
 
 extend type Mutation {

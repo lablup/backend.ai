@@ -164,6 +164,28 @@ func (q *Queries) CreateUnsupportedDevice(ctx context.Context, db DBTX, arg Crea
 	return err
 }
 
+const createVerifiedDeviceSupport = `-- name: CreateVerifiedDeviceSupport :exec
+INSERT INTO recipe_device_supports (revision_id, configuration_id, device_model_id, status, verified_by, verified_at)
+VALUES ($1, $2, $3, 'verified', $4, now())
+`
+
+type CreateVerifiedDeviceSupportParams struct {
+	RevisionID      recipe.RevisionID
+	ConfigurationID *recipe.ConfigurationID
+	DeviceModelID   *devicemodel.DeviceModelID
+	VerifiedBy      *entity.UserID
+}
+
+func (q *Queries) CreateVerifiedDeviceSupport(ctx context.Context, db DBTX, arg CreateVerifiedDeviceSupportParams) error {
+	_, err := db.Exec(ctx, createVerifiedDeviceSupport,
+		arg.RevisionID,
+		arg.ConfigurationID,
+		arg.DeviceModelID,
+		arg.VerifiedBy,
+	)
+	return err
+}
+
 const deleteRecipe = `-- name: DeleteRecipe :execrows
 DELETE FROM recipes WHERE id = $1 AND state = 'deleted'
 `
@@ -174,6 +196,24 @@ func (q *Queries) DeleteRecipe(ctx context.Context, db DBTX, id recipe.RecipeID)
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getConfigurationOfRecipe = `-- name: GetConfigurationOfRecipe :one
+SELECT c.id FROM recipe_configurations c
+JOIN recipe_revisions v ON v.id = c.revision_id
+WHERE c.id = $1 AND v.recipe_id = $2
+`
+
+type GetConfigurationOfRecipeParams struct {
+	ID       recipe.ConfigurationID
+	RecipeID recipe.RecipeID
+}
+
+func (q *Queries) GetConfigurationOfRecipe(ctx context.Context, db DBTX, arg GetConfigurationOfRecipeParams) (recipe.ConfigurationID, error) {
+	row := db.QueryRow(ctx, getConfigurationOfRecipe, arg.ID, arg.RecipeID)
+	var id recipe.ConfigurationID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getRecipeProjectState = `-- name: GetRecipeProjectState :one
@@ -440,14 +480,17 @@ func (q *Queries) ListRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) (
 }
 
 const lockRecipe = `-- name: LockRecipe :one
-SELECT state FROM recipes WHERE id = $1 FOR UPDATE
+
+SELECT id FROM recipes WHERE id = $1 FOR NO KEY UPDATE
 `
 
-func (q *Queries) LockRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) (string, error) {
+// A verification holds the recipe to its end, so that the current revision and the state stay
+// as it read them.
+func (q *Queries) LockRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) (recipe.RecipeID, error) {
 	row := db.QueryRow(ctx, lockRecipe, id)
-	var state string
-	err := row.Scan(&state)
-	return state, err
+	var id_2 recipe.RecipeID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockRecipeCreator = `-- name: LockRecipeCreator :one
@@ -462,6 +505,17 @@ func (q *Queries) LockRecipeCreator(ctx context.Context, db DBTX, id entity.User
 	var id_2 entity.UserID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockRecipeDeviceMemory = `-- name: LockRecipeDeviceMemory :one
+SELECT trunc(memory)::bigint AS memory FROM device_models WHERE id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) LockRecipeDeviceMemory(ctx context.Context, db DBTX, id devicemodel.DeviceModelID) (int64, error) {
+	row := db.QueryRow(ctx, lockRecipeDeviceMemory, id)
+	var memory int64
+	err := row.Scan(&memory)
+	return memory, err
 }
 
 const lockRecipeDeviceModels = `-- name: LockRecipeDeviceModels :many
@@ -486,6 +540,17 @@ func (q *Queries) LockRecipeDeviceModels(ctx context.Context, db DBTX, ids []uui
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockRecipeForPurge = `-- name: LockRecipeForPurge :one
+SELECT state FROM recipes WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockRecipeForPurge(ctx context.Context, db DBTX, id recipe.RecipeID) (string, error) {
+	row := db.QueryRow(ctx, lockRecipeForPurge, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
 }
 
 const lockRecipeImages = `-- name: LockRecipeImages :many
@@ -725,6 +790,24 @@ func (q *Queries) SoftDeleteRecipe(ctx context.Context, db DBTX, id recipe.Recip
 	return id_2, err
 }
 
+const touchRecipe = `-- name: TouchRecipe :exec
+UPDATE recipes SET updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) TouchRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) error {
+	_, err := db.Exec(ctx, touchRecipe, id)
+	return err
+}
+
+const unverifyDeviceSupport = `-- name: UnverifyDeviceSupport :exec
+UPDATE recipe_device_supports SET status = 'unverified', verified_by = NULL, verified_at = NULL WHERE id = $1
+`
+
+func (q *Queries) UnverifyDeviceSupport(ctx context.Context, db DBTX, id recipe.DeviceSupportID) error {
+	_, err := db.Exec(ctx, unverifyDeviceSupport, id)
+	return err
+}
+
 const updateRecipe = `-- name: UpdateRecipe :one
 UPDATE recipes
 SET name = COALESCE($1::varchar, name),
@@ -751,4 +834,18 @@ func (q *Queries) UpdateRecipe(ctx context.Context, db DBTX, arg UpdateRecipePar
 	var id recipe.RecipeID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const verifyDeviceSupport = `-- name: VerifyDeviceSupport :exec
+UPDATE recipe_device_supports SET status = 'verified', verified_by = $1, verified_at = now() WHERE id = $2
+`
+
+type VerifyDeviceSupportParams struct {
+	VerifiedBy *entity.UserID
+	ID         recipe.DeviceSupportID
+}
+
+func (q *Queries) VerifyDeviceSupport(ctx context.Context, db DBTX, arg VerifyDeviceSupportParams) error {
+	_, err := db.Exec(ctx, verifyDeviceSupport, arg.VerifiedBy, arg.ID)
+	return err
 }

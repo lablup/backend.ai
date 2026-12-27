@@ -19,7 +19,7 @@ import (
 // Lock reads the recipe and holds the lock of its row until the end of the transaction. A
 // recipe that is not deleted is a conflict of the purge.
 func (r recipeRows) Lock(ctx context.Context, tx pgx.Tx, id recipeentity.RecipeID, op errcode.Operation) (recipe.Recipe, error) {
-	state, err := r.s.q.LockRecipe(ctx, tx, id)
+	state, err := r.s.q.LockRecipeForPurge(ctx, tx, id)
 	if err != nil {
 		return recipe.Recipe{}, db.TranslateError(err, recipe.Type(), op)
 	}

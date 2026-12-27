@@ -32,6 +32,8 @@ type Ops interface {
 	// BulkGetRevisions of the revision of a run configuration and of a device support.
 	BulkGetRevisionsByConfiguration(ctx context.Context, ids []recipeentity.ConfigurationID) (query.Partial[recipeentity.ConfigurationID, recipe.RevisionOf], error)
 	BulkGetRevisionsByDeviceSupport(ctx context.Context, ids []recipeentity.DeviceSupportID) (query.Partial[recipeentity.DeviceSupportID, recipe.RevisionOf], error)
+	VerifyDevice(ctx context.Context, in recipe.DeviceMarkInput) (recipe.DeviceSupport, error)
+	UnverifyDevice(ctx context.Context, in recipe.DeviceMarkInput) (recipe.DeviceSupport, error)
 }
 
 // RevisionReader reads revisions of recipes, current or not, each with its recipe, with the

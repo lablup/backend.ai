@@ -12359,6 +12359,14 @@ type RecipeDeviceConditionInput struct {
 	MinMemory *BinarySizeInput `json:"minMemory,omitempty"`
 }
 
+// Added in 27.01.0. A device of a run configuration of a recipe.
+type RecipeDeviceInput struct {
+	// `fieldId` of a configuration of the current revision.
+	ConfigurationID uuid.UUID `json:"configurationId" validate:"required"`
+	// UUID of the device model. Left out for a `CPU` configuration.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+}
+
 // Added in 27.01.0. The status of a device in a recipe revision.
 type RecipeDeviceSupport struct {
 	// The Globally Unique ID of this object

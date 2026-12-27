@@ -2469,6 +2469,7 @@ type ComplexityRoot struct {
 		UnlinkUserIdleChecker                        func(childComplexity int, id uuid.UUID, input IdleCheckerTargetInput) int
 		UnlinkUserResourceGroup                      func(childComplexity int, input UserResourceGroupPairInput) int
 		UnsetDefaultBootstrapScript                  func(childComplexity int, id uuid.UUID) int
+		UnverifyRecipeDevice                         func(childComplexity int, id uuid.UUID, input RecipeDeviceInput) int
 		UpdateAgent                                  func(childComplexity int, id uuid.UUID, input UpdateAgentInput) int
 		UpdateAgentResourceGroup                     func(childComplexity int, id uuid.UUID, input UpdateAgentResourceGroupInput) int
 		UpdateAppConfigAllowListItem                 func(childComplexity int, id uuid.UUID, input UpdateAppConfigAllowListItemInput) int
@@ -2535,6 +2536,7 @@ type ComplexityRoot struct {
 		UpsertDomainFairShareWeight                  func(childComplexity int, input UpsertDomainFairShareWeightInput) int
 		UpsertProjectFairShareWeight                 func(childComplexity int, input UpsertProjectFairShareWeightInput) int
 		UpsertUserFairShareWeight                    func(childComplexity int, input UpsertUserFairShareWeightInput) int
+		VerifyRecipeDevice                           func(childComplexity int, id uuid.UUID, input RecipeDeviceInput) int
 	}
 
 	MyClientIp struct {
@@ -17724,6 +17726,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UnsetDefaultBootstrapScript(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.unverifyRecipeDevice":
+		if e.ComplexityRoot.Mutation.UnverifyRecipeDevice == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unverifyRecipeDevice_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnverifyRecipeDevice(childComplexity, args["id"].(uuid.UUID), args["input"].(RecipeDeviceInput)), true
 	case "Mutation.updateAgent":
 		if e.ComplexityRoot.Mutation.UpdateAgent == nil {
 			break
@@ -18450,6 +18463,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpsertUserFairShareWeight(childComplexity, args["input"].(UpsertUserFairShareWeightInput)), true
+	case "Mutation.verifyRecipeDevice":
+		if e.ComplexityRoot.Mutation.VerifyRecipeDevice == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_verifyRecipeDevice_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.VerifyRecipeDevice(childComplexity, args["id"].(uuid.UUID), args["input"].(RecipeDeviceInput)), true
 
 	case "MyClientIp.clientIp":
 		if e.ComplexityRoot.MyClientIp.ClientIP == nil {
@@ -31959,6 +31983,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PurgeVFolderInput", ec.unmarshalInputPurgeVFolderInput),
 			graphql.NewInputUnmarshaler("RecipeConfigurationInput", ec.unmarshalInputRecipeConfigurationInput),
 			graphql.NewInputUnmarshaler("RecipeDeviceConditionInput", ec.unmarshalInputRecipeDeviceConditionInput),
+			graphql.NewInputUnmarshaler("RecipeDeviceInput", ec.unmarshalInputRecipeDeviceInput),
 			graphql.NewInputUnmarshaler("RecipeInputItemInput", ec.unmarshalInputRecipeInputItemInput),
 			graphql.NewInputUnmarshaler("RecipeInputTargetInput", ec.unmarshalInputRecipeInputTargetInput),
 			graphql.NewInputUnmarshaler("RecipeScopeInput", ec.unmarshalInputRecipeScopeInput),
@@ -53730,6 +53755,20 @@ input UnsupportedRecipeDeviceInput {
 }
 
 """
+Added in 27.01.0. A device of a run configuration of a recipe.
+"""
+input RecipeDeviceInput {
+  """
+  ` + "`" + `fieldId` + "`" + ` of a configuration of the current revision.
+  """
+  configurationId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the device model. Left out for a ` + "`" + `CPU` + "`" + ` configuration.
+  """
+  deviceModelId: UUID = null
+}
+
+"""
 Added in 27.01.0. A new recipe and its first revision.
 """
 input CreateRecipeInput {
@@ -53886,6 +53925,15 @@ extend type Mutation {
   Added in 27.01.0. Delete several soft deleted recipes. Each item is answered for separately.
   """
   partialBulkPurgeRecipe(input: PartialBulkPurgeRecipeInput!): PartialBulkRecipePayload!
+
+  """
+  Added in 27.01.0. Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported. A deleted recipe and a configuration of an earlier revision are refused as a conflict.
+  """
+  verifyRecipeDevice(id: UUID!, input: RecipeDeviceInput!): RecipeDeviceSupport!
+  """
+  Added in 27.01.0. Remove the verified mark of a device of a run configuration of the current revision. Returns the support of the device. A device that is not verified stays as it is. The permission and the refusals are those of ` + "`" + `verifyRecipeDevice` + "`" + `.
+  """
+  unverifyRecipeDevice(id: UUID!, input: RecipeDeviceInput!): RecipeDeviceSupport!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/replica.graphqls", Input: `"""

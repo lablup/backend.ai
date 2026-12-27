@@ -106,6 +106,32 @@ func (r *mutationResolver) PartialBulkPurgeRecipe(ctx context.Context, input gen
 	return recipePayload(ops.PartialBulkPurge(ctx, recipeIDs(input.Ids)))
 }
 
+// VerifyRecipeDevice is the resolver for the verifyRecipeDevice field.
+func (r *mutationResolver) VerifyRecipeDevice(ctx context.Context, id uuid.UUID, input gen.RecipeDeviceInput) (*gen.RecipeDeviceSupport, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.VerifyDevice(ctx, recipeDeviceMark(id, input))
+	if err != nil {
+		return nil, err
+	}
+	return recipeDeviceSupportNode(recipeID(id), v), nil
+}
+
+// UnverifyRecipeDevice is the resolver for the unverifyRecipeDevice field.
+func (r *mutationResolver) UnverifyRecipeDevice(ctx context.Context, id uuid.UUID, input gen.RecipeDeviceInput) (*gen.RecipeDeviceSupport, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.UnverifyDevice(ctx, recipeDeviceMark(id, input))
+	if err != nil {
+		return nil, err
+	}
+	return recipeDeviceSupportNode(recipeID(id), v), nil
+}
+
 // Recipe is the resolver for the recipe field.
 func (r *queryResolver) Recipe(ctx context.Context, id uuid.UUID) (*gen.Recipe, error) {
 	ops, err := r.recipes()

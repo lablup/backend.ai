@@ -38,6 +38,16 @@ func generic(name string, order int32, minMemory string) recipe.SuggestionConfig
 	}}
 }
 
+// breakImage makes the image of every combination of the configuration unusable.
+func breakImage(r *recipe.SuggestionRequest, configuration string) {
+	for key, fit := range r.Fits {
+		if key.Configuration == configuration {
+			fit.ImageUnusable = true
+			r.Fits[key] = fit
+		}
+	}
+}
+
 // fitAll gives every combination of the request the same fit.
 func fitAll(r *recipe.SuggestionRequest, fit recipe.Fit) {
 	r.Fits = map[recipe.Combination]recipe.Fit{}
@@ -164,8 +174,10 @@ func TestSuggestNamedOverGeneric(t *testing.T) {
 				named("fp16", 1, model(2)), generic("generic", 2, "40g"),
 			},
 		}
-		r.Configurations[0].ImageUnusable = test.unusable
 		fitAll(&r, fitNow())
+		if test.unusable {
+			breakImage(&r, "fp16")
+		}
 		got := suggest(t, r)
 		if !slices.Equal(names(got), test.suggested) {
 			t.Errorf("%s: suggested %v, want %v", name, names(got), test.suggested)
@@ -210,7 +222,7 @@ func TestSuggestExclusionAndWait(t *testing.T) {
 		},
 		"unusable image and deleted reference": {
 			change: func(r *recipe.SuggestionRequest) {
-				r.Configurations[0].ImageUnusable = true
+				breakImage(r, "generic")
 				r.Configurations[0].DeletedReferences = []string{"initialRevision.imageId"}
 			},
 			excluded: []recipe.ExclusionType{recipe.ExcludedImage, recipe.ExcludedDeletedReference},
