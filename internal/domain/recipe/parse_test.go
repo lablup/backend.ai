@@ -2,6 +2,7 @@ package recipe_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -29,6 +30,16 @@ func TestParseAccepts(t *testing.T) {
 	} {
 		parse(t, kind, raw)
 	}
+	// A session create takes any number of mounts and slots, and empty resources beside
+	// kernelGroups.
+	var mounts, slots []string
+	for i := range 65 {
+		mounts = append(mounts, "{}")
+		slots = append(slots, fmt.Sprintf(`{"slotName":"s%d","quantity":"1"}`, i))
+	}
+	parse(t, recipe.KindSession, `{"mounts":[`+strings.Join(mounts, ",")+`],"resources":[`+strings.Join(slots, ",")+`]}`)
+	parse(t, recipe.KindSession, `{"resources":[],"kernelGroups":[{"role":"main"}]}`)
+	parse(t, recipe.KindDeployment, `{"strategySettings":{"step_weight":10},"initialRevision":{"environ":{"a-b":""}}}`)
 }
 
 func TestParseRejects(t *testing.T) {
@@ -57,6 +68,32 @@ func TestParseRejects(t *testing.T) {
 		{recipe.KindSession, `{"imageId":"x"}`, "UUID"},
 		{recipe.KindDeployment, `{"initialRevision":{"resourceOpts":{"other":1}}}`, "other"},
 		{recipe.KindDeployment, `[]`, "object"},
+		{recipe.KindDeployment, `{"initialRevision":{"resourceOpts":{"shmem":1024}}}`, "resourceOpts"},
+		{recipe.KindDeployment, `{"initialRevision":{"environ":{"A":null}}}`, "environ"},
+		{recipe.KindSession, `{"environ":[{"key":"A"}]}`, "no value"},
+		{recipe.KindSession, `{"mounts":[{"mountPermission":"NONE"}]}`, "mountPermission"},
+		{recipe.KindDeployment, `{"initialRevision":{"mounts":[{"mountPermission":"NONE"}]}}`, "mountPermission"},
+		{recipe.KindModelDeployment, `{"initialRevision":{"modelMountConfig":{"permission":"NONE"}}}`, "permission"},
+		{recipe.KindModelDeployment, `{"initialRevision":{"modelMountConfig":{"mountDestination":"models"}}}`, "absolute"},
+		{recipe.KindDeployment, `{"initialRevision":{"healthCheck":{"interval":0}}}`, "interval"},
+		{recipe.KindDeployment, `{"initialRevision":{"healthCheck":{"maxWaitTime":0}}}`, "maxWaitTime"},
+		{recipe.KindDeployment, `{"initialRevision":{"healthCheck":{"initialDelay":-1}}}`, "initialDelay"},
+		{recipe.KindDeployment, `{"initialRevision":{"healthCheck":{"maxRetries":0}}}`, "maxRetries"},
+		{recipe.KindDeployment, `{"initialRevision":{"healthCheck":{"expectedStatusCode":100}}}`, "expectedStatusCode"},
+		{recipe.KindDeployment, `{"initialRevision":{"healthCheck":{"path":""}}}`, "path"},
+		{recipe.KindDeployment, `{"initialRevision":{"metricsEndpoint":{"path":""}}}`, "path"},
+		{recipe.KindDeployment, `{"initialRevision":{"ports":[],"healthCheck":{"port":80}}}`, "not in ports"},
+		{recipe.KindSession, `{"preopenPorts":[2000]}`, "reserved"},
+		{recipe.KindSession, `{"preopenPorts":[2001]}`, "reserved"},
+		{recipe.KindSession, `{"preopenPorts":[2200]}`, "reserved"},
+		{recipe.KindSession, `{"preopenPorts":[7681]}`, "reserved"},
+		{recipe.KindSession, `{"shmem":{"expr":"1k"},"resources":[{"slotName":"mem","quantity":"1024"}]}`, "shmem"},
+		{recipe.KindDeployment, `{"strategy":"other"}`, "strategy"},
+		{recipe.KindDeployment, `{"strategy":"canary","strategySettings":{"max_surge":{"count":1}}}`, "strategySettings"},
+		{recipe.KindDeployment, `{"strategy":"rolling","strategySettings":{"max_surge":{"count":0}}}`, "strategySettings"},
+		{recipe.KindDeployment, `{"strategy":"rolling","strategySettings":{"max_surge":{"percent":2}}}`, "strategySettings"},
+		{recipe.KindDeployment, `{"strategy":"blue_green","strategySettings":{"auto_promote":null}}`, "strategySettings"},
+		{recipe.KindDeployment, `{"strategySettings":{"step_weight":0}}`, "strategySettings"},
 	}
 	for _, tc := range cases {
 		_, err := recipe.Parse(tc.kind, []byte(tc.raw))
@@ -80,10 +117,17 @@ func TestEqual(t *testing.T) {
 		},
 		{
 			recipe.KindDeployment,
-			`{"strategySettings":{"a":1.0,"b":2},"initialRevision":{"resourceOpts":{"shmem":"1k"}}}`,
-			`{"initialRevision":{"resourceOpts":{"shmem":1024}},"strategySettings":{"b":2,"a":1}}`,
+			`{"strategy":"canary","strategySettings":{"step_weight":1e1,"step_interval_seconds":2},"initialRevision":{"resourceOpts":{"shmem":"1k"}}}`,
+			`{"initialRevision":{"resourceOpts":{"shmem":"1024"}},"strategySettings":{"step_interval_seconds":2,"step_weight":10},"strategy":"canary"}`,
 			true,
 		},
+		{
+			recipe.KindSession,
+			`{"resources":[{"slotName":"mem","quantity":"1"},{"slotName":"cpu","quantity":"1"}],"environ":[{"key":"B","value":""},{"key":"A","value":"a"}]}`,
+			`{"environ":[{"key":"A","value":"a"},{"key":"B","value":""}],"resources":[{"slotName":"cpu","quantity":"1"},{"slotName":"mem","quantity":"1"}]}`,
+			true,
+		},
+		{recipe.KindSession, `{"preopenPorts":[1,2]}`, `{"preopenPorts":[2,1]}`, false},
 		{recipe.KindSession, `{}`, `{"environ":[]}`, false},
 		{recipe.KindSession, `{}`, `{"tier":0}`, false},
 	}
