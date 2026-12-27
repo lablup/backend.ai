@@ -12374,6 +12374,32 @@ func (RecipeDeviceSupport) IsNode() {}
 // The Globally Unique ID of this object
 func (this RecipeDeviceSupport) GetID() string { return this.ID }
 
+// Added in 27.01.0. A combination that cannot start.
+type RecipeExclusion struct {
+	// Resource group. `null` for `NO_DEVICE`.
+	ResourceGroup *ResourceGroup `json:"resourceGroup,omitempty"`
+	// Run configuration.
+	Configuration *RecipeConfiguration `json:"configuration,omitempty"`
+	// Device model. `null` for a CPU configuration, a device with no model and `NO_DEVICE`.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
+	// Every reason it cannot start.
+	Reasons []*RecipeExclusionReason `json:"reasons"`
+}
+
+// Added in 27.01.0. One reason of an exclusion.
+type RecipeExclusionReason struct {
+	// Kind of the reason.
+	Type RecipeExclusionType `json:"type"`
+	// The reason written in the recipe, for `UNSUPPORTED`.
+	Message *string `json:"message,omitempty"`
+	// Least memory of a device in bytes the configuration asks, for `MEMORY`.
+	MinMemory *int64 `json:"minMemory,omitempty"`
+	// Memory of the device in bytes, for `MEMORY`.
+	Memory *int64 `json:"memory,omitempty"`
+	// Fields of the settings that refer to a deleted entity, for `DELETED_REFERENCE`.
+	Paths []string `json:"paths"`
+}
+
 // Added in 27.01.0. Filter on the fields of a recipe. The conditions that are set apply together.
 type RecipeFilter struct {
 	EntityID  *UUIDFilter                `json:"entityId,omitempty"`
@@ -12542,6 +12568,48 @@ type RecipeStateEnumFilter struct {
 	NotEquals *RecipeState  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []RecipeState `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. A combination of a resource group, a run configuration and a device model that can start.
+type RecipeSuggestion struct {
+	// Resource group.
+	ResourceGroup *ResourceGroup `json:"resourceGroup,omitempty"`
+	// Run configuration.
+	Configuration *RecipeConfiguration `json:"configuration,omitempty"`
+	// Device model. `null` for a CPU configuration.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
+	// Whether the configuration is verified on the device model.
+	Verified bool `json:"verified"`
+	// Whether all the replicas can start now.
+	StartsNow bool `json:"startsNow"`
+	// Why it does not start now. Empty when `startsNow`.
+	Waits []RecipeWait `json:"waits"`
+	// Names of the inputs to choose before the start.
+	InputsToChoose []string `json:"inputsToChoose"`
+}
+
+// Added in 27.01.0. The suggestions of a recipe revision.
+type RecipeSuggestionResult struct {
+	// Revision the suggestions are of.
+	Revision *RecipeRevision `json:"revision,omitempty"`
+	// The combinations that can start: verified first, then those that start now, then the order of the configurations and the names of the resource group and the device model.
+	Suggestions []*RecipeSuggestion `json:"suggestions"`
+	// The combinations that cannot start.
+	Exclusions []*RecipeExclusion `json:"exclusions"`
+}
+
+// Added in 27.01.0. What the suggestions of a recipe are asked for. Exactly one of `projectId` and `deploymentId` is set.
+type RecipeSuggestionsInput struct {
+	// UUID of the recipe.
+	RecipeID uuid.UUID `json:"recipeId" validate:"required"`
+	// UUID of the revision of the recipe. The current revision when left out.
+	RevisionID *uuid.UUID `json:"revisionId,omitempty"`
+	// UUID of the project the workload would be made in. The caller needs the create permission of the kind of the recipe in the project.
+	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without=DeploymentID,excluded_with=DeploymentID"`
+	// UUID of the deployment a revision would be added to. The caller needs the update permission of the deployment, and only its resource group is used.
+	DeploymentID *uuid.UUID `json:"deploymentId,omitempty" validate:"required_without=ProjectID,excluded_with=ProjectID"`
+	// Number of replicas, 1 to 100. That of the deployment, else of the recipe, when left out.
+	Replicas *int `json:"replicas,omitempty" validate:"omitnil,min=1,max=100"`
 }
 
 // Added in 27.01.0. An alias a removal deleted.
@@ -23313,6 +23381,88 @@ func (e RecipeDeviceSupportStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// Added in 27.01.0. Why a combination cannot start.
+type RecipeExclusionType string
+
+const (
+	// The configuration does not name the device model.
+	RecipeExclusionTypeNotNamed RecipeExclusionType = "NOT_NAMED"
+	// Another configuration names the device model of a generic one.
+	RecipeExclusionTypeNamedElsewhere RecipeExclusionType = "NAMED_ELSEWHERE"
+	// No resource group has a device for the configuration.
+	RecipeExclusionTypeNoDevice RecipeExclusionType = "NO_DEVICE"
+	// The device has no device model.
+	RecipeExclusionTypeNoDeviceModel RecipeExclusionType = "NO_DEVICE_MODEL"
+	// The recipe marks the device model as not supported.
+	RecipeExclusionTypeUnsupported RecipeExclusionType = "UNSUPPORTED"
+	// A device has less memory than the configuration asks.
+	RecipeExclusionTypeMemory RecipeExclusionType = "MEMORY"
+	// The request is over all the resources of any one node.
+	RecipeExclusionTypeOverNode RecipeExclusionType = "OVER_NODE"
+	// The request is over a resource limit.
+	RecipeExclusionTypeOverLimit RecipeExclusionType = "OVER_LIMIT"
+	// The image cannot be used.
+	RecipeExclusionTypeImage RecipeExclusionType = "IMAGE"
+	// The recipe refers to a deleted entity.
+	RecipeExclusionTypeDeletedReference RecipeExclusionType = "DELETED_REFERENCE"
+)
+
+var AllRecipeExclusionType = []RecipeExclusionType{
+	RecipeExclusionTypeNotNamed,
+	RecipeExclusionTypeNamedElsewhere,
+	RecipeExclusionTypeNoDevice,
+	RecipeExclusionTypeNoDeviceModel,
+	RecipeExclusionTypeUnsupported,
+	RecipeExclusionTypeMemory,
+	RecipeExclusionTypeOverNode,
+	RecipeExclusionTypeOverLimit,
+	RecipeExclusionTypeImage,
+	RecipeExclusionTypeDeletedReference,
+}
+
+func (e RecipeExclusionType) IsValid() bool {
+	switch e {
+	case RecipeExclusionTypeNotNamed, RecipeExclusionTypeNamedElsewhere, RecipeExclusionTypeNoDevice, RecipeExclusionTypeNoDeviceModel, RecipeExclusionTypeUnsupported, RecipeExclusionTypeMemory, RecipeExclusionTypeOverNode, RecipeExclusionTypeOverLimit, RecipeExclusionTypeImage, RecipeExclusionTypeDeletedReference:
+		return true
+	}
+	return false
+}
+
+func (e RecipeExclusionType) String() string {
+	return string(e)
+}
+
+func (e *RecipeExclusionType) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RecipeExclusionType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RecipeExclusionType", str)
+	}
+	return nil
+}
+
+func (e RecipeExclusionType) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RecipeExclusionType) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RecipeExclusionType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // Added in 27.01.0. The form of the value of an input of a recipe.
 type RecipeInputType string
 
@@ -23542,6 +23692,62 @@ func (e *RecipeState) UnmarshalJSON(b []byte) error {
 }
 
 func (e RecipeState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Why a suggestion does not start now: `RESOURCES` when the free resources do not hold all the replicas, `LIMIT` when what is left of a resource limit does not.
+type RecipeWait string
+
+const (
+	RecipeWaitResources RecipeWait = "RESOURCES"
+	RecipeWaitLimit     RecipeWait = "LIMIT"
+)
+
+var AllRecipeWait = []RecipeWait{
+	RecipeWaitResources,
+	RecipeWaitLimit,
+}
+
+func (e RecipeWait) IsValid() bool {
+	switch e {
+	case RecipeWaitResources, RecipeWaitLimit:
+		return true
+	}
+	return false
+}
+
+func (e RecipeWait) String() string {
+	return string(e)
+}
+
+func (e *RecipeWait) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RecipeWait(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RecipeWait", str)
+	}
+	return nil
+}
+
+func (e RecipeWait) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RecipeWait) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RecipeWait) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

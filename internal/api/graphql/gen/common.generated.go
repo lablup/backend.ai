@@ -197,6 +197,7 @@ type QueryResolver interface {
 	MyRecipes(ctx context.Context, filter *ScopedRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) (*RecipePage, error)
 	PublicRecipes(ctx context.Context, filter *ScopedRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) (*RecipePage, error)
 	Recipe(ctx context.Context, id uuid.UUID) (*Recipe, error)
+	RecipeSuggestions(ctx context.Context, input RecipeSuggestionsInput) (*RecipeSuggestionResult, error)
 	Replica(ctx context.Context, id uuid.UUID) (*Replica, error)
 	AdminReplicas(ctx context.Context, filter *AdminReplicaFilter, orderBy []*ReplicaOrderBy, limit *int, offset *int) (*ReplicaPage, error)
 	ReplicaGroup(ctx context.Context, id uuid.UUID) (*ReplicaGroup, error)
@@ -6418,6 +6419,20 @@ func (ec *executionContext) field_Query_readableArtifactRegistries_args(ctx cont
 		return nil, err
 	}
 	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_recipeSuggestions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (RecipeSuggestionsInput, error) {
+			return ec.unmarshalNRecipeSuggestionsInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeSuggestionsInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
 	return args, nil
 }
 
@@ -17417,6 +17432,50 @@ func (ec *executionContext) fieldContext_Query_recipe(ctx context.Context, field
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_recipeSuggestions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_recipeSuggestions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().RecipeSuggestions(ctx, fc.Args["input"].(RecipeSuggestionsInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RecipeSuggestionResult) graphql.Marshaler {
+			return ec.marshalNRecipeSuggestionResult2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeSuggestionResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_recipeSuggestions(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RecipeSuggestionResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_recipeSuggestions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_replica(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -26232,6 +26291,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_recipe(ctx, field)
+				})
+		case "recipeSuggestions":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_recipeSuggestions(ctx, field)
 				})
 		case "replica":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
