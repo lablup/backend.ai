@@ -219,8 +219,8 @@ type purger struct {
 	id    entity.ProjectID
 }
 
-// Purge deletes the session groups, the session templates, the vfolder auto mounts and the auto
-// generated files of the project with their nodes, then the row.
+// Purge deletes the session groups, the session templates, the recipes, the vfolder auto mounts
+// and the auto generated files of the project with their nodes, then the row.
 func (p purger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
 	owned, err := p.deleteOwned(ctx, tx)
 	if err != nil {

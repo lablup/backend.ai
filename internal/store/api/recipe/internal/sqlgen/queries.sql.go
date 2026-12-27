@@ -186,6 +186,18 @@ func (q *Queries) CreateVerifiedDeviceSupport(ctx context.Context, db DBTX, arg 
 	return err
 }
 
+const deleteRecipe = `-- name: DeleteRecipe :execrows
+DELETE FROM recipes WHERE id = $1 AND state = 'deleted'
+`
+
+func (q *Queries) DeleteRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) (int64, error) {
+	result, err := db.Exec(ctx, deleteRecipe, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getConfigurationOfRecipe = `-- name: GetConfigurationOfRecipe :one
 SELECT c.id FROM recipe_configurations c
 JOIN recipe_revisions v ON v.id = c.revision_id
@@ -213,6 +225,17 @@ SELECT state FROM projects WHERE id = $1 FOR SHARE
 // the recipe, or the create reads the state the soft delete wrote.
 func (q *Queries) GetRecipeProjectState(ctx context.Context, db DBTX, id entity.ProjectID) (string, error) {
 	row := db.QueryRow(ctx, getRecipeProjectState, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
+const getRecipeState = `-- name: GetRecipeState :one
+SELECT state FROM recipes WHERE id = $1
+`
+
+func (q *Queries) GetRecipeState(ctx context.Context, db DBTX, id recipe.RecipeID) (string, error) {
+	row := db.QueryRow(ctx, getRecipeState, id)
 	var state string
 	err := row.Scan(&state)
 	return state, err
@@ -519,6 +542,17 @@ func (q *Queries) LockRecipeDeviceModels(ctx context.Context, db DBTX, ids []uui
 	return items, nil
 }
 
+const lockRecipeForPurge = `-- name: LockRecipeForPurge :one
+SELECT state FROM recipes WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockRecipeForPurge(ctx context.Context, db DBTX, id recipe.RecipeID) (string, error) {
+	row := db.QueryRow(ctx, lockRecipeForPurge, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
 const lockRecipeImages = `-- name: LockRecipeImages :many
 
 SELECT id FROM images WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
@@ -607,6 +641,60 @@ func (q *Queries) LockRecipeVFolders(ctx context.Context, db DBTX, ids []uuid.UU
 	items := []entity.VFolderID{}
 	for rows.Next() {
 		var id entity.VFolderID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRestoreProject = `-- name: LockRestoreProject :many
+
+SELECT p.id FROM projects p JOIN recipes r ON r.project_id = p.id WHERE r.id = $1 FOR SHARE OF p
+`
+
+// A restore holds the row of the scope before that of the recipe, as a create does, so that
+// the soft delete of the scope waits for it, or it reads the state the soft delete wrote. The
+// lock is shared, so restores do not wait for each other on a scope. A bulk restore takes the
+// scopes in the order of its recipes: one that deadlocks with a bulk write of the scopes runs
+// again from its start.
+func (q *Queries) LockRestoreProject(ctx context.Context, db DBTX, id recipe.RecipeID) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, lockRestoreProject, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRestoreUser = `-- name: LockRestoreUser :many
+SELECT u.id FROM users u JOIN recipes r ON r.user_id = u.id WHERE r.id = $1 FOR SHARE OF u
+`
+
+func (q *Queries) LockRestoreUser(ctx context.Context, db DBTX, id recipe.RecipeID) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, lockRestoreUser, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -713,6 +801,22 @@ func (q *Queries) RecipeRevisionOwners(ctx context.Context, db DBTX, ids []uuid.
 	return items, nil
 }
 
+const restoreRecipe = `-- name: RestoreRecipe :one
+UPDATE recipes SET state = 'ready', deleted_at = NULL, updated_at = now()
+WHERE recipes.id = $1 AND state = 'deleted'
+  AND (recipes.project_id IS NULL OR EXISTS (SELECT 1 FROM projects p WHERE p.id = recipes.project_id AND p.state = 'ready'))
+  AND (recipes.user_id IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = recipes.user_id AND u.state = 'ready'))
+RETURNING id
+`
+
+// A recipe of a project or a user is restored while that one is ready.
+func (q *Queries) RestoreRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) (recipe.RecipeID, error) {
+	row := db.QueryRow(ctx, restoreRecipe, id)
+	var id_2 recipe.RecipeID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const setCurrentRevision = `-- name: SetCurrentRevision :exec
 UPDATE recipes SET current_revision_id = $1 WHERE id = $2
 `
@@ -725,6 +829,19 @@ type SetCurrentRevisionParams struct {
 func (q *Queries) SetCurrentRevision(ctx context.Context, db DBTX, arg SetCurrentRevisionParams) error {
 	_, err := db.Exec(ctx, setCurrentRevision, arg.RevisionID, arg.ID)
 	return err
+}
+
+const softDeleteRecipe = `-- name: SoftDeleteRecipe :one
+UPDATE recipes SET state = 'deleted', deleted_at = now(), updated_at = now()
+WHERE id = $1 AND state = 'ready'
+RETURNING id
+`
+
+func (q *Queries) SoftDeleteRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) (recipe.RecipeID, error) {
+	row := db.QueryRow(ctx, softDeleteRecipe, id)
+	var id_2 recipe.RecipeID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const touchRecipe = `-- name: TouchRecipe :exec
@@ -743,6 +860,34 @@ UPDATE recipe_device_supports SET status = 'unverified', verified_by = NULL, ver
 func (q *Queries) UnverifyDeviceSupport(ctx context.Context, db DBTX, id recipe.DeviceSupportID) error {
 	_, err := db.Exec(ctx, unverifyDeviceSupport, id)
 	return err
+}
+
+const updateRecipe = `-- name: UpdateRecipe :one
+UPDATE recipes
+SET name = COALESCE($1::varchar, name),
+    description = CASE WHEN $2::boolean THEN NULL ELSE COALESCE($3::text, description) END,
+    updated_at = now()
+WHERE id = $4 AND state = 'ready'
+RETURNING id
+`
+
+type UpdateRecipeParams struct {
+	Name             pgtype.Text
+	ClearDescription bool
+	Description      pgtype.Text
+	ID               recipe.RecipeID
+}
+
+func (q *Queries) UpdateRecipe(ctx context.Context, db DBTX, arg UpdateRecipeParams) (recipe.RecipeID, error) {
+	row := db.QueryRow(ctx, updateRecipe,
+		arg.Name,
+		arg.ClearDescription,
+		arg.Description,
+		arg.ID,
+	)
+	var id recipe.RecipeID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const verifyDeviceSupport = `-- name: VerifyDeviceSupport :exec

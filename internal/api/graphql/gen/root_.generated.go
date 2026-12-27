@@ -2150,6 +2150,7 @@ type ComplexityRoot struct {
 		DeleteDomain                                 func(childComplexity int, id uuid.UUID) int
 		DeleteImage                                  func(childComplexity int, id uuid.UUID) int
 		DeleteProject                                func(childComplexity int, id uuid.UUID) int
+		DeleteRecipe                                 func(childComplexity int, id uuid.UUID) int
 		DeleteRole                                   func(childComplexity int, id uuid.UUID) int
 		DeleteRolePreset                             func(childComplexity int, id uuid.UUID) int
 		DeleteSessionTemplate                        func(childComplexity int, id uuid.UUID) int
@@ -2204,6 +2205,7 @@ type ComplexityRoot struct {
 		PartialBulkDeleteDomain                      func(childComplexity int, input PartialBulkDeleteDomainInput) int
 		PartialBulkDeleteImage                       func(childComplexity int, input PartialBulkDeleteImageInput) int
 		PartialBulkDeleteProject                     func(childComplexity int, input PartialBulkDeleteProjectInput) int
+		PartialBulkDeleteRecipe                      func(childComplexity int, input PartialBulkDeleteRecipeInput) int
 		PartialBulkDeleteRole                        func(childComplexity int, input PartialBulkDeleteRoleInput) int
 		PartialBulkDeleteRolePreset                  func(childComplexity int, input PartialBulkDeleteRolePresetInput) int
 		PartialBulkDeleteSessionTemplate             func(childComplexity int, input PartialBulkDeleteSessionTemplateInput) int
@@ -2258,6 +2260,7 @@ type ComplexityRoot struct {
 		PartialBulkPurgeNotificationChannel          func(childComplexity int, input PartialBulkPurgeNotificationChannelInput) int
 		PartialBulkPurgeNotificationRule             func(childComplexity int, input PartialBulkPurgeNotificationRuleInput) int
 		PartialBulkPurgeProject                      func(childComplexity int, input PartialBulkPurgeProjectInput) int
+		PartialBulkPurgeRecipe                       func(childComplexity int, input PartialBulkPurgeRecipeInput) int
 		PartialBulkPurgeResourceGroup                func(childComplexity int, input PartialBulkPurgeResourceGroupInput) int
 		PartialBulkPurgeResourcePolicy               func(childComplexity int, input PartialBulkPurgeResourcePolicyInput) int
 		PartialBulkPurgeResourcePreset               func(childComplexity int, input PartialBulkPurgeResourcePresetInput) int
@@ -2286,6 +2289,7 @@ type ComplexityRoot struct {
 		PartialBulkRestoreDomain                     func(childComplexity int, input PartialBulkRestoreDomainInput) int
 		PartialBulkRestoreImage                      func(childComplexity int, input PartialBulkRestoreImageInput) int
 		PartialBulkRestoreProject                    func(childComplexity int, input PartialBulkRestoreProjectInput) int
+		PartialBulkRestoreRecipe                     func(childComplexity int, input PartialBulkRestoreRecipeInput) int
 		PartialBulkRestoreRole                       func(childComplexity int, input PartialBulkRestoreRoleInput) int
 		PartialBulkRestoreRolePreset                 func(childComplexity int, input PartialBulkRestoreRolePresetInput) int
 		PartialBulkRestoreSessionTemplate            func(childComplexity int, input PartialBulkRestoreSessionTemplateInput) int
@@ -2331,6 +2335,7 @@ type ComplexityRoot struct {
 		PartialBulkUpdateNotificationChannel         func(childComplexity int, input PartialBulkUpdateNotificationChannelInput) int
 		PartialBulkUpdateNotificationRule            func(childComplexity int, input PartialBulkUpdateNotificationRuleInput) int
 		PartialBulkUpdateProject                     func(childComplexity int, input PartialBulkUpdateProjectInput) int
+		PartialBulkUpdateRecipe                      func(childComplexity int, input PartialBulkUpdateRecipeInput) int
 		PartialBulkUpdateResourceGroup               func(childComplexity int, input PartialBulkUpdateResourceGroupInput) int
 		PartialBulkUpdateResourcePolicy              func(childComplexity int, input PartialBulkUpdateResourcePolicyInput) int
 		PartialBulkUpdateResourcePreset              func(childComplexity int, input PartialBulkUpdateResourcePresetInput) int
@@ -2383,6 +2388,7 @@ type ComplexityRoot struct {
 		PurgeNotificationChannel                     func(childComplexity int, id uuid.UUID) int
 		PurgeNotificationRule                        func(childComplexity int, id uuid.UUID) int
 		PurgeProject                                 func(childComplexity int, id uuid.UUID) int
+		PurgeRecipe                                  func(childComplexity int, id uuid.UUID) int
 		PurgeResourceGroup                           func(childComplexity int, id uuid.UUID) int
 		PurgeResourcePolicy                          func(childComplexity int, id uuid.UUID) int
 		PurgeResourcePreset                          func(childComplexity int, id uuid.UUID) int
@@ -2422,6 +2428,7 @@ type ComplexityRoot struct {
 		RestoreDomain                                func(childComplexity int, id uuid.UUID) int
 		RestoreImage                                 func(childComplexity int, id uuid.UUID) int
 		RestoreProject                               func(childComplexity int, id uuid.UUID) int
+		RestoreRecipe                                func(childComplexity int, id uuid.UUID) int
 		RestoreRole                                  func(childComplexity int, id uuid.UUID) int
 		RestoreRolePreset                            func(childComplexity int, id uuid.UUID) int
 		RestoreSessionTemplate                       func(childComplexity int, id uuid.UUID) int
@@ -2498,6 +2505,7 @@ type ComplexityRoot struct {
 		UpdateNotificationRule                       func(childComplexity int, id uuid.UUID, input UpdateNotificationRuleInput) int
 		UpdateProject                                func(childComplexity int, id uuid.UUID, input UpdateProjectInput) int
 		UpdateProjectContainerRegistry               func(childComplexity int, input UpdateProjectContainerRegistryInput) int
+		UpdateRecipe                                 func(childComplexity int, id uuid.UUID, input UpdateRecipeInput) int
 		UpdateReplicaGroup                           func(childComplexity int, id uuid.UUID, input UpdateReplicaGroupInput) int
 		UpdateResourceGroup                          func(childComplexity int, id uuid.UUID, input UpdateResourceGroupInput) int
 		UpdateResourceGroupStorageVolume             func(childComplexity int, input UpdateResourceGroupStorageVolumeInput) int
@@ -2951,6 +2959,11 @@ type ComplexityRoot struct {
 	}
 
 	PartialBulkProjectPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
+	PartialBulkRecipePayload struct {
 		Failed    func(childComplexity int) int
 		Successes func(childComplexity int) int
 	}
@@ -14213,6 +14226,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteProject(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.deleteRecipe":
+		if e.ComplexityRoot.Mutation.DeleteRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteRecipe(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.deleteRole":
 		if e.ComplexityRoot.Mutation.DeleteRole == nil {
 			break
@@ -14807,6 +14831,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkDeleteProject(childComplexity, args["input"].(PartialBulkDeleteProjectInput)), true
+	case "Mutation.partialBulkDeleteRecipe":
+		if e.ComplexityRoot.Mutation.PartialBulkDeleteRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkDeleteRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkDeleteRecipe(childComplexity, args["input"].(PartialBulkDeleteRecipeInput)), true
 	case "Mutation.partialBulkDeleteRole":
 		if e.ComplexityRoot.Mutation.PartialBulkDeleteRole == nil {
 			break
@@ -15401,6 +15436,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkPurgeProject(childComplexity, args["input"].(PartialBulkPurgeProjectInput)), true
+	case "Mutation.partialBulkPurgeRecipe":
+		if e.ComplexityRoot.Mutation.PartialBulkPurgeRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkPurgeRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkPurgeRecipe(childComplexity, args["input"].(PartialBulkPurgeRecipeInput)), true
 	case "Mutation.partialBulkPurgeResourceGroup":
 		if e.ComplexityRoot.Mutation.PartialBulkPurgeResourceGroup == nil {
 			break
@@ -15709,6 +15755,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkRestoreProject(childComplexity, args["input"].(PartialBulkRestoreProjectInput)), true
+	case "Mutation.partialBulkRestoreRecipe":
+		if e.ComplexityRoot.Mutation.PartialBulkRestoreRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkRestoreRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkRestoreRecipe(childComplexity, args["input"].(PartialBulkRestoreRecipeInput)), true
 	case "Mutation.partialBulkRestoreRole":
 		if e.ComplexityRoot.Mutation.PartialBulkRestoreRole == nil {
 			break
@@ -16204,6 +16261,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkUpdateProject(childComplexity, args["input"].(PartialBulkUpdateProjectInput)), true
+	case "Mutation.partialBulkUpdateRecipe":
+		if e.ComplexityRoot.Mutation.PartialBulkUpdateRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkUpdateRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkUpdateRecipe(childComplexity, args["input"].(PartialBulkUpdateRecipeInput)), true
 	case "Mutation.partialBulkUpdateResourceGroup":
 		if e.ComplexityRoot.Mutation.PartialBulkUpdateResourceGroup == nil {
 			break
@@ -16776,6 +16844,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeProject(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeRecipe":
+		if e.ComplexityRoot.Mutation.PurgeRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeRecipe(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeResourceGroup":
 		if e.ComplexityRoot.Mutation.PurgeResourceGroup == nil {
 			break
@@ -17205,6 +17284,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RestoreProject(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.restoreRecipe":
+		if e.ComplexityRoot.Mutation.RestoreRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_restoreRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RestoreRecipe(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.restoreRole":
 		if e.ComplexityRoot.Mutation.RestoreRole == nil {
 			break
@@ -18041,6 +18131,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateProjectContainerRegistry(childComplexity, args["input"].(UpdateProjectContainerRegistryInput)), true
+	case "Mutation.updateRecipe":
+		if e.ComplexityRoot.Mutation.UpdateRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateRecipe(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateRecipeInput)), true
 	case "Mutation.updateReplicaGroup":
 		if e.ComplexityRoot.Mutation.UpdateReplicaGroup == nil {
 			break
@@ -19681,6 +19782,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PartialBulkProjectPayload.Successes(childComplexity), true
+
+	case "PartialBulkRecipePayload.failed":
+		if e.ComplexityRoot.PartialBulkRecipePayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkRecipePayload.Failed(childComplexity), true
+	case "PartialBulkRecipePayload.successes":
+		if e.ComplexityRoot.PartialBulkRecipePayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkRecipePayload.Successes(childComplexity), true
 
 	case "PartialBulkResourceGroupPayload.failed":
 		if e.ComplexityRoot.PartialBulkResourceGroupPayload.Failed == nil {
@@ -31707,6 +31821,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkDeleteDomainInput", ec.unmarshalInputPartialBulkDeleteDomainInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteImageInput", ec.unmarshalInputPartialBulkDeleteImageInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteProjectInput", ec.unmarshalInputPartialBulkDeleteProjectInput),
+			graphql.NewInputUnmarshaler("PartialBulkDeleteRecipeInput", ec.unmarshalInputPartialBulkDeleteRecipeInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteRoleInput", ec.unmarshalInputPartialBulkDeleteRoleInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteRolePresetInput", ec.unmarshalInputPartialBulkDeleteRolePresetInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteSessionTemplateInput", ec.unmarshalInputPartialBulkDeleteSessionTemplateInput),
@@ -31762,6 +31877,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkPurgeNotificationChannelInput", ec.unmarshalInputPartialBulkPurgeNotificationChannelInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeNotificationRuleInput", ec.unmarshalInputPartialBulkPurgeNotificationRuleInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeProjectInput", ec.unmarshalInputPartialBulkPurgeProjectInput),
+			graphql.NewInputUnmarshaler("PartialBulkPurgeRecipeInput", ec.unmarshalInputPartialBulkPurgeRecipeInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeResourceGroupInput", ec.unmarshalInputPartialBulkPurgeResourceGroupInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeResourcePolicyInput", ec.unmarshalInputPartialBulkPurgeResourcePolicyInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeResourcePresetInput", ec.unmarshalInputPartialBulkPurgeResourcePresetInput),
@@ -31790,6 +31906,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkRestoreDomainInput", ec.unmarshalInputPartialBulkRestoreDomainInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreImageInput", ec.unmarshalInputPartialBulkRestoreImageInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreProjectInput", ec.unmarshalInputPartialBulkRestoreProjectInput),
+			graphql.NewInputUnmarshaler("PartialBulkRestoreRecipeInput", ec.unmarshalInputPartialBulkRestoreRecipeInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreRoleInput", ec.unmarshalInputPartialBulkRestoreRoleInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreRolePresetInput", ec.unmarshalInputPartialBulkRestoreRolePresetInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreSessionTemplateInput", ec.unmarshalInputPartialBulkRestoreSessionTemplateInput),
@@ -31856,6 +31973,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkUpdateNotificationRuleItemInput", ec.unmarshalInputPartialBulkUpdateNotificationRuleItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateProjectInput", ec.unmarshalInputPartialBulkUpdateProjectInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateProjectItemInput", ec.unmarshalInputPartialBulkUpdateProjectItemInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateRecipeInput", ec.unmarshalInputPartialBulkUpdateRecipeInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateRecipeItemInput", ec.unmarshalInputPartialBulkUpdateRecipeItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateResourceGroupInput", ec.unmarshalInputPartialBulkUpdateResourceGroupInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateResourceGroupItemInput", ec.unmarshalInputPartialBulkUpdateResourceGroupItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateResourcePolicyInput", ec.unmarshalInputPartialBulkUpdateResourcePolicyInput),
@@ -32192,6 +32311,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdatePresetDeploymentDefaultsInput", ec.unmarshalInputUpdatePresetDeploymentDefaultsInput),
 			graphql.NewInputUnmarshaler("UpdateProjectContainerRegistryInput", ec.unmarshalInputUpdateProjectContainerRegistryInput),
 			graphql.NewInputUnmarshaler("UpdateProjectInput", ec.unmarshalInputUpdateProjectInput),
+			graphql.NewInputUnmarshaler("UpdateRecipeInput", ec.unmarshalInputUpdateRecipeInput),
 			graphql.NewInputUnmarshaler("UpdateReplicaGroupInput", ec.unmarshalInputUpdateReplicaGroupInput),
 			graphql.NewInputUnmarshaler("UpdateResourceGroupInput", ec.unmarshalInputUpdateResourceGroupInput),
 			graphql.NewInputUnmarshaler("UpdateResourceGroupStorageVolumeInput", ec.unmarshalInputUpdateResourceGroupStorageVolumeInput),
@@ -53950,11 +54070,125 @@ input CreateRecipeInput {
   unsupportedDevices: [UnsupportedRecipeDeviceInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
 }
 
+"""
+Added in 27.01.0. Input for updating the name and the description of a recipe. A field left out stays as it is.
+"""
+input UpdateRecipeInput {
+  """
+  New name, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  New description. ` + "`" + `null` + "`" + ` clears it.
+  """
+  description: String = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on recipes. A recipe that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkRecipePayload {
+  """
+  The recipes processed, as they stand after the request.
+  """
+  successes: [Recipe!]!
+  """
+  The recipes not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. One recipe of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateRecipeItemInput {
+  """
+  UUID of the recipe to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the recipe.
+  """
+  input: UpdateRecipeInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several recipes, each answered for separately.
+"""
+input PartialBulkUpdateRecipeInput {
+  """
+  The recipes to update. At least one and at most 100, and a recipe at most once.
+  """
+  items: [PartialBulkUpdateRecipeItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for soft deleting several recipes, each answered for separately.
+"""
+input PartialBulkDeleteRecipeInput {
+  """
+  UUIDs of the recipes to soft delete. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted recipes, each answered for separately.
+"""
+input PartialBulkRestoreRecipeInput {
+  """
+  UUIDs of the recipes to restore. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for purging several soft deleted recipes, each answered for separately.
+"""
+input PartialBulkPurgeRecipeInput {
+  """
+  UUIDs of the recipes to purge. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
 extend type Mutation {
   """
   Added in 27.01.0. Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
   """
   createRecipe(input: CreateRecipeInput!): Recipe!
+  """
+  Added in 27.01.0. Update the name and the description of a recipe. Needs the update permission of the recipe. A deleted recipe answers a conflict.
+  """
+  updateRecipe(id: UUID!, input: UpdateRecipeInput!): Recipe!
+  """
+  Added in 27.01.0. Soft delete a recipe. The request sets ` + "`" + `state` + "`" + ` to ` + "`" + `DELETED` + "`" + `. Needs the soft delete permission of the recipe.
+  """
+  deleteRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Restore a soft deleted recipe. The request sets ` + "`" + `state` + "`" + ` to ` + "`" + `READY` + "`" + `. Needs the soft delete permission of the recipe. The project or the user of the recipe must be ` + "`" + `READY` + "`" + `, and a name the scope has answers a conflict.
+  """
+  restoreRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Delete a soft deleted recipe with its revisions. Needs the purge permission of the recipe. A recipe whose ` + "`" + `state` + "`" + ` is not ` + "`" + `DELETED` + "`" + ` answers a conflict. The workloads that started from it keep their settings.
+  """
+  purgeRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Update several recipes. Each item is answered for separately.
+  """
+  partialBulkUpdateRecipe(input: PartialBulkUpdateRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Soft delete several recipes. Each item is answered for separately.
+  """
+  partialBulkDeleteRecipe(input: PartialBulkDeleteRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Restore several soft deleted recipes. Each item is answered for separately.
+  """
+  partialBulkRestoreRecipe(input: PartialBulkRestoreRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Delete several soft deleted recipes. Each item is answered for separately.
+  """
+  partialBulkPurgeRecipe(input: PartialBulkPurgeRecipeInput!): PartialBulkRecipePayload!
 
   """
   Added in 27.01.0. Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported. A deleted recipe and a configuration of an earlier revision are refused as a conflict.
@@ -73687,6 +73921,16 @@ func (ec *executionContext) childFields_PartialBulkProjectPayload(ctx context.Co
 		return ec.fieldContext_PartialBulkProjectPayload_failed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkProjectPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkRecipePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkRecipePayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkRecipePayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkRecipePayload", field.Name)
 }
 
 func (ec *executionContext) childFields_PartialBulkResourceGroupPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

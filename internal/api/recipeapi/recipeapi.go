@@ -5,9 +5,12 @@ package recipeapi
 import (
 	"context"
 	"encoding/json/jsontext"
+	"net/http"
 	"slices"
 
 	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
 
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
@@ -21,6 +24,9 @@ import (
 type Ops interface {
 	capability.Creator[recipe.CreateInput, recipe.Recipe]
 	capability.Getter[recipeentity.RecipeID, recipe.Recipe]
+	capability.Updater[recipeentity.RecipeID, recipe.UpdateInput, recipe.UpdateItem, recipe.Recipe]
+	capability.SoftDeleter[recipeentity.RecipeID, recipe.Recipe]
+	capability.Purger[recipeentity.RecipeID, recipe.Recipe]
 	RevisionReader
 	// BulkGetRevisionsByConfiguration and BulkGetRevisionsByDeviceSupport are
 	// BulkGetRevisions of the revision of a run configuration and of a device support.
@@ -139,6 +145,16 @@ func DefaultFolder(in recipe.Input) (uuid.UUID, bool) {
 		return uuid.UUID{}, false
 	}
 	return in.DefaultVFolderID.ID()
+}
+
+// FailureMessage is the reason of an item of a partial bulk operation that failed: the
+// message of a 4xx error and the title of a 5xx error, as the problem response shows.
+func FailureMessage(err error) string {
+	status, body := problem.Of(err)
+	if status >= http.StatusInternalServerError || body.Msg == "" {
+		return body.Title
+	}
+	return body.Msg
 }
 
 // InputError is the error of an input of a create that cannot be converted.

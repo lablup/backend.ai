@@ -16,6 +16,13 @@
 //     BulkGetRevisionsByConfiguration and BulkGetRevisionsByDeviceSupport read the revision of
 //     a row under it the same way.
 //
+//   - Update changes the name and the description of a recipe that is not deleted. SoftDelete
+//     and Restore move its state; a restore needs a ready project or user and a free name,
+//     and holds the row of the project or the user before that of the recipe.
+//
+//   - Purge deletes a deleted recipe with its revisions at once. The foreign keys of the
+//     sessions and the revisions that started from it empty their references.
+//
 //   - VerifyDevice and UnverifyDevice need the UPDATE of the recipe and hold its row. They
 //     change the support of a device of a configuration of the current revision and return it; a
 //     generic configuration has one for a device once it was marked or unmarked.

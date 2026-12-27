@@ -225,8 +225,8 @@ type purger struct {
 }
 
 // Purge deletes the keypairs, the error logs, the session groups, the session templates, the
-// vfolder auto mounts and the auto generated files of the user, with the nodes of the last
-// four, then the row. The bootstrap scripts go with the row.
+// recipes, the vfolder auto mounts and the auto generated files of the user, with the nodes of
+// the last five, then the row. The bootstrap scripts go with the row.
 func (p purger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
 	if _, err := p.q.DeleteUserKeypairs(ctx, tx, p.id); err != nil {
 		return false, fmt.Errorf("delete the keypairs of the user %s: %w", p.id, err)
