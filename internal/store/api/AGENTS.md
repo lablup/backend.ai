@@ -82,6 +82,7 @@
 | `NestedRequirement` (read only) | `Bulk`: each parent, then each of `Targets` of the rows under the allowed parents (skipped for a superadmin, and for a monitor on a READ). The body runs once with the readable ends | none |
 
 - A `Writer` whose target is not an entity id implements `pipeline.AuditDetailer` (`AuditDetail() string`); the detail ends the description of every entry of the run, as ` (<detail>)`.
+- The entry of a successful write, single or bulk item, names each entity once: the targets of the requirement, then those of `AuditTargets`, in the order they first appear.
 - A write runs the gate and the body in a savepoint and records the audit entry outside it, in the same transaction. A refusal or a failure of the step commits its entry and returns the error after the commit. A failure to record rolls back everything and is returned.
 - A context without an acting user (`requestctx.ActingUser`) is `Unauthorized` before the gate and leaves no entry. A request id or a client address missing from the context (`internal/domain/requestctx`) is an error and nothing runs.
 - Only `Forbidden` from the gate is a refusal (`denied`). Any other error of the gate or the body is a failure (`error`).
