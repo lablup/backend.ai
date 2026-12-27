@@ -26,6 +26,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	"github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/permission"
@@ -242,7 +243,7 @@ func TestTheTargetOfAShareIsNilWhenTheReadAnswersNoRow(t *testing.T) {
 // auth_provider is a login method with no GraphQL type, so a share of one has no target to
 // read, and a deployment_group has no GraphQL type.
 func unmappedEntityTypes() []entity.Type {
-	return []entity.Type{entity.AuthProviderKind{}.Type(), deploymentgroup.Kind{}.Type()}
+	return []entity.Type{entity.AuthProviderKind{}.Type(), deploymentgroup.Kind{}.Type(), recipe.Kind{}.Type()}
 }
 
 func TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded(t *testing.T) {

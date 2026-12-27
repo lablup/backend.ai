@@ -45,3 +45,19 @@ UPDATE kernels SET device_model_id = @target_id, updated_at = now() WHERE device
 
 -- name: MoveKernelGroups :exec
 UPDATE kernel_groups SET device_model_id = @target_id WHERE device_model_id = @source_id;
+
+-- name: DeleteOverlappingRecipeDeviceSupports :exec
+-- Run before MoveRecipeDeviceSupports. Where the two device models meet, the support of the
+-- target stays, and an assignment to a configuration wins over "unsupported" of the revision.
+DELETE FROM recipe_device_supports d
+WHERE (d.device_model_id = @source_id AND EXISTS (
+        SELECT 1 FROM recipe_device_supports t
+        WHERE t.device_model_id = @target_id AND t.revision_id = d.revision_id
+            AND (d.configuration_id IS NULL OR t.configuration_id = d.configuration_id)))
+    OR (d.device_model_id = @target_id AND d.configuration_id IS NULL AND EXISTS (
+        SELECT 1 FROM recipe_device_supports s
+        WHERE s.device_model_id = @source_id AND s.revision_id = d.revision_id
+            AND s.configuration_id IS NOT NULL));
+
+-- name: MoveRecipeDeviceSupports :exec
+UPDATE recipe_device_supports SET device_model_id = @target_id WHERE device_model_id = @source_id;

@@ -145,3 +145,32 @@ func TestPurgeDeletesTheSessionGroupsOfAProject(t *testing.T) {
 		t.Fatalf("session group rows = %d, nodes = %d, want 0 and 0", rows, nodes)
 	}
 }
+
+// recipeRows counts the recipes and their nodes that are left.
+const recipeRows = `SELECT (SELECT count(*) FROM recipes WHERE id = $1), (SELECT count(*) FROM virtual_entities WHERE entity_type = 'recipe' AND entity_id = $1)`
+
+func TestPurgeDeletesTheRecipesOfAProject(t *testing.T) {
+	pool := dbtest.New(t)
+	s, err := workerproject.New(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	purging := newProject(t, pool, newDomain(t, pool), true)
+	recipe := scan(t, pool, `INSERT INTO recipes (name, kind, scope_type, project_id) VALUES ('r', 'session', 'project', $1) RETURNING id`, purging)
+	exec(t, pool, `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('recipe', $1)`, recipe)
+	res, err := s.Purge(ctx, []entity.ProjectID{entity.NewID[entity.ProjectKind](purging)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Purged) != 1 {
+		t.Fatalf("purged = %v, with children = %v", res.Purged, res.WithChildren)
+	}
+	var rows, nodes int
+	if err := pool.QueryRow(ctx, recipeRows, recipe).Scan(&rows, &nodes); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 || nodes != 0 {
+		t.Fatalf("recipe rows = %d, nodes = %d, want 0 and 0", rows, nodes)
+	}
+}

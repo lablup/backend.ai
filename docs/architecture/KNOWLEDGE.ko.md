@@ -112,6 +112,8 @@ resolver 와 REST handler 가 호출하는 store 메서드의 `Requirement()` �
 
 ![카탈로그](catalog.ko.svg)
 
+레시피는 예정입니다. table 은 있고 API 에는 없습니다. 전체 그림의 "레시피" 상자는 지금의 배포 프리셋과 모델 카드를 묶어 그린 것이고, 둘은 각각 별도의 엔티티입니다.
+
 ### 조직
 
 ![조직](organization.ko.svg)
