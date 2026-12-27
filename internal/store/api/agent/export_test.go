@@ -1,7 +1,10 @@
 package agentstore
 
 import (
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 )
@@ -24,3 +27,8 @@ func DeviceSpecOf(s *Store) *search.Spec { return s.deviceSpec }
 
 // NewFilters builds the filter declaration of a global search, which needs no database.
 func NewFilters() search.FilterSpec[agent.Filter] { return newFilters(readable{}) }
+
+// DeviceSessionsCond exposes the condition of the sessions of a device to the tests.
+func DeviceSessionsCond(id entity.AgentID, device uuid.UUID) search.Cond {
+	return deviceSessionsCond(id, device)
+}

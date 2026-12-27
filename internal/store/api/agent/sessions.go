@@ -70,6 +70,11 @@ func (r sessionsRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (
 	if err != nil {
 		return query.Result[session.Session]{}, err
 	}
+	return s.fillSessions(ctx, tx, ids)
+}
+
+// fillSessions reads the rows of a page of session ids, in the order of the ids.
+func (s *Store) fillSessions(ctx context.Context, tx pgx.Tx, ids query.Result[entity.SessionID]) (query.Result[session.Session], error) {
 	out := query.Result[session.Session]{Total: ids.Total, HasNext: ids.HasNext, HasPrevious: ids.HasPrevious}
 	if len(ids.Items) == 0 {
 		return out, nil

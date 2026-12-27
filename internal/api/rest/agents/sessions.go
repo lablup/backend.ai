@@ -21,20 +21,9 @@ import (
 func (h *Handler) SearchSessionsOfAgent(ctx context.Context, req gen.SearchSessionsOfAgentRequestObject) (gen.SearchSessionsOfAgentResponseObject, error) {
 	var in session.SearchInput
 	if b := req.Body; b != nil {
-		page, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
-		if err != nil {
+		var err error
+		if in, err = sessionSearchInput(pageinput.Args{Limit: b.Limit, Offset: b.Offset}, b.Filter, b.OrderBy); err != nil {
 			return nil, err
-		}
-		in.Page = page
-		if b.Filter != nil {
-			if in.Filter, err = sessionFilter(*b.Filter); err != nil {
-				return nil, err
-			}
-		}
-		if b.OrderBy != nil {
-			if in.Order, err = sessionOrders(*b.OrderBy); err != nil {
-				return nil, err
-			}
 		}
 	}
 	res, err := h.ops.SearchSessions(ctx, []entity.AgentID{agentID(req.AgentId)}, in)
@@ -46,6 +35,47 @@ func (h *Handler) SearchSessionsOfAgent(ctx context.Context, req gen.SearchSessi
 		return nil, err
 	}
 	return gen.SearchSessionsOfAgent200JSONResponse(gen.SessionPage{Items: items, TotalCount: res.Total}), nil
+}
+
+// SearchSessionsOfAgentDevice reads one page of the sessions that used a device of the node of an
+// agent, under the READ of the agent.
+func (h *Handler) SearchSessionsOfAgentDevice(ctx context.Context, req gen.SearchSessionsOfAgentDeviceRequestObject) (gen.SearchSessionsOfAgentDeviceResponseObject, error) {
+	var in session.SearchInput
+	if b := req.Body; b != nil {
+		var err error
+		if in, err = sessionSearchInput(pageinput.Args{Limit: b.Limit, Offset: b.Offset}, b.Filter, b.OrderBy); err != nil {
+			return nil, err
+		}
+	}
+	res, err := h.ops.ListDeviceSessions(ctx, agentID(req.AgentId), entity.NewFieldID[agent.NodeDeviceKind](req.DeviceId), in)
+	if err != nil {
+		return nil, err
+	}
+	items, err := h.sessionResponses(ctx, res.Items)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchSessionsOfAgentDevice200JSONResponse(gen.SessionPage{Items: items, TotalCount: res.Total}), nil
+}
+
+func sessionSearchInput(args pageinput.Args, filter *gen.SessionFilter, orderBy *[]gen.SessionOrderBy) (session.SearchInput, error) {
+	var in session.SearchInput
+	page, err := args.Page()
+	if err != nil {
+		return in, err
+	}
+	in.Page = page
+	if filter != nil {
+		if in.Filter, err = sessionFilter(*filter); err != nil {
+			return in, err
+		}
+	}
+	if orderBy != nil {
+		if in.Order, err = sessionOrders(*orderBy); err != nil {
+			return in, err
+		}
+	}
+	return in, nil
 }
 
 func invalidSessionSearch(msg string) error { return sessionapi.InvalidInput(errcode.Search, msg) }

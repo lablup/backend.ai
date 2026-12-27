@@ -180,6 +180,7 @@ type ComplexityRoot struct {
 		ID            func(childComplexity int) int
 		Memory        func(childComplexity int) int
 		Pool          func(childComplexity int) int
+		Sessions      func(childComplexity int, filter *SessionFilter, orderBy []*SessionOrderBy, limit *int, offset *int) int
 		Shareable     func(childComplexity int) int
 		UpdatedAt     func(childComplexity int) int
 	}
@@ -5550,6 +5551,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AgentDevice.Pool(childComplexity), true
+	case "AgentDevice.sessions":
+		if e.ComplexityRoot.AgentDevice.Sessions == nil {
+			break
+		}
+
+		args, err := ec.field_AgentDevice_sessions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.AgentDevice.Sessions(childComplexity, args["filter"].(*SessionFilter), args["orderBy"].([]*SessionOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "AgentDevice.shareable":
 		if e.ComplexityRoot.AgentDevice.Shareable == nil {
 			break
@@ -31539,6 +31551,10 @@ type AgentDevice implements Node {
   Time the device was last updated.
   """
   updatedAt: DateTime!
+  """
+  The sessions that used the device, ended sessions included, each once. Only the sessions the caller may read are listed and counted. ` + "`" + `filter` + "`" + ` selects sessions; with no ` + "`" + `limit` + "`" + ` the page has 10 sessions.
+  """
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionPage!
 }
 
 """
@@ -67323,6 +67339,8 @@ func (ec *executionContext) childFields_AgentDevice(ctx context.Context, field g
 		return ec.fieldContext_AgentDevice_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_AgentDevice_updatedAt(ctx, field)
+	case "sessions":
+		return ec.fieldContext_AgentDevice_sessions(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AgentDevice", field.Name)
 }

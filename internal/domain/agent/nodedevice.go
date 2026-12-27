@@ -61,6 +61,12 @@ type NodeDeviceSearchInput struct {
 	Skip   query.Skip
 }
 
+// ListDeviceSessionsOperation is the list of the sessions that used a device of a node: the READ
+// of the agent.
+func ListDeviceSessionsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_agent_device_sessions", errcode.Search)}
+}
+
 // SearchNodeDevicesOperation is the search of the devices of a node: the READ of the agent.
 func SearchNodeDevicesOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_agent_devices", errcode.Search)}

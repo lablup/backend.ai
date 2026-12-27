@@ -170,6 +170,13 @@ FROM kernels k
 JOIN agents a ON a.id = k.agent_id
 WHERE a.resource_group_id = ANY(@resource_group_ids::uuid[]) AND (k.is_current OR NOT @current_only::boolean);
 
+-- name: ListDeviceSessionIDs :many
+SELECT DISTINCT k.session_id
+FROM kernel_devices kd
+JOIN kernels k ON k.id = kd.kernel_id
+JOIN agent_devices d ON d.id = kd.agent_device_id
+WHERE kd.agent_device_id = @device_id AND d.agent_id = ANY(@agent_ids::uuid[]);
+
 -- name: ListDevicesByID :many
 SELECT id, agent_id, device_model_id, device_uuid, driver, pool, device_name, trim_scale(memory)::text AS memory,
     shareable, attributes, gone_at, created_at, updated_at
