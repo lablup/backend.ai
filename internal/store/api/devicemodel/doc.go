@@ -1,10 +1,19 @@
 // Package devicemodelstore is the store of the device model entity that the API server uses. A
 // method runs one operation as one transaction through internal/store/api/pipeline. The API
-// only reads the device models.
+// reads, updates, merges and purges the device models; the node report creates them.
 //
 //   - Get, BulkGet and GlobalSearch are one line each that calls internal/store/api/standard
 //     with deviceModelRows.
 //   - PublicSearch reads the whole table after the READ decision on the public scope.
+//   - Update, Purge and their partial bulk forms call standard with deviceModelRows. Purge is
+//     immediate: the names drivers report go with the row, so the next report of a node
+//     with one of them makes the device model again. A node device or a kernel that refers to
+//     it is a Conflict.
+//   - Merge is the one non-standard write. It locks both rows FOR UPDATE in the order of their
+//     ids, so a concurrent report cannot add a reference to the removed one, moves every
+//     column that refers to device_models (TestMergeMovesEveryReference fails for a new
+//     foreign key) and purges the source. A kernel with a device model, not ended and with no
+//     recorded device waits for its claim, which names the model, so the merge is a Conflict.
 //   - The names a driver reports (device_model_names) are not read.
 //
 // A new row of device_models (the node report of BAI-2820) has the graph node of its id, of the

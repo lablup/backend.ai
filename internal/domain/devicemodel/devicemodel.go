@@ -8,10 +8,11 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// MaxBulkItems is the largest number of ids of a bulk get.
+// MaxBulkItems is the largest number of device models of a bulk operation.
 const MaxBulkItems = 100
 
 // DeviceModel is a kind of device as the layers exchange it.
@@ -67,7 +68,76 @@ type SearchInput struct {
 // OffsetPage returns Page.
 func (in SearchInput) OffsetPage() query.Page { return in.Page }
 
-// ValidateBulkIDs checks the ids of a bulk get: at least one, at most MaxBulkItems, and each
+// UpdateInput is the change of a device model. A nil or omitted field stays as it is, and a
+// null Vendor or Generation clears it. The memory does not change.
+type UpdateInput struct {
+	DisplayName *string
+	Vendor      patch.Value[string]
+	Generation  patch.Value[string]
+}
+
+// Validate rejects an empty string.
+func (in UpdateInput) Validate() error {
+	vendor, hasVendor := in.Vendor.Get()
+	generation, hasGeneration := in.Generation.Get()
+	if (in.DisplayName != nil && *in.DisplayName == "") || (hasVendor && vendor == "") || (hasGeneration && generation == "") {
+		return invalid(errcode.Update, "a field of a device model is not empty")
+	}
+	return nil
+}
+
+// IsEmpty reports an input that changes no field.
+func (in UpdateInput) IsEmpty() bool {
+	return in.DisplayName == nil && in.Vendor.IsOmitted() && in.Generation.IsOmitted()
+}
+
+// UpdateItem is one device model of a partial bulk update.
+type UpdateItem struct {
+	ID    devicemodelentity.DeviceModelID
+	Input UpdateInput
+}
+
+// ItemID returns ID.
+func (i UpdateItem) ItemID() devicemodelentity.DeviceModelID { return i.ID }
+
+// ItemInput returns Input.
+func (i UpdateItem) ItemInput() UpdateInput { return i.Input }
+
+// MergeInput merges the device model SourceID into TargetID.
+type MergeInput struct {
+	TargetID devicemodelentity.DeviceModelID
+	SourceID devicemodelentity.DeviceModelID
+}
+
+// Validate rejects a device model merged into itself.
+func (in MergeInput) Validate() error {
+	if in.TargetID == in.SourceID {
+		return invalid(errcode.Update, "a device model is not merged into itself")
+	}
+	return nil
+}
+
+// CheckMergeable rejects device models of different memory.
+func CheckMergeable(target, source DeviceModel) error {
+	if target.Memory != source.Memory {
+		return invalid(errcode.Update, "device models of different memory are not merged")
+	}
+	return nil
+}
+
+// MergeBlocked is the error of a merge while a kernel waits for the allocation of its GPU.
+func MergeBlocked() error {
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).
+		WithMsg("a kernel waits for the allocation of a GPU of one of the device models")
+}
+
+// PurgeBlocked is the error of a purge of a device model that is referred to.
+func PurgeBlocked() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("a device of a node or a kernel refers to the device model")
+}
+
+// ValidateBulkIDs checks the ids of a bulk operation: at least one, at most MaxBulkItems, and each
 // device model once.
 func ValidateBulkIDs(op errcode.Operation, ids []devicemodelentity.DeviceModelID) error {
 	switch {

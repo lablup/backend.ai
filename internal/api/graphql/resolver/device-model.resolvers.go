@@ -12,7 +12,61 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/devicemodel"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
+
+// UpdateDeviceModel is the resolver for the updateDeviceModel field.
+func (r *mutationResolver) UpdateDeviceModel(ctx context.Context, id uuid.UUID, input gen.UpdateDeviceModelInput) (*gen.DeviceModel, error) {
+	v, err := r.DeviceModels.Update(ctx, deviceModelID(id), deviceModelUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return deviceModelNode(v), nil
+}
+
+// PurgeDeviceModel is the resolver for the purgeDeviceModel field.
+func (r *mutationResolver) PurgeDeviceModel(ctx context.Context, id uuid.UUID) (*gen.DeviceModel, error) {
+	v, err := r.DeviceModels.Purge(ctx, deviceModelID(id))
+	if err != nil {
+		return nil, err
+	}
+	return deviceModelNode(v), nil
+}
+
+// PartialBulkUpdateDeviceModel is the resolver for the partialBulkUpdateDeviceModel field.
+func (r *mutationResolver) PartialBulkUpdateDeviceModel(ctx context.Context, input gen.PartialBulkUpdateDeviceModelInput) (*gen.PartialBulkDeviceModelPayload, error) {
+	items := make([]devicemodel.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = devicemodel.UpdateItem{ID: deviceModelID(it.ID), Input: deviceModelUpdateInput(*it.Input)}
+	}
+	res, err := r.DeviceModels.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return deviceModelPayload(res), nil
+}
+
+// PartialBulkPurgeDeviceModel is the resolver for the partialBulkPurgeDeviceModel field.
+func (r *mutationResolver) PartialBulkPurgeDeviceModel(ctx context.Context, input gen.PartialBulkPurgeDeviceModelInput) (*gen.PartialBulkDeviceModelPayload, error) {
+	ids := make([]devicemodelentity.DeviceModelID, len(input.Ids))
+	for i, id := range input.Ids {
+		ids[i] = deviceModelID(id)
+	}
+	res, err := r.DeviceModels.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return deviceModelPayload(res), nil
+}
+
+// MergeDeviceModels is the resolver for the mergeDeviceModels field.
+func (r *mutationResolver) MergeDeviceModels(ctx context.Context, input gen.MergeDeviceModelsInput) (*gen.DeviceModel, error) {
+	v, err := r.DeviceModels.Merge(ctx, devicemodel.MergeInput{TargetID: deviceModelID(input.TargetID), SourceID: deviceModelID(input.SourceID)})
+	if err != nil {
+		return nil, err
+	}
+	return deviceModelNode(v), nil
+}
 
 // DeviceModel is the resolver for the deviceModel field.
 func (r *queryResolver) DeviceModel(ctx context.Context, id uuid.UUID) (*gen.DeviceModel, error) {

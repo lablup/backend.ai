@@ -10,18 +10,23 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/api/devicemodelapi"
 	devicemodelsrest "github.com/lablup/backend.ai/internal/api/rest/devicemodels"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // fake is an Ops that answers one device model and keeps the last search input.
 type fake struct {
+	devicemodelapi.Ops
 	item     devicemodel.DeviceModel
 	searched devicemodel.SearchInput
+	updated  devicemodel.UpdateInput
+	merged   devicemodel.MergeInput
 }
 
 func (f *fake) Get(context.Context, devicemodelentity.DeviceModelID) (devicemodel.DeviceModel, error) {
@@ -39,6 +44,16 @@ func (f *fake) GlobalSearch(_ context.Context, in devicemodel.SearchInput) (quer
 
 func (f *fake) PublicSearch(ctx context.Context, in devicemodel.SearchInput) (query.Result[devicemodel.DeviceModel], error) {
 	return f.GlobalSearch(ctx, in)
+}
+
+func (f *fake) Update(_ context.Context, _ devicemodelentity.DeviceModelID, in devicemodel.UpdateInput) (devicemodel.DeviceModel, error) {
+	f.updated = in
+	return f.item, nil
+}
+
+func (f *fake) Merge(_ context.Context, in devicemodel.MergeInput) (devicemodel.DeviceModel, error) {
+	f.merged = in
+	return f.item, nil
 }
 
 func do(f *fake, method, path, body string) (int, map[string]any) {
@@ -80,5 +95,24 @@ func TestReads(t *testing.T) {
 	status, body = do(f, http.MethodGet, "/"+id.UUID().String(), "")
 	if status != http.StatusOK || body["id"] != id.UUID().String() {
 		t.Errorf("status = %d, body = %v", status, body)
+	}
+}
+
+func TestWrites(t *testing.T) {
+	id := entity.NewID[devicemodelentity.Kind](uuid.Must(uuid.NewV7()))
+	source := entity.NewID[devicemodelentity.Kind](uuid.Must(uuid.NewV7()))
+	f := &fake{item: devicemodel.DeviceModel{ID: id, DisplayName: "H100", Memory: "1"}}
+
+	status, _ := do(f, http.MethodPatch, "/"+id.UUID().String(), `{"vendor":null,"generation":"Hopper"}`)
+	if status != http.StatusOK || f.updated.DisplayName != nil || !f.updated.Vendor.IsNull() || f.updated.Generation != patch.Set("Hopper") {
+		t.Errorf("status = %d, input = %+v", status, f.updated)
+	}
+	status, _ = do(f, http.MethodPatch, "/"+id.UUID().String(), `{"display_name":""}`)
+	if status != http.StatusBadRequest {
+		t.Errorf("empty name = %d, want 400", status)
+	}
+	status, _ = do(f, http.MethodPost, "/merge", `{"target_id":"`+id.UUID().String()+`","source_id":"`+source.UUID().String()+`"}`)
+	if status != http.StatusOK || f.merged != (devicemodel.MergeInput{TargetID: id, SourceID: source}) {
+		t.Errorf("status = %d, input = %+v", status, f.merged)
 	}
 }
