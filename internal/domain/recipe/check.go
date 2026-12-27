@@ -44,11 +44,15 @@ const (
 )
 
 // checker keeps the first failed check and rewrites the values in one form.
-type checker struct{ err error }
+type checker struct {
+	err error
+	// path is the item of a revision the checks are on, written before the message.
+	path string
+}
 
 func (c *checker) require(ok bool, msg string) {
 	if !ok && c.err == nil {
-		c.err = invalid(msg)
+		c.err = invalid(c.path + msg)
 	}
 }
 
@@ -179,11 +183,14 @@ func (c *checker) group(g *GroupValues) {
 	}
 	slices.SortFunc(g.Environ, func(a, b Environ) int { return strings.Compare(a.Key, b.Key) })
 	c.mounts(g.Mounts)
-	for _, p := range g.PreopenPorts {
+	c.text("bootstrapScript", g.BootstrapScript, maxSessionScript)
+}
+
+func (c *checker) preopenPorts(ports []int32) {
+	for _, p := range ports {
 		c.intIn("preopenPorts", &p, 1, maxPort)
 		c.require(!reservedPort(p), fmt.Sprintf("preopenPorts: port %d is reserved", p))
 	}
-	c.text("bootstrapScript", g.BootstrapScript, maxSessionScript)
 }
 
 func (c *checker) shmemBelowMemory(g *GroupValues) {
@@ -219,6 +226,7 @@ func (c *checker) kernelGroups(groups []KernelGroup) {
 			main++
 		}
 		c.group(&g.GroupValues)
+		c.preopenPorts(g.PreopenPorts)
 	}
 	c.require(main == 1, "exactly one kernel group has the role main")
 	c.require(total <= maxClusterSize, fmt.Sprintf("a session has at most %d kernels", maxClusterSize))
@@ -227,6 +235,10 @@ func (c *checker) kernelGroups(groups []KernelGroup) {
 func (s *SessionSettings) normalize(c *checker) {
 	c.oneOf("sessionType", s.SessionType, "INTERACTIVE", "BATCH")
 	c.group(&s.GroupValues)
+	// The create drops the ports of the top level when the kernel groups are given.
+	if len(s.KernelGroups) == 0 {
+		c.preopenPorts(s.PreopenPorts)
+	}
 	c.intIn("clusterSize", s.ClusterSize, 1, maxClusterSize)
 	c.kernelGroups(s.KernelGroups)
 	c.require(s.KernelGroups == nil || (s.ClusterSize == nil && len(s.Resources) == 0 && s.ImageID == nil),
