@@ -29,6 +29,10 @@ SELECT id FROM resource_groups WHERE name = @name;
 -- name: DefaultResourceGroupID :one
 SELECT id FROM resource_groups WHERE is_default LIMIT 1;
 
+-- name: LockResourceGroupCluster :one
+-- The execution environment of the group, which FOR SHARE keeps from changing until the commit.
+SELECT execution_environment_id FROM resource_groups WHERE id = @id FOR SHARE;
+
 -- name: InsertAgent :one
 INSERT INTO agents (name, resource_group_id, first_contact_at, region, addr, public_host, architecture, version, compute_plugins)
 VALUES (@name, @resource_group_id, @first_contact_at, @region, @addr, @public_host, @architecture, @version, @compute_plugins)

@@ -5,7 +5,9 @@
 //     group the report names, else the default one, with its runtime object and its permission
 //     graph node), a later one updates the observed columns, the capacities and the images when
 //     it is newer than the stored observation. It never changes the resource group or
-//     `schedulable`, and an older report changes nothing.
+//     `schedulable`, and an older report changes nothing. A first report into a group with an
+//     execution environment is a conflict; the group is read FOR SHARE, so its environment does
+//     not change until the registration commits.
 //   - ReportFromEnvironment is Report for a node an execution environment observed. It sets the
 //     environment of the agent, and writes only while the lease of the environment is held with the
 //     term of the write: the lease row is read FOR SHARE in the transaction, so a newer term

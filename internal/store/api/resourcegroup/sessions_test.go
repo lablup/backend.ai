@@ -1,12 +1,14 @@
 package resourcegroupstore_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -15,8 +17,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcegroupstore "github.com/lablup/backend.ai/internal/store/api/resourcegroup"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
@@ -135,6 +139,41 @@ func TestListSessionsAppliesTheFilterOrderAndPageToEachResourceGroup(t *testing.
 	if err != nil || len(got.Successes) != 1 || got.Successes[0].Page.Total != 0 || len(got.Successes[0].Page.Items) != 0 {
 		t.Errorf("a filter on another resource group = %+v, %v, want an empty page", got, err)
 	}
+}
+
+// Each resource group of one request lists the sessions of its own that Gate.Bulk allows the
+// user, with its own pages and total.
+func TestResourceGroupSessionsAreThoseTheBulkDecisionAllows(t *testing.T) {
+	e := newEnv(t)
+	groups := []resourcegroup.ResourceGroup{e.create(t, "listed-one"), e.create(t, "listed-two")}
+	other := e.create(t, "not-listed")
+	newSession := func(rg resourcegroup.ResourceGroup, project entity.ProjectID) entity.SessionID {
+		return e.sessionIn(t, sessionSeed{"s-" + uuid.Must(uuid.NewV7()).String(), 0, rg, project})
+	}
+	ids := []entity.ResourceGroupID{groups[0].ID, groups[1].ID}
+	sessionstoretest.ListContrast{
+		Op:      resourcegroup.ListSessionsOperation(),
+		Parents: []entity.RuntimeID{ids[0].Runtime(), ids[1].Runtime()},
+		NewSession: func(parent int, project entity.ProjectID) entity.SessionID {
+			return newSession(groups[parent], project)
+		},
+		NewOtherSession: func(project entity.ProjectID) { newSession(other, project) },
+		List: func(pool *pgxpool.Pool) sessionstoretest.PageList {
+			singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store := buildStore(t, pool, storeParts{singletons: singletons, audit: &recorder{}, wakeup: dropWake{}})
+			return func(ctx context.Context, page query.Page) ([]sessionstoretest.ListedPage, error) {
+				res, err := store.ListSessions(ctx, resourcegroupstore.SessionListInput{ResourceGroups: ids, Page: page})
+				var out []sessionstoretest.ListedPage
+				for _, l := range res.Successes {
+					out = append(out, sessionstoretest.ListedPage{IDs: l.Page.Items, Total: l.Page.Total})
+				}
+				return out, err
+			}
+		},
+	}.Run(sessionstoretest.NewFixture(t, e.pool))
 }
 
 func TestListSessionsOrdersAreServedByAnIndex(t *testing.T) {

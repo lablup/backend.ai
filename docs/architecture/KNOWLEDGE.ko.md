@@ -102,8 +102,21 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 
 `operations` 의 `permissions` 는 모든 요청에서 검사하는 `<엔티티 타입>:<비트 이름>` 이다. 비트 이름은 `read`, `update`, `create`, `soft_delete`, `hard_delete` 다.
 resolver 와 REST handler 가 호출하는 store 메서드의 `Requirement()` 를 코드에서 읽는다. 입력에 따라 달라지는 `References()` 는 넣지 않는다.
+store 를 embed 한 타입과 service 를 거치는 호출은 그 안에서 호출하는 store 메서드까지 따라가며, 그 검사가 서로 다르거나 `References()` 를 읽지 못하면 `unknown` 이다.
 행의 권한을 함께 판정하는 store 동작(`ReadNested`, `ReadNestedSessions`, `ReadReadable`)은 확정하지 않습니다.
 `candidate` 는 실제 요청으로 확인한 값이 아니다. 권한을 정할 수 없으면 `unknown` 과 이유를 낸다.
+store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 못한 `References()` 가 빠질 수 있다(예: `createSession` 은 이미지의 READ 도 검사한다).
+
+`requirements` 는 `permissions` 의 권한마다 그 비트를 어디에서 요구하는지 같은 순서로 낸다.
+
+| `on` | 뜻 |
+|---|---|
+| `global` | 전체(`GlobalRequirement`) |
+| `scope` | 요구에 지정된 scope(`ScopeRequirement`, `ScopeEachRequirement`, `MembershipRequirement`). 요청에서 지정한 것이거나 store 가 정하는 것(공용 scope, 개인 프로젝트) |
+| `target` | 대상 엔티티(`SingleRequirement`, `RelationRequirement`, `BulkRequirement`) |
+| 빈 값 | 한 권한의 요구 범위가 요구나 호출마다 다르다 |
+
+`scope_type` 은 `scope` 의 엔티티 타입이다. 코드에서 정할 수 없으면 비우고, `scope` 가 아닌 경우도 비운다.
 
 ### 작업
 

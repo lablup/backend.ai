@@ -305,6 +305,17 @@ func (f *Fixture) Member(user entity.UserID, project entity.ProjectID) {
 	}
 }
 
+// Share shares the entity with the user under a cap of the permission; 0 is a cap of no bit.
+func (f *Fixture) Share(id entity.RuntimeID, user entity.UserID, perm rbac.Permission) {
+	f.T.Helper()
+	err := pgx.BeginFunc(f.T.Context(), f.Pool, func(tx pgx.Tx) error {
+		return graph.New().ResetShare(f.T.Context(), tx, graph.Link{Scope: user.Runtime(), Entity: id}, perm)
+	})
+	if err != nil {
+		f.T.Fatal(err)
+	}
+}
+
 // Grant gives the user a role in the scope that holds the permission on every entity of the type.
 func (f *Fixture) Grant(user entity.UserID, scope entity.RuntimeID, on entity.Type, perm rbac.Permission) {
 	f.T.Helper()

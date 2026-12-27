@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
@@ -125,6 +126,27 @@ func TestPurgeRefusesAnAliveAgent(t *testing.T) {
 	var n int
 	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM runtime_objects WHERE target_id = $1`, a.ID.UUID()).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("runtime objects after the purge = %d, %v", n, err)
+	}
+}
+
+func TestMoveRecordsOneAuditRecordOfTheAgent(t *testing.T) {
+	e := newEnv(t)
+	other := e.resourceGroup(t, "other", false)
+	if _, err := e.reporter.Report(t.Context(), report("agent-1", epoch())); err != nil {
+		t.Fatal(err)
+	}
+	a := e.agentByName(t, "agent-1")
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := buildStoreWithAudit(t, e.pool, singletons, audit.New())
+	if _, err := store.Move(e.admin, agent.MoveInput{ID: a.ID, ResourceGroupID: other, Policy: agent.PolicyTerminate}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs WHERE entity_type = 'agent' AND entity_id = $1`, a.ID.UUID()).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("audit records of the agent = %d, %v, want 1", n, err)
 	}
 }
 

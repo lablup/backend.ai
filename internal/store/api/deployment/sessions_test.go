@@ -4,21 +4,27 @@ import (
 	"context"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
+	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // roleGrant is a role of a scope that holds the permission on every entity of the type.
@@ -157,6 +163,135 @@ func TestListSessionsLeavesOutTheSessionsTheUserMayNotRead(t *testing.T) {
 	noDeployment := e.userWithRole(t, stranger, roleGrant{ScopeType: projectType, ScopeID: other, On: entity.SessionKind{}.Type(), Perm: rbac.PermissionRead})
 	_, err = e.store.ListSessions(noDeployment, id, session.SearchInput{})
 	wantKind(t, err, errcode.Forbidden)
+}
+
+// The list holds the sessions of the deployment that Gate.Bulk allows the user, over every page.
+func TestDeploymentSessionsAreThoseTheBulkDecisionAllows(t *testing.T) {
+	e := newEnv(t)
+	listed := e.insert(t, fixture{name: "listed"})
+	other := e.insert(t, fixture{name: "other"})
+	e.provisionIn(t, listed.Runtime())
+	e.provisionIn(t, other.Runtime())
+	newSession := func(dep entity.DeploymentID, project entity.ProjectID) entity.SessionID {
+		return e.sessionOfUser(t, sessionSeed{dep: dep, project: project.UUID()}, project.Runtime())
+	}
+	sessionstoretest.ListContrast{
+		Op:      deployment.ListSessionsOperation(),
+		Parents: []entity.RuntimeID{listed.Runtime()},
+		NewSession: func(_ int, project entity.ProjectID) entity.SessionID {
+			return newSession(listed, project)
+		},
+		NewOtherSession: func(project entity.ProjectID) { newSession(other, project) },
+		List: func(pool *pgxpool.Pool) sessionstoretest.PageList {
+			store := newStoreOn(t, pool)
+			return func(ctx context.Context, page query.Page) ([]sessionstoretest.ListedPage, error) {
+				res, err := store.ListSessions(ctx, listed, session.SearchInput{Page: page})
+				return []sessionstoretest.ListedPage{listedPage(res)}, err
+			}
+		},
+	}.Run(sessionstoretest.NewFixture(t, e.pool))
+}
+
+func listedPage(res query.Result[session.Session]) sessionstoretest.ListedPage {
+	out := sessionstoretest.ListedPage{Total: res.Total}
+	for _, s := range res.Items {
+		out.IDs = append(out.IDs, s.ID)
+	}
+	return out
+}
+
+// sentSQL keeps the statements a pool sends. The test reads on one goroutine.
+type sentSQL struct{ sent []string }
+
+func (s *sentSQL) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	s.sent = append(s.sent, d.SQL)
+	return ctx
+}
+
+func (*sentSQL) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// A page of the sessions reads no id list of the replicas or the sessions of the deployment:
+// the replicas are a condition of the statement that reads the sessions. A deployment with no
+// replica has no session.
+func TestListSessionsReadsNoIDListOfTheDeployment(t *testing.T) {
+	e := newEnv(t)
+	project := entity.NewID[entity.ProjectKind](e.project).Runtime()
+	id, empty := e.insert(t, fixture{name: "listed"}), e.insert(t, fixture{name: "no-replica"})
+	e.provisionIn(t, id.Runtime(), project)
+	e.provisionIn(t, empty.Runtime(), project)
+	e.sessionOfUser(t, sessionSeed{dep: id, project: e.project}, project)
+	e.sessionOfUser(t, sessionSeed{dep: id, project: e.project}, project)
+	tracer := &sentSQL{}
+	cfg := e.pool.Config().Copy()
+	cfg.ConnConfig.Tracer = tracer
+	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(traced.Close)
+	store := newStoreOn(t, traced)
+
+	res, err := store.ListSessions(e.admin, empty, session.SearchInput{})
+	if err != nil || res.Total != 0 || len(res.Items) != 0 {
+		t.Fatalf("a deployment with no replica = %+v, %v", res, err)
+	}
+	tracer.sent = nil
+	limit := 1
+	res, err = store.ListSessions(e.admin, id, session.SearchInput{Page: query.Page{Limit: &limit}})
+	if err != nil || res.Total != 2 || len(res.Items) != 1 {
+		t.Fatalf("one page = %+v, %v", res, err)
+	}
+	conditioned := 0
+	for _, sql := range tracer.sent {
+		if !strings.Contains(sql, "replicas") {
+			continue
+		}
+		if !strings.Contains(sql, `"sessions"`) {
+			t.Errorf("the replicas are read apart from the sessions: %s", sql)
+		}
+		conditioned++
+	}
+	if conditioned == 0 {
+		t.Error("no statement bounds the sessions by the replicas")
+	}
+}
+
+// The page of the sessions of a deployment is found through the indexes of replicas and of
+// sessions.replica_id, not by a read of every session.
+func TestDeploymentSessionsIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, _ := deploymentstore.SessionSpecOf(e.store)
+	stmt, err := spec.Statement(search.Query{
+		Where: search.And(
+			deploymentstore.DeploymentSessionsCond(entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))),
+			search.ReadableSession(schema.SessionsID, entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))),
+		),
+		Columns: []schema.AnyCol{spec.IDColumn()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), "SET LOCAL enable_seqscan = off"); err != nil {
+		t.Fatal(err)
+	}
+	var plan string
+	if err := tx.QueryRow(t.Context(), "EXPLAIN (FORMAT JSON) "+stmt.SQL, stmt.Args...).Scan(&plan); err != nil {
+		t.Fatalf("explain: %v\n%s", err, stmt.SQL)
+	}
+	t.Log(plan)
+	for _, index := range []string{"ix_replicas_deployment_id", "uq_sessions_replica_id"} {
+		if !strings.Contains(plan, index) {
+			t.Errorf("%s is not used:\n%s\n%s", index, stmt.SQL, plan)
+		}
+	}
+	if strings.Contains(plan, `"Seq Scan"`) {
+		t.Errorf("the conditions scan a table:\n%s\n%s", stmt.SQL, plan)
+	}
 }
 
 func TestListSessionsOrdersAreServedByAnIndex(t *testing.T) {

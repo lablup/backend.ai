@@ -1,26 +1,171 @@
 package main
 
 import (
+	"go/types"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
+
+	"golang.org/x/tools/go/packages"
 )
+
+// wrapperFixture is a wrapper whose methods call store methods with one check each.
+const wrapperFixture = `package modeldefinitionservice
+
+import (
+	"context"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	modelcardstore "github.com/lablup/backend.ai/internal/store/api/modelcard"
+)
+
+type cardFixtureOps interface {
+	Read(ctx context.Context, id entity.ModelCardID)
+	Remove(ctx context.Context, id entity.ModelCardID)
+	ReadAndRemove(ctx context.Context, id entity.ModelCardID)
+}
+
+type cardFixture struct{ *modelcardstore.Store }
+
+func (c cardFixture) Read(ctx context.Context, id entity.ModelCardID) {
+	_, _ = c.Store.Get(ctx, id)
+}
+
+func (c cardFixture) Remove(ctx context.Context, id entity.ModelCardID) {
+	_, _ = c.Store.Purge(ctx, id)
+}
+
+func (c cardFixture) ReadAndRemove(ctx context.Context, id entity.ModelCardID) {
+	_, _ = c.Store.Get(ctx, id)
+	_, _ = c.Store.Purge(ctx, id)
+}
+`
+
+func TestStoreChecksOfAWrapper(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const dir = "internal/service/modeldefinition"
+	cfg := &packages.Config{
+		Dir:     root,
+		Env:     os.Environ(),
+		Overlay: map[string][]byte{filepath.Join(root, dir, "card_fixture.go"): []byte(wrapperFixture)},
+	}
+	l, err := newLinker(cfg, []string{"./internal/domain/...", "./internal/store/api/...", "./" + dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ops types.Type
+	for _, pkg := range l.funcs {
+		if o := pkg.pkg.Types.Scope().Lookup("cardFixtureOps"); o != nil {
+			ops = o.Type()
+		}
+	}
+	if ops == nil {
+		t.Fatal("the fixture is not loaded")
+	}
+	for name, want := range map[string]check{
+		"Read":          {reqs: on(onTarget, "model_card:read")},
+		"Remove":        {reqs: on(onTarget, "model_card:hard_delete")},
+		"ReadAndRemove": unknownCheck(reasonSeveral),
+	} {
+		obj, _, _ := types.LookupFieldOrMethod(ops, true, namedOf(ops).Obj().Pkg(), name)
+		fn, ok := obj.(*types.Func)
+		if !ok {
+			t.Fatalf("no method %s", name)
+		}
+		if got, _ := l.storeCheck(ops, fn); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+// on is the requirements of the permissions on one thing, without a scope type.
+func on(what string, perms ...string) []requirement {
+	out := make([]requirement, len(perms))
+	for i, p := range perms {
+		out[i] = requirement{Permission: p, On: what}
+	}
+	return out
+}
+
+func TestRequiredOnFollowsTheRequirement(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const file = "internal/store/api/user/ops.go"
+	source, err := os.ReadFile(filepath.Join(root, file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const scoped = "return rbac.ScopeRequirement{Op: user.CreateOperation(), Scopes: []entity.RuntimeID{w.in.DomainID.Runtime()}}"
+	const global = "return rbac.GlobalRequirement{Op: rbac.GlobalOp{Operation: user.CreateOperation().Operation}}"
+	if !strings.Contains(string(source), scoped) {
+		t.Fatalf("%s has no %s", file, scoped)
+	}
+	for name, c := range map[string]struct {
+		source string
+		want   requirement
+	}{
+		"scope":  {string(source), requirement{Permission: "user:create", On: onScope, ScopeType: "domain"}},
+		"global": {strings.Replace(string(source), scoped, global, 1), requirement{Permission: "user:create", On: onGlobal}},
+	} {
+		cfg := &packages.Config{
+			Dir:     root,
+			Env:     os.Environ(),
+			Overlay: map[string][]byte{filepath.Join(root, file): []byte(c.source)},
+		}
+		l, err := newLinker(cfg, []string{"./internal/domain/...", "./internal/store/api/user"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(l.stores, func(s types.Type) bool {
+			return namedOf(s).Obj().Pkg().Path() == storeDir+"user" && namedOf(s).Obj().Name() == "Store"
+		})
+		if i < 0 {
+			t.Fatal("the user store is not loaded")
+		}
+		recv := types.NewPointer(l.stores[i])
+		obj, _, _ := types.LookupFieldOrMethod(recv, true, namedOf(recv).Obj().Pkg(), "Create")
+		fn, ok := obj.(*types.Func)
+		if !ok {
+			t.Fatal("no method Create")
+		}
+		got, _ := l.storeCheck(recv, fn)
+		if !slices.Contains(got.reqs, c.want) {
+			t.Errorf("%s: %+v, want %+v among them", name, got, c.want)
+		}
+	}
+}
 
 // checkPermissions compares operations of the repository with the checks of their store
 // methods.
 func checkPermissions(t *testing.T, s structure) {
 	t.Helper()
-	got := make(map[[2]string]check, len(s.Operations))
+	got := make(map[[2]string]operation, len(s.Operations))
 	for _, o := range s.Operations {
 		if (o.Status == statusCandidate) != (o.Reason == "") {
 			t.Errorf("%s %s: status %s with reason %q", o.API, o.Name, o.Status, o.Reason)
 		}
-		got[[2]string{o.API, o.Name}] = check{perms: o.Permissions, reason: o.Reason}
+		got[[2]string{o.API, o.Name}] = o
+		if !slices.Equal(permissionNames(o.Requirements), o.Permissions) {
+			t.Errorf("%s %s: requirements %+v for the permissions %v", o.API, o.Name, o.Requirements, o.Permissions)
+		}
 	}
-	is := func(perms ...string) check { return check{perms: perms} }
-	unknown := func(reason string) check { return check{perms: []string{}, reason: reason} }
+	type result struct {
+		perms  []string
+		reason string
+	}
+	is := func(perms ...string) result { return result{perms: perms} }
+	unknown := func(reason string) result { return result{perms: []string{}, reason: reason} }
 	for _, c := range []struct {
 		api, name string
-		want      check
+		want      result
 	}{
 		{apiGraphQL, "updateSessionTemplate", is("session_template:update")},
 		{apiREST, "updateSessionTemplate", is("session_template:update")},
@@ -34,16 +179,43 @@ func checkPermissions(t *testing.T, s structure) {
 		{apiGraphQL, "adminDomainFairShares", unknown(reasonStatic)},
 		{apiGraphQL, "kernel", unknown(reasonRows)},
 		{apiGraphQL, "publicMetricPresets", unknown(reasonNoCheck)},
+		// The store is wrapped by a type that embeds it.
+		{apiGraphQL, "updateModelCard", is("model_card:update")},
+		{apiREST, "createModelCard", is("model_card:create", "vfolder:read")},
+		// The write goes through a service, and its References() cannot be read.
+		{apiGraphQL, "createModelDeployment", unknown(reasonStatic)},
+		{apiREST, "addModelRevision", unknown(reasonStatic)},
 	} {
-		if have := got[[2]string{c.api, c.name}]; !reflect.DeepEqual(have, c.want) {
+		o := got[[2]string{c.api, c.name}]
+		if have := (result{perms: o.Permissions, reason: o.Reason}); !reflect.DeepEqual(have, c.want) {
 			t.Errorf("%s %s = %+v, want %+v", c.api, c.name, have, c.want)
+		}
+	}
+	scoped := func(perm, scopeType string) requirement {
+		return requirement{Permission: perm, On: onScope, ScopeType: scopeType}
+	}
+	for _, c := range []struct {
+		api, name string
+		want      []requirement
+	}{
+		{apiGraphQL, "adminUsers", on(onGlobal, "user:read")},
+		{apiGraphQL, "scopedUsers", on(onScope, "user:read")},
+		{apiGraphQL, "createUser", []requirement{scoped("user:create", "domain")}},
+		{apiREST, "createModelCard", []requirement{scoped("model_card:create", "project"), on(onTarget, "vfolder:read")[0]}},
+		{apiGraphQL, "linkDomainResourceGroup", on(onTarget, "domain:create", "resource_group:create")},
+	} {
+		if have := got[[2]string{c.api, c.name}].Requirements; !reflect.DeepEqual(have, c.want) {
+			t.Errorf("%s %s requires %+v, want %+v", c.api, c.name, have, c.want)
 		}
 	}
 }
 
 func TestCombine(t *testing.T) {
-	read := check{perms: []string{"session:read"}}
-	both := check{perms: []string{"domain:read", "session:read"}}
+	read := check{reqs: on(onGlobal, "session:read")}
+	both := check{reqs: on(onGlobal, "domain:read", "session:read")}
+	inScope := func(scopeType string) check {
+		return check{reqs: []requirement{{Permission: "session:read", On: onScope, ScopeType: scopeType}}}
+	}
 	for name, c := range map[string]struct {
 		in   []check
 		want check
@@ -54,6 +226,9 @@ func TestCombine(t *testing.T) {
 		"an unknown check": {[]check{read, unknownCheck(reasonSelf)}, unknownCheck(reasonSelf)},
 		"the first reason": {[]check{unknownCheck(reasonStatic), unknownCheck(reasonSuperadmin)}, unknownCheck(reasonSuperadmin)},
 		"all of one check": {[]check{both}, both},
+		"different on":     {[]check{read, inScope("project")}, check{reqs: on("", "session:read")}},
+		"three different":  {[]check{read, inScope(""), read}, check{reqs: on("", "session:read")}},
+		"different scopes": {[]check{inScope("user"), inScope("project")}, inScope("")},
 	} {
 		if got := combine(c.in); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)
