@@ -48,6 +48,8 @@ models:
     model: github.com/99designs/gqlgen/graphql.Any
   AgentDevice:
     fields:
+      sessions:
+        resolver: true
       deviceModel:
         resolver: true
   Agent:

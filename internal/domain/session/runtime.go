@@ -131,9 +131,12 @@ type KernelRequest struct {
 	ResourceGroupID entity.ResourceGroupID
 	// NodeLabelKey is the node label key of the cluster of the agent, empty for a cluster without
 	// one. NodeLabelValues are the values of it the resource group selects there, in their order.
-	// A runtime does not place a kernel with a key and no value.
+	// A runtime does not place a kernel with a key and no value. ExcludedNodes are the nodes of
+	// those values whose agent is of another resource group; a runtime does not place the kernel
+	// on them.
 	NodeLabelKey    string
 	NodeLabelValues []string
+	ExcludedNodes   []string
 	DeploymentID    *entity.DeploymentID
 	UseSudo         bool
 	BootstrapScript *string

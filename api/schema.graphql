@@ -3021,6 +3021,10 @@ type AgentDevice implements Node {
   Time the device was last updated.
   """
   updatedAt: DateTime!
+  """
+  The sessions that used the device, ended sessions included, each once. Only the sessions the caller may read are listed and counted. `filter` selects sessions; with no `limit` the page has 10 sessions.
+  """
+  sessions(filter: SessionFilter = null, orderBy: [SessionOrderBy!] = null, limit: Int = null, offset: Int = null): SessionPage!
 }
 
 """

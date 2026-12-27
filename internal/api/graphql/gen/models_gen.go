@@ -1928,6 +1928,8 @@ type AgentDevice struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the device was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// The sessions that used the device, ended sessions included, each once. Only the sessions the caller may read are listed and counted. `filter` selects sessions; with no `limit` the page has 10 sessions.
+	Sessions *SessionPage `json:"sessions"`
 }
 
 func (AgentDevice) IsNode() {}

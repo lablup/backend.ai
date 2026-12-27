@@ -10,12 +10,15 @@
 //
 // A kernel Pod is placed by the node label key and values of its request (KernelRequest
 // .NodeLabelKey, .NodeLabelValues): a required node affinity `key In values` in their order and one
-// toleration for each value. A request without a key selects the NodePoolLabel=NodePoolValue of the
+// toleration for each value. The same term excludes the nodes of KernelRequest.ExcludedNodes, one
+// `metadata.name NotIn` field condition each: the nodes whose label changed to a value of the group
+// while their agent is of another one. A request without a key selects the NodePoolLabel=NodePoolValue of the
 // cluster. A request with a key and no value (the resource group left the cluster) makes no Pod:
 // CreateKernel fails with an error to retry, and succeeds on a Pod that already exists.
 //
-// With a key, the key, the values and the node pool are not in the hash of the object, so that a
-// change of the label of the cluster is no spec conflict and an object that exists is left as it is.
+// With a key, the key, the values, the excluded nodes and the node pool are not in the hash of the
+// object, so that a change of the label of the cluster or of a node is no spec conflict and an
+// object that exists is left as it is.
 // An object of an earlier version, whose hash has the node pool, is compared with the pool of its
 // node selector, or with the key of its node condition and the current pool value: for the latter,
 // a change of the pool value is a spec conflict.
