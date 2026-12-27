@@ -10,26 +10,29 @@ import (
 )
 
 type ExecutionEnvironment struct {
-	ID                   entity.ExecutionEnvironmentID
-	Name                 string
-	Kind                 string
-	ApiAddress           pgtype.Text
-	CaBundle             pgtype.Text
-	CredentialID         *entity.CredentialID
-	Namespace            pgtype.Text
-	DataGid              pgtype.Int4
-	CreatedAt            pgtype.Timestamptz
-	UpdatedAt            pgtype.Timestamptz
-	GpuDriver            pgtype.Text
-	GpuDeviceClass       pgtype.Text
-	GpuMemoryCapacity    pgtype.Text
-	GpuDeviceAttributes  []byte
-	EntrypointImage      pgtype.Text
-	KernelServiceAccount pgtype.Text
-	VolumePvcPrefix      pgtype.Text
-	ClusterDomain        pgtype.Text
-	DisablePodGroups     bool
-	NetworkIsolation     bool
-	GatewayNamespace     pgtype.Text
-	NodeLabelKey         pgtype.Text
+	ID                     entity.ExecutionEnvironmentID
+	Name                   string
+	Kind                   string
+	ApiAddress             pgtype.Text
+	CaBundle               pgtype.Text
+	CredentialID           *entity.CredentialID
+	Namespace              pgtype.Text
+	DataGid                pgtype.Int4
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+	GpuDriver              pgtype.Text
+	GpuDeviceClass         pgtype.Text
+	GpuMemoryCapacity      pgtype.Text
+	GpuDeviceAttributes    []byte
+	EntrypointImage        pgtype.Text
+	KernelServiceAccount   pgtype.Text
+	VolumePvcPrefix        pgtype.Text
+	ClusterDomain          pgtype.Text
+	DisablePodGroups       bool
+	NetworkIsolation       bool
+	GatewayNamespace       pgtype.Text
+	NodeLabelKey           pgtype.Text
+	GpuModelAttribute      pgtype.Text
+	GpuGenerationAttribute pgtype.Text
+	GpuUuidAttribute       pgtype.Text
 }

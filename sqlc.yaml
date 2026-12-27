@@ -25,6 +25,8 @@ overrides:
       - {column: agent_data_sources.data_source_id, go_type: &data_source_id {import: github.com/lablup/backend.ai/internal/domain/entity/datasource, type: DataSourceID}}
       - {column: agent_deployment_relations.agent_id, go_type: &agent_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
       - {column: agent_deployment_relations.deployment_id, go_type: &deployment_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentID}}
+      - {column: agent_devices.agent_id, go_type: *agent_id}
+      - {column: agent_devices.device_model_id, go_type: &device_model_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity/devicemodel, type: DeviceModelID, package: devicemodel, pointer: true}}
       - {column: agent_image_purge_images.image_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID, pointer: true}}
       - {column: agent_image_purges.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
       - {column: agent_image_relations.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
@@ -116,6 +118,8 @@ overrides:
       - {column: deployment_groups.owner_id, go_type: *user_id}
       - {column: deployment_groups.project_id, go_type: *project_id}
       - {column: deployments.resource_group_id, go_type: *resource_group_id}
+      - {column: device_model_names.device_model_id, go_type: &device_model_id {import: github.com/lablup/backend.ai/internal/domain/entity/devicemodel, type: DeviceModelID, package: devicemodel}}
+      - {column: device_models.id, go_type: *device_model_id}
       - {column: domain_container_registry_relations.domain_id, go_type: *domain_id}
       - {column: domain_container_registry_relations.namespace_id, go_type: *container_registry_namespace_id}
       - {column: domain_fair_share_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
@@ -165,6 +169,7 @@ overrides:
       - {column: kernel_usage_records.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
       - {column: kernel_usage_records.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
       - {column: kernels.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID, pointer: true}}
+      - {column: kernels.device_model_id, go_type: *device_model_id_ptr}
       - {column: kernels.session_id, go_type: *session_id}
       - {column: keypairs.user, go_type: *user_id}
       - {column: login_client_types.id, go_type: &login_client_type_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: LoginClientTypeID}}
