@@ -109,6 +109,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 작업이 시작한 레시피는 `requestLoaders.workloadRecipes` 가 레시피 리비전을 키로, 레시피의 READ 로 읽는다. 읽을 수 없으면 null 이다 | `internal/api/graphql/resolver/recipe_workload.go` |
 | `Kernel.agent` 는 `requestLoaders.kernelAgents` 로 읽는다: 한 요청의 kernel 을 한 번의 `BulkGetKernels` 로 묶고, 읽을 수 없는 kernel 의 agent 는 null 이다 | `internal/api/graphql/resolver/kernelsearch.go` |
 | `Kernel.devices` 는 kernel id 를 key 로 하는 `requestLoaders.kernelDevices` 로 읽는다. `KernelDevicesOf` 한 번이 row 를 읽고 그 agent 의 READ 를 한 번에 판정한다. null 은 알 수 없음, `[]` 는 없음이다 | `internal/api/graphql/resolver/kerneldevice.go` |
+| 프로젝트, 사용자, 장치 종류, 자원 그룹의 id 로더는 `BulkGet` 을 호출하고, 각 `standard.BulkRows` 가 모든 id 의 row 를 문장 하나로 읽는다. ReadMany 가 반환하지 않은 row 는 따로 읽어 그 에러를 답한다 | `internal/store/api/project/rows.go`, `internal/store/api/user/rows.go`, `internal/store/api/devicemodel/rows.go`, `internal/store/api/resourcegroup/rows.go` |
 | `totalCount` 를 고른 경우만 세고, 행 필드를 고른 경우만 행을 읽는다. `pageInfo` 만 고르면 정렬 column 만 limit+1 행 읽는다 | `proposals/BEP-1086/operations.ko.md` |
 
 ## domain 이관에서 정한 범위와 field 대응

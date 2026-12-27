@@ -395,6 +395,88 @@ func (q *Queries) ListUserResourceGroupAssignmentsOf(ctx context.Context, db DBT
 	return items, nil
 }
 
+const listUsersByID = `-- name: ListUsersByID :many
+SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+FROM users
+WHERE id = ANY($1::uuid[])
+`
+
+type ListUsersByIDRow struct {
+	ID                 entity.UserID
+	Username           string
+	Email              string
+	Password           pgtype.Text
+	NeedPasswordChange bool
+	PasswordChangedAt  pgtype.Timestamptz
+	FullName           pgtype.Text
+	Description        pgtype.Text
+	IntegrationName    pgtype.Text
+	Role               string
+	DomainID           entity.DomainID
+	ResourcePolicyID   entity.ResourcePolicyID
+	StoragePolicyID    entity.StoragePolicyID
+	StorageProfileID   *entity.StorageProfileID
+	SessionProfileID   *entity.SessionProfileID
+	IsActive           bool
+	EmailVerified      bool
+	AllowedClientIps   []netip.Prefix
+	TotpActivated      bool
+	TotpActivatedAt    pgtype.Timestamptz
+	ContainerUid       pgtype.Int4
+	ContainerMainGid   pgtype.Int4
+	DesiredState       pgtype.Text
+	State              string
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
+func (q *Queries) ListUsersByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListUsersByIDRow, error) {
+	rows, err := db.Query(ctx, listUsersByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUsersByIDRow{}
+	for rows.Next() {
+		var i ListUsersByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Email,
+			&i.Password,
+			&i.NeedPasswordChange,
+			&i.PasswordChangedAt,
+			&i.FullName,
+			&i.Description,
+			&i.IntegrationName,
+			&i.Role,
+			&i.DomainID,
+			&i.ResourcePolicyID,
+			&i.StoragePolicyID,
+			&i.StorageProfileID,
+			&i.SessionProfileID,
+			&i.IsActive,
+			&i.EmailVerified,
+			&i.AllowedClientIps,
+			&i.TotpActivated,
+			&i.TotpActivatedAt,
+			&i.ContainerUid,
+			&i.ContainerMainGid,
+			&i.DesiredState,
+			&i.State,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsersOfProjects = `-- name: ListUsersOfProjects :many
 SELECT DISTINCT uv.entity_id AS user_id
 FROM virtual_entities pv

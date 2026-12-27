@@ -22,6 +22,9 @@
 //     no setting. Both refuse a deleted recipe as a conflict.
 //   - SearchRevisions reads the revisions of one recipe with its READ; a page takes the same
 //     number of statements whatever its size. The default order is the highest number first.
+//   - VerifyDevice and UnverifyDevice need the UPDATE of the recipe and hold its row. They
+//     change the support of a device of a configuration of the current revision and return it; a
+//     generic configuration has one for a device once it was marked or unmarked.
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     recipeRows. They read any number of recipes with the same number of statements.
 //

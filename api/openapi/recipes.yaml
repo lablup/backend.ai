@@ -247,6 +247,22 @@ components:
       - generic
       - cpu
       type: string
+    RecipeDeviceInput:
+      description: A device of a run configuration of a recipe.
+      properties:
+        configuration_id:
+          description: '`id` of a configuration of the current revision.'
+          type: string
+          format: uuid
+          x-oapi-codegen-extra-tags:
+            validate: required
+        device_model_id:
+          description: UUID of the device model. Left out for a `cpu` configuration.
+          type: string
+          format: uuid
+      type: object
+      required:
+      - configuration_id
     RecipeDeviceSupport:
       description: The status of a device in a recipe revision.
       properties:
@@ -828,6 +844,106 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: No such revision (a superadmin or a monitor).
       summary: Get the device statuses of a recipe revision. The caller needs the read permission of the recipe.
+      tags:
+      - recipes
+  /v2/recipes/{recipe_id}/verify-device:
+    post:
+      operationId: verifyRecipeDevice
+      parameters:
+      - in: path
+        name: recipe_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeDeviceInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeDeviceSupport'
+          description: The support of the device.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The configuration does not run on the device.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The recipe is deleted or the configuration is of an earlier revision.
+      summary: 'Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported.'
+      tags:
+      - recipes
+  /v2/recipes/{recipe_id}/unverify-device:
+    post:
+      operationId: unverifyRecipeDevice
+      parameters:
+      - in: path
+        name: recipe_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeDeviceInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeDeviceSupport'
+          description: The support of the device.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The configuration does not run on the device.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The recipe is deleted or the configuration is of an earlier revision.
+      summary: Remove the verified mark of a device of a run configuration of the current revision. Returns the support of the device. A device that is not verified stays as it is. The permission and the refusals are those of verify-device.
       tags:
       - recipes
   /v2/recipes/{recipe_id}/revisions:

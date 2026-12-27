@@ -3,6 +3,7 @@ package userstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -11,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/user/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
@@ -48,6 +50,23 @@ func (r userRows) Read(ctx context.Context, tx pgx.Tx, id entity.UserID, op errc
 		return user.User{}, db.TranslateError(err, user.Type(), op)
 	}
 	return toUser(got), nil
+}
+
+// ReadMany reads the users of ids in one statement.
+func (r userRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []entity.UserID, op errcode.Operation) (map[entity.UserID]user.User, error) {
+	raw := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		raw[i] = id.UUID()
+	}
+	rows, err := r.s.q.ListUsersByID(ctx, tx, raw)
+	if err != nil {
+		return nil, db.TranslateError(err, user.Type(), op)
+	}
+	out := make(map[entity.UserID]user.User, len(rows))
+	for _, got := range rows {
+		out[got.ID] = toUser(sqlgen.GetUserRow(got))
+	}
+	return out, nil
 }
 
 func (userRows) Updatable(cur user.User) error {

@@ -3,12 +3,14 @@ package projectstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/project/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -48,6 +50,23 @@ func (r projectRows) Read(ctx context.Context, tx pgx.Tx, id entity.ProjectID, o
 		return project.Project{}, db.TranslateError(err, project.Type(), op)
 	}
 	return toProject(got), nil
+}
+
+// ReadMany reads the projects of ids in one statement.
+func (r projectRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []entity.ProjectID, op errcode.Operation) (map[entity.ProjectID]project.Project, error) {
+	raw := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		raw[i] = id.UUID()
+	}
+	rows, err := r.s.q.ListProjectsByID(ctx, tx, raw)
+	if err != nil {
+		return nil, db.TranslateError(err, project.Type(), op)
+	}
+	out := make(map[entity.ProjectID]project.Project, len(rows))
+	for _, got := range rows {
+		out[got.ID] = toProject(sqlgen.GetProjectRow(got))
+	}
+	return out, nil
 }
 
 func (projectRows) Updatable(cur project.Project) error {

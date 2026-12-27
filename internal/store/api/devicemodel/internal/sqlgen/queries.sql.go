@@ -27,14 +27,21 @@ func (q *Queries) DeleteDeviceModel(ctx context.Context, db DBTX, id devicemodel
 
 const deleteOverlappingRecipeDeviceSupports = `-- name: DeleteOverlappingRecipeDeviceSupports :exec
 DELETE FROM recipe_device_supports d
-WHERE (d.device_model_id = $1 AND EXISTS (
-        SELECT 1 FROM recipe_device_supports t
-        WHERE t.device_model_id = $2 AND t.revision_id = d.revision_id
-            AND (d.configuration_id IS NULL OR t.configuration_id = d.configuration_id)))
-    OR (d.device_model_id = $2 AND d.configuration_id IS NULL AND EXISTS (
-        SELECT 1 FROM recipe_device_supports s
-        WHERE s.device_model_id = $1 AND s.revision_id = d.revision_id
-            AND s.configuration_id IS NOT NULL))
+WHERE d.device_model_id IN ($1, $2) AND (
+    (d.configuration_id IS NULL AND (
+        EXISTS (SELECT 1 FROM recipe_device_supports a
+            JOIN recipe_configurations c ON c.id = a.configuration_id AND c.device_condition = 'named'
+            WHERE a.revision_id = d.revision_id AND a.device_model_id IN ($1, $2))
+        OR (d.device_model_id = $1 AND EXISTS (SELECT 1 FROM recipe_device_supports u
+            WHERE u.revision_id = d.revision_id AND u.device_model_id = $2 AND u.configuration_id IS NULL))))
+    OR EXISTS (SELECT 1 FROM recipe_configurations g
+        WHERE g.id = d.configuration_id AND g.device_condition = 'generic' AND EXISTS (
+            SELECT 1 FROM recipe_device_supports o
+            LEFT JOIN recipe_configurations c ON c.id = o.configuration_id
+            WHERE o.revision_id = d.revision_id AND o.device_model_id IN ($1, $2)
+                AND (o.configuration_id IS NULL OR c.device_condition = 'named')))
+    OR (d.device_model_id = $1 AND EXISTS (SELECT 1 FROM recipe_device_supports t
+        WHERE t.device_model_id = $2 AND t.configuration_id = d.configuration_id)))
 `
 
 type DeleteOverlappingRecipeDeviceSupportsParams struct {
@@ -42,8 +49,10 @@ type DeleteOverlappingRecipeDeviceSupportsParams struct {
 	TargetID *devicemodel.DeviceModelID
 }
 
-// Run before MoveRecipeDeviceSupports. Where the two device models meet, the support of the
-// target stays, and an assignment to a configuration wins over "unsupported" of the revision.
+// Run before MoveRecipeDeviceSupports, on the supports of the two device models, which meet in
+// one revision. A configuration with a named condition assigns a device; the support of a
+// generic configuration only holds a mark. An assignment wins over "unsupported" and over a
+// mark, "unsupported" wins over a mark, and between two alike the support of the target stays.
 func (q *Queries) DeleteOverlappingRecipeDeviceSupports(ctx context.Context, db DBTX, arg DeleteOverlappingRecipeDeviceSupportsParams) error {
 	_, err := db.Exec(ctx, deleteOverlappingRecipeDeviceSupports, arg.SourceID, arg.TargetID)
 	return err
@@ -110,6 +119,40 @@ func (q *Queries) KernelWaitsForDevice(ctx context.Context, db DBTX, arg KernelW
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listDeviceModelsByID = `-- name: ListDeviceModelsByID :many
+SELECT id, vendor, display_name, generation, memory, created_at, updated_at
+FROM device_models
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListDeviceModelsByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]DeviceModel, error) {
+	rows, err := db.Query(ctx, listDeviceModelsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeviceModel{}
+	for rows.Next() {
+		var i DeviceModel
+		if err := rows.Scan(
+			&i.ID,
+			&i.Vendor,
+			&i.DisplayName,
+			&i.Generation,
+			&i.Memory,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockDeviceModel = `-- name: LockDeviceModel :one

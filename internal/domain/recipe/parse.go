@@ -195,10 +195,18 @@ func compared(s Settings) ([]byte, error) {
 		return nil, err
 	}
 	v := jsontext.Value(raw)
-	if err := v.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
+	return comparedValue(v)
+}
+
+// comparedValue is a JSON value with the keys of every object in one order and every number in
+// one form. It does not change v.
+func comparedValue(v jsontext.Value) ([]byte, error) {
+	out := v.Clone()
+	// An integer keeps every digit: the canonical form of a number is a float64.
+	if err := out.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
 		return nil, fmt.Errorf("write recipe settings: %w", err)
 	}
-	return exactNumbers(v)
+	return exactNumbers(out)
 }
 
 // exactNumbers writes each number of v as its digits and exponent, so that a number is one

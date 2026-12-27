@@ -422,6 +422,15 @@ type RecipeDeviceConditionInput struct {
 // RecipeDeviceConditionType What a run configuration runs on: the named device models, any device with enough memory, or the CPU.
 type RecipeDeviceConditionType string
 
+// RecipeDeviceInput A device of a run configuration of a recipe.
+type RecipeDeviceInput struct {
+	// ConfigurationId `id` of a configuration of the current revision.
+	ConfigurationId openapi_types.UUID `json:"configuration_id" validate:"required"`
+
+	// DeviceModelId UUID of the device model. Left out for a `cpu` configuration.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+}
+
 // RecipeDeviceSupport The status of a device in a recipe revision.
 type RecipeDeviceSupport struct {
 	// ConfigurationId `id` of the configuration. `null` for an unsupported device.
@@ -644,6 +653,12 @@ type AddRecipeRevisionJSONRequestBody = AddRecipeRevisionInput
 // SearchRecipeRevisionsOfRecipeJSONRequestBody defines body for SearchRecipeRevisionsOfRecipe for application/json ContentType.
 type SearchRecipeRevisionsOfRecipeJSONRequestBody = SearchRecipeRevisionsOfRecipeInput
 
+// UnverifyRecipeDeviceJSONRequestBody defines body for UnverifyRecipeDevice for application/json ContentType.
+type UnverifyRecipeDeviceJSONRequestBody = RecipeDeviceInput
+
+// VerifyRecipeDeviceJSONRequestBody defines body for VerifyRecipeDevice for application/json ContentType.
+type VerifyRecipeDeviceJSONRequestBody = RecipeDeviceInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetRecipeRevision Get a revision of a recipe, the current one or an earlier one. The caller needs the read permission of the recipe.
@@ -670,6 +685,12 @@ type ServerInterface interface {
 	// SearchRecipeRevisionsOfRecipe Search the revisions of the recipe. The caller needs the read permission of the recipe.
 	// (POST /v2/recipes/{recipe_id}/revisions/search)
 	SearchRecipeRevisionsOfRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
+	// UnverifyRecipeDevice Remove the verified mark of a device of a run configuration of the current revision. Returns the support of the device. A device that is not verified stays as it is. The permission and the refusals are those of verify-device.
+	// (POST /v2/recipes/{recipe_id}/unverify-device)
+	UnverifyRecipeDevice(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
+	// VerifyRecipeDevice Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported.
+	// (POST /v2/recipes/{recipe_id}/verify-device)
+	VerifyRecipeDevice(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -877,6 +898,58 @@ func (siw *ServerInterfaceWrapper) SearchRecipeRevisionsOfRecipe(w http.Response
 	handler.ServeHTTP(w, r)
 }
 
+// UnverifyRecipeDevice operation middleware
+func (siw *ServerInterfaceWrapper) UnverifyRecipeDevice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipe_id" -------------
+	var recipeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipe_id", r.PathValue("recipe_id"), &recipeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipe_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnverifyRecipeDevice(w, r, recipeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyRecipeDevice operation middleware
+func (siw *ServerInterfaceWrapper) VerifyRecipeDevice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipe_id" -------------
+	var recipeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipe_id", r.PathValue("recipe_id"), &recipeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipe_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyRecipeDevice(w, r, recipeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1005,6 +1078,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/activate-revision", wrapper.ActivateRecipeRevision)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/revisions", wrapper.AddRecipeRevision)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/revisions/search", wrapper.SearchRecipeRevisionsOfRecipe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/unverify-device", wrapper.UnverifyRecipeDevice)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/verify-device", wrapper.VerifyRecipeDevice)
 
 	return m
 }
@@ -1510,6 +1585,164 @@ func (response SearchRecipeRevisionsOfRecipe404ApplicationProblemPlusJSONRespons
 	return err
 }
 
+type UnverifyRecipeDeviceRequestObject struct {
+	RecipeId openapi_types.UUID `json:"recipe_id"`
+	Body     *UnverifyRecipeDeviceJSONRequestBody
+}
+
+type UnverifyRecipeDeviceResponseObject interface {
+	VisitUnverifyRecipeDeviceResponse(w http.ResponseWriter) error
+}
+
+type UnverifyRecipeDevice200JSONResponse RecipeDeviceSupport
+
+func (response UnverifyRecipeDevice200JSONResponse) VisitUnverifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnverifyRecipeDevice400ApplicationProblemPlusJSONResponse Problem
+
+func (response UnverifyRecipeDevice400ApplicationProblemPlusJSONResponse) VisitUnverifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnverifyRecipeDevice403ApplicationProblemPlusJSONResponse Problem
+
+func (response UnverifyRecipeDevice403ApplicationProblemPlusJSONResponse) VisitUnverifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnverifyRecipeDevice404ApplicationProblemPlusJSONResponse Problem
+
+func (response UnverifyRecipeDevice404ApplicationProblemPlusJSONResponse) VisitUnverifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnverifyRecipeDevice409ApplicationProblemPlusJSONResponse Problem
+
+func (response UnverifyRecipeDevice409ApplicationProblemPlusJSONResponse) VisitUnverifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyRecipeDeviceRequestObject struct {
+	RecipeId openapi_types.UUID `json:"recipe_id"`
+	Body     *VerifyRecipeDeviceJSONRequestBody
+}
+
+type VerifyRecipeDeviceResponseObject interface {
+	VisitVerifyRecipeDeviceResponse(w http.ResponseWriter) error
+}
+
+type VerifyRecipeDevice200JSONResponse RecipeDeviceSupport
+
+func (response VerifyRecipeDevice200JSONResponse) VisitVerifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyRecipeDevice400ApplicationProblemPlusJSONResponse Problem
+
+func (response VerifyRecipeDevice400ApplicationProblemPlusJSONResponse) VisitVerifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyRecipeDevice403ApplicationProblemPlusJSONResponse Problem
+
+func (response VerifyRecipeDevice403ApplicationProblemPlusJSONResponse) VisitVerifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyRecipeDevice404ApplicationProblemPlusJSONResponse Problem
+
+func (response VerifyRecipeDevice404ApplicationProblemPlusJSONResponse) VisitVerifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyRecipeDevice409ApplicationProblemPlusJSONResponse Problem
+
+func (response VerifyRecipeDevice409ApplicationProblemPlusJSONResponse) VisitVerifyRecipeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetRecipeRevision Get a revision of a recipe, the current one or an earlier one. The caller needs the read permission of the recipe.
@@ -1536,6 +1769,12 @@ type StrictServerInterface interface {
 	// SearchRecipeRevisionsOfRecipe Search the revisions of the recipe. The caller needs the read permission of the recipe.
 	// (POST /v2/recipes/{recipe_id}/revisions/search)
 	SearchRecipeRevisionsOfRecipe(ctx context.Context, request SearchRecipeRevisionsOfRecipeRequestObject) (SearchRecipeRevisionsOfRecipeResponseObject, error)
+	// UnverifyRecipeDevice Remove the verified mark of a device of a run configuration of the current revision. Returns the support of the device. A device that is not verified stays as it is. The permission and the refusals are those of verify-device.
+	// (POST /v2/recipes/{recipe_id}/unverify-device)
+	UnverifyRecipeDevice(ctx context.Context, request UnverifyRecipeDeviceRequestObject) (UnverifyRecipeDeviceResponseObject, error)
+	// VerifyRecipeDevice Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported.
+	// (POST /v2/recipes/{recipe_id}/verify-device)
+	VerifyRecipeDevice(ctx context.Context, request VerifyRecipeDeviceRequestObject) (VerifyRecipeDeviceResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1807,6 +2046,72 @@ func (sh *strictHandler) SearchRecipeRevisionsOfRecipe(w http.ResponseWriter, r 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SearchRecipeRevisionsOfRecipeResponseObject); ok {
 		if err := validResponse.VisitSearchRecipeRevisionsOfRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnverifyRecipeDevice operation middleware
+func (sh *strictHandler) UnverifyRecipeDevice(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
+	var request UnverifyRecipeDeviceRequestObject
+
+	request.RecipeId = recipeId
+
+	var body UnverifyRecipeDeviceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnverifyRecipeDevice(ctx, request.(UnverifyRecipeDeviceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnverifyRecipeDevice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnverifyRecipeDeviceResponseObject); ok {
+		if err := validResponse.VisitUnverifyRecipeDeviceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerifyRecipeDevice operation middleware
+func (sh *strictHandler) VerifyRecipeDevice(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
+	var request VerifyRecipeDeviceRequestObject
+
+	request.RecipeId = recipeId
+
+	var body VerifyRecipeDeviceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.VerifyRecipeDevice(ctx, request.(VerifyRecipeDeviceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerifyRecipeDevice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerifyRecipeDeviceResponseObject); ok {
+		if err := validResponse.VisitVerifyRecipeDeviceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

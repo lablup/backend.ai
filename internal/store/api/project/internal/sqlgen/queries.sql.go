@@ -281,6 +281,67 @@ func (q *Queries) ListProjectResourceGroupAssignmentsOf(ctx context.Context, db 
 	return items, nil
 }
 
+const listProjectsByID = `-- name: ListProjectsByID :many
+SELECT id, name, description, integration_name, type, domain_id, creator_id, resource_policy_id,
+       storage_policy_id, storage_profile_id, session_profile_id, desired_state, state, created_at, updated_at
+FROM projects
+WHERE id = ANY($1::uuid[])
+`
+
+type ListProjectsByIDRow struct {
+	ID               entity.ProjectID
+	Name             string
+	Description      pgtype.Text
+	IntegrationName  pgtype.Text
+	Type             string
+	DomainID         entity.DomainID
+	CreatorID        *entity.UserID
+	ResourcePolicyID *entity.ResourcePolicyID
+	StoragePolicyID  *entity.StoragePolicyID
+	StorageProfileID *entity.StorageProfileID
+	SessionProfileID *entity.SessionProfileID
+	DesiredState     pgtype.Text
+	State            string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListProjectsByIDRow, error) {
+	rows, err := db.Query(ctx, listProjectsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsByIDRow{}
+	for rows.Next() {
+		var i ListProjectsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.IntegrationName,
+			&i.Type,
+			&i.DomainID,
+			&i.CreatorID,
+			&i.ResourcePolicyID,
+			&i.StoragePolicyID,
+			&i.StorageProfileID,
+			&i.SessionProfileID,
+			&i.DesiredState,
+			&i.State,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectsOfUsers = `-- name: ListProjectsOfUsers :many
 SELECT DISTINCT pv.entity_id AS project_id
 FROM virtual_entities uv

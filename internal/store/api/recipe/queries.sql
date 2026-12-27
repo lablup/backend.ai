@@ -139,3 +139,30 @@ DO UPDATE SET status = excluded.status, verified_by = excluded.verified_by, veri
 SELECT id, recipe_id, number, common_settings, inputs, created_at
 FROM recipe_revisions
 WHERE id = ANY(@ids::uuid[]);
+
+-- A verification holds the recipe to its end, so that the current revision and the state stay
+-- as it read them.
+
+-- name: LockRecipe :one
+SELECT id FROM recipes WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: GetConfigurationOfRecipe :one
+SELECT c.id FROM recipe_configurations c
+JOIN recipe_revisions v ON v.id = c.revision_id
+WHERE c.id = @id AND v.recipe_id = @recipe_id;
+
+-- name: LockRecipeDeviceMemory :one
+SELECT trunc(memory)::bigint AS memory FROM device_models WHERE id = @id FOR KEY SHARE;
+
+-- name: VerifyDeviceSupport :exec
+UPDATE recipe_device_supports SET status = 'verified', verified_by = @verified_by, verified_at = now() WHERE id = @id;
+
+-- name: CreateVerifiedDeviceSupport :exec
+INSERT INTO recipe_device_supports (revision_id, configuration_id, device_model_id, status, verified_by, verified_at)
+VALUES (@revision_id, @configuration_id, @device_model_id, 'verified', @verified_by, now());
+
+-- name: UnverifyDeviceSupport :exec
+UPDATE recipe_device_supports SET status = 'unverified', verified_by = NULL, verified_at = NULL WHERE id = @id;
+
+-- name: TouchRecipe :exec
+UPDATE recipes SET updated_at = now() WHERE id = @id;

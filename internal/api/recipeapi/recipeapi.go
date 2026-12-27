@@ -30,6 +30,8 @@ type Ops interface {
 	AddRevision(ctx context.Context, id recipeentity.RecipeID, in recipe.RevisionInput) (recipe.SavedRevision, error)
 	ActivateRevision(ctx context.Context, id recipeentity.RecipeID, revision recipeentity.RevisionID) (recipe.Recipe, error)
 	SearchRevisions(ctx context.Context, id recipeentity.RecipeID, in recipe.RevisionSearchInput) (query.Result[recipe.SavedRevision], error)
+	VerifyDevice(ctx context.Context, in recipe.DeviceMarkInput) (recipe.DeviceSupport, error)
+	UnverifyDevice(ctx context.Context, in recipe.DeviceMarkInput) (recipe.DeviceSupport, error)
 }
 
 // RevisionReader reads revisions of recipes, current or not, each with its recipe, with the

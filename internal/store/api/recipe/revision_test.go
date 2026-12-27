@@ -60,8 +60,8 @@ func statuses(v recipe.SavedRevision) map[string]recipe.SupportStatus {
 	return out
 }
 
-// verified is a recipe of the user whose first revision is verified on every device.
-func (e *env) verified(t *testing.T) (recipe.Recipe, recipe.CreateInput) {
+// firstVerified is a recipe of the user whose first revision is verified on every device.
+func (e *env) firstVerified(t *testing.T) (recipe.Recipe, recipe.CreateInput) {
 	t.Helper()
 	in := e.input(t, "vllm")
 	made, err := e.store.Create(e.member, in)
@@ -136,7 +136,7 @@ func TestARevisionKeepsTheVerificationOfTheSameSettings(t *testing.T) {
 func TestARevisionComparesWithTheNumberBefore(t *testing.T) {
 	e := newEnv(t)
 	e.writer(t)
-	first, in := e.verified(t)
+	first, in := e.firstVerified(t)
 	changed := e.input(t, "vllm")
 	changed.Configurations[0].Settings = settings(t, `{"tag":"bf16"}`)
 	_, err := e.store.AddRevision(e.member, first.ID, revision(t, changed))
@@ -216,7 +216,7 @@ func TestAGenericAndACPUConfigurationKeepTheirVerification(t *testing.T) {
 func TestActivateBringsBackTheSettingsAndTheStatuses(t *testing.T) {
 	e := newEnv(t)
 	e.writer(t)
-	first, _ := e.verified(t)
+	first, _ := e.firstVerified(t)
 	changed := e.input(t, "vllm")
 	changed.Common = settings(t, `{"resources":[{"slotName":"cuda.device","quantity":"2"}]}`)
 	_, err := e.store.AddRevision(e.member, first.ID, revision(t, changed))

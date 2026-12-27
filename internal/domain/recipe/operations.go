@@ -27,6 +27,16 @@ func BulkGetOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_recipes", errcode.Read)}
 }
 
+// VerifyDeviceOperation marks a device of a run configuration as verified.
+func VerifyDeviceOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "verify_recipe", errcode.Update)}
+}
+
+// UnverifyDeviceOperation removes the mark of VerifyDeviceOperation.
+func UnverifyDeviceOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "unverify_recipe", errcode.Update)}
+}
+
 // ReferenceReadOperation is the READ of the images and virtual folders a recipe refers to,
 // decided for all of them at once. code is the write that names them.
 func ReferenceReadOperation(code errcode.Operation) rbac.RelationOp {

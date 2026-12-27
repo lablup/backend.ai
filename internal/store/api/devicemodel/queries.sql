@@ -3,6 +3,11 @@ SELECT id, vendor, display_name, generation, memory, created_at, updated_at
 FROM device_models
 WHERE id = @id;
 
+-- name: ListDeviceModelsByID :many
+SELECT id, vendor, display_name, generation, memory, created_at, updated_at
+FROM device_models
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: LockDeviceModel :one
 SELECT id, vendor, display_name, generation, memory, created_at, updated_at
 FROM device_models
@@ -74,17 +79,26 @@ UPDATE deployment_revisions SET device_model_id = @target_id WHERE device_model_
 UPDATE model_revisions SET device_model_id = @target_id WHERE device_model_id = @source_id;
 
 -- name: DeleteOverlappingRecipeDeviceSupports :exec
--- Run before MoveRecipeDeviceSupports. Where the two device models meet, the support of the
--- target stays, and an assignment to a configuration wins over "unsupported" of the revision.
+-- Run before MoveRecipeDeviceSupports, on the supports of the two device models, which meet in
+-- one revision. A configuration with a named condition assigns a device; the support of a
+-- generic configuration only holds a mark. An assignment wins over "unsupported" and over a
+-- mark, "unsupported" wins over a mark, and between two alike the support of the target stays.
 DELETE FROM recipe_device_supports d
-WHERE (d.device_model_id = @source_id AND EXISTS (
-        SELECT 1 FROM recipe_device_supports t
-        WHERE t.device_model_id = @target_id AND t.revision_id = d.revision_id
-            AND (d.configuration_id IS NULL OR t.configuration_id = d.configuration_id)))
-    OR (d.device_model_id = @target_id AND d.configuration_id IS NULL AND EXISTS (
-        SELECT 1 FROM recipe_device_supports s
-        WHERE s.device_model_id = @source_id AND s.revision_id = d.revision_id
-            AND s.configuration_id IS NOT NULL));
+WHERE d.device_model_id IN (@source_id, @target_id) AND (
+    (d.configuration_id IS NULL AND (
+        EXISTS (SELECT 1 FROM recipe_device_supports a
+            JOIN recipe_configurations c ON c.id = a.configuration_id AND c.device_condition = 'named'
+            WHERE a.revision_id = d.revision_id AND a.device_model_id IN (@source_id, @target_id))
+        OR (d.device_model_id = @source_id AND EXISTS (SELECT 1 FROM recipe_device_supports u
+            WHERE u.revision_id = d.revision_id AND u.device_model_id = @target_id AND u.configuration_id IS NULL))))
+    OR EXISTS (SELECT 1 FROM recipe_configurations g
+        WHERE g.id = d.configuration_id AND g.device_condition = 'generic' AND EXISTS (
+            SELECT 1 FROM recipe_device_supports o
+            LEFT JOIN recipe_configurations c ON c.id = o.configuration_id
+            WHERE o.revision_id = d.revision_id AND o.device_model_id IN (@source_id, @target_id)
+                AND (o.configuration_id IS NULL OR c.device_condition = 'named')))
+    OR (d.device_model_id = @source_id AND EXISTS (SELECT 1 FROM recipe_device_supports t
+        WHERE t.device_model_id = @target_id AND t.configuration_id = d.configuration_id)));
 
 -- name: MoveRecipeDeviceSupports :exec
 UPDATE recipe_device_supports SET device_model_id = @target_id WHERE device_model_id = @source_id;

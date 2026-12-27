@@ -947,6 +947,68 @@ func (q *Queries) ListResourceGroupSlots(ctx context.Context, db DBTX, ids []uui
 	return items, nil
 }
 
+const listResourceGroupsByID = `-- name: ListResourceGroupsByID :many
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at
+FROM resource_groups
+WHERE id = ANY($1::uuid[])
+`
+
+type ListResourceGroupsByIDRow struct {
+	ID                     entity.ResourceGroupID
+	Name                   string
+	Description            pgtype.Text
+	IsActive               bool
+	IsPublic               bool
+	IsDefault              bool
+	UseHostNetwork         bool
+	NetworkDriver          pgtype.Text
+	SchedulingProfileID    entity.SchedulingProfileID
+	SessionProfileID       *entity.SessionProfileID
+	AllowedSessionTypes    []string
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	NodeLabelValues        []string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+}
+
+func (q *Queries) ListResourceGroupsByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListResourceGroupsByIDRow, error) {
+	rows, err := db.Query(ctx, listResourceGroupsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListResourceGroupsByIDRow{}
+	for rows.Next() {
+		var i ListResourceGroupsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.IsActive,
+			&i.IsPublic,
+			&i.IsDefault,
+			&i.UseHostNetwork,
+			&i.NetworkDriver,
+			&i.SchedulingProfileID,
+			&i.SessionProfileID,
+			&i.AllowedSessionTypes,
+			&i.ExecutionEnvironmentID,
+			&i.NodeLabelValues,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionIDsOfScopedGroups = `-- name: ListSessionIDsOfScopedGroups :many
 SELECT id FROM sessions WHERE resource_group_id IN (
   SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY($1::uuid[])
