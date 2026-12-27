@@ -246,13 +246,15 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     resource_opts, environ, startup_command,
     bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
-    health_check_expected_status_code, metrics_port, metrics_path, device_model_id)
+    health_check_expected_status_code, metrics_port, metrics_path, device_model_id, recipe_revision_id,
+    recipe_configuration_id, recipe_changed_fields)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7::jsonb, $8::jsonb, $9, $10, $11,
     $12, $13, $14,
     $15, $16, $17,
     $18, $19, $20,
-    $21, $22)
+    $21, $22, $23,
+    $24, $25::text[])
 RETURNING id
 `
 
@@ -279,6 +281,9 @@ type CreateRevisionParams struct {
 	MetricsPort                   pgtype.Int4
 	MetricsPath                   pgtype.Text
 	DeviceModelID                 *devicemodel.DeviceModelID
+	RecipeRevisionID              *recipe.RevisionID
+	RecipeConfigurationID         *recipe.ConfigurationID
+	RecipeChangedFields           []string
 }
 
 func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisionParams) (uuid.UUID, error) {
@@ -305,6 +310,9 @@ func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisio
 		arg.MetricsPort,
 		arg.MetricsPath,
 		arg.DeviceModelID,
+		arg.RecipeRevisionID,
+		arg.RecipeConfigurationID,
+		arg.RecipeChangedFields,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -2705,6 +2713,30 @@ func (q *Queries) LockReplicaGroupForWeight(ctx context.Context, db DBTX, id uui
 		&i.DesiredState,
 	)
 	return i, err
+}
+
+const lockStartRecipe = `-- name: LockStartRecipe :one
+SELECT r.deleted_at
+FROM recipes r
+JOIN recipe_revisions v ON v.recipe_id = r.id
+JOIN recipe_configurations c ON c.revision_id = v.id
+WHERE r.id = $1 AND v.id = $2 AND c.id = $3
+FOR SHARE OF r
+`
+
+type LockStartRecipeParams struct {
+	ID              recipe.RecipeID
+	RevisionID      recipe.RevisionID
+	ConfigurationID recipe.ConfigurationID
+}
+
+// Holds the recipe a revision starts from, so that no delete or purge of it commits before the
+// revision, and reads whether it is deleted. No row is a purged recipe.
+func (q *Queries) LockStartRecipe(ctx context.Context, db DBTX, arg LockStartRecipeParams) (pgtype.Timestamptz, error) {
+	row := db.QueryRow(ctx, lockStartRecipe, arg.ID, arg.RevisionID, arg.ConfigurationID)
+	var deleted_at pgtype.Timestamptz
+	err := row.Scan(&deleted_at)
+	return deleted_at, err
 }
 
 const modelRevisionOwners = `-- name: ModelRevisionOwners :many

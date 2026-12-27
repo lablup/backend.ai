@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
@@ -292,6 +293,8 @@ type newRevision struct {
 	v     revisionValues
 	// file is set for the revision of a model deployment.
 	file deployment.ModelFile
+	// started is the recipe the revision was settled from, nil for none.
+	started *recipeentity.Start
 }
 
 // resolveSlots merges the slots of the preset with those of the request by slot type.
@@ -386,6 +389,11 @@ func revisionParams(nr newRevision) sqlgen.CreateRevisionParams {
 		ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts,
 		Environ: v.environ, StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap),
 		CallbackUrl: text(in.CallbackURL), TerminationGracePeriod: v.termination, DeviceModelID: v.deviceModel,
+		RecipeChangedFields: []string{},
+	}
+	if st := nr.started; st != nil {
+		params.RecipeRevisionID, params.RecipeConfigurationID = st.Source.RevisionID, st.Source.ConfigurationID
+		params.RecipeChangedFields = append(params.RecipeChangedFields, st.Source.ChangedFields...)
 	}
 	if in.HealthCheck != nil {
 		h := in.HealthCheck.Resolve()
@@ -509,4 +517,12 @@ func mergeObjects(base []byte, over json.RawMessage) ([]byte, error) {
 		}
 	}
 	return json.Marshal(out)
+}
+
+// recipeReferences is the READ of the recipe a revision starts from, none for no recipe.
+func recipeReferences(op errcode.Operation, st *recipeentity.Start) []rbac.Requirement {
+	if st == nil {
+		return nil
+	}
+	return []rbac.Requirement{rbac.SingleRequirement{Op: deployment.ReadRecipeOperation(op), ID: st.RecipeID.Runtime()}}
 }

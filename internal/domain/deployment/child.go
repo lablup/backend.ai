@@ -260,12 +260,24 @@ type CreateInput struct {
 	RevisionHistoryLimit *int32
 	AgentIDs             []entity.AgentID
 	Revision             RevisionInput
+	// Recipe is the recipe the API settles the input from before the store runs; the store never
+	// sees it.
+	Recipe *recipeentity.Request
+	// RecipeDeviceModelID is the device model the recipe of the request names.
+	RecipeDeviceModelID *devicemodelentity.DeviceModelID
+	// Started is the recipe the input was settled from: the first revision keeps it, and the
+	// create asks the READ of the recipe and holds its row.
+	Started *recipeentity.Start
 }
 
 // AddRevisionInput is the input of the add of a revision to a deployment.
 type AddRevisionInput struct {
 	DeploymentID entity.DeploymentID
 	Revision     RevisionInput
+	// Recipe, RecipeDeviceModelID and Started are as those of CreateInput.
+	Recipe              *recipeentity.Request
+	RecipeDeviceModelID *devicemodelentity.DeviceModelID
+	Started             *recipeentity.Start
 }
 
 // ActivateInput is the input of the activation of a revision.

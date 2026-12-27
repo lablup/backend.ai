@@ -90,6 +90,9 @@ components:
           type: array
           x-oapi-codegen-extra-tags:
             validate: omitnil,dive
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset or a model.
         resource_opts:
           $ref: '#/components/schemas/JSON'
           description: "Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`."
@@ -399,9 +402,7 @@ components:
             validate: omitnil,unique
         initial_revision:
           $ref: '#/components/schemas/InitialDeploymentRevisionInput'
-          x-go-type: '*InitialDeploymentRevisionInput'
-          x-oapi-codegen-extra-tags:
-            validate: required
+          description: The first revision. Needed without `recipe`.
         name:
           description: Name. 1 to 256 characters, not only spaces.
           maxLength: 256
@@ -418,6 +419,9 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: required
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe to start from. With it `resource_group_id` and `initial_revision` can be left out. Not with a revision preset or a model.
         replica_count:
           description: Number of replicas, 0 or more.
           minimum: 0
@@ -425,11 +429,9 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=0
         resource_group_id:
-          description: UUID of the resource group.
+          description: UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.
           format: uuid
           type: string
-          x-oapi-codegen-extra-tags:
-            validate: required
         revision_history_limit:
           description: Number of revisions to keep, 1 or more.
           minimum: 1
@@ -460,9 +462,7 @@ components:
           type: array
       required:
       - project_id
-      - resource_group_id
       - name
-      - initial_revision
       type: object
     Deployment:
       description: A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
@@ -2790,19 +2790,19 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the project, the image or a folder.
+          description: The caller lacks the permission on the project, the image, a folder or the recipe.
         '404':
           content:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The project, the resource group, the image or a folder does not exist.
+          description: The project, the resource group, the image, a folder or the recipe does not exist.
         '409':
           content:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The project is not ready, the resource group is not active, or the runtime variant or the revision preset changed while the request was read.
+          description: The project is not ready, the resource group is not active, the recipe is deleted, or the runtime variant or the revision preset changed while the request was read.
         '503':
           content:
             'application/problem+json':
@@ -3630,19 +3630,19 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the deployment, the image or a folder.
+          description: The caller lacks the permission on the deployment, the image, a folder or the recipe.
         '404':
           content:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment, the image or a folder does not exist.
+          description: The deployment, the image, a folder or the recipe does not exist.
         '409':
           content:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: 'The termination of the deployment is requested, a general deployment is given a revision with a model, or a deployment a model deployment owns is given one without. A model deployment that is not migrated yet is migrated first and then answers as an owned one. A revision of an owned deployment with ports, health_check, metrics_endpoint or a startup_command over the start command of the model definition answers 400. A revision of an owned deployment answers 409 too when the runtime variant or the revision preset changed while the request was read.'
+          description: 'The termination of the deployment is requested, the recipe is deleted, a general deployment is given a revision with a model, or a deployment a model deployment owns is given one without. A model deployment that is not migrated yet is migrated first and then answers as an owned one. A revision of an owned deployment with ports, health_check, metrics_endpoint or a startup_command over the start command of the model definition answers 400. A revision of an owned deployment answers 409 too when the runtime variant or the revision preset changed while the request was read.'
         '503':
           content:
             'application/problem+json':

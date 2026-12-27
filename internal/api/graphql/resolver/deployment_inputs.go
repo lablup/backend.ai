@@ -11,12 +11,19 @@ import (
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
+
+// deploymentInputs is the error of recipe inputs that cannot be read in a request of a
+// deployment.
+func deploymentInputs(op errcode.Operation) recipeapi.Request {
+	return recipeapi.Request{Type: deployment.Type(), Op: op}
+}
 
 // linkedNode reads the node of a link through the loader of the type of the node: nil when the
 // loader is not wired, the node is missing or the caller may not read it.
@@ -91,6 +98,16 @@ func deploymentRevisionInput(op errcode.Operation, in gen.InitialDeploymentRevis
 		g := *in.TerminationGracePeriod
 		out.TerminationGracePeriod = &g
 	}
+	// An empty list is kept apart from one left out: it replaces that of a recipe.
+	if in.ResourceSlots != nil {
+		out.Slots = make([]deployment.SlotInput, 0, len(in.ResourceSlots))
+	}
+	if in.PresetValues != nil {
+		out.PresetValues = make([]deployment.PresetValueInput, 0, len(in.PresetValues))
+	}
+	if in.Ports != nil {
+		out.Ports = make([]deployment.Port, 0, len(in.Ports))
+	}
 	for _, s := range in.ResourceSlots {
 		out.Slots = append(out.Slots, deployment.SlotInput{SlotName: s.SlotName, Quantity: string(s.Quantity)})
 	}
@@ -124,6 +141,58 @@ func deploymentRevisionInput(op errcode.Operation, in gen.InitialDeploymentRevis
 		out.Mounts = append(out.Mounts, mi)
 	}
 	return out, nil
+}
+
+// writtenHealthCheck leaves out the fields of the health check of a request with a recipe that
+// the request did not write: their schema defaults would replace the values of the recipe.
+// path is that of the health check in written.
+func writtenHealthCheck(check *deployment.HealthCheckInput, written writtenValue, path ...string) error {
+	if check == nil {
+		return nil
+	}
+	fields, err := written.fields(path...)
+	if err != nil {
+		return err
+	}
+	keep := func(name string) bool {
+		_, ok := fields[name]
+		return ok
+	}
+	if !keep("path") {
+		check.Path = nil
+	}
+	if !keep("interval") {
+		check.Interval = nil
+	}
+	if !keep("maxRetries") {
+		check.MaxRetries = nil
+	}
+	if !keep("initialDelay") {
+		check.InitialDelay = nil
+	}
+	if !keep("maxWaitTime") {
+		check.MaxWaitTime = nil
+	}
+	if !keep("expectedStatusCode") {
+		check.ExpectedStatusCode = nil
+	}
+	return nil
+}
+
+// addRevisionInput converts the add of a revision of rev. written is the input as the request
+// wrote it.
+func addRevisionInput(in gen.AddDeploymentRevisionInput, rev deployment.RevisionInput, written writtenValue) (deployment.AddRevisionInput, error) {
+	out := deployment.AddRevisionInput{Revision: rev}
+	if in.Recipe == nil {
+		return out, nil
+	}
+	err := writtenHealthCheck(out.Revision.HealthCheck, written, "healthCheck")
+	if err != nil {
+		return out, err
+	}
+	out.RecipeDeviceModelID = idPtr[devicemodelentity.Kind](in.Recipe.DeviceModelID)
+	out.Recipe, err = recipeRequest(*in.Recipe, written.field("recipe"), deploymentInputs(errcode.Update))
+	return out, err
 }
 
 // setDeploymentServing converts the ports, the health check and the metrics endpoint.
@@ -161,12 +230,28 @@ func setDeploymentServing(op errcode.Operation, in gen.InitialDeploymentRevision
 	return nil
 }
 
-func deploymentCreateInput(in gen.CreateDeploymentInput) (deployment.CreateInput, error) {
+// deploymentCreateInput converts the input of createDeployment. written is the input as the
+// request wrote it.
+func deploymentCreateInput(in gen.CreateDeploymentInput, written writtenValue) (deployment.CreateInput, error) {
 	out := deployment.CreateInput{
-		ProjectID: entity.NewID[entity.ProjectKind](in.ProjectID), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](in.ResourceGroupID),
-		Name: in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic, Strategy: in.Strategy,
+		ProjectID: entity.NewID[entity.ProjectKind](in.ProjectID),
+		Name:      in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic, Strategy: in.Strategy,
 	}
 	var err error
+	if in.Recipe != nil {
+		if out.Recipe, err = recipeRequest(*in.Recipe, written.field("recipe"), deploymentInputs(errcode.Create)); err != nil {
+			return out, err
+		}
+		out.RecipeDeviceModelID = idPtr[devicemodelentity.Kind](in.Recipe.DeviceModelID)
+	}
+	switch {
+	case in.ResourceGroupID != nil:
+		if out.ResourceGroupID, err = deploymentapi.ResourceGroup("resourceGroupId", *in.ResourceGroupID); err != nil {
+			return out, err
+		}
+	case in.Recipe == nil:
+		return out, deploymentapi.InvalidInput(errcode.Create, "resourceGroupId is needed without recipe")
+	}
 	if out.RoutePort, err = optInt32(errcode.Create, "routePort", in.RoutePort); err != nil {
 		return out, err
 	}
@@ -182,11 +267,18 @@ func deploymentCreateInput(in gen.CreateDeploymentInput) (deployment.CreateInput
 	for _, id := range in.AgentIds {
 		out.AgentIDs = append(out.AgentIDs, entity.NewID[entity.AgentKind](id))
 	}
-	if in.InitialRevision == nil {
-		return out, deploymentapi.InvalidInput(errcode.Create, "initialRevision is needed")
-	}
-	if out.Revision, err = deploymentRevisionInput(errcode.Create, *in.InitialRevision); err != nil {
-		return out, err
+	switch {
+	case in.InitialRevision != nil:
+		if out.Revision, err = deploymentRevisionInput(errcode.Create, *in.InitialRevision); err != nil {
+			return out, err
+		}
+		if in.Recipe != nil {
+			if err = writtenHealthCheck(out.Revision.HealthCheck, written, "initialRevision", "healthCheck"); err != nil {
+				return out, err
+			}
+		}
+	case in.Recipe == nil:
+		return out, deploymentapi.InvalidInput(errcode.Create, "initialRevision is needed without recipe")
 	}
 	out.Revision.Activate = true
 	return out, nil

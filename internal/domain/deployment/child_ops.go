@@ -3,6 +3,7 @@ package deployment
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -161,7 +162,7 @@ func SearchAgentsOperation() rbac.SingleOp {
 }
 
 // The reads of the entities a request refers to: the image of a revision, the folders it
-// mounts and the agents a deployment links. The gate decides them next to the main operation.
+// mounts, the recipe it starts from and the agents a deployment links. The gate decides them next to the main operation.
 
 // ReadImageOperation is the READ of the image of a revision.
 func ReadImageOperation(op errcode.Operation) rbac.SingleOp {
@@ -171,6 +172,11 @@ func ReadImageOperation(op errcode.Operation) rbac.SingleOp {
 // ReadVFolderOperation is the READ of a folder a revision mounts.
 func ReadVFolderOperation(op errcode.Operation) rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{EntityType: entity.VFolderKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "read_vfolder_of_deployment_revision", CodeOperation: op}}
+}
+
+// ReadRecipeOperation is the READ of the recipe a create or a revision starts from.
+func ReadRecipeOperation(op errcode.Operation) rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{EntityType: recipeentity.Kind{}.Type(), Permission: rbac.PermissionRead, ActionName: "read_recipe_of_deployment_revision", CodeOperation: op}}
 }
 
 // ReadAgentOperation is the READ of an agent a deployment links.

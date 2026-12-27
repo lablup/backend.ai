@@ -24,7 +24,9 @@ import (
 // recipeStartEnv is a server with a project whose user may create sessions from its recipes,
 // a resource group with two H100 and helpers that post to it.
 type recipeStartEnv struct {
-	pool                  *pgxpool.Pool
+	pool *pgxpool.Pool
+	// base is the address of the server.
+	base                  string
 	w                     *sessionstoretest.World
 	model, folder, hidden uuid.UUID
 	text                  func(any) string
@@ -95,7 +97,7 @@ func newRecipeStartEnv(t *testing.T) recipeStartEnv {
 		return id.String()
 	}
 	return recipeStartEnv{
-		pool: pool, w: w, model: model, folder: folder, hidden: hidden, text: text, post: post, made: made,
+		pool: pool, base: base, w: w, model: model, folder: folder, hidden: hidden, text: text, post: post, made: made,
 		configuration: configuration, slot: slot, configurationID: configurationID,
 	}
 }

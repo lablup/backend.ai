@@ -41002,9 +41002,13 @@ input CreateDeploymentInput {
   """
   projectId: UUID! @goTag(key: "validate", value: "required")
   """
-  UUID of the resource group.
+  UUID of the resource group. Needed without ` + "`" + `recipe` + "`" + `; with it, left out takes that of the chosen suggestion.
   """
-  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  resourceGroupId: UUID = null
+  """
+  Added in 27.01.0. The recipe to start from. With it ` + "`" + `resourceGroupId` + "`" + ` and ` + "`" + `initialRevision` + "`" + ` can be left out. Not with a revision preset or a model.
+  """
+  recipe: RecipeStartInput = null
   """
   Name. 1 to 256 characters, not only spaces.
   """
@@ -41042,9 +41046,9 @@ input CreateDeploymentInput {
   """
   agentIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,unique")
   """
-  The first revision. It is activated.
+  The first revision. It is activated. Needed without ` + "`" + `recipe` + "`" + `.
   """
-  initialRevision: InitialDeploymentRevisionInput!
+  initialRevision: InitialDeploymentRevisionInput = null
 }
 
 """
@@ -41198,7 +41202,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder. A revision with a model field (deprecated) creates a model deployment of the same id as ` + "`" + `createModelDeployment` + "`" + ` does: the caller needs the permission to create model deployments instead, it takes ` + "`" + `modelMountConfig` + "`" + `, the model definition file is read with the same errors, and ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + `, ` + "`" + `metricsEndpoint` + "`" + ` and a ` + "`" + `startupCommand` + "`" + ` over the start command of the model definition answer invalid input.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with ` + "`" + `recipe` + "`" + ` to read the recipe. A revision with a model field (deprecated) creates a model deployment of the same id as ` + "`" + `createModelDeployment` + "`" + ` does: the caller needs the permission to create model deployments instead, it takes ` + "`" + `modelMountConfig` + "`" + `, the model definition file is read with the same errors, and ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + `, ` + "`" + `metricsEndpoint` + "`" + ` and a ` + "`" + `startupCommand` + "`" + ` over the start command of the model definition answer invalid input.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
@@ -41777,6 +41781,10 @@ Added in 27.01.0. Input for adding a revision to a deployment. The values are me
 """
 input AddDeploymentRevisionInput {
   """
+  Added in 27.01.0. The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset or a model.
+  """
+  recipe: RecipeStartInput = null
+  """
   UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
   """
   revisionPresetId: UUID = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
@@ -41961,7 +41969,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A general deployment answers a conflict to a revision with a model. A model deployment that is not migrated yet (it has a revision with a model and no owner) is migrated first and then takes the revision as one a model deployment owns. A revision of a deployment a model deployment owns adds a model revision: it answers a conflict without a model, and invalid input with ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + `, ` + "`" + `metricsEndpoint` + "`" + ` or a ` + "`" + `startupCommand` + "`" + ` over the start command of the model definition; it reads the model definition file of the model folder as ` + "`" + `createModelDeployment` + "`" + ` does, with the same errors.
+  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder, and with ` + "`" + `recipe` + "`" + ` that of the recipe. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A general deployment answers a conflict to a revision with a model. A model deployment that is not migrated yet (it has a revision with a model and no owner) is migrated first and then takes the revision as one a model deployment owns. A revision of a deployment a model deployment owns adds a model revision: it answers a conflict without a model, and invalid input with ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + `, ` + "`" + `metricsEndpoint` + "`" + ` or a ` + "`" + `startupCommand` + "`" + ` over the start command of the model definition; it reads the model definition file of the model folder as ` + "`" + `createModelDeployment` + "`" + ` does, with the same errors.
   """
   addDeploymentRevision(deploymentId: UUID!, input: AddDeploymentRevisionInput!): DeploymentRevision!
 }
@@ -54501,7 +54509,7 @@ extend type Mutation {
 }
 
 """
-Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, ports or preset values replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
 """
 input RecipeStartInput {
   """

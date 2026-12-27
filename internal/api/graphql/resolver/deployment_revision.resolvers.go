@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
-	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -97,7 +96,12 @@ func (r *mutationResolver) AddDeploymentRevision(ctx context.Context, deployment
 		return nil, err
 	}
 	rev.Activate = input.Activate != nil && *input.Activate
-	v, err := r.Deployments.AddRevision(ctx, deployment.AddRevisionInput{DeploymentID: entity.NewID[entity.DeploymentKind](deploymentID), Revision: rev})
+	in, err := addRevisionInput(input, rev, writtenInput(ctx))
+	if err != nil {
+		return nil, err
+	}
+	in.DeploymentID = entity.NewID[entity.DeploymentKind](deploymentID)
+	v, err := r.Deployments.AddRevision(ctx, in)
 	if err != nil {
 		return nil, err
 	}

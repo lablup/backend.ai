@@ -76,7 +76,7 @@ func sessionCreateInput(in gen.CreateSessionInput, written writtenValue) (sessio
 	}
 	var err error
 	if in.Recipe != nil {
-		if out.Recipe, err = recipeRequest(*in.Recipe, written.field("recipe")); err != nil {
+		if out.Recipe, err = recipeRequest(*in.Recipe, written.field("recipe"), recipeapi.Request{Type: session.Type(), Op: errcode.Create}); err != nil {
 			return out, err
 		}
 		if id := in.Recipe.DeviceModelID; id != nil {
@@ -104,7 +104,7 @@ func sessionCreateInput(in gen.CreateSessionInput, written writtenValue) (sessio
 }
 
 // recipeRequest converts the recipe of a create.
-func recipeRequest(in gen.RecipeStartInput, written writtenValue) (*recipeentity.Request, error) {
+func recipeRequest(in gen.RecipeStartInput, written writtenValue, of recipeapi.Request) (*recipeentity.Request, error) {
 	out := &recipeentity.Request{RecipeID: entity.NewID[recipeentity.Kind](in.RecipeID)}
 	if in.RevisionID != nil {
 		out.RevisionID = new(entity.NewFieldID[recipeentity.RevisionKind](*in.RevisionID))
@@ -123,7 +123,7 @@ func recipeRequest(in gen.RecipeStartInput, written writtenValue) (*recipeentity
 	if err != nil {
 		return nil, err
 	}
-	out.Inputs, err = recipeapi.Inputs(raw)
+	out.Inputs, err = recipeapi.Inputs(of, raw)
 	return out, err
 }
 

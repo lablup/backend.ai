@@ -478,13 +478,17 @@ func (w addRevisionWrite) Requirement() rbac.Requirement {
 }
 
 func (w addRevisionWrite) References() []rbac.Requirement {
-	return revisionReferences(errcode.Update, w.in.Revision, w.images)
+	refs := revisionReferences(errcode.Update, w.in.Revision, w.images)
+	return append(refs, recipeReferences(errcode.Update, w.in.Started)...)
 }
 
 func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (addedRevision, error) {
 	op, s := errcode.Update, w.s
 	cur, err := s.lockForRevision(ctx, tx, w.in.DeploymentID)
 	if err != nil {
+		return addedRevision{}, err
+	}
+	if err := s.lockStartRecipe(ctx, tx, op, w.in.Started); err != nil {
 		return addedRevision{}, err
 	}
 	// A deployment a model deployment owns takes a model revision only. A model deployment that
@@ -507,7 +511,7 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 			return addedRevision{}, err
 		}
 	}
-	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, images: w.images, model: owned, file: w.file})
+	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, images: w.images, model: owned, file: w.file, started: w.in.Started})
 	if err != nil {
 		return addedRevision{}, err
 	}
@@ -540,6 +544,8 @@ type revisionWrite struct {
 	images presetImages
 	model  bool
 	file   deployment.ModelFile
+	// started is as that of newRevision.
+	started *recipeentity.Start
 }
 
 // writtenRevision is the ids of what writeRevision wrote; modelRevision is zero without a
@@ -558,7 +564,7 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 	if err != nil {
 		return out, err
 	}
-	next := newRevision{dep: cur.ID, name: cur.Name, group: cur.ResourceGroupID, in: w.in, v: rv, file: w.file}
+	next := newRevision{dep: cur.ID, name: cur.Name, group: cur.ResourceGroupID, in: w.in, v: rv, file: w.file, started: w.started}
 	if w.model {
 		if next, err = s.serveModel(ctx, tx, op, next); err != nil {
 			return out, err

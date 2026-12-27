@@ -1096,9 +1096,13 @@ input CreateDeploymentInput {
   """
   projectId: UUID! @goTag(key: "validate", value: "required")
   """
-  UUID of the resource group.
+  UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.
   """
-  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  resourceGroupId: UUID = null
+  """
+  Added in 27.01.0. The recipe to start from. With it `resourceGroupId` and `initialRevision` can be left out. Not with a revision preset or a model.
+  """
+  recipe: RecipeStartInput = null
   """
   Name. 1 to 256 characters, not only spaces.
   """
@@ -1136,9 +1140,9 @@ input CreateDeploymentInput {
   """
   agentIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,unique")
   """
-  The first revision. It is activated.
+  The first revision. It is activated. Needed without `recipe`.
   """
-  initialRevision: InitialDeploymentRevisionInput!
+  initialRevision: InitialDeploymentRevisionInput = null
 }
 
 """
@@ -1292,7 +1296,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder. A revision with a model field (deprecated) creates a model deployment of the same id as `createModelDeployment` does: the caller needs the permission to create model deployments instead, it takes `modelMountConfig`, the model definition file is read with the same errors, and `ports`, `healthCheck`, `metricsEndpoint` and a `startupCommand` over the start command of the model definition answer invalid input.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with `recipe` to read the recipe. A revision with a model field (deprecated) creates a model deployment of the same id as `createModelDeployment` does: the caller needs the permission to create model deployments instead, it takes `modelMountConfig`, the model definition file is read with the same errors, and `ports`, `healthCheck`, `metricsEndpoint` and a `startupCommand` over the start command of the model definition answer invalid input.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """

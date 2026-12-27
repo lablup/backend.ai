@@ -21,14 +21,22 @@ type Starter interface {
 	Start(ctx context.Context, in recipe.StartInput) (recipe.Started, error)
 }
 
+// Request is the entity and the operation of a request that names a recipe, which its input
+// errors carry.
+type Request struct {
+	Type entity.Type
+	Op   errcode.Operation
+}
+
 // Inputs reads the input values of a recipe request: a JSON object by input name, or nothing.
-func Inputs(raw []byte) (map[string]jsontext.Value, error) {
+func Inputs(of Request, raw []byte) (map[string]jsontext.Value, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, nil
 	}
 	var out map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, sessionapi.InvalidInput(errcode.Create, "recipe.inputs is an object from the name of an input to its value")
+		return nil, errcode.NewEntity(of.Type, of.Op, errcode.InvalidInput).
+			WithMsg("recipe.inputs is an object from the name of an input to its value")
 	}
 	return out, nil
 }

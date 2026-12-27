@@ -111,6 +111,9 @@ func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarge
 	overlay := target.overlay
 	overlay.Common, overlay.Inputs = revision.Common, revision.Inputs
 	if err := overlay.CheckRequest(); err != nil {
+		if target.start {
+			err = errcode.During(err, target.operation)
+		}
 		return out, err
 	}
 	for _, c := range revision.Configurations {
@@ -120,11 +123,19 @@ func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarge
 		}
 		overlay.Configuration = c.Settings
 		v, err := recipe.EffectiveSettings(overlay)
+		// A start merges as it does for the chosen configuration (recipe.Settle), so that one it
+		// cannot take is left out. A deleted reference excludes the configuration by itself.
+		if err == nil && target.start && len(v.DeletedReferences) == 0 {
+			_, err = recipe.Merge(overlay)
+		}
 		if err != nil {
 			if !target.start || target.chosen != nil {
+				if target.start {
+					err = errcode.During(err, target.operation)
+				}
 				return out, err
 			}
-			out.unmerged[c.Name] = err.Error()
+			out.unmerged[c.Name] = errcode.Reason(err)
 			continue
 		}
 		out.configurations[c.Name] = v

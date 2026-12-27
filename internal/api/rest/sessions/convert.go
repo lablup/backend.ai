@@ -318,7 +318,7 @@ func recipeRequest(in gen.RecipeStartInput) (*recipeentity.Request, error) {
 		return out, nil
 	}
 	var err error
-	out.Inputs, err = recipeapi.Inputs(*in.Inputs)
+	out.Inputs, err = recipeapi.Inputs(recipeapi.Request{Type: session.Type(), Op: errcode.Create}, *in.Inputs)
 	return out, err
 }
 

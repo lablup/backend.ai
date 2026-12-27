@@ -513,6 +513,9 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 			}
 			gpus[i] = gpuKernel(gpu)
 		}
+		if why := recipe.DeviceMismatch(c.Condition, gpus); why != "" {
+			return why, nil
+		}
 		f.gpuKernels[recipe.Combination{ResourceGroupID: g.id, Configuration: c.Name}] = gpus
 	}
 	devices := g.devices
