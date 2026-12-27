@@ -98,8 +98,8 @@ type KernelRequest struct {
 	// cuda.mem. Resources then holds the settled cuda.mem (devices x device memory) and the
 	// runtime claims whole devices with CudaDeviceMemory.
 	CudaDevices int32
-	// CudaDeviceMemory is the memory in bytes of one device of the agent, which the claim of whole
-	// devices requests of each device. 0 when the agent reports none.
+	// CudaDeviceMemory is the memory in bytes of the smallest device of the agent, which the claim
+	// of whole devices requests of each device. 0 when the agent has none.
 	CudaDeviceMemory int64
 	// Device is the GPU the claim of the kernel is limited to, nil when none is settled. Its
 	// memory takes the place of CudaDeviceMemory.

@@ -15,11 +15,11 @@ Record each GPU of a node and group the GPUs by device model, so that a user can
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Device record | Does not exist yet. Only a count and a memory size per node (`migrations/0063_cuda_mem.sql`) | The model, UUID and memory of each GPU of a node can be read | (no issue yet) |
-| Device model | Does not exist yet (`api/graphql/`) | Connecting a node with a new model makes its device model | (no issue yet) |
-| Placement by device model | Does not exist yet (`internal/store/worker/session/queries.sql`) | A session that chose H100 gets an H100 and is not placed on an A100 node | (no issue yet) |
-| Devices of a resource group | Does not exist yet (`api/graphql/resource-group.graphqls`) | A user reads the device models of a resource group and how many are free | (no issue yet) |
-| Devices a kernel got | Does not exist yet (`internal/runtime/kubernetes/kernels.go`) | A user with the READ of the agent lists the sessions that used one device | (no issue yet) |
+| Device record | Exists (`api/graphql/agent-device.graphqls`) | The model, UUID and memory of each GPU of a node can be read | (no issue yet) |
+| Device model | Exists (`api/graphql/device-model.graphqls`) | Connecting a node with a new model makes its device model | (no issue yet) |
+| Placement by device model | Exists (`internal/store/worker/session/queries.sql`) | A session that chose H100 gets an H100 and is not placed on an A100 node | (no issue yet) |
+| Devices of a resource group | Exists (`api/graphql/resource-group.graphqls`) | A user reads the device models of a resource group and how many are free | (no issue yet) |
+| Devices a kernel got | Exists (`api/graphql/kernel-device.graphqls`) | A user with the READ of the agent lists the sessions that used one device | (no issue yet) |
 
 ## Non-goals
 
@@ -105,7 +105,7 @@ Rejected: writing the model name in the request as text. Names differ by driver,
 
 ![Who reads the device information](BEP-1105/permission.svg)
 
-The device models and counts of a resource group are read with the READ of the resource group, and each device with the READ of the agent. In a default installation the role presets `domain_admin`, `project_admin`, `project_member` and `user_owner` have the READ of the agent, so the users of a project read each device too. The devices a kernel got are read with the session READ, and the answer holds the UUID, the position and the attributes only with the READ of the agent.
+The device models and counts of a resource group are read with the READ of the resource group, and each device with the READ of the agent. In a default installation the role presets `domain_admin`, `project_admin`, `project_member` and `user_owner` have the READ of the agent, so the users of a project read each device of the agents of the resource groups linked to the project too. The devices a kernel got are read with the session READ, and the answer holds the UUID, the position and the attributes only with the READ of the agent.
 
 | Read or change | Decided by |
 |---|---|

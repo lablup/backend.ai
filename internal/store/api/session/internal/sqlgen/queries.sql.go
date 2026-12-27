@@ -1727,6 +1727,15 @@ func (q *Queries) LockCreateOwners(ctx context.Context, db DBTX, ownerIds []uuid
 	return err
 }
 
+const lockDeviceModels = `-- name: LockDeviceModels :exec
+SELECT id FROM device_models WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+func (q *Queries) LockDeviceModels(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, lockDeviceModels, ids)
+	return err
+}
+
 const lockSession = `-- name: LockSession :one
 SELECT id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
     use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,

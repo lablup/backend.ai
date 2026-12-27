@@ -6,9 +6,9 @@ WHERE d.agent_id = ANY(@agent_ids::uuid[]) AND d.gone_at IS NULL
 ORDER BY d.agent_id, d.id;
 
 -- name: ListAgentDeviceHolds :many
--- The kernels of the agents that reserved or use cuda.mem and did not free it, as
--- agent_free_cuda_devices counts them, with one row for each device a kernel got, gone ones
--- included, and one row for a kernel with none. A missing value is the nil id or ''.
+-- The kernels of the agents that reserved or use cuda.mem and did not free it, with one row for
+-- each device a kernel got, gone ones included, and one row for a kernel with none. A missing
+-- value is the nil id or ''.
 SELECT k.agent_id, k.id AS kernel_id, g.cuda_devices,
     (al.reserved + COALESCE(al.used, 0))::text AS memory,
     COALESCE(k.device_model_id, '00000000-0000-0000-0000-000000000000')::uuid AS model_id,

@@ -174,22 +174,39 @@ type ownPolicies struct {
 	project, domain *entity.ResourcePolicyID
 }
 
-// checkDeviceModels refuses a device model that no device of an agent of the resource group has.
-func (s *Store) checkDeviceModels(ctx context.Context, tx pgx.Tx, c created) error {
+// lockDeviceModels locks the device models of the kernel groups in the order of their ids, as a
+// merge locks them, so that the two do not deadlock. The inserts of the groups would lock them in
+// the order of the groups. A device model that does not exist is refused by checkDeviceModels.
+func (s *Store) lockDeviceModels(ctx context.Context, tx pgx.Tx, c created) error {
+	models := requestedDeviceModels(c)
+	if len(models) == 0 {
+		return nil
+	}
+	return db.TranslateError(s.q.LockDeviceModels(ctx, tx, models), session.Type(), errcode.Create)
+}
+
+// requestedDeviceModels is the device models the kernel groups name, each once.
+func requestedDeviceModels(c created) []uuid.UUID {
 	var models []uuid.UUID
 	for _, g := range c.plan.Groups {
 		if g.DeviceModelID != nil {
 			models = append(models, g.DeviceModelID.UUID())
 		}
 	}
+	return uniqueUUIDs(models)
+}
+
+// checkDeviceModels refuses a device model that no device of an agent of the resource group has.
+func (s *Store) checkDeviceModels(ctx context.Context, tx pgx.Tx, c created) error {
+	models := requestedDeviceModels(c)
 	if len(models) == 0 {
 		return nil
 	}
-	n, err := s.q.CountDeviceModelsOfResourceGroup(ctx, tx, sqlgen.CountDeviceModelsOfResourceGroupParams{ResourceGroupID: c.resourceGroup, Ids: uniqueUUIDs(models)})
+	n, err := s.q.CountDeviceModelsOfResourceGroup(ctx, tx, sqlgen.CountDeviceModelsOfResourceGroupParams{ResourceGroupID: c.resourceGroup, Ids: models})
 	if err != nil {
 		return db.TranslateError(err, session.Type(), errcode.Create)
 	}
-	if int(n) != len(uniqueUUIDs(models)) {
+	if int(n) != len(models) {
 		return errcode.NewEntity(session.Type(), errcode.Create, errcode.InvalidInput).WithMsg("a device model is not of a device of the resource group")
 	}
 	return nil
@@ -623,6 +640,9 @@ func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.Crea
 		if int(n) != len(uniqueUUIDs(ids)) {
 			return bad("an agent is not an agent of the resource group")
 		}
+	}
+	if err := s.lockDeviceModels(ctx, tx, *c); err != nil {
+		return err
 	}
 	if err := s.checkDeviceModels(ctx, tx, *c); err != nil {
 		return err
