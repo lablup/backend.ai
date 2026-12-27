@@ -215,6 +215,10 @@ func (w *bulkWrite) Requirement() rbac.BulkRequirement {
 
 func (w *bulkWrite) Items() []entity.ArtifactRevisionID { return w.ids }
 
+// OrderByID runs the revisions in the order of their ids, the order of the worker: the body
+// locks no artifact.
+func (*bulkWrite) OrderByID() {}
+
 func (*bulkWrite) Targets(entity.ArtifactRevisionID) []entity.RuntimeID { return nil }
 
 func (w *bulkWrite) FieldOwners(ctx context.Context, tx pgx.Tx, items []entity.ArtifactRevisionID) ([]entity.RuntimeID, error) {

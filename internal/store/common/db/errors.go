@@ -22,6 +22,7 @@ const (
 	sqlstateInvalidByte    = "22021"
 	sqlstateInvalidText    = "22P02"
 	sqlstateUntranslatable = "22P05"
+	sqlstateDeadlock       = "40P01"
 )
 
 // The suffixes of the CHECK constraints of a `settings` column (migrations/AGENTS.md,
@@ -131,6 +132,13 @@ func TranslateErrorMsgs(err error, owner entity.Type, op errcode.Operation, msgs
 func UniqueViolated(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == sqlstateUnique
+}
+
+// Deadlocked reports whether err is the error of a statement or commit the database ended to
+// break a deadlock. The transaction can be run again from its start.
+func Deadlocked(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == sqlstateDeadlock
 }
 
 // TranslateSearchError is TranslateError for a search: a data exception (SQLSTATE class

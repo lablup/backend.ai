@@ -134,7 +134,8 @@ func ReadSignedInBulk[K comparable, T any](ctx context.Context, env Env, r Signe
 // every item first; an item with a denied end is a failure with a Forbidden error and its
 // body does not run. Each other item runs the audit and body steps in its own savepoint,
 // so its failure undoes only its own writes. The items run in the order of their ids
-// (lockOrder), so two writes lock the items they share in the same order; the answer keeps the
+// (lockOrder; field rows by owner first unless the writer is IDOrdered), so two writes lock the
+// items they share in the same order; the answer keeps the
 // order of the request, and the entries are recorded in it. The time of an entry is when its
 // item ran. Every item gets an entry, and the entries share the action id. The description of an entry ends with the AuditDetail of the writer
 // and the AuditItemDetail of its item, when it has them. A failure of an item is not an error of the call. No item is an
@@ -327,6 +328,7 @@ type bulkWrite[K comparable, T any] struct {
 }
 
 func (s *bulkWrite[K, T]) around(ctx context.Context, c *call, _ chain) error {
+	s.out = query.Partial[K, T]{}
 	items := s.w.Items()
 	targets, err := bulkTargets(ctx, c, s.w, items)
 	if err != nil {
@@ -336,11 +338,15 @@ func (s *bulkWrite[K, T]) around(ctx context.Context, c *call, _ chain) error {
 	if err != nil {
 		return err
 	}
+	var owners [][]entity.RuntimeID
+	if _, byID := s.w.(IDOrdered); s.req.Kind == rbac.BulkFieldOwners && !byID {
+		owners = targets
+	}
 	runDetail := c.detail
 	itemDetailer, _ := s.w.(ItemAuditDetailer[K])
 	recorder := c.env.Audit
 	results := make([]itemResult[T], len(items))
-	for _, i := range lockOrder(s.req.Kind, items, targets) {
+	for _, i := range lockOrder(items, owners) {
 		item, r := items[i], &results[i]
 		shape := itemShape(s.req.Kind, targets[i])
 		c.targets, c.scopes, c.failed = shape.targets, shape.scopes, nil
@@ -395,15 +401,15 @@ func (h *heldEntries) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
 // lockOrder is the positions of items in the order of their ids. An item is an id or a struct
 // of ids, and its printed form orders it the same in every request: by the first field of a
 // struct, then the next. An item type whose body locks what one of its ids names puts that id
-// first. A field row is ordered by its owner first, so a body that locks the owner does so in
-// the order of the owners.
-func lockOrder[K comparable](kind rbac.BulkKind, items []K, targets [][]entity.RuntimeID) []int {
+// first. owners, when not nil, orders each item by its owner first: the field rows of a body
+// that may lock the owner, so it does so in the order of the owners.
+func lockOrder[K comparable](items []K, owners [][]entity.RuntimeID) []int {
 	keys := make([]string, len(items))
 	order := make([]int, len(items))
 	for i, item := range items {
 		keys[i], order[i] = fmt.Sprint(item), i
-		if kind == rbac.BulkFieldOwners {
-			keys[i] = fmt.Sprint(targets[i]) + keys[i]
+		if owners != nil {
+			keys[i] = fmt.Sprint(owners[i]) + keys[i]
 		}
 	}
 	slices.SortFunc(order, func(a, b int) int { return strings.Compare(keys[a], keys[b]) })
