@@ -226,3 +226,10 @@ func TestCheckScopeRejectsScopeAdminOutsideADomainAndAProject(t *testing.T) {
 		t.Error("a global scope role took scope_admin")
 	}
 }
+
+func TestARoleTakesTheReadOfARecipe(t *testing.T) {
+	item := permission.Item{EntityType: "recipe", Bit: rbac.PermissionRead}
+	if err := permission.ValidateItem(errcode.Create, item); err != nil {
+		t.Errorf("ValidateItem(recipe, read) = %v", err)
+	}
+}

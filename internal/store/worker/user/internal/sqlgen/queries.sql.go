@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
 const beginPurge = `-- name: BeginPurge :many
@@ -323,6 +324,34 @@ func (q *Queries) DeleteUserKeypairs(ctx context.Context, db DBTX, userID entity
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteUserRecipes = `-- name: DeleteUserRecipes :many
+DELETE FROM recipes
+WHERE user_id = $1
+RETURNING id
+`
+
+// The recipes of the user scope. A public or a project recipe the user made stays with no
+// creator.
+func (q *Queries) DeleteUserRecipes(ctx context.Context, db DBTX, userID *entity.UserID) ([]recipe.RecipeID, error) {
+	rows, err := db.Query(ctx, deleteUserRecipes, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []recipe.RecipeID{}
+	for rows.Next() {
+		var id recipe.RecipeID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteUserSessionGroups = `-- name: DeleteUserSessionGroups :many

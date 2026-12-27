@@ -272,7 +272,14 @@ func (p purger) deleteOwned(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID,
 	if err != nil {
 		return nil, fmt.Errorf("delete the app config fragments of the user %s: %w", p.id, err)
 	}
+	recipes, err := p.q.DeleteUserRecipes(ctx, tx, &p.id)
+	if err != nil {
+		return nil, fmt.Errorf("delete the recipes of the user %s: %w", p.id, err)
+	}
 	out := nodes(groups, templates, mounts, files)
+	for _, id := range recipes {
+		out = append(out, id.Runtime())
+	}
 	for _, id := range fragments {
 		out = append(out, id.Runtime())
 	}

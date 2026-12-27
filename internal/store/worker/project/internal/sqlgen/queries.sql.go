@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
 const beginPurge = `-- name: BeginPurge :many
@@ -260,6 +261,32 @@ func (q *Queries) DeleteProjectAutoMounts(ctx context.Context, db DBTX, projectI
 	items := []entity.VFolderAutoMountID{}
 	for rows.Next() {
 		var id entity.VFolderAutoMountID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteProjectRecipes = `-- name: DeleteProjectRecipes :many
+DELETE FROM recipes
+WHERE project_id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteProjectRecipes(ctx context.Context, db DBTX, projectID *entity.ProjectID) ([]recipe.RecipeID, error) {
+	rows, err := db.Query(ctx, deleteProjectRecipes, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []recipe.RecipeID{}
+	for rows.Next() {
+		var id recipe.RecipeID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

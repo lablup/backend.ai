@@ -256,7 +256,15 @@ func (p purger) deleteOwned(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID,
 	if err != nil {
 		return nil, fmt.Errorf("delete the auto generated files of the project %s: %w", p.id, err)
 	}
-	return nodes(groups, templates, mounts, files), nil
+	recipes, err := p.q.DeleteProjectRecipes(ctx, tx, &p.id)
+	if err != nil {
+		return nil, fmt.Errorf("delete the recipes of the project %s: %w", p.id, err)
+	}
+	out := nodes(groups, templates, mounts, files)
+	for _, id := range recipes {
+		out = append(out, id.Runtime())
+	}
+	return out, nil
 }
 
 func (p purger) Target() entity.RuntimeID { return p.id.Runtime() }

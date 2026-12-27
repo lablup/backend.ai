@@ -228,6 +228,17 @@ overrides:
       - {column: projects.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
       - {column: projects.storage_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID, pointer: true}}
       - {column: projects.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
+      - {column: recipe_device_supports.device_model_id, go_type: *device_model_id_ptr}
+      - {column: recipe_device_supports.verified_by, go_type: *user_id_ptr}
+      - {column: recipe_references.image_id, go_type: *image_id_ptr}
+      - {column: recipe_references.runtime_variant_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantID, pointer: true}}
+      - {column: recipe_references.runtime_variant_preset_id, go_type: *runtime_variant_preset_id_ptr}
+      - {column: recipe_references.vfolder_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderID, pointer: true}}
+      - {column: recipe_revisions.recipe_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: RecipeID, package: recipe}}
+      - {column: recipes.creator_id, go_type: *user_id_ptr}
+      - {column: recipes.id, go_type: &recipe_id {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: RecipeID, package: recipe}}
+      - {column: recipes.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID, pointer: true}}
+      - {column: recipes.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID, pointer: true}}
       - {column: replica_groups.deployment_id, go_type: *deployment_id}
       - {column: replica_groups.session_group_id, go_type: &session_group_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionGroupID}}
       - {column: replicas.deployment_id, go_type: *deployment_id}

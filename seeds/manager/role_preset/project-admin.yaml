@@ -31,6 +31,7 @@ items:
       notification_channel:             []
       notification_rule:                []
       project:                          [read, update, soft_delete, hard_delete]
+      recipe:                           [read, update, create, soft_delete, hard_delete]
       resource_group:                   [read]
       resource_policy:                  [read]
       resource_preset:                  [read, update, create, soft_delete, hard_delete]

@@ -30,6 +30,7 @@ items:
       notification_channel:             []
       notification_rule:                []
       project:                          []
+      recipe:                           []
       resource_group:                   [read]
       resource_policy:                  []
       resource_preset:                  [read]

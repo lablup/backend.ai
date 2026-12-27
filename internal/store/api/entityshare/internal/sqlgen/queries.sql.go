@@ -527,6 +527,9 @@ UNION ALL
 SELECT 'session_profile'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM session_profiles t JOIN pairs p ON p.entity_type = 'session_profile' AND p.entity_id = t.id
 UNION ALL
+SELECT 'recipe'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM recipes t JOIN pairs p ON p.entity_type = 'recipe' AND p.entity_id = t.id
+UNION ALL
 SELECT 'session_template'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM session_templates t JOIN pairs p ON p.entity_type = 'session_template' AND p.entity_id = t.id
 WHERE t.deleted_at IS NULL
