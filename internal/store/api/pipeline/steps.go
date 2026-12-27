@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -214,7 +215,7 @@ func (auditStep) around(ctx context.Context, c *call, next chain) error {
 		}
 	} else {
 		c.changed = c.changed || mark.Changed()
-		targets = append(append([]entity.RuntimeID{}, targets...), c.learned...)
+		targets = eachOnce(targets, c.learned)
 	}
 	e := c.entry(o, targets, c.scopes)
 	if rerr := c.env.Audit.Record(ctx, outer, e); rerr != nil {
@@ -222,6 +223,17 @@ func (auditStep) around(ctx context.Context, c *call, next chain) error {
 	}
 	c.failed = err
 	return nil
+}
+
+// eachOnce joins the targets of an entry: each entity once, in the order it first appears.
+func eachOnce(targets, learned []entity.RuntimeID) []entity.RuntimeID {
+	var out []entity.RuntimeID
+	for _, t := range slices.Concat(targets, learned) {
+		if !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // gateStep decides the requirement, then each reference in order. Only Forbidden is a

@@ -20,6 +20,9 @@ const (
 	modulePath      = "github.com/lablup/backend.ai/"
 	storeDir        = modulePath + "internal/store/api/"
 	pipelinePath    = storeDir + "pipeline"
+	apiDir          = modulePath + "internal/api/"
+	serviceDir      = modulePath + "internal/service/"
+	appDir          = modulePath + "internal/manager/app"
 )
 
 // Why an operation has no permission candidate. A call with several reasons has the first of
@@ -82,13 +85,19 @@ type linker struct {
 	roots map[string]map[string][]*types.Func
 	// stores are the types of the stores, a generic one once for each type arguments.
 	stores []types.Type
-	cache  map[string]check
+	// wrappers are the structs outside the stores that embed one. The server connects such a
+	// struct in place of its store.
+	wrappers []types.Type
+	cache    map[string]check
+	// strict is set while the call of a wrapper is read: a References() that cannot be read
+	// leaves the operation unknown.
+	strict bool
 }
 
 // addPermissions reads the Go code of the repository and fills the permissions of the
 // operations.
 func addPermissions(root string, ops []operation) error {
-	l, err := newLinker(root)
+	l, err := newLinker(&packages.Config{Dir: root}, repositoryPackages())
 	if err != nil {
 		return err
 	}
@@ -103,13 +112,15 @@ func addPermissions(root string, ops []operation) error {
 	return nil
 }
 
-func newLinker(root string) (*linker, error) {
-	cfg := &packages.Config{
-		Mode: packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedTypes |
-			packages.NeedSyntax | packages.NeedTypesInfo,
-		Dir: root,
-	}
-	pkgs, err := packages.Load(cfg, "./internal/domain/...", "./internal/store/api/...", "./internal/api/...")
+// repositoryPackages are the packages the operations are read from.
+func repositoryPackages() []string {
+	return []string{"./internal/domain/...", "./internal/store/api/...", "./internal/api/...", "./internal/service/...", "./internal/manager/app/..."}
+}
+
+func newLinker(cfg *packages.Config, patterns []string) (*linker, error) {
+	cfg.Mode = packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedTypes |
+		packages.NeedSyntax | packages.NeedTypesInfo
+	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
 		return nil, fmt.Errorf("load the Go packages: %w", err)
 	}
@@ -150,6 +161,17 @@ func newLinker(root string) (*linker, error) {
 		}
 		for _, inst := range pkg.TypesInfo.Instances {
 			addStore(inst.Type)
+		}
+	}
+	for _, pkg := range pkgs {
+		if strings.HasPrefix(pkg.PkgPath, storeDir) {
+			continue
+		}
+		for _, name := range pkg.Types.Scope().Names() {
+			tn, ok := pkg.Types.Scope().Lookup(name).(*types.TypeName)
+			if ok && !tn.IsAlias() && slices.ContainsFunc(l.stores, func(s types.Type) bool { return embeds(tn.Type(), s) }) {
+				l.wrappers = append(l.wrappers, tn.Type())
+			}
 		}
 	}
 	for fn, src := range l.funcs {
@@ -213,12 +235,12 @@ func (l *linker) operationCheck(api, name string) check {
 	return combine(checks)
 }
 
-// apiChecks are the checks of the store methods a function of the api layer and the helpers
-// of the api packages call or pass on.
+// apiChecks are the checks of the store methods a function of the api layer calls or passes
+// on, itself or through the functions of the api, service and app packages.
 func (l *linker) apiChecks(f *frame, helper bool, seen map[*types.Func]bool) []check {
 	var out []check
 	follow := func(c callee) {
-		if c.fn.Pkg() == nil || !strings.HasPrefix(c.fn.Pkg().Path(), modulePath+"internal/api/") || seen[c.fn.Origin()] {
+		if c.fn.Pkg() == nil || !isFollowed(c.fn.Pkg().Path()) || seen[c.fn.Origin()] {
 			return
 		}
 		seen[c.fn.Origin()] = true
@@ -256,8 +278,42 @@ func (l *linker) apiChecks(f *frame, helper bool, seen map[*types.Func]bool) []c
 	return out
 }
 
-// isOps reports an interface the api layer may call a store through: a capability, or one that
-// a package of the api layer declares.
+// isFollowed reports a package whose functions are read for the store calls they make.
+func isFollowed(p string) bool {
+	return strings.HasPrefix(p, apiDir) || strings.HasPrefix(p, serviceDir) || p == appDir
+}
+
+// embeds reports a struct t with an embedded field of the type of s.
+func embeds(t, s types.Type) bool {
+	st, ok := t.Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	for i := range st.NumFields() {
+		if named := namedOf(st.Field(i).Type()); st.Field(i).Embedded() && named != nil && types.Identical(named, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// implementors are the stores and wrappers that implement iface. A store that one of the
+// wrappers embeds is left out: the wrapper stands in its place.
+func (l *linker) implementors(iface *types.Interface) []types.Type {
+	var found []types.Type
+	for _, s := range slices.Concat(l.stores, l.wrappers) {
+		if types.Implements(types.NewPointer(s), iface) {
+			found = append(found, s)
+		}
+	}
+	all := slices.Clone(found)
+	return slices.DeleteFunc(found, func(s types.Type) bool {
+		return slices.ContainsFunc(all, func(w types.Type) bool { return embeds(w, s) })
+	})
+}
+
+// isOps reports an interface a store may be called through: a capability, or one that a
+// package of the api or service layer declares.
 func isOps(t types.Type) bool {
 	named := namedOf(t)
 	if named == nil || named.Obj().Pkg() == nil {
@@ -265,7 +321,7 @@ func isOps(t types.Type) bool {
 	}
 	p := named.Obj().Pkg().Path()
 	return p == modulePath+"internal/domain/capability" ||
-		(strings.HasPrefix(p, modulePath+"internal/api/") && path.Base(p) != "gen")
+		(strings.HasPrefix(p, apiDir) && path.Base(p) != "gen") || strings.HasPrefix(p, serviceDir)
 }
 
 // storeCheck reads the check of a method called on recv. It reports false for a call that is
@@ -276,16 +332,15 @@ func (l *linker) storeCheck(recv types.Type, fn *types.Func) (check, bool) {
 		if !isOps(recv) {
 			return check{}, false
 		}
-		var found []types.Type
-		for _, s := range l.stores {
-			if types.Implements(types.NewPointer(s), iface) {
-				found = append(found, types.NewPointer(s))
-			}
+		found := l.implementors(iface)
+		// A service also declares interfaces that no store implements.
+		if len(found) == 0 && strings.HasPrefix(namedOf(recv).Obj().Pkg().Path(), serviceDir) {
+			return check{}, false
 		}
 		if len(found) != 1 {
 			return unknownCheck(reasonUnlinked), true
 		}
-		target = found[0]
+		target = types.NewPointer(found[0])
 	} else {
 		named := namedOf(recv)
 		if named == nil || named.Obj().Pkg() == nil || !strings.HasPrefix(named.Obj().Pkg().Path(), storeDir) {
@@ -293,16 +348,30 @@ func (l *linker) storeCheck(recv types.Type, fn *types.Func) (check, bool) {
 		}
 		target = recv
 	}
-	key := types.TypeString(target, nil) + "." + fn.Name()
+	outer := l.strict
+	defer func() { l.strict = outer }()
+	l.strict = outer || slices.ContainsFunc(l.wrappers, func(w types.Type) bool { return types.Identical(w, namedOf(target)) })
+	key := fmt.Sprintf("%s.%s %t", types.TypeString(target, nil), fn.Name(), l.strict)
 	if c, ok := l.cache[key]; ok {
 		return c, true
 	}
 	c := unknownCheck(reasonUnlinked)
+	l.cache[key] = c // ends a self reference
 	if m, ok := l.method(&value{typ: target}, fn.Name(), fn.Pkg()); ok {
 		if f, ok := l.bind(m, nil, 0); ok {
-			checks := l.pipelineChecks(f, map[*types.Func]bool{m.fn.Origin(): true})
-			c = combine(checks)
-			c.filter = len(checks) > 0 && !slices.ContainsFunc(checks, func(k check) bool { return !k.filter })
+			var checks []check
+			seen := map[*types.Func]bool{m.fn.Origin(): true}
+			// A method of a wrapper is read as the api layer is: for the store calls it makes.
+			ofStore := strings.HasPrefix(m.fn.Pkg().Path(), storeDir)
+			if ofStore {
+				checks = l.pipelineChecks(f, seen)
+			} else {
+				checks = l.apiChecks(f, false, seen)
+			}
+			if ofStore || len(checks) > 0 {
+				c = combine(checks)
+				c.filter = len(checks) > 0 && !slices.ContainsFunc(checks, func(k check) bool { return !k.filter })
+			}
 		}
 	}
 	l.cache[key] = c
@@ -387,7 +456,11 @@ func (l *linker) requirementCheck(f *frame, w *value) check {
 	if c.reason != "" {
 		return c
 	}
-	for _, ref := range l.fixedReferences(f, w) {
+	refs, read := l.fixedReferences(f, w)
+	if !read && l.strict {
+		return unknownCheck(reasonStatic)
+	}
+	for _, ref := range refs {
 		got := l.ofRequirement(f, w, ref)
 		if got.reason != "" {
 			return got
@@ -399,26 +472,50 @@ func (l *linker) requirementCheck(f *frame, w *value) check {
 	return c
 }
 
-// fixedReferences are the References of a body that is one return of a slice literal. A
-// reference that depends on the input is left out.
-func (l *linker) fixedReferences(f *frame, w *value) []*value {
+// fixedReferences are the References every request has: those of a body that is one return of
+// a slice literal. It reports false when that cannot be told: the body is read only when it is
+// one return of a slice literal or nil, or ifs that each return one before a last return. The
+// references behind such an if depend on the input and are left out.
+func (l *linker) fixedReferences(f *frame, w *value) ([]*value, bool) {
 	m, ok := l.method(w, "References", nil)
 	if !ok {
-		return nil
+		return nil, true
 	}
 	g, ok := l.bind(m, nil, f.depth+1)
-	if !ok || len(g.decl.Body.List) != 1 {
-		return nil
+	if !ok || len(g.decl.Body.List) == 0 {
+		return nil, false
 	}
-	ret, ok := g.decl.Body.List[0].(*ast.ReturnStmt)
+	last := len(g.decl.Body.List) - 1
+	for _, stmt := range g.decl.Body.List[:last] {
+		s, ok := stmt.(*ast.IfStmt)
+		if !ok || s.Else != nil || len(s.Body.List) != 1 {
+			return nil, false
+		}
+		if _, ok := l.returnedSlice(g, s.Body.List[0]); !ok {
+			return nil, false
+		}
+	}
+	items, ok := l.returnedSlice(g, g.decl.Body.List[last])
+	if last > 0 {
+		items = nil
+	}
+	return items, ok
+}
+
+// returnedSlice are the items of a statement that returns nil or a slice literal.
+func (l *linker) returnedSlice(f *frame, stmt ast.Stmt) ([]*value, bool) {
+	ret, ok := stmt.(*ast.ReturnStmt)
 	if !ok || len(ret.Results) != 1 {
-		return nil
+		return nil, false
+	}
+	if f.pkg.TypesInfo.Types[ret.Results[0]].IsNil() {
+		return nil, true
 	}
 	lit, ok := ret.Results[0].(*ast.CompositeLit)
 	if !ok {
-		return nil
+		return nil, false
 	}
-	return l.literal(g, lit).items
+	return l.literal(f, lit).items, true
 }
 
 // ofRequirement is the check of a rbac requirement of w.

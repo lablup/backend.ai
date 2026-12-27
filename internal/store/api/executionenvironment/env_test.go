@@ -48,17 +48,23 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	store := buildStore(t, pool, singletons, dropAudit{})
+	return &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+}
+
+func buildStore(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singletons, recorder audit.Recorder) *executionenvironmentstore.Store {
+	t.Helper()
 	store, err := executionenvironmentstore.New(executionenvironmentstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     dropAudit{},
+		Audit:     recorder,
 		Graph:     graph.New(),
 		Positions: writepos.New(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	return store
 }
 
 // resourceGroup inserts a resource group with its permission graph node.
