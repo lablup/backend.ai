@@ -39,7 +39,7 @@ func TestAddRoles(t *testing.T) {
 		t.Errorf("roles = %+v, want %+v", s.Roles, roles)
 	}
 	rest := []unclassified{
-		{Source: "role", Name: "gone", Reason: "a role preset seed gives it a bit and no box of the data files is the entity"},
+		{Source: "role", Name: "gone", Reason: "a role preset seed gives it a bit and it is no permission type"},
 		{Source: "table", Name: "leases"},
 	}
 	if !reflect.DeepEqual(s.Unclassified, rest) {
@@ -107,7 +107,12 @@ func TestRolesOfTheRepository(t *testing.T) {
 	if got["project_member/model_card"] != 1 {
 		t.Errorf("project_member model_card = %d, want READ", got["project_member/model_card"])
 	}
-	if !slices.Equal(unlisted, []string{"scope_admin"}) {
-		t.Errorf("unclassified of the roles = %v, want scope_admin", unlisted)
+	if len(unlisted) != 0 {
+		t.Errorf("unclassified of the roles = %v, want none", unlisted)
+	}
+	for _, name := range []string{"domain_admin", "project_admin"} {
+		if got[name+"/scope_admin"] != 2 {
+			t.Errorf("%s scope_admin = %d, want UPDATE", name, got[name+"/scope_admin"])
+		}
 	}
 }
