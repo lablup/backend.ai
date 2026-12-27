@@ -35,6 +35,11 @@ panels:
         owner: session_template
         label: {en: "Kernel group of the template", ko: "템플릿의 커널 그룹"}
         tables: [session_template_kernel_groups, session_template_kernel_group_vfolder_mounts]
+      - id: recipe
+        state: planned
+        label: {en: "Recipe", ko: "레시피"}
+        note: {en: "Settings per device. Not in the API yet", ko: "장치별 설정. 아직 API 에 없음"}
+        tables: [recipes, recipe_revisions, recipe_configurations, recipe_device_supports, recipe_references]
   - id: automatic
     group: catalog
     label: {en: "Filled in without a choice", ko: "선택하지 않아도 채움"}
