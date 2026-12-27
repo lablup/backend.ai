@@ -203,8 +203,8 @@ type Writer[T any] interface {
 | `ScopeRequirement` | scope 전부. `Op` 나 `Also` 중 하나가 통과시키면 그 scope 는 통과. 어느 것도 통과시키지 않는 scope 가 하나라도 있으면 전부 거절 |
 | `RelationRequirement` | relation 의 양 끝 |
 | `MembershipRequirement` | 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
-| `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ |
-| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput` |
+| `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ. `Global` 이 zero 값이면 대신 판단하는 것이 없음 |
+| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput`. `SelfOnly` 연산은 소유자 본인과 superadmin 만 통과(metric chart) |
 | `FieldOwnerCandidatesRequirement` | 소유 entity 가 여럿인 field row 의 후보 소유 entity 중 하나라도 비트를 가지면 통과. 아니면 field row 의 전역 READ. 후보는 gate 전에 `FieldOwnerResolver` 가 읽음. 둘 다 통과하지 못하면 `InvalidInput`, 전역 READ 를 통과하면 없는 row 의 `NotFound` |
 | `AnyOfRequirement` | 선택지를 차례로 시도해 통과하는 첫 선택지로 통과. 모두 거부되면 첫 선택지의 거부. 참조(`References()`)에 든 `AnyOfRequirement` 는 감사 항목의 종류와 대상을 변경하지 않는다. 참조는 본 요구 뒤에 결정하고 중간에 오류가 나도 플래그를 되돌린다 |
 | `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |

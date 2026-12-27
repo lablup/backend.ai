@@ -20,6 +20,7 @@ items:
       deployment:                       [read, update, create, soft_delete, hard_delete]
       deployment_group:                 [read, update, create, soft_delete, hard_delete]
       deployment_preset:                []
+      device_model:                     []
       domain:                           [read]
       entity_share:                     [read, update, create, soft_delete, hard_delete]
       idle_checker:                     [read, update, create, soft_delete, hard_delete]

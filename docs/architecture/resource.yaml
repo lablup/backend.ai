@@ -83,6 +83,11 @@ panels:
         type: ResourceSlotType
         state: exists
         label: {en: "Resource slot type", ko: "자원 종류"}
+      - id: device_model
+        type: DeviceModel
+        state: exists
+        label: {en: "Device model", ko: "장치 종류"}
+        note: {en: "A GPU of one name and memory", ko: "이름과 메모리가 같은 GPU"}
       - id: agent
         type: Agent
         state: exists

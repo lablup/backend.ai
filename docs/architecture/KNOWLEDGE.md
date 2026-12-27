@@ -17,6 +17,9 @@ sources:
 generated:
   by: claude-code/opus-5.6
   at: 2026-12-27
+updated:
+  by: claude-code/sonnet-5.6
+  at: 2026-12-27
 status: draft
 ---
 
@@ -94,7 +97,7 @@ Decide the group of a new entity with the questions above. When two questions fi
 | Dangling field | Must it stay after its entity is purged | READ of the entity it is about | Kept | Square corners with a thick line at the left |
 | Relation | Does it only join two entities | Those of both entities | Deleted with either | Two lines |
 
-A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Storage backend type, metric preset, metric preset category and data source belong to no other entity, so the figures draw them as entities, but as an exception they have no permission type and are managed with the global permission. A new entity has a permission type. The dangling fields are:
+A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Storage backend type, metric preset, metric preset category and data source belong to no other entity, so the figures draw them as entities, but as an exception they have no permission type and are managed with the global permission. A new entity has a permission type. Of the fields, `metric_chart` is read, updated and purged by its creating user and superadmin only. The dangling fields are:
 
 | Dangling field | About | Stored in | State |
 |---|---|---|---|
@@ -151,6 +154,7 @@ Agree in a BEP before a PR breaks one of these.
 | A resource group has at most one cluster, and one cluster is divided into many resource groups | `migrations/0094_resource_group_clusters.sql` |
 | A resource limit or a default does not give access to a resource group. Only the relation to the resource group does | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.md) |
 | The manager api sends no request to a cluster. Only the manager worker does | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
+| The GPU and Pod settings of a cluster, the device attribute names included, are on its execution environment | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 
 ## Connections in are points, connections out are policies
 

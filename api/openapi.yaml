@@ -1327,6 +1327,30 @@ components:
               description: The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
           type: object
       description: 'Filter for the top-level search of a deployment revision preset: the fields of `DeploymentRevisionPresetFilter`, `labels`, `AND`, `OR`, `NOT`.'
+    AdminDeviceModelFilter:
+      allOf:
+        - $ref: '#/components/schemas/DeviceModelFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDeviceModelFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDeviceModelFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDeviceModelFilter'
+              minItems: 1
+              type: array
+          type: object
+      description: 'Filter for the top-level device model search: the fields of DeviceModelFilter and AND, OR, NOT.'
     AdminDomainContainerRegistryFilter:
       allOf:
         - $ref: '#/components/schemas/DomainContainerRegistryFilter'
@@ -2807,6 +2831,19 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the deployment search. The page arguments are those of PageInput.
+    AdminSearchDeviceModelsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminDeviceModelFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/DeviceModelOrderBy'
+              minItems: 1
+              type: array
+          type: object
     AdminSearchDomainContainerRegistriesInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -9096,8 +9133,23 @@ components:
           maxLength: 63
           minLength: 1
           type: string
+        gpu_generation_attribute:
+          description: 'Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.'
+          maxLength: 96
+          minLength: 1
+          type: string
         gpu_memory_capacity:
           description: 'Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.'
+          maxLength: 96
+          minLength: 1
+          type: string
+        gpu_model_attribute:
+          description: 'Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.'
+          maxLength: 96
+          minLength: 1
+          type: string
+        gpu_uuid_attribute:
+          description: 'Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.'
           maxLength: 96
           minLength: 1
           type: string
@@ -12312,6 +12364,81 @@ components:
       required:
         - items
       type: object
+    DeviceModel:
+      description: A device model, a kind of device such as a GPU of one name and memory.
+      properties:
+        created_at:
+          description: Time the device model was created.
+          format: date-time
+          type: string
+        display_name:
+          description: Name shown to users. Two device models may have the same name with different memory.
+          type: string
+        generation:
+          description: Generation of the device. null when it is not known.
+          nullable: true
+          type: string
+        id:
+          description: UUID of the device model.
+          format: uuid
+          type: string
+        memory:
+          $ref: '#/components/schemas/Decimal'
+          description: Memory of one device in bytes.
+        updated_at:
+          description: Time the device model was last updated.
+          format: date-time
+          type: string
+        vendor:
+          description: Vendor of the device. null when no driver reports it.
+          nullable: true
+          type: string
+      required:
+        - id
+        - display_name
+        - memory
+        - created_at
+        - updated_at
+      type: object
+    DeviceModelFilter:
+      description: Filter on the fields of a device model. The conditions that are set apply together.
+      properties:
+        display_name:
+          $ref: '#/components/schemas/StringFilter'
+        generation:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        vendor:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    DeviceModelOrderBy:
+      description: Order of the device model search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+        display_name:
+          $ref: '#/components/schemas/OrderDirection'
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+      type: object
+    DeviceModelPage:
+      description: One page of device models.
+      properties:
+        items:
+          description: The device models of the page.
+          items:
+            $ref: '#/components/schemas/DeviceModel'
+          type: array
+        total_count:
+          description: Number of device models that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
     DiscoverInput:
       description: Input of the discovery of the login method of an email address.
       properties:
@@ -13851,8 +13978,20 @@ components:
           description: DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
           nullable: true
           type: string
+        gpu_generation_attribute:
+          description: 'Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.'
+          nullable: true
+          type: string
         gpu_memory_capacity:
           description: 'Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.'
+          nullable: true
+          type: string
+        gpu_model_attribute:
+          description: 'Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.'
+          nullable: true
+          type: string
+        gpu_uuid_attribute:
+          description: 'Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.'
           nullable: true
           type: string
         id:
@@ -24147,6 +24286,19 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the preset search. The page arguments are those of PageInput.
+    PublicSearchDeviceModelsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/DeviceModelFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/DeviceModelOrderBy'
+              minItems: 1
+              type: array
+          type: object
     PublicSearchImagesInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -34708,8 +34860,26 @@ components:
           minLength: 1
           nullable: true
           type: string
+        gpu_generation_attribute:
+          description: 'Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`. `null` clears it to the default.'
+          maxLength: 96
+          minLength: 1
+          nullable: true
+          type: string
         gpu_memory_capacity:
           description: 'Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`. `null` clears it to the default.'
+          maxLength: 96
+          minLength: 1
+          nullable: true
+          type: string
+        gpu_model_attribute:
+          description: 'Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`. `null` clears it to the default.'
+          maxLength: 96
+          minLength: 1
+          nullable: true
+          type: string
+        gpu_uuid_attribute:
+          description: 'Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`. `null` clears it to the default.'
           maxLength: 96
           minLength: 1
           nullable: true
@@ -46094,6 +46264,94 @@ paths:
       summary: List the deployment strategies the server offers (any signed-in user).
       tags:
         - deployments
+  /v2/device-models/{device_model_id}:
+    get:
+      operationId: getDeviceModel
+      parameters:
+        - in: path
+          name: device_model_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceModel'
+          description: The device model.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the device model.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No device model has this id.
+      summary: Get a device model by its UUID. Every authenticated user may read it.
+      tags:
+        - device-models
+  /v2/device-models/public/search:
+    post:
+      operationId: publicSearchDeviceModels
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicSearchDeviceModelsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceModelPage'
+          description: A page of device models.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+      summary: Search the device models every authenticated user may read. With no limit the page has 10 device models.
+      tags:
+        - device-models
+  /v2/device-models/search:
+    post:
+      operationId: adminSearchDeviceModels
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchDeviceModelsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceModelPage'
+          description: A page of device models.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin or a monitor.
+      summary: Search device models (a superadmin or a monitor). With no limit the page has 10 device models.
+      tags:
+        - device-models
   /v2/domain-container-registries/link:
     post:
       operationId: linkDomainContainerRegistry
@@ -49984,6 +50242,7 @@ paths:
         - metric-charts
   /v2/metric-charts/{metric_chart_id}:
     get:
+      description: The caller is the user of the chart or a superadmin.
       operationId: getMetricChart
       parameters:
         - in: path
@@ -50015,6 +50274,7 @@ paths:
       tags:
         - metric-charts
     patch:
+      description: The caller is the user of the chart or a superadmin.
       operationId: updateMetricChart
       parameters:
         - in: path
@@ -50065,6 +50325,7 @@ paths:
         - metric-charts
   /v2/metric-charts/{metric_chart_id}/purge:
     post:
+      description: The caller is the user of the chart or a superadmin.
       operationId: purgeMetricChart
       parameters:
         - in: path
@@ -50166,6 +50427,7 @@ paths:
         - metric-charts
   /v2/metric-charts/partial-bulk-purge:
     post:
+      description: A chart of another user fails, unless the caller is a superadmin.
       operationId: partialBulkPurgeMetricChart
       requestBody:
         content:
@@ -50191,6 +50453,7 @@ paths:
         - metric-charts
   /v2/metric-charts/scoped/search:
     post:
+      description: A caller other than a superadmin names itself only.
       operationId: scopedSearchMetricCharts
       requestBody:
         content:

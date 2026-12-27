@@ -127,6 +127,39 @@ type KernelReport struct {
 	// WaitReason is the reason the kernel waits in preparation or in start.
 	WaitReason string
 	At         time.Time
+	// Allocation is what the runtime gave the kernel; nil when it does not know, which changes
+	// no record.
+	Allocation *KernelAllocation
+}
+
+// KernelAllocation is the devices the runtime gave a kernel.
+type KernelAllocation struct {
+	Devices []AllocatedDevice
+}
+
+// AllocatedDevice is a GPU a kernel got, named by its location.
+type AllocatedDevice struct {
+	Driver string
+	Pool   string
+	Name   string
+	// SharedMemory is the bytes of a memory share; nil is the memory of the device.
+	SharedMemory *int64
+}
+
+// KernelDeviceRecord is what tells whether the devices of a kernel are unknown.
+type KernelDeviceRecord struct {
+	// GPU is true for a kernel that asked for a GPU.
+	GPU      bool
+	State    KernelState
+	Started  bool
+	Exited   bool
+	Recorded bool
+}
+
+// Unknown reports whether the kernel ran and ended before its devices were recorded. An exit
+// code counts as a run: a short kernel can end before it is observed running.
+func (r KernelDeviceRecord) Unknown() bool {
+	return r.GPU && r.State == KernelTerminated && (r.Started || r.Exited) && !r.Recorded
 }
 
 // KernelRef names a kernel and the session it belongs to. EnvironmentID is the execution

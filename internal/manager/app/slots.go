@@ -145,6 +145,7 @@ func newSlots() []slot {
 		&dataSourceSlot{},
 		&deploymentRevisionPresetSlot{},
 		&deploymentSlot{},
+		&deviceModelSlot{},
 		&domainFairShareSlot{},
 		&domainUsageBucketSlot{},
 		&entityLabelSlot{},

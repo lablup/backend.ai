@@ -12,7 +12,8 @@ import (
 // Transform drops what the runtime does not read before an object enters the cache: the managed
 // fields of every object, the spec of everything but the node of a Pod, the spec of a NetworkPolicy (its hash annotation is what the runtime reads), the fields of the
 // devices of a ResourceSlice but the name, the capacity, the attributes and whether several claims
-// can share it, and the images of a Node.
+// can share it, the images of a Node, and the spec and status of a ResourceClaim but the devices
+// of its allocation.
 func Transform(obj any) (any, error) {
 	switch o := obj.(type) {
 	case *corev1.Pod:
@@ -33,7 +34,7 @@ func Transform(obj any) (any, error) {
 	case *batchv1.Job:
 		return &batchv1.Job{ObjectMeta: slim(o.ObjectMeta), Status: o.Status}, nil
 	case *resourcev1.ResourceClaim:
-		return &resourcev1.ResourceClaim{ObjectMeta: slim(o.ObjectMeta)}, nil
+		return &resourcev1.ResourceClaim{ObjectMeta: slim(o.ObjectMeta), Status: claimStatus(o.Status)}, nil
 	case *schedulingv1beta1.PodGroup:
 		return &schedulingv1beta1.PodGroup{ObjectMeta: slim(o.ObjectMeta)}, nil
 	case *resourcev1.ResourceSlice:
@@ -44,6 +45,18 @@ func Transform(obj any) (any, error) {
 		return &resourcev1.ResourceSlice{ObjectMeta: slim(o.ObjectMeta), Spec: resourcev1.ResourceSliceSpec{Driver: o.Spec.Driver, Pool: o.Spec.Pool, NodeName: o.Spec.NodeName, Devices: devices}}, nil
 	}
 	return obj, nil
+}
+
+// claimStatus keeps the devices of the allocation and what each consumed.
+func claimStatus(s resourcev1.ResourceClaimStatus) resourcev1.ResourceClaimStatus {
+	if s.Allocation == nil {
+		return resourcev1.ResourceClaimStatus{}
+	}
+	results := make([]resourcev1.DeviceRequestAllocationResult, len(s.Allocation.Devices.Results))
+	for i, r := range s.Allocation.Devices.Results {
+		results[i] = resourcev1.DeviceRequestAllocationResult{Driver: r.Driver, Pool: r.Pool, Device: r.Device, ConsumedCapacity: r.ConsumedCapacity}
+	}
+	return resourcev1.ResourceClaimStatus{Allocation: &resourcev1.AllocationResult{Devices: resourcev1.DeviceAllocationResult{Results: results}}}
 }
 
 func slim(m metav1.ObjectMeta) metav1.ObjectMeta {

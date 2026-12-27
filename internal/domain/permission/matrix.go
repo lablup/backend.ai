@@ -6,6 +6,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -26,7 +27,7 @@ func entityKinds() []entity.Kind {
 		entity.ClientIPMaskingPolicyKind{}, entity.ContainerRegistryKind{},
 		entity.ContainerRegistryNamespaceKind{}, entity.CredentialKind{}, entity.DeploymentKind{},
 		deploymentgroup.Kind{},
-		entity.DeploymentPresetKind{}, entity.DomainKind{}, entity.EntityShareKind{},
+		entity.DeploymentPresetKind{}, devicemodel.Kind{}, entity.DomainKind{}, entity.EntityShareKind{},
 		entity.ExecutionEnvironmentKind{}, entity.IdleCheckerKind{}, entity.ImageKind{},
 		entity.LoginClientTypeKind{},
 		entity.ModelCardKind{}, modeldeployment.Kind{}, entity.NetworkKind{}, entity.NotificationChannelKind{},

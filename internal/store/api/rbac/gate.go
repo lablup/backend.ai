@@ -71,6 +71,9 @@ func (g *Gate) Single(ctx context.Context, tx pgx.Tx, op rbac.SingleOp, id entit
 	if err != nil {
 		return err
 	}
+	if !admits(p, op.Operation, id) {
+		return forbidden(op.Operation)
+	}
 	if passesAll(p, op.Operation) {
 		return nil
 	}
@@ -89,16 +92,21 @@ func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity
 	if err != nil {
 		return rbac.BulkDecision{}, err
 	}
+	allowed := make(map[entity.RuntimeID]struct{}, len(ids))
 	if passesAll(p, op.Operation) {
-		return rbac.BulkDecision{Allowed: slices.Clone(ids)}, nil
+		for _, id := range ids {
+			if admits(p, op.Operation, id) {
+				allowed[id] = struct{}{}
+			}
+		}
+		return partition(ids, allowed), nil
 	}
 	owned, err := g.reader.Owned(ctx, tx, p, ids)
 	if err != nil {
 		return rbac.BulkDecision{}, err
 	}
-	allowed := make(map[entity.RuntimeID]struct{}, len(ids))
 	for _, id := range ids {
-		if owned[id].Covers(op.Permission) {
+		if admits(p, op.Operation, id) && owned[id].Covers(op.Permission) {
 			allowed[id] = struct{}{}
 		}
 	}
@@ -106,14 +114,20 @@ func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity
 }
 
 // Unrestricted reports whether the acting user passes every Bulk decision of op without a read
-// of the permission graph: a superadmin does, and a monitor does for a READ. A read that filters rows by the permission of
-// their ends uses it to skip the filter.
+// of the permission graph: a superadmin does, and a monitor does for a READ that is not
+// SelfOnly. A read that filters rows by the permission of their ends uses it to skip the filter.
 func (g *Gate) Unrestricted(ctx context.Context, op rbac.Operation) (bool, error) {
 	p, err := g.actingUser(ctx, op)
 	if err != nil {
 		return false, err
 	}
-	return passesAll(p, op), nil
+	return passesAll(p, op) && (!op.SelfOnly || p.Role == rbac.Superadmin), nil
+}
+
+// admits reports whether op can pass on id at all: a SelfOnly operation admits the acting user
+// itself and a superadmin only.
+func admits(p requestctx.ActorUser, op rbac.Operation, id entity.RuntimeID) bool {
+	return !op.SelfOnly || p.Role == rbac.Superadmin || id == p.ID.Runtime()
 }
 
 // passesAll reports whether the user passes op on every entity without the permission

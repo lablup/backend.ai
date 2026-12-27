@@ -41,8 +41,8 @@ func TestListReadsTheSettings(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO execution_environments (name, kind) VALUES ('plain', 'fake')`,
 		`INSERT INTO execution_environments (name, kind, network_isolation, gateway_namespace) VALUES ('open', 'fake', false, 'gateways')`,
-		`INSERT INTO execution_environments (name, kind, gpu_driver, gpu_device_attributes, entrypoint_image, disable_pod_groups)
-		 VALUES ('gpu', 'fake', 'gpu.example.com', '{"type": "gpu"}', 'cr.example/entrypoint:1', true)`,
+		`INSERT INTO execution_environments (name, kind, gpu_driver, gpu_device_attributes, entrypoint_image, disable_pod_groups, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute)
+		 VALUES ('gpu', 'fake', 'gpu.example.com', '{"type": "gpu"}', 'cr.example/entrypoint:1', true, 'model', 'generation', 'id')`,
 	} {
 		if _, err := pool.Exec(t.Context(), q); err != nil {
 			t.Fatal(err)
@@ -99,4 +99,9 @@ func TestListReadsTheSettings(t *testing.T) {
 		!reflect.DeepEqual(gpu.GPUDeviceAttributes, map[string]string{"type": "gpu"}) {
 		t.Errorf("gpu settings = %+v", gpu.Settings)
 	}
+	if !reflect.DeepEqual([]*string{gpu.GPUModelAttribute, gpu.GPUGenerationAttribute, gpu.GPUUUIDAttribute}, []*string{ptr("model"), ptr("generation"), ptr("id")}) {
+		t.Errorf("gpu attribute names = %+v", gpu.Settings)
+	}
 }
+
+func ptr(s string) *string { return &s }

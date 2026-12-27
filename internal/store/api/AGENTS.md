@@ -73,7 +73,7 @@
 | `ScopeRequirement` | `Scope`, with `Also` `ScopeEach` for `Op` and each of `Also`: a scope that none of them passes rejects all; no scope is `InvalidInput` | one row per entity of `AuditTargets`, or one row with no entity; every row names every scope (`scope`) |
 | `RelationRequirement` | `Relation`: every end (at least one; a repeated end counts once) | one row with no entity and no type, naming each end once as a scope (`relation`) |
 | `MembershipRequirement` (`Join`, `Leave` only) | `Membership`: the bit for the `user` type in the project | one row per member, every row naming the project as a scope (`membership`) |
-| `FieldRequirement` (read only) | `Single` on every owner, else `Global` of the field rows; a caller that passes neither gets `InvalidInput` whether the owner exists or not | none |
+| `FieldRequirement` (read only) | `Single` on every owner, else `Global` of the field rows (a zero `Global` is not decided); a caller that passes neither gets `InvalidInput` whether the owner exists or not | none |
 | `FieldOwnerCandidatesRequirement` (read only) | `Bulk` on the candidate owners the reader resolves: one allowed passes, else `Global` of the field rows; a caller that passes neither gets `InvalidInput` whether the row exists or not | none |
 | `BulkRequirement` `BulkEntities` | `Bulk`: each id; a denied id is a failure and its body does not run | one row per id, one action id, each id in its own savepoint (`bulk`) |
 | `BulkRequirement` `BulkRelations` | `Bulk`: each end of each pair; a pair with a denied end is a failure | one row per pair with no entity and no type, naming the two ends as scopes (`relation`) |

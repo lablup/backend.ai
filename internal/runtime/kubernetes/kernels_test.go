@@ -970,10 +970,20 @@ func TestADeletingClaimIsRetriedNotConflicting(t *testing.T) {
 	}
 }
 
+func TestTheAttributeNamesHaveDefaults(t *testing.T) {
+	got, err := kubernetes.DefaultAttributeNames(kubernetes.Options{Address: "https://kube.example.com"})
+	if want := []string{"productName", "architecture", "uuid"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("attribute names = %v, %v, want %v", got, err, want)
+	}
+}
+
 func TestDeviceNamesAreChecked(t *testing.T) {
 	for name, o := range map[string]kubernetes.Options{
 		"capacity without a name":  {GPUMemoryCapacity: "example.com/"},
 		"capacity without domain":  {GPUMemoryCapacity: "/memory"},
+		"model attribute":          {GPUModelAttribute: "example.com/"},
+		"generation attribute":     {GPUGenerationAttribute: "a-b"},
+		"uuid attribute":           {GPUUUIDAttribute: "/uuid"},
 		"attribute without a name": {GPUDeviceAttributes: map[string]string{"example.com/": "x"}},
 	} {
 		t.Run(name, func(t *testing.T) {

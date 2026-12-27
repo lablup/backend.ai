@@ -28,6 +28,7 @@ type entityResolvers struct {
 	dataSourceResolvers
 	deploymentRevisionPresetResolvers
 	deploymentResolvers
+	deviceModelResolvers
 	domainFairShareResolvers
 	domainUsageBucketResolvers
 	entityLabelResolvers
@@ -107,6 +108,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.dataSourceResolvers.addNodeLoaders(r, opts, nodes)
 	e.deploymentRevisionPresetResolvers.addNodeLoaders(r, opts, nodes)
 	e.deploymentResolvers.addNodeLoaders(r, opts, nodes)
+	e.deviceModelResolvers.addNodeLoaders(r, opts, nodes)
 	e.domainFairShareResolvers.addNodeLoaders(r, opts, nodes)
 	e.domainUsageBucketResolvers.addNodeLoaders(r, opts, nodes)
 	e.entityLabelResolvers.addNodeLoaders(r, opts, nodes)

@@ -1144,6 +1144,22 @@ type ComplexityRoot struct {
 		SettingsSchema func(childComplexity int) int
 	}
 
+	DeviceModel struct {
+		CreatedAt   func(childComplexity int) int
+		DisplayName func(childComplexity int) int
+		EntityID    func(childComplexity int) int
+		Generation  func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Memory      func(childComplexity int) int
+		UpdatedAt   func(childComplexity int) int
+		Vendor      func(childComplexity int) int
+	}
+
+	DeviceModelPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	Domain struct {
 		ContainerRegistries     func(childComplexity int, filter *DomainContainerRegistryFilter, limit *int, offset *int) int
 		CreatedAt               func(childComplexity int) int
@@ -1414,30 +1430,33 @@ type ComplexityRoot struct {
 	}
 
 	ExecutionEnvironment struct {
-		APIAddress           func(childComplexity int) int
-		CaBundle             func(childComplexity int) int
-		ClusterDomain        func(childComplexity int) int
-		CreatedAt            func(childComplexity int) int
-		Credential           func(childComplexity int) int
-		CredentialID         func(childComplexity int) int
-		DataGid              func(childComplexity int) int
-		DisablePodGroups     func(childComplexity int) int
-		EntityID             func(childComplexity int) int
-		EntrypointImage      func(childComplexity int) int
-		GatewayNamespace     func(childComplexity int) int
-		GpuDeviceAttributes  func(childComplexity int) int
-		GpuDeviceClass       func(childComplexity int) int
-		GpuDriver            func(childComplexity int) int
-		GpuMemoryCapacity    func(childComplexity int) int
-		ID                   func(childComplexity int) int
-		KernelServiceAccount func(childComplexity int) int
-		Kind                 func(childComplexity int) int
-		Name                 func(childComplexity int) int
-		Namespace            func(childComplexity int) int
-		NetworkIsolation     func(childComplexity int) int
-		NodeLabelKey         func(childComplexity int) int
-		UpdatedAt            func(childComplexity int) int
-		VolumePvcPrefix      func(childComplexity int) int
+		APIAddress             func(childComplexity int) int
+		CaBundle               func(childComplexity int) int
+		ClusterDomain          func(childComplexity int) int
+		CreatedAt              func(childComplexity int) int
+		Credential             func(childComplexity int) int
+		CredentialID           func(childComplexity int) int
+		DataGid                func(childComplexity int) int
+		DisablePodGroups       func(childComplexity int) int
+		EntityID               func(childComplexity int) int
+		EntrypointImage        func(childComplexity int) int
+		GatewayNamespace       func(childComplexity int) int
+		GpuDeviceAttributes    func(childComplexity int) int
+		GpuDeviceClass         func(childComplexity int) int
+		GpuDriver              func(childComplexity int) int
+		GpuGenerationAttribute func(childComplexity int) int
+		GpuMemoryCapacity      func(childComplexity int) int
+		GpuModelAttribute      func(childComplexity int) int
+		GpuUUIDAttribute       func(childComplexity int) int
+		ID                     func(childComplexity int) int
+		KernelServiceAccount   func(childComplexity int) int
+		Kind                   func(childComplexity int) int
+		Name                   func(childComplexity int) int
+		Namespace              func(childComplexity int) int
+		NetworkIsolation       func(childComplexity int) int
+		NodeLabelKey           func(childComplexity int) int
+		UpdatedAt              func(childComplexity int) int
+		VolumePvcPrefix        func(childComplexity int) int
 	}
 
 	ExecutionEnvironmentPage struct {
@@ -3336,6 +3355,7 @@ type ComplexityRoot struct {
 		AdminDeploymentRevisionPresets           func(childComplexity int, filter *AdminDeploymentRevisionPresetFilter, orderBy []*DeploymentRevisionPresetOrderBy, limit *int, offset *int) int
 		AdminDeploymentRevisions                 func(childComplexity int, filter *AdminDeploymentRevisionFilter, orderBy []*DeploymentRevisionOrderBy, limit *int, offset *int) int
 		AdminDeployments                         func(childComplexity int, filter *AdminDeploymentFilter, orderBy []*DeploymentOrderBy, limit *int, offset *int) int
+		AdminDeviceModels                        func(childComplexity int, filter *AdminDeviceModelFilter, orderBy []*DeviceModelOrderBy, limit *int, offset *int) int
 		AdminDomainAggregate                     func(childComplexity int, filter *AdminDomainFilter, groupBy *DomainGroupBy, orderBy []*DomainAggregateOrderBy, limit *int) int
 		AdminDomainContainerRegistries           func(childComplexity int, filter *AdminDomainContainerRegistryFilter, limit *int, offset *int) int
 		AdminDomainFairShares                    func(childComplexity int, filter *AdminDomainFairShareFilter, orderBy []*DomainFairShareOrderBy, limit *int, offset *int) int
@@ -3453,6 +3473,7 @@ type ComplexityRoot struct {
 		DeploymentRevision                       func(childComplexity int, id uuid.UUID) int
 		DeploymentRevisionPreset                 func(childComplexity int, id uuid.UUID) int
 		DeploymentStrategies                     func(childComplexity int) int
+		DeviceModel                              func(childComplexity int, id uuid.UUID) int
 		Domain                                   func(childComplexity int, id uuid.UUID) int
 		EffectiveResourceLimits                  func(childComplexity int, input EffectiveResourceLimitsInput) int
 		EntityLabel                              func(childComplexity int, id uuid.UUID) int
@@ -3502,6 +3523,7 @@ type ComplexityRoot struct {
 		PublicAppConfigs                         func(childComplexity int, input GetAppConfigsInput) int
 		PublicDataSources                        func(childComplexity int, filter *PublicDataSourceFilter, limit *int, offset *int) int
 		PublicDeploymentRevisionPresets          func(childComplexity int, filter *DeploymentRevisionPresetFilter, orderBy []*DeploymentRevisionPresetOrderBy, limit *int, offset *int) int
+		PublicDeviceModels                       func(childComplexity int, filter *DeviceModelFilter, orderBy []*DeviceModelOrderBy, limit *int, offset *int) int
 		PublicImages                             func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
 		PublicLoginClientTypes                   func(childComplexity int, filter *LoginClientTypeFilter, orderBy []*LoginClientTypeOrderBy, limit *int, offset *int) int
 		PublicMetricPresetCategories             func(childComplexity int, filter *MetricPresetCategoryFilter, orderBy []*MetricPresetCategoryOrderBy, limit *int, offset *int) int
@@ -9327,6 +9349,68 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DeploymentStrategy.SettingsSchema(childComplexity), true
 
+	case "DeviceModel.createdAt":
+		if e.ComplexityRoot.DeviceModel.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModel.CreatedAt(childComplexity), true
+	case "DeviceModel.displayName":
+		if e.ComplexityRoot.DeviceModel.DisplayName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModel.DisplayName(childComplexity), true
+	case "DeviceModel.entityId":
+		if e.ComplexityRoot.DeviceModel.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModel.EntityID(childComplexity), true
+	case "DeviceModel.generation":
+		if e.ComplexityRoot.DeviceModel.Generation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModel.Generation(childComplexity), true
+	case "DeviceModel.id":
+		if e.ComplexityRoot.DeviceModel.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModel.ID(childComplexity), true
+	case "DeviceModel.memory":
+		if e.ComplexityRoot.DeviceModel.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModel.Memory(childComplexity), true
+	case "DeviceModel.updatedAt":
+		if e.ComplexityRoot.DeviceModel.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModel.UpdatedAt(childComplexity), true
+	case "DeviceModel.vendor":
+		if e.ComplexityRoot.DeviceModel.Vendor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModel.Vendor(childComplexity), true
+
+	case "DeviceModelPage.items":
+		if e.ComplexityRoot.DeviceModelPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelPage.Items(childComplexity), true
+	case "DeviceModelPage.totalCount":
+		if e.ComplexityRoot.DeviceModelPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelPage.TotalCount(childComplexity), true
+
 	case "Domain.containerRegistries":
 		if e.ComplexityRoot.Domain.ContainerRegistries == nil {
 			break
@@ -10450,12 +10534,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.GpuDriver(childComplexity), true
+	case "ExecutionEnvironment.gpuGenerationAttribute":
+		if e.ComplexityRoot.ExecutionEnvironment.GpuGenerationAttribute == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.GpuGenerationAttribute(childComplexity), true
 	case "ExecutionEnvironment.gpuMemoryCapacity":
 		if e.ComplexityRoot.ExecutionEnvironment.GpuMemoryCapacity == nil {
 			break
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.GpuMemoryCapacity(childComplexity), true
+	case "ExecutionEnvironment.gpuModelAttribute":
+		if e.ComplexityRoot.ExecutionEnvironment.GpuModelAttribute == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.GpuModelAttribute(childComplexity), true
+	case "ExecutionEnvironment.gpuUuidAttribute":
+		if e.ComplexityRoot.ExecutionEnvironment.GpuUUIDAttribute == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.GpuUUIDAttribute(childComplexity), true
 	case "ExecutionEnvironment.id":
 		if e.ComplexityRoot.ExecutionEnvironment.ID == nil {
 			break
@@ -20882,6 +20984,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminDeployments(childComplexity, args["filter"].(*AdminDeploymentFilter), args["orderBy"].([]*DeploymentOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminDeviceModels":
+		if e.ComplexityRoot.Query.AdminDeviceModels == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminDeviceModels_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminDeviceModels(childComplexity, args["filter"].(*AdminDeviceModelFilter), args["orderBy"].([]*DeviceModelOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminDomainAggregate":
 		if e.ComplexityRoot.Query.AdminDomainAggregate == nil {
 			break
@@ -22139,6 +22252,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.DeploymentStrategies(childComplexity), true
+	case "Query.deviceModel":
+		if e.ComplexityRoot.Query.DeviceModel == nil {
+			break
+		}
+
+		args, err := ec.field_Query_deviceModel_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.DeviceModel(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.domain":
 		if e.ComplexityRoot.Query.Domain == nil {
 			break
@@ -22634,6 +22758,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.PublicDeploymentRevisionPresets(childComplexity, args["filter"].(*DeploymentRevisionPresetFilter), args["orderBy"].([]*DeploymentRevisionPresetOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.publicDeviceModels":
+		if e.ComplexityRoot.Query.PublicDeviceModels == nil {
+			break
+		}
+
+		args, err := ec.field_Query_publicDeviceModels_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PublicDeviceModels(childComplexity, args["filter"].(*DeviceModelFilter), args["orderBy"].([]*DeviceModelOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.publicImages":
 		if e.ComplexityRoot.Query.PublicImages == nil {
 			break
@@ -30085,6 +30220,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminDeploymentFilter", ec.unmarshalInputAdminDeploymentFilter),
 			graphql.NewInputUnmarshaler("AdminDeploymentRevisionFilter", ec.unmarshalInputAdminDeploymentRevisionFilter),
 			graphql.NewInputUnmarshaler("AdminDeploymentRevisionPresetFilter", ec.unmarshalInputAdminDeploymentRevisionPresetFilter),
+			graphql.NewInputUnmarshaler("AdminDeviceModelFilter", ec.unmarshalInputAdminDeviceModelFilter),
 			graphql.NewInputUnmarshaler("AdminDomainContainerRegistryFilter", ec.unmarshalInputAdminDomainContainerRegistryFilter),
 			graphql.NewInputUnmarshaler("AdminDomainFairShareFilter", ec.unmarshalInputAdminDomainFairShareFilter),
 			graphql.NewInputUnmarshaler("AdminDomainFilter", ec.unmarshalInputAdminDomainFilter),
@@ -30338,6 +30474,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("DeploymentRevisionRelationFilter", ec.unmarshalInputDeploymentRevisionRelationFilter),
 			graphql.NewInputUnmarshaler("DeploymentScope", ec.unmarshalInputDeploymentScope),
 			graphql.NewInputUnmarshaler("DeploymentStateEnumFilter", ec.unmarshalInputDeploymentStateEnumFilter),
+			graphql.NewInputUnmarshaler("DeviceModelFilter", ec.unmarshalInputDeviceModelFilter),
+			graphql.NewInputUnmarshaler("DeviceModelOrderBy", ec.unmarshalInputDeviceModelOrderBy),
 			graphql.NewInputUnmarshaler("DomainAggregateOrderBy", ec.unmarshalInputDomainAggregateOrderBy),
 			graphql.NewInputUnmarshaler("DomainContainerRegistryFilter", ec.unmarshalInputDomainContainerRegistryFilter),
 			graphql.NewInputUnmarshaler("DomainContainerRegistryPairInput", ec.unmarshalInputDomainContainerRegistryPairInput),
@@ -40735,6 +40873,114 @@ extend type Mutation {
   partialBulkPurgeDeploymentRevisionPreset(input: PartialBulkPurgeDeploymentRevisionPresetInput!): PartialBulkDeploymentRevisionPresetPayload!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/device-model.graphqls", Input: `"""
+Added in 27.01.0. A device model, a kind of device such as a GPU of one name and memory.
+"""
+type DeviceModel implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the device model.
+  """
+  entityId: UUID!
+  """
+  Vendor of the device. ` + "`" + `null` + "`" + ` when no driver reports it.
+  """
+  vendor: String
+  """
+  Name shown to users. Two device models may have the same name with different memory.
+  """
+  displayName: String!
+  """
+  Generation of the device. ` + "`" + `null` + "`" + ` when it is not known.
+  """
+  generation: String
+  """
+  Memory of one device in bytes.
+  """
+  memory: Decimal!
+  """
+  Time the device model was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the device model was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of device models.
+"""
+type DeviceModelPage {
+  """
+  The device models of the page.
+  """
+  items: [DeviceModel!]!
+  """
+  Number of device models that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a device model. The conditions that are set apply together.
+"""
+input DeviceModelFilter {
+  entityId: UUIDFilter = null
+  displayName: StringFilter = null
+  vendor: StringFilter = null
+  generation: StringFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level device model search: the fields of ` + "`" + `DeviceModelFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminDeviceModelFilter {
+  entityId: UUIDFilter = null
+  displayName: StringFilter = null
+  vendor: StringFilter = null
+  generation: StringFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDeviceModelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDeviceModelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDeviceModelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the device model search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DeviceModelOrderBy @oneOf {
+  displayName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DisplayName UpdatedAt,excluded_with=DisplayName UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt DisplayName,excluded_with=CreatedAt DisplayName")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a device model by its UUID. Every authenticated user may read it.
+  """
+  deviceModel(id: UUID!): DeviceModel
+  """
+  Added in 27.01.0. Search the device models every authenticated user may read. With no ` + "`" + `limit` + "`" + ` the page has 10 device models.
+  """
+  publicDeviceModels(filter: DeviceModelFilter = null, orderBy: [DeviceModelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeviceModelPage!
+  """
+  Added in 27.01.0. Search device models (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 device models. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminDeviceModels(filter: AdminDeviceModelFilter = null, orderBy: [DeviceModelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeviceModelPage!
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/domain.graphqls", Input: `"""
 Added in 27.01.0. A domain, the top-level unit that groups projects and users.
 """
@@ -42293,6 +42539,18 @@ type ExecutionEnvironment implements Node {
   """
   gpuMemoryCapacity: String
   """
+  Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `productName` + "`" + `.
+  """
+  gpuModelAttribute: String
+  """
+  Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `architecture` + "`" + `.
+  """
+  gpuGenerationAttribute: String
+  """
+  Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `uuid` + "`" + `.
+  """
+  gpuUuidAttribute: String
+  """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
   """
   gpuDeviceAttributes: JSON
@@ -42446,6 +42704,18 @@ input CreateExecutionEnvironmentInput {
   """
   gpuMemoryCapacity: String = null @goTag(key: "validate", value: "omitnil,min=1,max=96")
   """
+  Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `productName` + "`" + `.
+  """
+  gpuModelAttribute: String = null @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `architecture` + "`" + `.
+  """
+  gpuGenerationAttribute: String = null @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `uuid` + "`" + `.
+  """
+  gpuUuidAttribute: String = null @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
   """
   gpuDeviceAttributes: JSON = null
@@ -42519,6 +42789,18 @@ input UpdateExecutionEnvironmentInput {
   Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `memory` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
   gpuMemoryCapacity: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `productName` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  """
+  gpuModelAttribute: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `architecture` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  """
+  gpuGenerationAttribute: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `uuid` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  """
+  gpuUuidAttribute: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=96")
   """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none. ` + "`" + `null` + "`" + ` clears it to the default.
   """
@@ -47073,11 +47355,11 @@ type PartialBulkMetricChartPayload {
 
 extend type Query {
   """
-  Added in 27.01.0. Get a metric chart by its UUID. The caller needs the read permission on the user of the chart.
+  Added in 27.01.0. Get a metric chart by its UUID. The caller is the user of the chart or a superadmin.
   """
   metricChart(id: UUID!): MetricChart
   """
-  Added in 27.01.0. Search the metric charts of users. The caller needs the read permission on every user named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
+  Added in 27.01.0. Search the metric charts of users. A caller other than a superadmin names itself only. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
   scopedMetricCharts(scope: MetricChartScope!, filter: ScopedMetricChartFilter = null, orderBy: [MetricChartOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricChartPage!
   """
@@ -47096,11 +47378,11 @@ extend type Mutation {
   """
   createMyMetricChart(input: CreateMyMetricChartInput!): MetricChart!
   """
-  Added in 27.01.0. Update a metric chart. The caller needs the update permission on the user.
+  Added in 27.01.0. Update a metric chart. The caller is the user of the chart or a superadmin.
   """
   updateMetricChart(id: UUID!, input: UpdateMetricChartInput!): MetricChart!
   """
-  Added in 27.01.0. Delete a metric chart. The caller needs the update permission on the user.
+  Added in 27.01.0. Delete a metric chart. The caller is the user of the chart or a superadmin.
   """
   purgeMetricChart(id: UUID!): MetricChart!
   """
@@ -68513,6 +68795,38 @@ func (ec *executionContext) childFields_DeploymentStrategy(ctx context.Context, 
 	return nil, fmt.Errorf("no field named %q was found under type DeploymentStrategy", field.Name)
 }
 
+func (ec *executionContext) childFields_DeviceModel(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_DeviceModel_id(ctx, field)
+	case "entityId":
+		return ec.fieldContext_DeviceModel_entityId(ctx, field)
+	case "vendor":
+		return ec.fieldContext_DeviceModel_vendor(ctx, field)
+	case "displayName":
+		return ec.fieldContext_DeviceModel_displayName(ctx, field)
+	case "generation":
+		return ec.fieldContext_DeviceModel_generation(ctx, field)
+	case "memory":
+		return ec.fieldContext_DeviceModel_memory(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_DeviceModel_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_DeviceModel_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeviceModel", field.Name)
+}
+
+func (ec *executionContext) childFields_DeviceModelPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_DeviceModelPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_DeviceModelPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeviceModelPage", field.Name)
+}
+
 func (ec *executionContext) childFields_Domain(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -69079,6 +69393,12 @@ func (ec *executionContext) childFields_ExecutionEnvironment(ctx context.Context
 		return ec.fieldContext_ExecutionEnvironment_gpuDeviceClass(ctx, field)
 	case "gpuMemoryCapacity":
 		return ec.fieldContext_ExecutionEnvironment_gpuMemoryCapacity(ctx, field)
+	case "gpuModelAttribute":
+		return ec.fieldContext_ExecutionEnvironment_gpuModelAttribute(ctx, field)
+	case "gpuGenerationAttribute":
+		return ec.fieldContext_ExecutionEnvironment_gpuGenerationAttribute(ctx, field)
+	case "gpuUuidAttribute":
+		return ec.fieldContext_ExecutionEnvironment_gpuUuidAttribute(ctx, field)
 	case "gpuDeviceAttributes":
 		return ec.fieldContext_ExecutionEnvironment_gpuDeviceAttributes(ctx, field)
 	case "entrypointImage":
