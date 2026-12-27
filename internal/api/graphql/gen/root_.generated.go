@@ -2117,6 +2117,7 @@ type ComplexityRoot struct {
 		CreateMySSHKey                               func(childComplexity int, input CreateMySSHKeyInput) int
 		CreateNetwork                                func(childComplexity int, input CreateNetworkInput) int
 		CreateProject                                func(childComplexity int, input CreateProjectInput) int
+		CreateRecipe                                 func(childComplexity int, input CreateRecipeInput) int
 		CreateResourcePreset                         func(childComplexity int, input CreateResourcePresetInput) int
 		CreateRole                                   func(childComplexity int, input CreateRoleInput) int
 		CreateSSHKey                                 func(childComplexity int, input CreateSSHKeyInput) int
@@ -13926,6 +13927,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateProject(childComplexity, args["input"].(CreateProjectInput)), true
+	case "Mutation.createRecipe":
+		if e.ComplexityRoot.Mutation.CreateRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateRecipe(childComplexity, args["input"].(CreateRecipeInput)), true
 	case "Mutation.createResourcePreset":
 		if e.ComplexityRoot.Mutation.CreateResourcePreset == nil {
 			break
@@ -31216,6 +31228,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateNotificationChannelInput", ec.unmarshalInputCreateNotificationChannelInput),
 			graphql.NewInputUnmarshaler("CreateNotificationRuleInput", ec.unmarshalInputCreateNotificationRuleInput),
 			graphql.NewInputUnmarshaler("CreateProjectInput", ec.unmarshalInputCreateProjectInput),
+			graphql.NewInputUnmarshaler("CreateRecipeInput", ec.unmarshalInputCreateRecipeInput),
 			graphql.NewInputUnmarshaler("CreateResourceGroupInput", ec.unmarshalInputCreateResourceGroupInput),
 			graphql.NewInputUnmarshaler("CreateResourcePolicyInput", ec.unmarshalInputCreateResourcePolicyInput),
 			graphql.NewInputUnmarshaler("CreateResourcePresetInput", ec.unmarshalInputCreateResourcePresetInput),
@@ -31653,6 +31666,11 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PublicDataSourceFilter", ec.unmarshalInputPublicDataSourceFilter),
 			graphql.NewInputUnmarshaler("PurgeAgentImagesInput", ec.unmarshalInputPurgeAgentImagesInput),
 			graphql.NewInputUnmarshaler("PurgeVFolderInput", ec.unmarshalInputPurgeVFolderInput),
+			graphql.NewInputUnmarshaler("RecipeConfigurationInput", ec.unmarshalInputRecipeConfigurationInput),
+			graphql.NewInputUnmarshaler("RecipeDeviceConditionInput", ec.unmarshalInputRecipeDeviceConditionInput),
+			graphql.NewInputUnmarshaler("RecipeInputItemInput", ec.unmarshalInputRecipeInputItemInput),
+			graphql.NewInputUnmarshaler("RecipeInputTargetInput", ec.unmarshalInputRecipeInputTargetInput),
+			graphql.NewInputUnmarshaler("RecipeScopeInput", ec.unmarshalInputRecipeScopeInput),
 			graphql.NewInputUnmarshaler("ReplaceResourceGroupAssignmentsInput", ec.unmarshalInputReplaceResourceGroupAssignmentsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePermissionsInput", ec.unmarshalInputReplaceRolePermissionsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePresetPermissionsInput", ec.unmarshalInputReplaceRolePresetPermissionsInput),
@@ -31866,6 +31884,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("TransitionHistoryTargetInput", ec.unmarshalInputTransitionHistoryTargetInput),
 			graphql.NewInputUnmarshaler("UUIDFilter", ec.unmarshalInputUUIDFilter),
 			graphql.NewInputUnmarshaler("UUIDGroup", ec.unmarshalInputUUIDGroup),
+			graphql.NewInputUnmarshaler("UnsupportedRecipeDeviceInput", ec.unmarshalInputUnsupportedRecipeDeviceInput),
 			graphql.NewInputUnmarshaler("UpdateAgentInput", ec.unmarshalInputUpdateAgentInput),
 			graphql.NewInputUnmarshaler("UpdateAgentResourceGroupInput", ec.unmarshalInputUpdateAgentResourceGroupInput),
 			graphql.NewInputUnmarshaler("UpdateAppConfigAllowListItemInput", ec.unmarshalInputUpdateAppConfigAllowListItemInput),
@@ -53030,7 +53049,7 @@ type RecipeInputItem {
   """
   options: [String!]!
   """
-  Default value of a ` + "`" + `TEXT` + "`" + `, ` + "`" + `NUMBER` + "`" + `, ` + "`" + `BOOLEAN` + "`" + ` or ` + "`" + `SELECT` + "`" + ` input.
+  Default value of a ` + "`" + `TEXT` + "`" + `, ` + "`" + `NUMBER` + "`" + `, ` + "`" + `BOOLEAN` + "`" + ` or ` + "`" + `SELECT` + "`" + ` input. The default folder of a ` + "`" + `VFOLDER` + "`" + ` input is left out of the answer, so an input with a default folder reads as one without a default.
   """
   default: JSON
   """
@@ -53231,6 +53250,172 @@ extend type Query {
   """
   recipe(id: UUID!): Recipe
 }
+
+"""
+Added in 27.01.0. The scope of a new recipe: exactly one field is set.
+"""
+input RecipeScopeInput @oneOf {
+  """
+  ` + "`" + `true` + "`" + ` for a public recipe. A superadmin creates it.
+  """
+  public: Boolean = null @goTag(key: "validate", value: "required_without_all=ProjectID UserID,excluded_with=ProjectID UserID")
+  """
+  UUID of the project of a project recipe.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=Public UserID,excluded_with=Public UserID")
+  """
+  UUID of the user of a user recipe.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=Public ProjectID,excluded_with=Public ProjectID")
+}
+
+"""
+Added in 27.01.0. Where the value of a new input goes: exactly one field is set.
+"""
+input RecipeInputTargetInput @oneOf {
+  """
+  Name of an environment variable.
+  """
+  environ: String = null @goTag(key: "validate", value: "required_without_all=MountDestination RuntimeVariantPresetID,excluded_with=MountDestination RuntimeVariantPresetID")
+  """
+  Path a folder is mounted at, for a ` + "`" + `VFOLDER` + "`" + ` input.
+  """
+  mountDestination: String = null @goTag(key: "validate", value: "required_without_all=Environ RuntimeVariantPresetID,excluded_with=Environ RuntimeVariantPresetID")
+  """
+  UUID of the runtime variant preset, for a model deployment recipe whose common settings name a runtime variant.
+  """
+  runtimeVariantPresetId: UUID = null @goTag(key: "validate", value: "required_without_all=Environ MountDestination,excluded_with=Environ MountDestination")
+}
+
+"""
+Added in 27.01.0. A value of a new recipe that differs from user to user.
+"""
+input RecipeInputItemInput {
+  """
+  Name of the input, once in the recipe. 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Form of the value.
+  """
+  type: RecipeInputType!
+  """
+  Whether a value must be given.
+  """
+  required: Boolean! = false
+  """
+  Choices of a ` + "`" + `SELECT` + "`" + ` input. Not set for another type.
+  """
+  options: [String!] = null
+  """
+  Default value of a ` + "`" + `TEXT` + "`" + `, ` + "`" + `NUMBER` + "`" + `, ` + "`" + `BOOLEAN` + "`" + ` or ` + "`" + `SELECT` + "`" + ` input.
+  """
+  default: JSON = null
+  """
+  UUID of the default folder of a ` + "`" + `VFOLDER` + "`" + ` input. The caller needs the read permission of the folder. A public recipe has none.
+  """
+  defaultVfolderId: UUID = null
+  """
+  Where the value goes.
+  """
+  target: RecipeInputTargetInput!
+}
+
+"""
+Added in 27.01.0. The devices a new run configuration is for.
+"""
+input RecipeDeviceConditionInput {
+  """
+  Kind of the condition.
+  """
+  type: RecipeDeviceConditionType!
+  """
+  UUIDs of the device models of a ` + "`" + `NAMED` + "`" + ` condition.
+  """
+  deviceModelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1,max=100,unique")
+  """
+  Least memory of a device of a ` + "`" + `GENERIC` + "`" + ` condition.
+  """
+  minMemory: BinarySizeInput = null
+}
+
+"""
+Added in 27.01.0. One run configuration of a new recipe.
+"""
+input RecipeConfigurationInput {
+  """
+  Name of the configuration, once in the recipe. 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Settings of this configuration over the common settings, in the same form as ` + "`" + `commonSettings` + "`" + `.
+  """
+  settings: JSON = null
+  """
+  The devices the configuration is for.
+  """
+  deviceCondition: RecipeDeviceConditionInput!
+}
+
+"""
+Added in 27.01.0. A device model a new recipe does not run on.
+"""
+input UnsupportedRecipeDeviceInput {
+  """
+  UUID of the device model. No configuration names it.
+  """
+  deviceModelId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Why the device is not supported.
+  """
+  reason: String! @goTag(key: "validate", value: "min=1")
+}
+
+"""
+Added in 27.01.0. A new recipe and its first revision.
+"""
+input CreateRecipeInput {
+  """
+  Name of the recipe, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Description of the recipe.
+  """
+  description: String = null
+  """
+  What the recipe starts.
+  """
+  kind: RecipeKind!
+  """
+  Scope the recipe belongs to.
+  """
+  scope: RecipeScopeInput!
+  """
+  Settings every configuration starts from: fields of the create input of the kind (` + "`" + `CreateSessionInput` + "`" + `, ` + "`" + `CreateDeploymentInput` + "`" + ` or ` + "`" + `CreateModelDeploymentInput` + "`" + `). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named.
+  """
+  commonSettings: JSON!
+  """
+  The values that differ from user to user.
+  """
+  inputs: [RecipeInputItemInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
+  """
+  The run configurations, 1 to 20. Their order here is their order in the recipe.
+  """
+  configurations: [RecipeConfigurationInput!]! @goTag(key: "validate", value: "min=1,max=20,dive")
+  """
+  The device models the recipe does not run on.
+  """
+  unsupportedDevices: [UnsupportedRecipeDeviceInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
+  """
+  createRecipe(input: CreateRecipeInput!): Recipe!
+}
+
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/replica.graphqls", Input: `"""
 Added in 27.01.0. The state of a replica: ` + "`" + `CREATING` + "`" + `, ` + "`" + `RUNNING` + "`" + `, ` + "`" + `TERMINATING` + "`" + ` or ` + "`" + `TERMINATED` + "`" + `. Read only.

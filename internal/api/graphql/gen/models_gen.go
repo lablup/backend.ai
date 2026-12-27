@@ -4610,6 +4610,26 @@ type CreateProjectInput struct {
 	SessionProfileID *uuid.UUID `json:"sessionProfileId,omitempty"`
 }
 
+// Added in 27.01.0. A new recipe and its first revision.
+type CreateRecipeInput struct {
+	// Name of the recipe, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+	Name string `json:"name" validate:"min=1,max=128"`
+	// Description of the recipe.
+	Description *string `json:"description,omitempty"`
+	// What the recipe starts.
+	Kind RecipeKind `json:"kind"`
+	// Scope the recipe belongs to.
+	Scope *RecipeScopeInput `json:"scope"`
+	// Settings every configuration starts from: fields of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named.
+	CommonSettings any `json:"commonSettings"`
+	// The values that differ from user to user.
+	Inputs []*RecipeInputItemInput `json:"inputs,omitempty" validate:"omitnil,max=100,dive"`
+	// The run configurations, 1 to 20. Their order here is their order in the recipe.
+	Configurations []*RecipeConfigurationInput `json:"configurations" validate:"min=1,max=20,dive"`
+	// The device models the recipe does not run on.
+	UnsupportedDevices []*UnsupportedRecipeDeviceInput `json:"unsupportedDevices,omitempty" validate:"omitnil,max=100,dive"`
+}
+
 // Added in 27.01.0. Input for creating a resource group. A field left out takes its default.
 type CreateResourceGroupInput struct {
 	// Name of the resource group. 1 to 64 characters, unique.
@@ -12234,6 +12254,16 @@ func (RecipeConfiguration) IsNode() {}
 // The Globally Unique ID of this object
 func (this RecipeConfiguration) GetID() string { return this.ID }
 
+// Added in 27.01.0. One run configuration of a new recipe.
+type RecipeConfigurationInput struct {
+	// Name of the configuration, once in the recipe. 1 to 128 characters.
+	Name string `json:"name" validate:"min=1,max=128"`
+	// Settings of this configuration over the common settings, in the same form as `commonSettings`.
+	Settings any `json:"settings,omitempty"`
+	// The devices the configuration is for.
+	DeviceCondition *RecipeDeviceConditionInput `json:"deviceCondition"`
+}
+
 // Added in 27.01.0. The devices a run configuration is for.
 type RecipeDeviceCondition struct {
 	// Kind of the condition.
@@ -12242,6 +12272,16 @@ type RecipeDeviceCondition struct {
 	DeviceModels []*DeviceModel `json:"deviceModels"`
 	// Least memory of a device of a `GENERIC` condition.
 	MinMemory *BinarySizeInfo `json:"minMemory,omitempty"`
+}
+
+// Added in 27.01.0. The devices a new run configuration is for.
+type RecipeDeviceConditionInput struct {
+	// Kind of the condition.
+	Type RecipeDeviceConditionType `json:"type"`
+	// UUIDs of the device models of a `NAMED` condition.
+	DeviceModelIds []uuid.UUID `json:"deviceModelIds,omitempty" validate:"omitnil,min=1,max=100,unique"`
+	// Least memory of a device of a `GENERIC` condition.
+	MinMemory *BinarySizeInput `json:"minMemory,omitempty"`
 }
 
 // Added in 27.01.0. The status of a device in a recipe revision.
@@ -12279,10 +12319,28 @@ type RecipeInputItem struct {
 	Required bool `json:"required"`
 	// Choices of a `SELECT` input. Empty for another type.
 	Options []string `json:"options"`
-	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input.
+	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input. The default folder of a `VFOLDER` input is left out of the answer, so an input with a default folder reads as one without a default.
 	Default any `json:"default,omitempty"`
 	// Where the value goes.
 	Target *RecipeInputTarget `json:"target"`
+}
+
+// Added in 27.01.0. A value of a new recipe that differs from user to user.
+type RecipeInputItemInput struct {
+	// Name of the input, once in the recipe. 1 to 128 characters.
+	Name string `json:"name" validate:"min=1,max=128"`
+	// Form of the value.
+	Type RecipeInputType `json:"type"`
+	// Whether a value must be given.
+	Required bool `json:"required"`
+	// Choices of a `SELECT` input. Not set for another type.
+	Options []string `json:"options,omitempty"`
+	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input.
+	Default any `json:"default,omitempty"`
+	// UUID of the default folder of a `VFOLDER` input. The caller needs the read permission of the folder. A public recipe has none.
+	DefaultVfolderID *uuid.UUID `json:"defaultVfolderId,omitempty"`
+	// Where the value goes.
+	Target *RecipeInputTargetInput `json:"target"`
 }
 
 // Added in 27.01.0. Where the value of an input goes: exactly one field is set, unless the runtime variant preset was deleted.
@@ -12293,6 +12351,16 @@ type RecipeInputTarget struct {
 	MountDestination *string `json:"mountDestination,omitempty"`
 	// UUID of the runtime variant preset. `null` after the preset is purged.
 	RuntimeVariantPresetID *uuid.UUID `json:"runtimeVariantPresetId,omitempty"`
+}
+
+// Added in 27.01.0. Where the value of a new input goes: exactly one field is set.
+type RecipeInputTargetInput struct {
+	// Name of an environment variable.
+	Environ *string `json:"environ,omitempty" validate:"required_without_all=MountDestination RuntimeVariantPresetID,excluded_with=MountDestination RuntimeVariantPresetID"`
+	// Path a folder is mounted at, for a `VFOLDER` input.
+	MountDestination *string `json:"mountDestination,omitempty" validate:"required_without_all=Environ RuntimeVariantPresetID,excluded_with=Environ RuntimeVariantPresetID"`
+	// UUID of the runtime variant preset, for a model deployment recipe whose common settings name a runtime variant.
+	RuntimeVariantPresetID *uuid.UUID `json:"runtimeVariantPresetId,omitempty" validate:"required_without_all=Environ MountDestination,excluded_with=Environ MountDestination"`
 }
 
 // Added in 27.01.0. One revision of a recipe.
@@ -12319,6 +12387,16 @@ func (RecipeRevision) IsNode() {}
 
 // The Globally Unique ID of this object
 func (this RecipeRevision) GetID() string { return this.ID }
+
+// Added in 27.01.0. The scope of a new recipe: exactly one field is set.
+type RecipeScopeInput struct {
+	// `true` for a public recipe. A superadmin creates it.
+	Public *bool `json:"public,omitempty" validate:"required_without_all=ProjectID UserID,excluded_with=ProjectID UserID"`
+	// UUID of the project of a project recipe.
+	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without_all=Public UserID,excluded_with=Public UserID"`
+	// UUID of the user of a user recipe.
+	UserID *uuid.UUID `json:"userId,omitempty" validate:"required_without_all=Public ProjectID,excluded_with=Public ProjectID"`
+}
 
 // Added in 27.01.0. An alias a removal deleted.
 type RemovedImageAlias struct {
@@ -17231,6 +17309,14 @@ type UnlinkedUserResourceGroup struct {
 type UnschedulableReasonHint struct {
 	// Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
 	RequiredReduction []*ResourceSlotQuantity `json:"requiredReduction,omitempty"`
+}
+
+// Added in 27.01.0. A device model a new recipe does not run on.
+type UnsupportedRecipeDeviceInput struct {
+	// UUID of the device model. No configuration names it.
+	DeviceModelID uuid.UUID `json:"deviceModelId" validate:"required"`
+	// Why the device is not supported.
+	Reason string `json:"reason" validate:"min=1"`
 }
 
 // Added in 27.01.0. Input for updating an agent. A field left out stays as it is.

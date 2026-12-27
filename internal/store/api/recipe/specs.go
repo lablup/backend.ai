@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -149,7 +150,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (recipe.Recipe, error
 // lockReferred locks the rows the revision refers to, table by table and in the order of
 // their ids. Writing the rows of the revision locks them in the order of the input, which
 // deadlocks with a write that locks several of them, such as a merge of device models. A row
-// that does not exist is left to the foreign key.
+// that does not exist is refused with the item that names it.
 func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx) error {
 	ids := make(map[recipe.ReferenceKind][]uuid.UUID)
 	for _, r := range c.content.references {
@@ -165,33 +166,87 @@ func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx) error {
 	for _, u := range c.in.Unsupported {
 		models = append(models, u.DeviceModelID.UUID())
 	}
-	q := c.s.q
+	q, found := c.s.q, foundRows{}
 	if v := ids[recipe.ReferenceRuntimeVariant]; len(v) > 0 {
-		if _, err := q.LockRecipeRuntimeVariants(ctx, tx, v); err != nil {
+		rows, err := q.LockRecipeRuntimeVariants(ctx, tx, v)
+		if err != nil {
 			return err
 		}
+		addFound(found, rows)
 	}
 	if v := ids[recipe.ReferenceRuntimeVariantPreset]; len(v) > 0 {
-		if _, err := q.LockRecipeRuntimeVariantPresets(ctx, tx, v); err != nil {
+		rows, err := q.LockRecipeRuntimeVariantPresets(ctx, tx, v)
+		if err != nil {
 			return err
 		}
+		addFound(found, rows)
 	}
 	if v := ids[recipe.ReferenceImage]; len(v) > 0 {
-		if _, err := q.LockRecipeImages(ctx, tx, v); err != nil {
+		rows, err := q.LockRecipeImages(ctx, tx, v)
+		if err != nil {
 			return err
 		}
+		addFound(found, rows)
 	}
 	if v := ids[recipe.ReferenceVFolder]; len(v) > 0 {
-		if _, err := q.LockRecipeVFolders(ctx, tx, v); err != nil {
+		rows, err := q.LockRecipeVFolders(ctx, tx, v)
+		if err != nil {
 			return err
 		}
+		addFound(found, rows)
 	}
 	if len(models) > 0 {
-		if _, err := q.LockRecipeDeviceModels(ctx, tx, models); err != nil {
+		rows, err := q.LockRecipeDeviceModels(ctx, tx, models)
+		if err != nil {
 			return err
+		}
+		addFound(found, rows)
+	}
+	return c.missing(found)
+}
+
+// foundRows are the ids of the rows lockReferred locked.
+type foundRows map[uuid.UUID]struct{}
+
+func addFound[I interface{ UUID() uuid.UUID }](found foundRows, ids []I) {
+	for _, id := range ids {
+		found[id.UUID()] = struct{}{}
+	}
+}
+
+// missing names the first item of the revision whose row was not found.
+func (c createSpec) missing(found foundRows) error {
+	absent := func(id uuid.UUID) bool {
+		_, ok := found[id]
+		return !ok
+	}
+	for _, r := range c.content.references {
+		if id, _ := r.Reference.ID(); absent(id) {
+			return invalid(c.item(r) + " does not exist")
+		}
+	}
+	for _, g := range c.in.Configurations {
+		if slices.ContainsFunc(g.Condition.DeviceModelIDs, func(m devicemodelentity.DeviceModelID) bool { return absent(m.UUID()) }) {
+			return invalid("configurations." + g.Name + ": a device model does not exist")
+		}
+	}
+	for i, u := range c.in.Unsupported {
+		if absent(u.DeviceModelID.UUID()) {
+			return invalid(fmt.Sprintf("unsupported.%d: the device model does not exist", i))
 		}
 	}
 	return nil
+}
+
+// item is where the input names a reference, as the checks of a revision write it.
+func (c createSpec) item(r reference) string {
+	switch {
+	case r.configuration >= 0:
+		return "configurations." + c.in.Configurations[r.configuration].Name + ": " + r.Path
+	case strings.HasPrefix(r.Path, "inputs."):
+		return r.Path
+	}
+	return "common: " + r.Path
 }
 
 // insertRevision writes the first revision of the recipe and makes it current.

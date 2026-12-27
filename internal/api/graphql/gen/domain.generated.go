@@ -295,6 +295,7 @@ type MutationResolver interface {
 	PartialBulkLinkProjectContainerRegistry(ctx context.Context, input PartialBulkLinkProjectContainerRegistryInput) (*PartialBulkLinkProjectContainerRegistryPayload, error)
 	PartialBulkUnlinkProjectContainerRegistry(ctx context.Context, input PartialBulkUnlinkProjectContainerRegistryInput) (*PartialBulkUnlinkProjectContainerRegistryPayload, error)
 	UpdateProjectContainerRegistry(ctx context.Context, input UpdateProjectContainerRegistryInput) (*ProjectContainerRegistry, error)
+	CreateRecipe(ctx context.Context, input CreateRecipeInput) (*Recipe, error)
 	UpdateReplicaGroup(ctx context.Context, id uuid.UUID, input UpdateReplicaGroupInput) (*ReplicaGroup, error)
 	AdminCreateResourceGroup(ctx context.Context, input CreateResourceGroupInput) (*ResourceGroup, error)
 	UpdateResourceGroup(ctx context.Context, id uuid.UUID, input UpdateResourceGroupInput) (*ResourceGroup, error)
@@ -1612,6 +1613,20 @@ func (ec *executionContext) field_Mutation_createProject_args(ctx context.Contex
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (CreateProjectInput, error) {
 			return ec.unmarshalNCreateProjectInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateProjectInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_createRecipe_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (CreateRecipeInput, error) {
+			return ec.unmarshalNCreateRecipeInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateRecipeInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -20920,6 +20935,50 @@ func (ec *executionContext) fieldContext_Mutation_updateProjectContainerRegistry
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_createRecipe(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createRecipe(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateRecipe(ctx, fc.Args["input"].(CreateRecipeInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Recipe) graphql.Marshaler {
+			return ec.marshalNRecipe2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipe(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createRecipe(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Recipe(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createRecipe_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_updateReplicaGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -33068,6 +33127,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "updateProjectContainerRegistry":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateProjectContainerRegistry(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createRecipe":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createRecipe(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
