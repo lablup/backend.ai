@@ -3,6 +3,7 @@ package resolver_test
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,6 +34,49 @@ func TestRecipeRulesMatchTheCreates(t *testing.T) {
 		want := tc.create()
 		if (got == nil) != (want == nil) {
 			t.Errorf("%.200s: recipe = %v, create = %v", tc.raw, got, want)
+		}
+	}
+}
+
+// gpuSlotCases are resource lists with each GPU slot alone and beside another one.
+func gpuSlotCases() [][]session.SlotInput {
+	names := []string{session.SlotCudaMem, session.SlotCudaShares, session.SlotCudaDevice, "cpu"}
+	var out [][]session.SlotInput
+	for _, name := range names {
+		for _, q := range []string{"0", "0.5", "1", "64", "65"} {
+			slot := session.SlotInput{SlotName: name, Quantity: q}
+			out = append(out, []session.SlotInput{slot})
+			for _, other := range names {
+				if other != name {
+					out = append(out, []session.SlotInput{slot, {SlotName: other, Quantity: "1"}})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// The GPU slots of a recipe are combined as the session create combines them.
+func TestRecipeGPURuleMatchesTheCreate(t *testing.T) {
+	for _, slots := range gpuSlotCases() {
+		converted, createErr := session.ConvertGPUSlots(slots, session.DefaultCudaShareUnitMemory)
+		asks := slices.ContainsFunc(converted.Slots, func(s session.SlotInput) bool { return s.SlotName == session.SlotCudaMem })
+		items := list(len(slots), func(i int) string {
+			return `{"slotName":"` + slots[i].SlotName + `","quantity":"` + slots[i].Quantity + `"}`
+		})
+		for _, d := range []recipe.DeviceCondition{
+			{Type: recipe.ConditionCPU},
+			{Type: recipe.ConditionGeneric, MinMemory: &recipe.Size{Expr: "1g"}},
+		} {
+			common, err := recipe.Parse(recipe.KindSession, []byte(`{"resources":`+items+`}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := recipe.Revision{Common: common, Configurations: []recipe.Configuration{{Name: "a", Condition: d}}}
+			fits := asks == (d.Type != recipe.ConditionCPU)
+			if got := r.Check(); (got == nil) != (createErr == nil && fits) {
+				t.Errorf("%s as %s: recipe = %v, create = %v, asks = %v", items, d.Type, got, createErr, asks)
+			}
 		}
 	}
 }
@@ -108,6 +152,11 @@ func sessionRecipeCases() []recipeCase {
 	for _, n := range []int32{session.MaxClusterSize - 1, session.MaxClusterSize} {
 		add(fmt.Sprintf(`{"kernelGroups":[{"role":"main"},{"role":"sub","replicaCount":%d}]}`, n),
 			session.CreateInput{KernelGroups: []session.KernelGroupInput{main, {Role: "sub", ReplicaCount: &n}}})
+	}
+	for _, p := range []int32{0, 2000, session.MaxPort + 1} {
+		add(fmt.Sprintf(`{"preopenPorts":[%d],"kernelGroups":[{"role":"main"}]}`, p), session.CreateInput{
+			KernelGroup: session.KernelGroupInput{PreopenPorts: []int32{p}}, KernelGroups: []session.KernelGroupInput{main},
+		})
 	}
 	many := session.KernelGroupInput{Mounts: make([]session.MountInput, deployment.MaxMounts+1)}
 	group(`{"mounts":`+list(deployment.MaxMounts+1, func(int) string { return "{}" })+`}`, many)

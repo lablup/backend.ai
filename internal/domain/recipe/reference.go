@@ -52,6 +52,7 @@ const (
 	ReferenceImage                ReferenceKind = "image"
 	ReferenceRuntimeVariant       ReferenceKind = "runtime-variant"
 	ReferenceRuntimeVariantPreset ReferenceKind = "runtime-variant-preset"
+	ReferenceVFolder              ReferenceKind = "vfolder"
 )
 
 // PlacedReference is a reference and where the settings name it.
@@ -133,26 +134,38 @@ func (s *ModelDeploymentSettings) clone() Settings {
 // references taken out. s is not changed.
 func Split(s Settings) (Settings, []PlacedReference) {
 	out := s.clone()
-	var refs []PlacedReference
-	for _, p := range out.places() {
-		if *p.field != nil {
-			refs = append(refs, PlacedReference{Kind: p.kind, Path: p.path, Reference: **p.field})
-			*p.field = nil
-		}
-	}
-	return out, refs
+	return out, take(out.places())
 }
 
 // Join returns a copy of s with the references put back at their paths. s is not changed.
 func Join(s Settings, refs []PlacedReference) (Settings, error) {
 	out := s.clone()
-	places := out.places()
+	if err := put(out.places(), refs); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// take empties the places and returns what they held.
+func take(places []place) []PlacedReference {
+	var refs []PlacedReference
+	for _, p := range places {
+		if *p.field != nil {
+			refs = append(refs, PlacedReference{Kind: p.kind, Path: p.path, Reference: **p.field})
+			*p.field = nil
+		}
+	}
+	return refs
+}
+
+// put writes each reference back to the place of its path.
+func put(places []place, refs []PlacedReference) error {
 	for _, r := range refs {
 		i := slices.IndexFunc(places, func(p place) bool { return p.path == r.Path && p.kind == r.Kind })
 		if i < 0 {
-			return nil, fmt.Errorf("the recipe settings have no %s reference at %s", r.Kind, r.Path)
+			return fmt.Errorf("the recipe has no %s reference at %s", r.Kind, r.Path)
 		}
 		*places[i].field = &r.Reference
 	}
-	return out, nil
+	return nil
 }
