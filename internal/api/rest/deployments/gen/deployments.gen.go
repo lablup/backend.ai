@@ -1393,6 +1393,18 @@ type DeploymentRevision struct {
 	// Deprecated: Use the ModelRevision of the model deployment.
 	PresetValues []DeploymentRevisionPresetValue `json:"preset_values"`
 
+	// RecipeChangedFields Names of the settings the request changed over the recipe. They are settings of the revision itself, so the READ of the recipe is not needed.
+	RecipeChangedFields []string `json:"recipe_changed_fields"`
+
+	// RecipeConfigurationId UUID of the run configuration of that revision the revision started from. `null` as `recipe_id` is.
+	RecipeConfigurationId *openapi_types.UUID `json:"recipe_configuration_id"`
+
+	// RecipeId UUID of the recipe the revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+	RecipeId *openapi_types.UUID `json:"recipe_id"`
+
+	// RecipeRevisionId UUID of the revision of the recipe the revision started from, which may no longer be the current one. `null` as `recipe_id` is.
+	RecipeRevisionId *openapi_types.UUID `json:"recipe_revision_id"`
+
 	// ResourceGroupId UUID of the resource group.
 	ResourceGroupId *openapi_types.UUID `json:"resource_group_id"`
 

@@ -806,16 +806,16 @@ func (response GetRecipeRevision200JSONResponse) VisitGetRecipeRevisionResponse(
 	return err
 }
 
-type GetRecipeRevision400ApplicationProblemPlusJSONResponse Problem
+type GetRecipeRevision403ApplicationProblemPlusJSONResponse Problem
 
-func (response GetRecipeRevision400ApplicationProblemPlusJSONResponse) VisitGetRecipeRevisionResponse(w http.ResponseWriter) error {
+func (response GetRecipeRevision403ApplicationProblemPlusJSONResponse) VisitGetRecipeRevisionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -856,16 +856,16 @@ func (response GetRecipeRevisionConfigurations200JSONResponse) VisitGetRecipeRev
 	return err
 }
 
-type GetRecipeRevisionConfigurations400ApplicationProblemPlusJSONResponse Problem
+type GetRecipeRevisionConfigurations403ApplicationProblemPlusJSONResponse Problem
 
-func (response GetRecipeRevisionConfigurations400ApplicationProblemPlusJSONResponse) VisitGetRecipeRevisionConfigurationsResponse(w http.ResponseWriter) error {
+func (response GetRecipeRevisionConfigurations403ApplicationProblemPlusJSONResponse) VisitGetRecipeRevisionConfigurationsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -906,16 +906,16 @@ func (response GetRecipeRevisionDeviceSupports200JSONResponse) VisitGetRecipeRev
 	return err
 }
 
-type GetRecipeRevisionDeviceSupports400ApplicationProblemPlusJSONResponse Problem
+type GetRecipeRevisionDeviceSupports403ApplicationProblemPlusJSONResponse Problem
 
-func (response GetRecipeRevisionDeviceSupports400ApplicationProblemPlusJSONResponse) VisitGetRecipeRevisionDeviceSupportsResponse(w http.ResponseWriter) error {
+func (response GetRecipeRevisionDeviceSupports403ApplicationProblemPlusJSONResponse) VisitGetRecipeRevisionDeviceSupportsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
+	"github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
 // An object with a Globally Unique ID
@@ -5878,6 +5879,15 @@ type DeploymentRevision struct {
 	RuntimeVariant *RuntimeVariant `json:"runtimeVariant,omitempty"`
 	// The preset the revision started from.
 	RevisionPreset *DeploymentRevisionPreset `json:"revisionPreset,omitempty"`
+	// Added in 27.01.0. The recipe the revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+	Recipe *Recipe `json:"recipe,omitempty"`
+	// Added in 27.01.0. The revision of the recipe the revision started from, which may no longer be the current one. `null` as `recipe` is.
+	RecipeRevision *RecipeRevision `json:"recipeRevision,omitempty"`
+	// Added in 27.01.0. The run configuration of `recipeRevision` the revision started from. `null` as `recipe` is.
+	RecipeConfiguration *RecipeConfiguration `json:"recipeConfiguration,omitempty"`
+	// Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the revision itself, so the READ of the recipe is not needed.
+	RecipeChangedFields []string      `json:"recipeChangedFields"`
+	RecipeSource        recipe.Source `json:"-"`
 }
 
 func (DeploymentRevision) IsNode() {}
@@ -8940,6 +8950,15 @@ type ModelRevision struct {
 	RuntimeVariant *RuntimeVariant `json:"runtimeVariant,omitempty"`
 	// The revision preset.
 	RevisionPreset *DeploymentRevisionPreset `json:"revisionPreset,omitempty"`
+	// Added in 27.01.0. The recipe the model revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+	Recipe *Recipe `json:"recipe,omitempty"`
+	// Added in 27.01.0. The revision of the recipe the model revision started from, which may no longer be the current one. `null` as `recipe` is.
+	RecipeRevision *RecipeRevision `json:"recipeRevision,omitempty"`
+	// Added in 27.01.0. The run configuration of `recipeRevision` the model revision started from. `null` as `recipe` is.
+	RecipeConfiguration *RecipeConfiguration `json:"recipeConfiguration,omitempty"`
+	// Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the model revision itself, so the READ of the recipe is not needed.
+	RecipeChangedFields []string      `json:"recipeChangedFields"`
+	RecipeSource        recipe.Source `json:"-"`
 }
 
 func (ModelRevision) IsNode() {}
@@ -15561,6 +15580,15 @@ type Session struct {
 	ResourceAllocations *ResourceAllocationPage `json:"resourceAllocations"`
 	// The labels on the entity.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
+	// Added in 27.01.0. The recipe the session started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+	Recipe *Recipe `json:"recipe,omitempty"`
+	// Added in 27.01.0. The revision of the recipe the session started from, which may no longer be the current one. `null` as `recipe` is.
+	RecipeRevision *RecipeRevision `json:"recipeRevision,omitempty"`
+	// Added in 27.01.0. The run configuration of `recipeRevision` the session started from. `null` as `recipe` is.
+	RecipeConfiguration *RecipeConfiguration `json:"recipeConfiguration,omitempty"`
+	// Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
+	RecipeChangedFields []string      `json:"recipeChangedFields"`
+	RecipeSource        recipe.Source `json:"-"`
 }
 
 func (Session) IsNode() {}

@@ -155,7 +155,7 @@ func (r *Resolver) sessionNodeBatch(ctx context.Context, keys []nodeKey) ([]gen.
 	found := make(map[uuid.UUID]*gen.Session, len(got.Successes))
 	for _, s := range got.Successes {
 		if d, ok := allocations[s.ID]; ok {
-			found[s.ID.UUID()] = sessionNode(s, d.Allocation)
+			found[s.ID.UUID()] = sessionNode(s, d)
 		}
 	}
 	for i, k := range keys {

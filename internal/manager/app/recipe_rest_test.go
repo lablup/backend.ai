@@ -162,7 +162,7 @@ func TestServerServesARecipeOverREST(t *testing.T) {
 	of := revisionOf("admin", hidden.body)
 	for _, b := range below {
 		refused := ofRevision("user", of["id"].(string), b)
-		require.Equal(t, http.StatusBadRequest, refused.status, "%s: %v", b, refused.body)
+		require.Equal(t, http.StatusForbidden, refused.status, "%s: %v", b, refused.body)
 		missing := ofRevision("user", uuid.Must(uuid.NewV7()).String(), b)
 		require.Equal(t, refused.status, missing.status, b)
 		require.Equal(t, refused.body["error_code"], missing.body["error_code"], b)

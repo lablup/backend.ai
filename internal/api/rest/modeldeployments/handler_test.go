@@ -114,7 +114,7 @@ func TestCreateAndReadModelDeployment(t *testing.T) {
 	id := uuid.Must(uuid.NewV7())
 	ops := &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[modeldeployment.Kind](id), CreatedAt: time.Unix(1, 0).UTC()}}
 	mux := http.NewServeMux()
-	modeldeploymentsrest.Mount(mux, "/api", ops, validate.New())
+	modeldeploymentsrest.Mount(mux, "/api", modeldeploymentsrest.Stores{Deployments: ops}, validate.New())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	base := srv.URL + "/api/v2/model-deployments"
@@ -141,7 +141,7 @@ func TestModelDeploymentChanges(t *testing.T) {
 	id, revision, folder := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	ops := &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[modeldeployment.Kind](id), CreatedAt: time.Unix(1, 0).UTC()}}
 	mux := http.NewServeMux()
-	modeldeploymentsrest.Mount(mux, "/api", ops, validate.New())
+	modeldeploymentsrest.Mount(mux, "/api", modeldeploymentsrest.Stores{Deployments: ops}, validate.New())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	base := srv.URL + "/api/v2/model-deployments"

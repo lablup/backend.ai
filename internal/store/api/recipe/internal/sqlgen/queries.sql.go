@@ -553,6 +553,72 @@ func (q *Queries) LockRecipeVFolders(ctx context.Context, db DBTX, ids []uuid.UU
 	return items, nil
 }
 
+const recipeConfigurationRevisions = `-- name: RecipeConfigurationRevisions :many
+SELECT c.id, v.id AS revision_id, v.recipe_id
+FROM recipe_configurations c
+JOIN recipe_revisions v ON v.id = c.revision_id
+WHERE c.id = ANY($1::uuid[])
+`
+
+type RecipeConfigurationRevisionsRow struct {
+	ID         recipe.ConfigurationID
+	RevisionID recipe.RevisionID
+	RecipeID   recipe.RecipeID
+}
+
+func (q *Queries) RecipeConfigurationRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]RecipeConfigurationRevisionsRow, error) {
+	rows, err := db.Query(ctx, recipeConfigurationRevisions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecipeConfigurationRevisionsRow{}
+	for rows.Next() {
+		var i RecipeConfigurationRevisionsRow
+		if err := rows.Scan(&i.ID, &i.RevisionID, &i.RecipeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recipeDeviceSupportRevisions = `-- name: RecipeDeviceSupportRevisions :many
+SELECT s.id, v.id AS revision_id, v.recipe_id
+FROM recipe_device_supports s
+JOIN recipe_revisions v ON v.id = s.revision_id
+WHERE s.id = ANY($1::uuid[])
+`
+
+type RecipeDeviceSupportRevisionsRow struct {
+	ID         recipe.DeviceSupportID
+	RevisionID recipe.RevisionID
+	RecipeID   recipe.RecipeID
+}
+
+func (q *Queries) RecipeDeviceSupportRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]RecipeDeviceSupportRevisionsRow, error) {
+	rows, err := db.Query(ctx, recipeDeviceSupportRevisions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecipeDeviceSupportRevisionsRow{}
+	for rows.Next() {
+		var i RecipeDeviceSupportRevisionsRow
+		if err := rows.Scan(&i.ID, &i.RevisionID, &i.RecipeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recipeRevisionOwners = `-- name: RecipeRevisionOwners :many
 SELECT id, recipe_id FROM recipe_revisions WHERE id = ANY($1::uuid[])
 `

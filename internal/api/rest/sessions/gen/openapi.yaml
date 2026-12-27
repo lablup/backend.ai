@@ -1620,6 +1620,26 @@ components:
           description: UUID of the project.
           format: uuid
           type: string
+        recipe_changed_fields:
+          description: Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
+          items:
+            type: string
+          type: array
+        recipe_configuration_id:
+          description: UUID of the run configuration of that revision the session started from. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_id:
+          description: UUID of the recipe the session started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_revision_id:
+          description: UUID of the revision of the recipe the session started from, which may no longer be the current one. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
         replica_id:
           description: UUID of the replica.
           format: uuid
@@ -1695,6 +1715,7 @@ components:
         - project_id
         - resource_group_id
         - main_kernel_group_id
+        - recipe_changed_fields
       type: object
     SessionAggregate:
       description: The answer of the session aggregate.

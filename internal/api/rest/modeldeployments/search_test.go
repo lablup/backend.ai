@@ -40,7 +40,7 @@ func TestSearchAndAggregateModelDeployments(t *testing.T) {
 	id := uuid.Must(uuid.NewV7())
 	ops := &searchedModels{fakeModels: &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[modeldeployment.Kind](id)}}}
 	mux := http.NewServeMux()
-	modeldeploymentsrest.Mount(mux, "/api", ops, validate.New())
+	modeldeploymentsrest.Mount(mux, "/api", modeldeploymentsrest.Stores{Deployments: ops}, validate.New())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	base := srv.URL + "/api/v2/model-deployments"

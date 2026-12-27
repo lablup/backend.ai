@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -55,9 +56,8 @@ func (r *Resolver) sessions() (sessionapi.Ops, error) {
 	return r.Sessions, nil
 }
 
-// sessionNode converts a session. The allocation is read apart: allocation is nil to leave it
-// empty.
-func sessionNode(s session.Session, allocation []session.SlotTotal) *gen.Session {
+// sessionNode converts a session and its detail, which is read apart.
+func sessionNode(s session.Session, d session.Detail) *gen.Session {
 	out := &gen.Session{
 		ID:                   compat.EncodeID(sessionTypeName, s.ID),
 		EntityID:             s.ID.UUID(),
@@ -79,7 +79,9 @@ func sessionNode(s session.Session, allocation []session.SlotTotal) *gen.Session
 		TerminatedAt:         s.TerminatedAt,
 		CreatedAt:            s.CreatedAt,
 		UpdatedAt:            s.UpdatedAt,
-		ResourceAllocation:   allocationNode(allocation),
+		ResourceAllocation:   allocationNode(d.Allocation),
+		RecipeSource:         d.Recipe,
+		RecipeChangedFields:  recipeapi.ChangedFields(d.Recipe),
 	}
 	if s.NetworkType != nil {
 		t := gen.SessionNetworkType(strings.ToUpper(string(*s.NetworkType)))
@@ -142,7 +144,7 @@ func (r *Resolver) sessionNodes(ctx context.Context, ops sessionapi.Ops, ss []se
 	}
 	out := make([]*gen.Session, len(ss))
 	for i, s := range ss {
-		out[i] = sessionNode(s, details[s.ID].Allocation)
+		out[i] = sessionNode(s, details[s.ID])
 	}
 	return out, nil
 }

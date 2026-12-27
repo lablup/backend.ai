@@ -9,7 +9,10 @@
 //     images and virtual folders need the READ of the acting user, decided together, so a
 //     missing one and an unreadable one are refused alike. Runtime variants, their presets and
 //     device models only have to exist.
-//   - GetRevision reads a revision, current or not, with the READ of its recipe.
+//   - BulkGetRevisions reads revisions, current or not, each with its recipe, with the READ of
+//     the recipe. It is what a workload that started from a recipe shows.
+//     BulkGetRevisionsByConfiguration and BulkGetRevisionsByDeviceSupport read the revision of
+//     a row under it the same way.
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     recipeRows. They read any number of recipes with the same number of statements.
 //

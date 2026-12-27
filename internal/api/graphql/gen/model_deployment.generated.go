@@ -29,6 +29,9 @@ type ModelRevisionResolver interface {
 	Image(ctx context.Context, obj *ModelRevision) (*Image, error)
 	RuntimeVariant(ctx context.Context, obj *ModelRevision) (*RuntimeVariant, error)
 	RevisionPreset(ctx context.Context, obj *ModelRevision) (*DeploymentRevisionPreset, error)
+	Recipe(ctx context.Context, obj *ModelRevision) (*Recipe, error)
+	RecipeRevision(ctx context.Context, obj *ModelRevision) (*RecipeRevision, error)
+	RecipeConfiguration(ctx context.Context, obj *ModelRevision) (*RecipeConfiguration, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -1250,6 +1253,125 @@ func (ec *executionContext) fieldContext_ModelRevision_revisionPreset(_ context.
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _ModelRevision_recipe(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelRevision_recipe(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ModelRevision().Recipe(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Recipe) graphql.Marshaler {
+			return ec.marshalORecipe2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipe(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ModelRevision_recipe(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModelRevision",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Recipe(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModelRevision_recipeRevision(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelRevision_recipeRevision(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ModelRevision().RecipeRevision(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RecipeRevision) graphql.Marshaler {
+			return ec.marshalORecipeRevision2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevision(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ModelRevision_recipeRevision(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModelRevision",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RecipeRevision(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModelRevision_recipeConfiguration(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelRevision_recipeConfiguration(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ModelRevision().RecipeConfiguration(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RecipeConfiguration) graphql.Marshaler {
+			return ec.marshalORecipeConfiguration2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeConfiguration(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ModelRevision_recipeConfiguration(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModelRevision",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RecipeConfiguration(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModelRevision_recipeChangedFields(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelRevision_recipeChangedFields(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RecipeChangedFields, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModelRevision_recipeChangedFields(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModelRevision", field, false, false, "String")
 }
 
 func (ec *executionContext) _ModelRevisionPage_items(ctx context.Context, field graphql.CollectedField, obj *ModelRevisionPage) (ret graphql.Marshaler) {
@@ -3592,6 +3714,29 @@ func (ec *executionContext) _ModelRevision(ctx context.Context, sel ast.Selectio
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._ModelRevision_revisionPreset(ctx, field, obj)
 				})
+		case "recipe":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ModelRevision_recipe(ctx, field, obj)
+				})
+		case "recipeRevision":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ModelRevision_recipeRevision(ctx, field, obj)
+				})
+		case "recipeConfiguration":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ModelRevision_recipeConfiguration(ctx, field, obj)
+				})
+		case "recipeChangedFields":
+			out.Values[i] = ec._ModelRevision_recipeChangedFields(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

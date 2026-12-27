@@ -77,10 +77,17 @@ func (h *Handler) GetRecipe(ctx context.Context, req gen.GetRecipeRequestObject)
 	return gen.GetRecipe200JSONResponse(response(v)), nil
 }
 
-// revision reads a revision of a recipe, current or not.
+// revision reads a revision of a recipe, current or not. One that does not exist and one of a
+// recipe the caller may not read are refused alike.
 func (h *Handler) revision(ctx context.Context, id uuid.UUID) (recipe.SavedRevision, error) {
-	v, err := h.ops.Recipes.GetRevision(ctx, entity.NewFieldID[recipeentity.RevisionKind](id))
-	return v.Revision, err
+	res, err := h.ops.Recipes.BulkGetRevisions(ctx, []recipeentity.RevisionID{entity.NewFieldID[recipeentity.RevisionKind](id)})
+	if err != nil {
+		return recipe.SavedRevision{}, err
+	}
+	if len(res.Failed) > 0 {
+		return recipe.SavedRevision{}, res.Failed[0].Err
+	}
+	return res.Successes[0].Revision, nil
 }
 
 // GetRecipeRevision reads one revision of a recipe.

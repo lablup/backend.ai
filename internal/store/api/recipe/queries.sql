@@ -92,6 +92,18 @@ ORDER BY revision_id, location;
 -- name: RecipeRevisionOwners :many
 SELECT id, recipe_id FROM recipe_revisions WHERE id = ANY(@ids::uuid[]);
 
+-- name: RecipeConfigurationRevisions :many
+SELECT c.id, v.id AS revision_id, v.recipe_id
+FROM recipe_configurations c
+JOIN recipe_revisions v ON v.id = c.revision_id
+WHERE c.id = ANY(@ids::uuid[]);
+
+-- name: RecipeDeviceSupportRevisions :many
+SELECT s.id, v.id AS revision_id, v.recipe_id
+FROM recipe_device_supports s
+JOIN recipe_revisions v ON v.id = s.revision_id
+WHERE s.id = ANY(@ids::uuid[]);
+
 -- name: ListRevisions :many
 SELECT id, recipe_id, number, common_settings, inputs, created_at
 FROM recipe_revisions

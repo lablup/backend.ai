@@ -512,6 +512,21 @@ func (r *sessionResolver) EntityLabels(ctx context.Context, obj *gen.Session, fi
 	return r.entityLabelsOf(ctx, session.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
+// Recipe is the resolver for the recipe field.
+func (r *sessionResolver) Recipe(ctx context.Context, obj *gen.Session) (*gen.Recipe, error) {
+	return r.recipeOfWorkload(ctx, obj.RecipeSource)
+}
+
+// RecipeRevision is the resolver for the recipeRevision field.
+func (r *sessionResolver) RecipeRevision(ctx context.Context, obj *gen.Session) (*gen.RecipeRevision, error) {
+	return r.recipeRevisionOfWorkload(ctx, obj.RecipeSource)
+}
+
+// RecipeConfiguration is the resolver for the recipeConfiguration field.
+func (r *sessionResolver) RecipeConfiguration(ctx context.Context, obj *gen.Session) (*gen.RecipeConfiguration, error) {
+	return r.recipeConfigurationOfWorkload(ctx, obj.RecipeSource)
+}
+
 // Session returns gen.SessionResolver implementation.
 func (r *Resolver) Session() gen.SessionResolver { return &sessionResolver{r} }
 

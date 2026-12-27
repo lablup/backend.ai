@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -221,6 +222,9 @@ func (r detailsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.Sessi
 	}
 	for _, d := range domains {
 		out[at[d.ID]].DomainID = d.DomainID
+		out[at[d.ID]].Recipe = recipeentity.Source{
+			RevisionID: d.RecipeRevisionID, ConfigurationID: d.RecipeConfigurationID, ChangedFields: d.RecipeChangedFields,
+		}
 	}
 	mains, err := r.s.q.ListMainKernelGroups(ctx, tx, uuids)
 	if err != nil {

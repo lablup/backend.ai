@@ -1109,6 +1109,10 @@ type ComplexityRoot struct {
 		Mounts                 func(childComplexity int) int
 		Ports                  func(childComplexity int) int
 		PresetValues           func(childComplexity int) int
+		Recipe                 func(childComplexity int) int
+		RecipeChangedFields    func(childComplexity int) int
+		RecipeConfiguration    func(childComplexity int) int
+		RecipeRevision         func(childComplexity int) int
 		ResourceGroup          func(childComplexity int) int
 		ResourceGroupID        func(childComplexity int) int
 		ResourceOpts           func(childComplexity int) int
@@ -2043,6 +2047,10 @@ type ComplexityRoot struct {
 		ModelMountConfig        func(childComplexity int) int
 		Mounts                  func(childComplexity int) int
 		PresetValues            func(childComplexity int) int
+		Recipe                  func(childComplexity int) int
+		RecipeChangedFields     func(childComplexity int) int
+		RecipeConfiguration     func(childComplexity int) int
+		RecipeRevision          func(childComplexity int) int
 		ResourceOpts            func(childComplexity int) int
 		ResourceSlots           func(childComplexity int) int
 		RevisionNumber          func(childComplexity int) int
@@ -4501,6 +4509,10 @@ type ComplexityRoot struct {
 		NetworkType          func(childComplexity int) int
 		Priority             func(childComplexity int) int
 		Project              func(childComplexity int) int
+		Recipe               func(childComplexity int) int
+		RecipeChangedFields  func(childComplexity int) int
+		RecipeConfiguration  func(childComplexity int) int
+		RecipeRevision       func(childComplexity int) int
 		Replica              func(childComplexity int) int
 		ResourceAllocation   func(childComplexity int) int
 		ResourceAllocations  func(childComplexity int, filter *ResourceAllocationFilter, orderBy []*ResourceAllocationOrderBy, limit *int, offset *int) int
@@ -9345,6 +9357,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevision.PresetValues(childComplexity), true
+	case "DeploymentRevision.recipe":
+		if e.ComplexityRoot.DeploymentRevision.Recipe == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.Recipe(childComplexity), true
+	case "DeploymentRevision.recipeChangedFields":
+		if e.ComplexityRoot.DeploymentRevision.RecipeChangedFields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.RecipeChangedFields(childComplexity), true
+	case "DeploymentRevision.recipeConfiguration":
+		if e.ComplexityRoot.DeploymentRevision.RecipeConfiguration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.RecipeConfiguration(childComplexity), true
+	case "DeploymentRevision.recipeRevision":
+		if e.ComplexityRoot.DeploymentRevision.RecipeRevision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.RecipeRevision(childComplexity), true
 	case "DeploymentRevision.resourceGroup":
 		if e.ComplexityRoot.DeploymentRevision.ResourceGroup == nil {
 			break
@@ -13162,6 +13198,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ModelRevision.PresetValues(childComplexity), true
+	case "ModelRevision.recipe":
+		if e.ComplexityRoot.ModelRevision.Recipe == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelRevision.Recipe(childComplexity), true
+	case "ModelRevision.recipeChangedFields":
+		if e.ComplexityRoot.ModelRevision.RecipeChangedFields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelRevision.RecipeChangedFields(childComplexity), true
+	case "ModelRevision.recipeConfiguration":
+		if e.ComplexityRoot.ModelRevision.RecipeConfiguration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelRevision.RecipeConfiguration(childComplexity), true
+	case "ModelRevision.recipeRevision":
+		if e.ComplexityRoot.ModelRevision.RecipeRevision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelRevision.RecipeRevision(childComplexity), true
 	case "ModelRevision.resourceOpts":
 		if e.ComplexityRoot.ModelRevision.ResourceOpts == nil {
 			break
@@ -27678,6 +27738,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Session.Project(childComplexity), true
+	case "Session.recipe":
+		if e.ComplexityRoot.Session.Recipe == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Session.Recipe(childComplexity), true
+	case "Session.recipeChangedFields":
+		if e.ComplexityRoot.Session.RecipeChangedFields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Session.RecipeChangedFields(childComplexity), true
+	case "Session.recipeConfiguration":
+		if e.ComplexityRoot.Session.RecipeConfiguration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Session.RecipeConfiguration(childComplexity), true
+	case "Session.recipeRevision":
+		if e.ComplexityRoot.Session.RecipeRevision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Session.RecipeRevision(childComplexity), true
 	case "Session.replica":
 		if e.ComplexityRoot.Session.Replica == nil {
 			break
@@ -41137,6 +41221,22 @@ type DeploymentRevision implements Node {
   The preset the revision started from.
   """
   revisionPreset: DeploymentRevisionPreset @deprecated(reason: "Use the ModelRevision of the model deployment.")
+  """
+  Added in 27.01.0. The recipe the revision started from. ` + "`" + `null` + "`" + ` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+  """
+  recipe: Recipe
+  """
+  Added in 27.01.0. The revision of the recipe the revision started from, which may no longer be the current one. ` + "`" + `null` + "`" + ` as ` + "`" + `recipe` + "`" + ` is.
+  """
+  recipeRevision: RecipeRevision
+  """
+  Added in 27.01.0. The run configuration of ` + "`" + `recipeRevision` + "`" + ` the revision started from. ` + "`" + `null` + "`" + ` as ` + "`" + `recipe` + "`" + ` is.
+  """
+  recipeConfiguration: RecipeConfiguration
+  """
+  Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the revision itself, so the READ of the recipe is not needed.
+  """
+  recipeChangedFields: [String!]!
 }
 
 """
@@ -49798,6 +49898,22 @@ type ModelRevision implements Node {
   The revision preset.
   """
   revisionPreset: DeploymentRevisionPreset
+  """
+  Added in 27.01.0. The recipe the model revision started from. ` + "`" + `null` + "`" + ` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+  """
+  recipe: Recipe
+  """
+  Added in 27.01.0. The revision of the recipe the model revision started from, which may no longer be the current one. ` + "`" + `null` + "`" + ` as ` + "`" + `recipe` + "`" + ` is.
+  """
+  recipeRevision: RecipeRevision
+  """
+  Added in 27.01.0. The run configuration of ` + "`" + `recipeRevision` + "`" + ` the model revision started from. ` + "`" + `null` + "`" + ` as ` + "`" + `recipe` + "`" + ` is.
+  """
+  recipeConfiguration: RecipeConfiguration
+  """
+  Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the model revision itself, so the READ of the recipe is not needed.
+  """
+  recipeChangedFields: [String!]!
 }
 
 """
@@ -62395,6 +62511,22 @@ type Session implements Node {
   The labels on the entity.
   """
   entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
+  """
+  Added in 27.01.0. The recipe the session started from. ` + "`" + `null` + "`" + ` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+  """
+  recipe: Recipe
+  """
+  Added in 27.01.0. The revision of the recipe the session started from, which may no longer be the current one. ` + "`" + `null` + "`" + ` as ` + "`" + `recipe` + "`" + ` is.
+  """
+  recipeRevision: RecipeRevision
+  """
+  Added in 27.01.0. The run configuration of ` + "`" + `recipeRevision` + "`" + ` the session started from. ` + "`" + `null` + "`" + ` as ` + "`" + `recipe` + "`" + ` is.
+  """
+  recipeConfiguration: RecipeConfiguration
+  """
+  Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
+  """
+  recipeChangedFields: [String!]!
 }
 
 """
@@ -70508,6 +70640,14 @@ func (ec *executionContext) childFields_DeploymentRevision(ctx context.Context, 
 		return ec.fieldContext_DeploymentRevision_runtimeVariant(ctx, field)
 	case "revisionPreset":
 		return ec.fieldContext_DeploymentRevision_revisionPreset(ctx, field)
+	case "recipe":
+		return ec.fieldContext_DeploymentRevision_recipe(ctx, field)
+	case "recipeRevision":
+		return ec.fieldContext_DeploymentRevision_recipeRevision(ctx, field)
+	case "recipeConfiguration":
+		return ec.fieldContext_DeploymentRevision_recipeConfiguration(ctx, field)
+	case "recipeChangedFields":
+		return ec.fieldContext_DeploymentRevision_recipeChangedFields(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeploymentRevision", field.Name)
 }
@@ -72368,6 +72508,14 @@ func (ec *executionContext) childFields_ModelRevision(ctx context.Context, field
 		return ec.fieldContext_ModelRevision_runtimeVariant(ctx, field)
 	case "revisionPreset":
 		return ec.fieldContext_ModelRevision_revisionPreset(ctx, field)
+	case "recipe":
+		return ec.fieldContext_ModelRevision_recipe(ctx, field)
+	case "recipeRevision":
+		return ec.fieldContext_ModelRevision_recipeRevision(ctx, field)
+	case "recipeConfiguration":
+		return ec.fieldContext_ModelRevision_recipeConfiguration(ctx, field)
+	case "recipeChangedFields":
+		return ec.fieldContext_ModelRevision_recipeChangedFields(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ModelRevision", field.Name)
 }
@@ -75762,6 +75910,14 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 		return ec.fieldContext_Session_resourceAllocations(ctx, field)
 	case "entityLabels":
 		return ec.fieldContext_Session_entityLabels(ctx, field)
+	case "recipe":
+		return ec.fieldContext_Session_recipe(ctx, field)
+	case "recipeRevision":
+		return ec.fieldContext_Session_recipeRevision(ctx, field)
+	case "recipeConfiguration":
+		return ec.fieldContext_Session_recipeConfiguration(ctx, field)
+	case "recipeChangedFields":
+		return ec.fieldContext_Session_recipeChangedFields(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Session", field.Name)
 }

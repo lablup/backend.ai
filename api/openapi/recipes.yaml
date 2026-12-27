@@ -649,7 +649,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecipeRevision'
           description: The revision.
-        '400':
+        '403':
           content:
             application/problem+json:
               schema:
@@ -681,7 +681,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecipeConfigurationList'
           description: The run configurations.
-        '400':
+        '403':
           content:
             application/problem+json:
               schema:
@@ -713,7 +713,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecipeDeviceSupportList'
           description: The device statuses.
-        '400':
+        '403':
           content:
             application/problem+json:
               schema:

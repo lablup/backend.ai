@@ -14,6 +14,7 @@ import (
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
+	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
@@ -23,6 +24,8 @@ import (
 type deploymentSlot struct {
 	store *deploymentstore.Store
 	ops   deploymentOps
+	// recipes reads the recipes the revisions started from.
+	recipes *recipestore.Store
 }
 
 // deploymentOps is the store of the deployment with the writes of revisions that read the model
@@ -77,13 +80,17 @@ func (s *deploymentSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	s.store, s.ops = store, deploymentOps{Store: store, writer: writer}
+	recipes, err := slotOf[*recipeSlot](d)
+	if err != nil {
+		return err
+	}
+	s.store, s.ops, s.recipes = store, deploymentOps{Store: store, writer: writer}, recipes.store
 	return nil
 }
 
 func (s *deploymentSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	deploymentsrest.Mount(mux, baseURL, s.ops, v)
-	modeldeploymentsrest.Mount(mux, baseURL, s.ops, v)
+	deploymentsrest.Mount(mux, baseURL, deploymentsrest.Stores{Deployments: s.ops, Recipes: s.recipes}, v)
+	modeldeploymentsrest.Mount(mux, baseURL, modeldeploymentsrest.Stores{Deployments: s.ops, Recipes: s.recipes}, v)
 }
 
 func (s *deploymentSlot) connect(r *resolver.Resolver) error {
