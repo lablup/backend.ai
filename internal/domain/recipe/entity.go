@@ -73,6 +73,12 @@ type SavedRevision struct {
 	Supports []DeviceSupport
 }
 
+// RevisionOf is a revision of a recipe, current or not, with its recipe.
+type RevisionOf struct {
+	Recipe   Recipe
+	Revision SavedRevision
+}
+
 // SavedConfiguration is a stored run configuration.
 type SavedConfiguration struct {
 	ID recipeentity.ConfigurationID

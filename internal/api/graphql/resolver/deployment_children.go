@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -40,6 +41,7 @@ func revisionNode(v deployment.Revision) *gen.DeploymentRevision {
 		TerminationGracePeriod: v.TerminationGracePeriod, CreatedAt: v.CreatedAt,
 		ResourceSlots: make([]*gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]*gen.DeploymentRevisionMount, 0, len(v.Mounts)),
 		PresetValues: make([]*gen.DeploymentRevisionPresetValue, 0, len(v.PresetValues)),
+		RecipeSource: v.Recipe, RecipeChangedFields: recipeapi.ChangedFields(v.Recipe),
 	}
 	out.ImageID, out.ResourceGroupID = uuidOf(v.ImageID), uuidOf(v.ResourceGroupID)
 	if m := v.ModelMount; m != nil {

@@ -92,3 +92,23 @@ func (s *Store) Get(ctx context.Context, id recipeentity.RecipeID) (recipe.Recip
 func (s *Store) BulkGet(ctx context.Context, ids []recipeentity.RecipeID) (query.Partial[recipeentity.RecipeID, recipe.Recipe], error) {
 	return standard.BulkGet(ctx, s.std, s.rows, ids)
 }
+
+// BulkGetRevisions reads each revision of ids, current or not, with its recipe, with the READ
+// of that recipe. A revision the acting user cannot read or that does not exist is in Failed. A
+// deleted recipe is returned as well. It reads any number of revisions with the same number of
+// statements.
+func (s *Store) BulkGetRevisions(ctx context.Context, ids []recipeentity.RevisionID) (query.Partial[recipeentity.RevisionID, recipe.RevisionOf], error) {
+	return pipeline.ReadBulk(ctx, s.std.Pipeline, &revisionsGet[recipeentity.RevisionID]{s: s, ids: ids, find: s.revisionsByID})
+}
+
+// BulkGetRevisionsByConfiguration is BulkGetRevisions of the revision of each run
+// configuration of ids.
+func (s *Store) BulkGetRevisionsByConfiguration(ctx context.Context, ids []recipeentity.ConfigurationID) (query.Partial[recipeentity.ConfigurationID, recipe.RevisionOf], error) {
+	return pipeline.ReadBulk(ctx, s.std.Pipeline, &revisionsGet[recipeentity.ConfigurationID]{s: s, ids: ids, find: s.revisionsByConfiguration})
+}
+
+// BulkGetRevisionsByDeviceSupport is BulkGetRevisions of the revision of each device support
+// of ids.
+func (s *Store) BulkGetRevisionsByDeviceSupport(ctx context.Context, ids []recipeentity.DeviceSupportID) (query.Partial[recipeentity.DeviceSupportID, recipe.RevisionOf], error) {
+	return pipeline.ReadBulk(ctx, s.std.Pipeline, &revisionsGet[recipeentity.DeviceSupportID]{s: s, ids: ids, find: s.revisionsByDeviceSupport})
+}

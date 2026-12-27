@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -182,6 +183,7 @@ type Revision struct {
 	// DeviceModelID is the device model the revision asks for; nil asks for no particular one.
 	DeviceModelID *devicemodelentity.DeviceModelID
 	CreatedAt     time.Time
+	Recipe        recipeentity.Source
 }
 
 // SlotInput is a resource slot of a request: the name of a resource slot type and a quantity.

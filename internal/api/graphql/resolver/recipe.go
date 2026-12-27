@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -14,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -38,14 +40,81 @@ const (
 )
 
 func (*recipeResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
-	for typeName, pick := range map[string]recipePick{
-		recipeTypeName:              pickRecipe,
-		recipeRevisionTypeName:      pickRecipeRevision,
-		recipeConfigurationTypeName: pickRecipeConfiguration,
-		recipeDeviceSupportTypeName: pickRecipeDeviceSupport,
-	} {
-		nodes[typeName] = dataloadgen.NewLoader(recipeNodes{r: r, pick: pick}.read, opts...)
+	nodes[recipeTypeName] = dataloadgen.NewLoader(recipeNodes{r: r, pick: pickRecipe}.read, opts...)
+	nodes[recipeRevisionTypeName] = dataloadgen.NewLoader(recipeRowNodes[recipeentity.RevisionKind]{
+		r: r, pick: pickRecipeRevision,
+		get: func(ctx context.Context, ops recipeapi.Ops, ids []recipeentity.RevisionID) (query.Partial[recipeentity.RevisionID, recipe.RevisionOf], error) {
+			return ops.BulkGetRevisions(ctx, ids)
+		},
+	}.read, opts...)
+	nodes[recipeConfigurationTypeName] = dataloadgen.NewLoader(recipeRowNodes[recipeentity.ConfigurationKind]{
+		r: r, pick: pickRecipeConfiguration,
+		get: func(ctx context.Context, ops recipeapi.Ops, ids []recipeentity.ConfigurationID) (query.Partial[recipeentity.ConfigurationID, recipe.RevisionOf], error) {
+			return ops.BulkGetRevisionsByConfiguration(ctx, ids)
+		},
+	}.read, opts...)
+	nodes[recipeDeviceSupportTypeName] = dataloadgen.NewLoader(recipeRowNodes[recipeentity.DeviceSupportKind]{
+		r: r, pick: pickRecipeDeviceSupport,
+		get: func(ctx context.Context, ops recipeapi.Ops, ids []recipeentity.DeviceSupportID) (query.Partial[recipeentity.DeviceSupportID, recipe.RevisionOf], error) {
+			return ops.BulkGetRevisionsByDeviceSupport(ctx, ids)
+		},
+	}.read, opts...)
+}
+
+// recipeRowNodes is the batch function of the loader of one type of a row under a revision,
+// current or not.
+type recipeRowNodes[F entity.FieldKind] struct {
+	r    *Resolver
+	pick recipePick
+	get  func(context.Context, recipeapi.Ops, []entity.FieldID[F]) (query.Partial[entity.FieldID[F], recipe.RevisionOf], error)
+}
+
+// read reads the revisions of the rows of the keys in one bulk get. A row that is missing, is
+// of another recipe or whose recipe is unreadable is a nil node and no error.
+func (n recipeRowNodes[F]) read(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	var want []entity.FieldID[F]
+	for _, k := range keys {
+		if id := entity.NewFieldID[F](k.Second); !k.isRow() && !slices.Contains(want, id) {
+			want = append(want, id)
+		}
 	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	ops, err := n.r.recipes()
+	if err != nil {
+		return nil, []error{err}
+	}
+	res, err := n.get(ctx, ops, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	// The successes come in the order of the ids that did not fail.
+	failed := make(map[entity.FieldID[F]]struct{}, len(res.Failed))
+	for _, f := range res.Failed {
+		failed[f.ID] = struct{}{}
+	}
+	found := make(map[uuid.UUID]recipe.RevisionOf, len(res.Successes))
+	next := 0
+	for _, id := range want {
+		if _, ok := failed[id]; !ok && next < len(res.Successes) {
+			found[id.UUID()] = res.Successes[next]
+			next++
+		}
+	}
+	for i, k := range keys {
+		v, ok := found[k.Second]
+		if !ok || v.Recipe.ID.UUID() != k.First {
+			continue
+		}
+		revision, err := recipeRevisionNode(v.Recipe.ID, v.Revision)
+		if err != nil {
+			return nil, []error{err}
+		}
+		out[i] = n.pick(&gen.Recipe{CurrentRevision: revision}, k)
+	}
+	return out, nil
 }
 
 // recipes returns the recipe Ops, or the error of a resolver the app did not wire.

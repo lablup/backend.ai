@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -55,6 +56,7 @@ type ModelRevision struct {
 	RevisionPresetID        *entity.DeploymentPresetID
 	DeviceModelID           *devicemodelentity.DeviceModelID
 	CreatedAt               time.Time
+	Recipe                  recipeentity.Source
 }
 
 // ValidateModel checks the input of the creation of a model deployment: the one of a

@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -38,7 +39,8 @@ func revisionColumns() []schema.AnyCol {
 		schema.DeploymentRevisionsHealthCheckInitialDelay, schema.DeploymentRevisionsHealthCheckMaxWaitTime,
 		schema.DeploymentRevisionsHealthCheckExpectedStatusCode, schema.DeploymentRevisionsMetricsPort,
 		schema.DeploymentRevisionsMetricsPath, schema.DeploymentRevisionsDeviceModelID,
-		schema.DeploymentRevisionsCreatedAt,
+		schema.DeploymentRevisionsCreatedAt, schema.DeploymentRevisionsRecipeRevisionID,
+		schema.DeploymentRevisionsRecipeConfigurationID, schema.DeploymentRevisionsRecipeChangedFields,
 	}
 }
 
@@ -57,6 +59,7 @@ func (revisionScanner) Scan(r search.Row) (deployment.Revision, error) {
 		&mount.DefinitionPath, &def, &v.StartupCommand, &v.BootstrapScript, &v.CallbackURL, &v.TerminationGracePeriod,
 		&v.RevisionPresetID, &checks.port, &checks.path, &checks.interval, &checks.maxRetries, &checks.initialDelay,
 		&checks.maxWaitTime, &checks.statusCode, &checks.metricsPort, &checks.metricsPath, &v.DeviceModelID, &v.CreatedAt,
+		&v.Recipe.RevisionID, &v.Recipe.ConfigurationID, &v.Recipe.ChangedFields,
 	); err != nil {
 		return deployment.Revision{}, err
 	}
@@ -256,6 +259,9 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op er
 		ModelDefinition: got.ModelDefinition, StartupCommand: textPtr(got.StartupCommand), BootstrapScript: textPtr(got.BootstrapScript),
 		CallbackURL: textPtr(got.CallbackUrl), TerminationGracePeriod: got.TerminationGracePeriod, RevisionPresetID: got.RevisionPresetID,
 		DeviceModelID: got.DeviceModelID, CreatedAt: got.CreatedAt.Time,
+		Recipe: recipeentity.Source{
+			RevisionID: got.RecipeRevisionID, ConfigurationID: got.RecipeConfigurationID, ChangedFields: got.RecipeChangedFields,
+		},
 	}
 	if got.RuntimeVariantID != nil {
 		v.ModelMount = &deployment.ModelMount{

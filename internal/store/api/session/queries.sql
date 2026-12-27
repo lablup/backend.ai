@@ -349,7 +349,7 @@ WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, depends_on;
 
 -- name: ListSessionDomains :many
-SELECT s.id, p.domain_id
+SELECT s.id, p.domain_id, s.recipe_revision_id, s.recipe_configuration_id, s.recipe_changed_fields
 FROM sessions s
 JOIN projects p ON p.id = s.project_id
 WHERE s.id = ANY(@session_ids::uuid[]);

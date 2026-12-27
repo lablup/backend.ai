@@ -23,7 +23,16 @@ models:
       revisions:
         resolver: true
   ModelRevision:
+    extraFields:
+      RecipeSource:
+        type: github.com/lablup/backend.ai/internal/domain/entity/recipe.Source
     fields:
+      recipe:
+        resolver: true
+      recipeRevision:
+        resolver: true
+      recipeConfiguration:
+        resolver: true
       deviceModel:
         resolver: true
       deploymentRevision:
@@ -199,7 +208,16 @@ models:
       entityLabels:
         resolver: true
   DeploymentRevision:
+    extraFields:
+      RecipeSource:
+        type: github.com/lablup/backend.ai/internal/domain/entity/recipe.Source
     fields:
+      recipe:
+        resolver: true
+      recipeRevision:
+        resolver: true
+      recipeConfiguration:
+        resolver: true
       deviceModel:
         resolver: true
       deployment:
@@ -621,7 +639,16 @@ models:
       entityLabels:
         resolver: true
   Session:
+    extraFields:
+      RecipeSource:
+        type: github.com/lablup/backend.ai/internal/domain/entity/recipe.Source
     fields:
+      recipe:
+        resolver: true
+      recipeRevision:
+        resolver: true
+      recipeConfiguration:
+        resolver: true
       network:
         resolver: true
       domain:
