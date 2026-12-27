@@ -582,6 +582,20 @@ type AdminDeploymentRevisionPresetFilter struct {
 	Not []*AdminDeploymentRevisionPresetFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the top-level device model search: the fields of `DeviceModelFilter` and `AND`, `OR`, `NOT`.
+type AdminDeviceModelFilter struct {
+	EntityID    *UUIDFilter   `json:"entityId,omitempty"`
+	DisplayName *StringFilter `json:"displayName,omitempty"`
+	Vendor      *StringFilter `json:"vendor,omitempty"`
+	Generation  *StringFilter `json:"generation,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminDeviceModelFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminDeviceModelFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminDeviceModelFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the top-level search of the relations: the fields of `DomainContainerRegistryFilter`, and `AND`, `OR`, `NOT`.
 type AdminDomainContainerRegistryFilter struct {
 	DomainID            *UUIDFilter `json:"domainId,omitempty"`
@@ -5980,6 +5994,54 @@ type DeploymentStrategy struct {
 	Name string `json:"name"`
 	// The schema of the settings the strategy takes.
 	SettingsSchema any `json:"settingsSchema"`
+}
+
+// Added in 27.01.0. A device model, a kind of device such as a GPU of one name and memory.
+type DeviceModel struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the device model.
+	EntityID uuid.UUID `json:"entityId"`
+	// Vendor of the device. `null` when no driver reports it.
+	Vendor *string `json:"vendor,omitempty"`
+	// Name shown to users. Two device models may have the same name with different memory.
+	DisplayName string `json:"displayName"`
+	// Generation of the device. `null` when it is not known.
+	Generation *string `json:"generation,omitempty"`
+	// Memory of one device in bytes.
+	Memory scalar.Decimal `json:"memory"`
+	// Time the device model was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the device model was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func (DeviceModel) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this DeviceModel) GetID() string { return this.ID }
+
+// Added in 27.01.0. Filter on the fields of a device model. The conditions that are set apply together.
+type DeviceModelFilter struct {
+	EntityID    *UUIDFilter   `json:"entityId,omitempty"`
+	DisplayName *StringFilter `json:"displayName,omitempty"`
+	Vendor      *StringFilter `json:"vendor,omitempty"`
+	Generation  *StringFilter `json:"generation,omitempty"`
+}
+
+// Added in 27.01.0. Order of the device model search. Set exactly one field. In a list of these, the list order is the priority.
+type DeviceModelOrderBy struct {
+	DisplayName *OrderDirection `json:"displayName,omitempty" validate:"required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"`
+	CreatedAt   *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=DisplayName UpdatedAt,excluded_with=DisplayName UpdatedAt"`
+	UpdatedAt   *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=CreatedAt DisplayName,excluded_with=CreatedAt DisplayName"`
+}
+
+// Added in 27.01.0. One page of device models.
+type DeviceModelPage struct {
+	// The device models of the page.
+	Items []*DeviceModel `json:"items"`
+	// Number of device models that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
 }
 
 // Added in 27.01.0. A domain, the top-level unit that groups projects and users.

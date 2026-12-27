@@ -41,6 +41,7 @@ import (
 	datasourcesgen "github.com/lablup/backend.ai/internal/api/rest/datasources/gen"
 	deploymentrevisionpresetsgen "github.com/lablup/backend.ai/internal/api/rest/deploymentrevisionpresets/gen"
 	deploymentsgen "github.com/lablup/backend.ai/internal/api/rest/deployments/gen"
+	devicemodelsgen "github.com/lablup/backend.ai/internal/api/rest/devicemodels/gen"
 	domainfairsharesgen "github.com/lablup/backend.ai/internal/api/rest/domainfairshares/gen"
 	domainsgen "github.com/lablup/backend.ai/internal/api/rest/domains/gen"
 	domainusagebucketsgen "github.com/lablup/backend.ai/internal/api/rest/domainusagebuckets/gen"
@@ -128,6 +129,7 @@ func restServers() map[string]reflect.Type {
 		"datasources":                     reflect.TypeFor[datasourcesgen.StrictServerInterface](),
 		"deploymentrevisionpresets":       reflect.TypeFor[deploymentrevisionpresetsgen.StrictServerInterface](),
 		"deployments":                     reflect.TypeFor[deploymentsgen.StrictServerInterface](),
+		"devicemodels":                    reflect.TypeFor[devicemodelsgen.StrictServerInterface](),
 		"domainfairshares":                reflect.TypeFor[domainfairsharesgen.StrictServerInterface](),
 		"domains":                         reflect.TypeFor[domainsgen.StrictServerInterface](),
 		"domainusagebuckets":              reflect.TypeFor[domainusagebucketsgen.StrictServerInterface](),

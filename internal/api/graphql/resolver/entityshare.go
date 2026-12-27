@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -236,6 +237,7 @@ func entityNodeTypes() map[entity.Type]string {
 		entity.ResourcePolicyKind{}.Type():             resourcePolicyTypeName,
 		entity.ResourcePresetKind{}.Type():             resourcePresetTypeName,
 		entity.ResourceSlotTypeKind{}.Type():           resourceSlotTypeTypeName,
+		devicemodelentity.Kind{}.Type():                deviceModelTypeName,
 		entity.RetentionPolicyKind{}.Type():            retentionPolicyTypeName,
 		entity.RolePresetKind{}.Type():                 rolePresetTypeName,
 		entity.RoleKind{}.Type():                       roleTypeName,

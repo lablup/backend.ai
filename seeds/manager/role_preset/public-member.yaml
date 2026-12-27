@@ -19,6 +19,7 @@ items:
       deployment:                       []
       deployment_group:                 []
       deployment_preset:                [read]
+      device_model:                     [read]
       domain:                           []
       entity_share:                     []
       idle_checker:                     []
