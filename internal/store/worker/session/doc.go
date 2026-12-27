@@ -9,7 +9,10 @@
 // The resource policy, the allocation and the agent are read and written with the queries of
 // this package, since the stores of those entities are not imported. The placement is the
 // first alive agent of the resource group, of the architecture of the image, whose free quantity
-// covers the session. An agent with a node label value its group does not select is left out. The placements run one at a time under an advisory lock, each session in a
+// covers the session. For a kernel that asks for a GPU it is the first of those whose devices meet
+// the requests (`store/common/devicecount`, `domain/gpufit`, BEP-1105): the device model and the
+// memory of one device are recorded on the kernel, and whole devices settle cuda.mem by that
+// memory. An agent with a node label value its group does not select is left out. The placements run one at a time under an advisory lock, each session in a
 // savepoint that holds its reservation and its move, so the next session counts it against the
 // limits and the capacity. The picked agent is locked and its resource group, `schedulable` and
 // node label value are read again before anything is reserved on it; the candidates leave out a session that must wait for a limit or for

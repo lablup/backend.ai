@@ -61492,7 +61492,7 @@ input CreateSessionKernelGroupInput {
   """
   imageId: UUID = null
   """
-  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
   """
   deviceModelId: UUID = null
   """
@@ -61546,7 +61546,7 @@ input CreateSessionInput {
   """
   imageId: UUID = null
   """
-  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
   """
   deviceModelId: UUID = null
   """

@@ -467,7 +467,8 @@ FROM agents WHERE id = @id FOR SHARE;
 -- Reserves the requested quantity of each kernel on its agent, once, and sets requested to the
 -- reserved quantity, so the limits count what the kernel holds: an allocation that has
 -- a reserved_at is not reserved again. A kernel group that asks for whole devices reserves, on
--- the slot of the devices, the memory of one device of the agent times the number of devices.
+-- cuda.mem, the memory of one device the placement recorded on the kernel times the number of
+-- devices.
 -- An agent whose free quantity does not cover what the kernels ask of a slot reserves nothing
 -- for that slot, so the returned count of reserved allocations is below the expected one.
 WITH asg AS (
@@ -475,12 +476,12 @@ WITH asg AS (
 ),
 want AS (
     SELECT a.id AS allocation_id, asg.agent_id, a.resource_slot_type_id,
-        CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE a.requested END AS quantity
+        CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE a.requested END AS quantity
     FROM resource_allocations a
     JOIN asg ON a.kernel_id = asg.kernel_id
     JOIN kernels k ON k.id = a.kernel_id
     JOIN kernel_groups g ON g.id = k.kernel_group_id
-    LEFT JOIN agent_resources dr ON dr.agent_id = asg.agent_id AND dr.resource_slot_type_id = a.resource_slot_type_id
+    JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
     WHERE a.freed_at IS NULL AND a.reserved_at IS NULL
 ),
 fit AS (
@@ -520,15 +521,16 @@ FROM (
 WHERE k.id = t.kernel_id AND k.is_current AND k.state = 'pending'
 RETURNING k.id;
 
--- name: FindAgent :one
--- The first agent of the resource group whose free quantity covers the requested quantity of
--- the kernels, a designated agent first. A strict policy takes only the designated agents. The
--- GPU takes two more conditions on an agent that reports devices: a kernel group that asks for
--- memory asks for no more than the memory of one device and needs a device that several claims
--- can share (device_shareable), and the groups that ask for whole
--- devices ask for no more than the devices no kernel holds, which take the memory of one device
--- each from the slot of the devices.
-SELECT a.id
+-- name: FindAgents :many
+-- The agents of the resource group whose free quantity covers the requested quantity of the
+-- kernels, a designated agent first, at most max_agents of them (all with NULL), each with its
+-- free cuda.mem. A strict policy takes only the designated agents. The GPU devices and the
+-- cuda.mem of whole devices are not looked at: the placement picks among these by the devices of
+-- each (domain/gpufit).
+SELECT a.id,
+    COALESCE((SELECT r.capacity - r.prereserved - r.reserved - r.used FROM agent_resources r
+        JOIN resource_slot_types t ON t.id = r.resource_slot_type_id AND t.slot_name = 'cuda.mem'
+        WHERE r.agent_id = a.id), 0)::text AS free_cuda_memory
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
     AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
@@ -547,49 +549,47 @@ WHERE a.resource_group_id = @resource_group_id AND a.schedulable
     AND NOT EXISTS (
         SELECT 1
         FROM (
+            -- The cuda.mem of whole devices follows the device the placement chooses.
             SELECT al.resource_slot_type_id,
-                sum(CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE al.requested END) AS demand
+                sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN 0 ELSE al.requested END) AS demand
             FROM resource_allocations al
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             JOIN kernels k ON k.id = al.kernel_id
             JOIN kernel_groups g ON g.id = k.kernel_group_id
-            LEFT JOIN agent_resources dr ON dr.agent_id = a.id AND dr.resource_slot_type_id = al.resource_slot_type_id
             WHERE al.kernel_id = ANY(@kernel_ids::uuid[]) AND al.freed_at IS NULL
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
         WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
     )
-    AND NOT EXISTS (
-        SELECT 1
-        FROM resource_allocations al
-        JOIN kernels k ON k.id = al.kernel_id
-        JOIN kernel_groups g ON g.id = k.kernel_group_id
-        JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = al.resource_slot_type_id AND r.device_memory IS NOT NULL
-        WHERE al.kernel_id = ANY(@kernel_ids::uuid[]) AND al.freed_at IS NULL AND g.cuda_devices = 0 AND al.requested > r.device_memory
-    )
-    AND NOT EXISTS (
-        SELECT 1
-        FROM resource_allocations al
-        JOIN kernels k ON k.id = al.kernel_id
-        JOIN kernel_groups g ON g.id = k.kernel_group_id
-        JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = al.resource_slot_type_id AND r.device_memory IS NOT NULL
-        WHERE al.kernel_id = ANY(@kernel_ids::uuid[]) AND al.freed_at IS NULL AND g.cuda_devices = 0 AND al.requested > 0
-            AND COALESCE(r.device_shareable, 0) = 0
-    )
-    AND (
-        NOT EXISTS (
-            SELECT 1 FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id
-            WHERE k.id = ANY(@kernel_ids::uuid[]) AND g.cuda_devices > 0
-        )
-        OR (
-            SELECT COALESCE(sum(g.cuda_devices), 0)
-            FROM kernels k
-            JOIN kernel_groups g ON g.id = k.kernel_group_id
-            WHERE k.id = ANY(@kernel_ids::uuid[])
-        ) <= COALESCE(agent_free_cuda_devices(a.id), 0)
-    )
 ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id AND d.agent_id = a.id) DESC, a.id
-LIMIT 1;
+LIMIT sqlc.narg(max_agents)::integer;
+
+
+-- name: KernelGPURequests :many
+-- The GPU each kernel asks for: the whole devices of its group or the cuda.mem, and the device
+-- model its group chose, the nil id for none.
+SELECT k.id, g.cuda_devices,
+    COALESCE(g.device_model_id, '00000000-0000-0000-0000-000000000000')::uuid AS model_id,
+    COALESCE((SELECT al.requested FROM resource_allocations al
+        JOIN resource_slot_types t ON t.id = al.resource_slot_type_id AND t.slot_name = 'cuda.mem'
+        WHERE al.kernel_id = k.id AND al.freed_at IS NULL), 0)::text AS cuda_memory
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.id = ANY(@kernel_ids::uuid[]);
+
+-- name: PlaceKernels :execrows
+-- Records the agent and the GPU chosen for each pending kernel before the reservation: the reads
+-- of the devices and of the limits see them. A nil device_model_id is a device with no model
+-- name.
+UPDATE kernels k
+SET agent_id = t.agent_id, device_model_id = NULLIF(t.device_model_id, '00000000-0000-0000-0000-000000000000'),
+    device_memory = t.device_memory::numeric, updated_at = now()
+FROM (
+    SELECT unnest(@kernel_ids::uuid[]) AS kernel_id, unnest(@agent_ids::uuid[]) AS agent_id,
+        unnest(@device_model_ids::uuid[]) AS device_model_id, unnest(@device_memories::text[]) AS device_memory
+) t
+WHERE k.id = t.kernel_id AND k.is_current AND k.state = 'pending';
 
 -- name: ApplicablePolicies :many
 -- The resource policies of the owner, the project and the domain of a session: the one of
@@ -626,10 +626,9 @@ WHERE p.id = @project_id AND a.resource_group_id = @resource_group_id AND a.reso
 -- the limits of the policy: the number of concurrent sessions and the total of each slot. The
 -- limits count the sessions of one resource group when it is set, and every resource group
 -- when it is not. The quantity of a kernel group that asks for whole devices is the device
--- memory of its agent times the devices, as ReserveAllocations settles it; @agent_ids is the
--- agent of each kernel of @kernel_ids, in order.
+-- memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 WITH asg AS (
-    SELECT unnest(@kernel_ids::uuid[]) AS kernel_id, unnest(@agent_ids::uuid[]) AS agent_id
+    SELECT unnest(@kernel_ids::uuid[]) AS kernel_id
 )
 SELECT (
     (p.max_concurrent_sessions IS NOT NULL AND (
@@ -641,12 +640,12 @@ SELECT (
         SELECT 1
         FROM (
             SELECT al.resource_slot_type_id,
-                sum(CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE al.requested END) AS demand
+                sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE al.requested END) AS demand
             FROM asg
             JOIN resource_allocations al ON al.kernel_id = asg.kernel_id AND al.freed_at IS NULL
             JOIN kernels k ON k.id = al.kernel_id
             JOIN kernel_groups g ON g.id = k.kernel_group_id
-            LEFT JOIN agent_resources dr ON dr.agent_id = asg.agent_id AND dr.resource_slot_type_id = al.resource_slot_type_id
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN resource_policy_slots ps
@@ -674,10 +673,9 @@ WHERE p.id = @policy_id;
 -- the limits of the policy: the number of concurrent sessions and the total of each slot. The
 -- limits count the sessions of one resource group when it is set, and every resource group
 -- when it is not. The quantity of a kernel group that asks for whole devices is the device
--- memory of its agent times the devices, as ReserveAllocations settles it; @agent_ids is the
--- agent of each kernel of @kernel_ids, in order.
+-- memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 WITH asg AS (
-    SELECT unnest(@kernel_ids::uuid[]) AS kernel_id, unnest(@agent_ids::uuid[]) AS agent_id
+    SELECT unnest(@kernel_ids::uuid[]) AS kernel_id
 )
 SELECT (
     (p.max_concurrent_sessions IS NOT NULL AND (
@@ -689,12 +687,12 @@ SELECT (
         SELECT 1
         FROM (
             SELECT al.resource_slot_type_id,
-                sum(CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE al.requested END) AS demand
+                sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE al.requested END) AS demand
             FROM asg
             JOIN resource_allocations al ON al.kernel_id = asg.kernel_id AND al.freed_at IS NULL
             JOIN kernels k ON k.id = al.kernel_id
             JOIN kernel_groups g ON g.id = k.kernel_group_id
-            LEFT JOIN agent_resources dr ON dr.agent_id = asg.agent_id AND dr.resource_slot_type_id = al.resource_slot_type_id
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN resource_policy_slots ps
@@ -722,10 +720,9 @@ WHERE p.id = @policy_id;
 -- the limits of the policy: the number of concurrent sessions and the total of each slot. The
 -- limits count the sessions of one resource group when it is set, and every resource group
 -- when it is not. The quantity of a kernel group that asks for whole devices is the device
--- memory of its agent times the devices, as ReserveAllocations settles it; @agent_ids is the
--- agent of each kernel of @kernel_ids, in order.
+-- memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 WITH asg AS (
-    SELECT unnest(@kernel_ids::uuid[]) AS kernel_id, unnest(@agent_ids::uuid[]) AS agent_id
+    SELECT unnest(@kernel_ids::uuid[]) AS kernel_id
 )
 SELECT (
     (p.max_concurrent_sessions IS NOT NULL AND (
@@ -737,12 +734,12 @@ SELECT (
         SELECT 1
         FROM (
             SELECT al.resource_slot_type_id,
-                sum(CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE al.requested END) AS demand
+                sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE al.requested END) AS demand
             FROM asg
             JOIN resource_allocations al ON al.kernel_id = asg.kernel_id AND al.freed_at IS NULL
             JOIN kernels k ON k.id = al.kernel_id
             JOIN kernel_groups g ON g.id = k.kernel_group_id
-            LEFT JOIN agent_resources dr ON dr.agent_id = asg.agent_id AND dr.resource_slot_type_id = al.resource_slot_type_id
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN resource_policy_slots ps

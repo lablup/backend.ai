@@ -4850,7 +4850,7 @@ type CreateSessionInput struct {
 	SessionType *SessionType `json:"sessionType,omitempty" validate:"omitnil,oneof=INTERACTIVE BATCH"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
-	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
@@ -4908,7 +4908,7 @@ type CreateSessionKernelGroupInput struct {
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=1"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
-	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`

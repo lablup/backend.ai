@@ -864,7 +864,7 @@ func (q *Queries) Current(ctx context.Context, db DBTX, ids []uuid.UUID) ([]Curr
 
 const domainExceeds = `-- name: DomainExceeds :one
 WITH asg AS (
-    SELECT unnest($5::uuid[]) AS kernel_id, unnest($6::uuid[]) AS agent_id
+    SELECT unnest($5::uuid[]) AS kernel_id
 )
 SELECT (
     (p.max_concurrent_sessions IS NOT NULL AND (
@@ -876,12 +876,12 @@ SELECT (
         SELECT 1
         FROM (
             SELECT al.resource_slot_type_id,
-                sum(CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE al.requested END) AS demand
+                sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE al.requested END) AS demand
             FROM asg
             JOIN resource_allocations al ON al.kernel_id = asg.kernel_id AND al.freed_at IS NULL
             JOIN kernels k ON k.id = al.kernel_id
             JOIN kernel_groups g ON g.id = k.kernel_group_id
-            LEFT JOIN agent_resources dr ON dr.agent_id = asg.agent_id AND dr.resource_slot_type_id = al.resource_slot_type_id
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN resource_policy_slots ps
@@ -911,15 +911,13 @@ type DomainExceedsParams struct {
 	Holding         []string
 	PolicyID        entity.ResourcePolicyID
 	KernelIds       []uuid.UUID
-	AgentIds        []uuid.UUID
 }
 
 // Whether the sessions of the scope that hold resources, with the session to schedule, go past
 // the limits of the policy: the number of concurrent sessions and the total of each slot. The
 // limits count the sessions of one resource group when it is set, and every resource group
 // when it is not. The quantity of a kernel group that asks for whole devices is the device
-// memory of its agent times the devices, as ReserveAllocations settles it; @agent_ids is the
-// agent of each kernel of @kernel_ids, in order.
+// memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 func (q *Queries) DomainExceeds(ctx context.Context, db DBTX, arg DomainExceedsParams) (bool, error) {
 	row := db.QueryRow(ctx, domainExceeds,
 		arg.ScopeID,
@@ -927,7 +925,6 @@ func (q *Queries) DomainExceeds(ctx context.Context, db DBTX, arg DomainExceedsP
 		arg.Holding,
 		arg.PolicyID,
 		arg.KernelIds,
-		arg.AgentIds,
 	)
 	var exceeded bool
 	err := row.Scan(&exceeded)
@@ -1190,8 +1187,11 @@ func (q *Queries) FillKernelDeviceModels(ctx context.Context, db DBTX, kernelIds
 	return err
 }
 
-const findAgent = `-- name: FindAgent :one
-SELECT a.id
+const findAgents = `-- name: FindAgents :many
+SELECT a.id,
+    COALESCE((SELECT r.capacity - r.prereserved - r.reserved - r.used FROM agent_resources r
+        JOIN resource_slot_types t ON t.id = r.resource_slot_type_id AND t.slot_name = 'cuda.mem'
+        WHERE r.agent_id = a.id), 0)::text AS free_cuda_memory
 FROM agents a
 WHERE a.resource_group_id = $1 AND a.schedulable
     AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
@@ -1210,75 +1210,65 @@ WHERE a.resource_group_id = $1 AND a.schedulable
     AND NOT EXISTS (
         SELECT 1
         FROM (
+            -- The cuda.mem of whole devices follows the device the placement chooses.
             SELECT al.resource_slot_type_id,
-                sum(CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE al.requested END) AS demand
+                sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN 0 ELSE al.requested END) AS demand
             FROM resource_allocations al
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             JOIN kernels k ON k.id = al.kernel_id
             JOIN kernel_groups g ON g.id = k.kernel_group_id
-            LEFT JOIN agent_resources dr ON dr.agent_id = a.id AND dr.resource_slot_type_id = al.resource_slot_type_id
             WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
         WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
     )
-    AND NOT EXISTS (
-        SELECT 1
-        FROM resource_allocations al
-        JOIN kernels k ON k.id = al.kernel_id
-        JOIN kernel_groups g ON g.id = k.kernel_group_id
-        JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = al.resource_slot_type_id AND r.device_memory IS NOT NULL
-        WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL AND g.cuda_devices = 0 AND al.requested > r.device_memory
-    )
-    AND NOT EXISTS (
-        SELECT 1
-        FROM resource_allocations al
-        JOIN kernels k ON k.id = al.kernel_id
-        JOIN kernel_groups g ON g.id = k.kernel_group_id
-        JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = al.resource_slot_type_id AND r.device_memory IS NOT NULL
-        WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL AND g.cuda_devices = 0 AND al.requested > 0
-            AND COALESCE(r.device_shareable, 0) = 0
-    )
-    AND (
-        NOT EXISTS (
-            SELECT 1 FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id
-            WHERE k.id = ANY($2::uuid[]) AND g.cuda_devices > 0
-        )
-        OR (
-            SELECT COALESCE(sum(g.cuda_devices), 0)
-            FROM kernels k
-            JOIN kernel_groups g ON g.id = k.kernel_group_id
-            WHERE k.id = ANY($2::uuid[])
-        ) <= COALESCE(agent_free_cuda_devices(a.id), 0)
-    )
 ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4 AND d.agent_id = a.id) DESC, a.id
-LIMIT 1
+LIMIT $5::integer
 `
 
-type FindAgentParams struct {
+type FindAgentsParams struct {
 	ResourceGroupID entity.ResourceGroupID
 	KernelIds       []uuid.UUID
 	Strict          bool
 	SessionID       entity.SessionID
+	MaxAgents       pgtype.Int4
 }
 
-// The first agent of the resource group whose free quantity covers the requested quantity of
-// the kernels, a designated agent first. A strict policy takes only the designated agents. The
-// GPU takes two more conditions on an agent that reports devices: a kernel group that asks for
-// memory asks for no more than the memory of one device and needs a device that several claims
-// can share (device_shareable), and the groups that ask for whole
-// devices ask for no more than the devices no kernel holds, which take the memory of one device
-// each from the slot of the devices.
-func (q *Queries) FindAgent(ctx context.Context, db DBTX, arg FindAgentParams) (entity.AgentID, error) {
-	row := db.QueryRow(ctx, findAgent,
+type FindAgentsRow struct {
+	ID             entity.AgentID
+	FreeCudaMemory string
+}
+
+// The agents of the resource group whose free quantity covers the requested quantity of the
+// kernels, a designated agent first, at most max_agents of them (all with NULL), each with its
+// free cuda.mem. A strict policy takes only the designated agents. The GPU devices and the
+// cuda.mem of whole devices are not looked at: the placement picks among these by the devices of
+// each (domain/gpufit).
+func (q *Queries) FindAgents(ctx context.Context, db DBTX, arg FindAgentsParams) ([]FindAgentsRow, error) {
+	rows, err := db.Query(ctx, findAgents,
 		arg.ResourceGroupID,
 		arg.KernelIds,
 		arg.Strict,
 		arg.SessionID,
+		arg.MaxAgents,
 	)
-	var id entity.AgentID
-	err := row.Scan(&id)
-	return id, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FindAgentsRow{}
+	for rows.Next() {
+		var i FindAgentsRow
+		if err := rows.Scan(&i.ID, &i.FreeCudaMemory); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const forceCandidates = `-- name: ForceCandidates :many
@@ -1914,6 +1904,51 @@ func (q *Queries) KernelEnvironments(ctx context.Context, db DBTX, ids []uuid.UU
 			&i.ExecutionEnvironmentID,
 			&i.SessionEnded,
 			&i.NoAgent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kernelGPURequests = `-- name: KernelGPURequests :many
+SELECT k.id, g.cuda_devices,
+    COALESCE(g.device_model_id, '00000000-0000-0000-0000-000000000000')::uuid AS model_id,
+    COALESCE((SELECT al.requested FROM resource_allocations al
+        JOIN resource_slot_types t ON t.id = al.resource_slot_type_id AND t.slot_name = 'cuda.mem'
+        WHERE al.kernel_id = k.id AND al.freed_at IS NULL), 0)::text AS cuda_memory
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.id = ANY($1::uuid[])
+`
+
+type KernelGPURequestsRow struct {
+	ID          uuid.UUID
+	CudaDevices int32
+	ModelID     uuid.UUID
+	CudaMemory  string
+}
+
+// The GPU each kernel asks for: the whole devices of its group or the cuda.mem, and the device
+// model its group chose, the nil id for none.
+func (q *Queries) KernelGPURequests(ctx context.Context, db DBTX, kernelIds []uuid.UUID) ([]KernelGPURequestsRow, error) {
+	rows, err := db.Query(ctx, kernelGPURequests, kernelIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KernelGPURequestsRow{}
+	for rows.Next() {
+		var i KernelGPURequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CudaDevices,
+			&i.ModelID,
+			&i.CudaMemory,
 		); err != nil {
 			return nil, err
 		}
@@ -3080,6 +3115,40 @@ func (q *Queries) ObservedKernels(ctx context.Context, db DBTX, arg ObservedKern
 	return items, nil
 }
 
+const placeKernels = `-- name: PlaceKernels :execrows
+UPDATE kernels k
+SET agent_id = t.agent_id, device_model_id = NULLIF(t.device_model_id, '00000000-0000-0000-0000-000000000000'),
+    device_memory = t.device_memory::numeric, updated_at = now()
+FROM (
+    SELECT unnest($1::uuid[]) AS kernel_id, unnest($2::uuid[]) AS agent_id,
+        unnest($3::uuid[]) AS device_model_id, unnest($4::text[]) AS device_memory
+) t
+WHERE k.id = t.kernel_id AND k.is_current AND k.state = 'pending'
+`
+
+type PlaceKernelsParams struct {
+	KernelIds      []uuid.UUID
+	AgentIds       []uuid.UUID
+	DeviceModelIds []uuid.UUID
+	DeviceMemories []string
+}
+
+// Records the agent and the GPU chosen for each pending kernel before the reservation: the reads
+// of the devices and of the limits see them. A nil device_model_id is a device with no model
+// name.
+func (q *Queries) PlaceKernels(ctx context.Context, db DBTX, arg PlaceKernelsParams) (int64, error) {
+	result, err := db.Exec(ctx, placeKernels,
+		arg.KernelIds,
+		arg.AgentIds,
+		arg.DeviceModelIds,
+		arg.DeviceMemories,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const prepareKernelsCandidates = `-- name: PrepareKernelsCandidates :many
 SELECT s.id
 FROM sessions s
@@ -3141,7 +3210,7 @@ func (q *Queries) PrepareKernelsCandidates(ctx context.Context, db DBTX, arg Pre
 
 const projectExceeds = `-- name: ProjectExceeds :one
 WITH asg AS (
-    SELECT unnest($5::uuid[]) AS kernel_id, unnest($6::uuid[]) AS agent_id
+    SELECT unnest($5::uuid[]) AS kernel_id
 )
 SELECT (
     (p.max_concurrent_sessions IS NOT NULL AND (
@@ -3153,12 +3222,12 @@ SELECT (
         SELECT 1
         FROM (
             SELECT al.resource_slot_type_id,
-                sum(CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE al.requested END) AS demand
+                sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE al.requested END) AS demand
             FROM asg
             JOIN resource_allocations al ON al.kernel_id = asg.kernel_id AND al.freed_at IS NULL
             JOIN kernels k ON k.id = al.kernel_id
             JOIN kernel_groups g ON g.id = k.kernel_group_id
-            LEFT JOIN agent_resources dr ON dr.agent_id = asg.agent_id AND dr.resource_slot_type_id = al.resource_slot_type_id
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN resource_policy_slots ps
@@ -3188,15 +3257,13 @@ type ProjectExceedsParams struct {
 	Holding         []string
 	PolicyID        entity.ResourcePolicyID
 	KernelIds       []uuid.UUID
-	AgentIds        []uuid.UUID
 }
 
 // Whether the sessions of the scope that hold resources, with the session to schedule, go past
 // the limits of the policy: the number of concurrent sessions and the total of each slot. The
 // limits count the sessions of one resource group when it is set, and every resource group
 // when it is not. The quantity of a kernel group that asks for whole devices is the device
-// memory of its agent times the devices, as ReserveAllocations settles it; @agent_ids is the
-// agent of each kernel of @kernel_ids, in order.
+// memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 func (q *Queries) ProjectExceeds(ctx context.Context, db DBTX, arg ProjectExceedsParams) (bool, error) {
 	row := db.QueryRow(ctx, projectExceeds,
 		arg.ScopeID,
@@ -3204,7 +3271,6 @@ func (q *Queries) ProjectExceeds(ctx context.Context, db DBTX, arg ProjectExceed
 		arg.Holding,
 		arg.PolicyID,
 		arg.KernelIds,
-		arg.AgentIds,
 	)
 	var exceeded bool
 	err := row.Scan(&exceeded)
@@ -3499,12 +3565,12 @@ WITH asg AS (
 ),
 want AS (
     SELECT a.id AS allocation_id, asg.agent_id, a.resource_slot_type_id,
-        CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE a.requested END AS quantity
+        CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE a.requested END AS quantity
     FROM resource_allocations a
     JOIN asg ON a.kernel_id = asg.kernel_id
     JOIN kernels k ON k.id = a.kernel_id
     JOIN kernel_groups g ON g.id = k.kernel_group_id
-    LEFT JOIN agent_resources dr ON dr.agent_id = asg.agent_id AND dr.resource_slot_type_id = a.resource_slot_type_id
+    JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
     WHERE a.freed_at IS NULL AND a.reserved_at IS NULL
 ),
 fit AS (
@@ -3549,7 +3615,8 @@ type ReserveAllocationsRow struct {
 // Reserves the requested quantity of each kernel on its agent, once, and sets requested to the
 // reserved quantity, so the limits count what the kernel holds: an allocation that has
 // a reserved_at is not reserved again. A kernel group that asks for whole devices reserves, on
-// the slot of the devices, the memory of one device of the agent times the number of devices.
+// cuda.mem, the memory of one device the placement recorded on the kernel times the number of
+// devices.
 // An agent whose free quantity does not cover what the kernels ask of a slot reserves nothing
 // for that slot, so the returned count of reserved allocations is below the expected one.
 func (q *Queries) ReserveAllocations(ctx context.Context, db DBTX, arg ReserveAllocationsParams) (ReserveAllocationsRow, error) {
@@ -4214,7 +4281,7 @@ func (q *Queries) UserDirectoryWaits(ctx context.Context, db DBTX, sessionIds []
 
 const userExceeds = `-- name: UserExceeds :one
 WITH asg AS (
-    SELECT unnest($5::uuid[]) AS kernel_id, unnest($6::uuid[]) AS agent_id
+    SELECT unnest($5::uuid[]) AS kernel_id
 )
 SELECT (
     (p.max_concurrent_sessions IS NOT NULL AND (
@@ -4226,12 +4293,12 @@ SELECT (
         SELECT 1
         FROM (
             SELECT al.resource_slot_type_id,
-                sum(CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE al.requested END) AS demand
+                sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE al.requested END) AS demand
             FROM asg
             JOIN resource_allocations al ON al.kernel_id = asg.kernel_id AND al.freed_at IS NULL
             JOIN kernels k ON k.id = al.kernel_id
             JOIN kernel_groups g ON g.id = k.kernel_group_id
-            LEFT JOIN agent_resources dr ON dr.agent_id = asg.agent_id AND dr.resource_slot_type_id = al.resource_slot_type_id
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN resource_policy_slots ps
@@ -4261,15 +4328,13 @@ type UserExceedsParams struct {
 	Holding         []string
 	PolicyID        entity.ResourcePolicyID
 	KernelIds       []uuid.UUID
-	AgentIds        []uuid.UUID
 }
 
 // Whether the sessions of the scope that hold resources, with the session to schedule, go past
 // the limits of the policy: the number of concurrent sessions and the total of each slot. The
 // limits count the sessions of one resource group when it is set, and every resource group
 // when it is not. The quantity of a kernel group that asks for whole devices is the device
-// memory of its agent times the devices, as ReserveAllocations settles it; @agent_ids is the
-// agent of each kernel of @kernel_ids, in order.
+// memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 func (q *Queries) UserExceeds(ctx context.Context, db DBTX, arg UserExceedsParams) (bool, error) {
 	row := db.QueryRow(ctx, userExceeds,
 		arg.ScopeID,
@@ -4277,7 +4342,6 @@ func (q *Queries) UserExceeds(ctx context.Context, db DBTX, arg UserExceedsParam
 		arg.Holding,
 		arg.PolicyID,
 		arg.KernelIds,
-		arg.AgentIds,
 	)
 	var exceeded bool
 	err := row.Scan(&exceeded)

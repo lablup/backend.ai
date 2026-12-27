@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/worker"
+	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -39,6 +40,7 @@ type Store struct {
 	history *history.Writer
 	objects *runtimeobject.Writer
 	wake    *wakeup.Notifier
+	devices *devicecount.Store
 	// token decrypts the access tokens of the deployment group dependencies.
 	token *secretcol.Column
 }
@@ -56,7 +58,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool) (*Stor
 	if err != nil {
 		return nil, fmt.Errorf("worker session store: %w", err)
 	}
-	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), wake: wake, token: token}, nil
+	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), wake: wake, token: token, devices: devicecount.New()}, nil
 }
 
 // Current returns the rows of the sessions of ids that exist.

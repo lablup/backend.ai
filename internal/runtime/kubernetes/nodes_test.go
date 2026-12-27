@@ -110,8 +110,8 @@ func TestNodesReportsReadySchedulableNodesOfThePool(t *testing.T) {
 	if c := caps(got[0]); c["cpu"] != "3.92" || c["mem"] != "8589934592" || len(c) != 2 {
 		t.Errorf("capacities of a = %v, want cpu 3.92 and mem in bytes and no GPU slot", c)
 	}
-	if c := caps(got[1]); c["cuda.mem"] != "85899345920" {
-		t.Errorf("capacities of gpu = %v, want cuda.mem as the 2 devices of the smallest memory, 40Gi", c)
+	if c := caps(got[1]); c["cuda.mem"] != "171798691840" {
+		t.Errorf("capacities of gpu = %v, want cuda.mem as the sum of the 40Gi, 40Gi and 80Gi devices", c)
 	}
 	var gpu *agent.Devices
 	for _, c := range got[1].Capacities {
@@ -120,7 +120,7 @@ func TestNodesReportsReadySchedulableNodesOfThePool(t *testing.T) {
 		}
 	}
 	if gpu == nil || gpu.Count != 2 || gpu.Memory != "42949672960" {
-		t.Errorf("devices of gpu = %+v, want the 2 devices of 40Gi, the smallest; the 80Gi one is not counted", gpu)
+		t.Errorf("devices of gpu = %+v, want the 2 devices of 40Gi, the smallest", gpu)
 	}
 	for _, r := range got {
 		if err := r.Validate(); err != nil {

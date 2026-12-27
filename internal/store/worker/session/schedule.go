@@ -4,15 +4,19 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/gpufit"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
@@ -68,7 +72,7 @@ func (a *applying) schedule(ctx context.Context, rows []sqlgen.LockSessionsRow) 
 func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool, error) {
 	var moved []uuid.UUID
 	err := pgx.BeginFunc(ctx, a.tx, func(sub pgx.Tx) error {
-		p := placing{q: a.s.q, tx: sub, row: row, to: a.t.To, from: a.t.From, desired: a.t.Desired}
+		p := placing{q: a.s.q, devices: a.s.devices, tx: sub, row: row, to: a.t.To, from: a.t.From, desired: a.t.Desired}
 		var ok bool
 		var err error
 		moved, ok, err = p.run(ctx)
@@ -97,12 +101,12 @@ func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool,
 	return true, nil
 }
 
-// assignment is the kernels of a session and the agent of each, in order.
-type assignment struct{ kernels, agents []uuid.UUID }
-
 // placing places the kernels of one session in the transaction of its savepoint.
 type placing struct {
 	q       *sqlgen.Queries
+	devices *devicecount.Store
+	// gpu is the GPU each kernel of the session asks for.
+	gpu     map[uuid.UUID]gpufit.Request
 	tx      pgx.Tx
 	row     sqlgen.LockSessionsRow
 	from    session.State
@@ -111,7 +115,7 @@ type placing struct {
 }
 
 // run finds the agents, checks the limits, reserves and assigns. The limits are checked after
-// the agents are found, since the quantity of whole devices is the device memory of the agent. It returns the kernels it
+// the agents are found, since the quantity of whole devices is the memory of the chosen devices. It returns the kernels it
 // assigned, and false with nothing written when the session waits.
 func (p placing) run(ctx context.Context) ([]uuid.UUID, bool, error) {
 	ks, err := p.q.SessionKernels(ctx, p.tx, []uuid.UUID{p.row.ID.UUID()})
@@ -127,11 +131,14 @@ func (p placing) run(ctx context.Context) ([]uuid.UUID, bool, error) {
 	if len(kernels) == 0 {
 		return nil, false, nil
 	}
+	if p.gpu, err = p.gpuRequests(ctx, kernels); err != nil {
+		return nil, false, err
+	}
 	agents, ok, err := p.agents(ctx, kernels)
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	within, err := p.withinLimits(ctx, kernels, agents)
+	within, err := p.withinLimits(ctx, kernels)
 	if err != nil || !within {
 		return nil, false, err
 	}
@@ -201,21 +208,38 @@ func (p placing) agents(ctx context.Context, kernels []uuid.UUID) ([]uuid.UUID, 
 	return out, true, nil
 }
 
-// findAgent picks an agent and locks it before anything is reserved on it. It reports false
-// when no agent has room, or when the picked one left the resource group, stopped being
-// schedulable or got a node label value the group does not select since it was picked: the session waits and the next cycle picks again. The agents of
-// a multi-node session are locked in the order of its kernels.
+// findAgent picks an agent, locks it before anything is reserved on it and records the GPU of the
+// kernels. It reports false when no agent has room, or when the picked one left the resource group,
+// stopped being schedulable or got a node label value the group does not select since it was
+// picked: the session waits and the next cycle picks again. The agents of a multi-node session are
+// locked in the order of its kernels.
 func (p placing) findAgent(ctx context.Context, kernels []uuid.UUID, strict bool) (uuid.UUID, bool, error) {
-	id, ok, err := db.Optional(p.q.FindAgent(ctx, p.tx, sqlgen.FindAgentParams{
+	reqs := make([]gpufit.Request, len(kernels))
+	for i, k := range kernels {
+		reqs[i] = p.gpu[k]
+	}
+	gpu := slices.ContainsFunc(reqs, asksGPU)
+	found, err := p.q.FindAgents(ctx, p.tx, sqlgen.FindAgentsParams{
 		ResourceGroupID: p.row.ResourceGroupID, Strict: strict, SessionID: p.row.ID, KernelIds: kernels,
-	}))
+		// Without a GPU the first agent is the one.
+		MaxAgents: pgtype.Int4{Int32: 1, Valid: !gpu},
+	})
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("find an agent: %w", err)
 	}
-	if !ok {
+	if len(found) == 0 {
 		return uuid.Nil, false, nil
 	}
-	// A statement of its own: it reads what was committed after FindAgent.
+	picked := pick{agent: found[0].ID}
+	if gpu {
+		var ok bool
+		picked, ok, err = p.fit(ctx, found, reqs)
+		if err != nil || !ok {
+			return uuid.Nil, false, err
+		}
+	}
+	id := picked.agent
+	// A statement of its own: it reads what was committed after FindAgents.
 	agent, ok, err := db.Optional(p.q.LockAgent(ctx, p.tx, id))
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("lock the agent %s: %w", id, err)
@@ -223,14 +247,126 @@ func (p placing) findAgent(ctx context.Context, kernels []uuid.UUID, strict bool
 	if !ok || agent.ResourceGroupID != p.row.ResourceGroupID || !agent.Schedulable || !agent.Selected {
 		return uuid.Nil, false, nil
 	}
+	if err := p.record(ctx, kernels, id.UUID(), picked.choices); err != nil {
+		return uuid.Nil, false, err
+	}
 	return id.UUID(), true, nil
+}
+
+// pick is the agent of some kernels and the group chosen for each of them.
+type pick struct {
+	agent   entity.AgentID
+	choices []gpufit.Choice
+}
+
+// fit returns the first of the agents whose devices meet the requests and whose free cuda.mem
+// covers what they take, with the group chosen for each request.
+func (p placing) fit(ctx context.Context, found []sqlgen.FindAgentsRow, reqs []gpufit.Request) (pick, bool, error) {
+	ids := make([]entity.AgentID, len(found))
+	for i, f := range found {
+		ids[i] = f.ID
+	}
+	agents, err := p.devices.Agents(ctx, p.tx, ids)
+	if err != nil {
+		return pick{}, false, fmt.Errorf("read the devices of the agents: %w", err)
+	}
+	for i, a := range agents {
+		placed, ok := gpufit.Place(node(a), reqs)
+		if !ok {
+			continue
+		}
+		free, ok := new(big.Rat).SetString(found[i].FreeCudaMemory)
+		if !ok {
+			return pick{}, false, fmt.Errorf("the free cuda.mem %q is not a decimal number", found[i].FreeCudaMemory)
+		}
+		if takenMemory(reqs, placed.Choices).Cmp(free) <= 0 {
+			return pick{agent: a.ID, choices: placed.Choices}, true, nil
+		}
+	}
+	return pick{}, false, nil
+}
+
+// record records the agent and the chosen GPU of the kernels that ask for one.
+func (p placing) record(ctx context.Context, kernels []uuid.UUID, agent uuid.UUID, choices []gpufit.Choice) error {
+	params := sqlgen.PlaceKernelsParams{}
+	for i, c := range choices {
+		if c.Memory == nil {
+			continue
+		}
+		model := uuid.Nil
+		if c.Model != nil {
+			model = c.Model.UUID()
+		}
+		params.KernelIds = append(params.KernelIds, kernels[i])
+		params.AgentIds = append(params.AgentIds, agent)
+		params.DeviceModelIds = append(params.DeviceModelIds, model)
+		params.DeviceMemories = append(params.DeviceMemories, c.Memory.FloatString(0))
+	}
+	if len(params.KernelIds) == 0 {
+		return nil
+	}
+	n, err := p.q.PlaceKernels(ctx, p.tx, params)
+	if err != nil {
+		return fmt.Errorf("record the devices of the kernels: %w", err)
+	}
+	if n != int64(len(params.KernelIds)) {
+		return fmt.Errorf("recorded the devices of %d of %d kernels", n, len(params.KernelIds))
+	}
+	return nil
+}
+
+// gpuRequests reads the GPU each kernel asks for.
+func (p placing) gpuRequests(ctx context.Context, kernels []uuid.UUID) (map[uuid.UUID]gpufit.Request, error) {
+	rows, err := p.q.KernelGPURequests(ctx, p.tx, kernels)
+	if err != nil {
+		return nil, fmt.Errorf("read the GPU requests of the kernels: %w", err)
+	}
+	out := make(map[uuid.UUID]gpufit.Request, len(rows))
+	for _, r := range rows {
+		memory, ok := new(big.Rat).SetString(r.CudaMemory)
+		if !ok {
+			return nil, fmt.Errorf("the cuda.mem %q is not a decimal number", r.CudaMemory)
+		}
+		out[r.ID] = gpufit.Request{Model: gpufit.ModelID(r.ModelID), Devices: r.CudaDevices, Memory: memory}
+	}
+	return out, nil
+}
+
+// node counts the groups of an agent.
+func node(a devicecount.Agent) gpufit.Node {
+	devices := make([]gpufit.Device, len(a.Devices))
+	for i, d := range a.Devices {
+		devices[i] = gpufit.Device(d)
+	}
+	holds := make([]gpufit.Hold, len(a.Holds))
+	for i, h := range a.Holds {
+		holds[i] = gpufit.Hold(h)
+	}
+	return gpufit.NewNode(a.ID, devices, holds)
+}
+
+func asksGPU(r gpufit.Request) bool {
+	return r.Devices > 0 || (r.Memory != nil && r.Memory.Sign() > 0)
+}
+
+// takenMemory is the cuda.mem the requests take of the chosen groups.
+func takenMemory(reqs []gpufit.Request, choices []gpufit.Choice) *big.Rat {
+	out := new(big.Rat)
+	for i, r := range reqs {
+		switch {
+		case r.Devices > 0:
+			out.Add(out, new(big.Rat).Mul(choices[i].Memory, big.NewRat(int64(r.Devices), 1)))
+		case r.Memory != nil:
+			out.Add(out, r.Memory)
+		}
+	}
+	return out
 }
 
 // withinLimits reports whether the session, with the sessions that hold resources, stays within
 // the limits of every resource policy that applies to it: the policy of its user, its project
-// and its domain, for every resource group together and for its resource group. agents is the
-// agent of each kernel.
-func (p placing) withinLimits(ctx context.Context, kernels, agents []uuid.UUID) (bool, error) {
+// and its domain, for every resource group together and for its resource group.
+func (p placing) withinLimits(ctx context.Context, kernels []uuid.UUID) (bool, error) {
 	policies, err := p.q.ApplicablePolicies(ctx, p.tx, sqlgen.ApplicablePoliciesParams{
 		UserID: nullUUID(p.row.UserID), ResourceGroupID: p.row.ResourceGroupID, ProjectID: p.row.ProjectID,
 	})
@@ -242,7 +378,7 @@ func (p placing) withinLimits(ctx context.Context, kernels, agents []uuid.UUID) 
 		if pol.PerGroup {
 			rg = uuid.NullUUID{UUID: p.row.ResourceGroupID.UUID(), Valid: true}
 		}
-		exceeded, err := p.exceeds(ctx, pol, rg, assignment{kernels: kernels, agents: agents})
+		exceeded, err := p.exceeds(ctx, pol, rg, kernels)
 		if err != nil {
 			return false, err
 		}
@@ -253,8 +389,8 @@ func (p placing) withinLimits(ctx context.Context, kernels, agents []uuid.UUID) 
 	return true, nil
 }
 
-// exceeds checks one policy against the kernels, each with its agent.
-func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, rg uuid.NullUUID, a assignment) (bool, error) {
+// exceeds checks one policy against the kernels.
+func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, rg uuid.NullUUID, kernels []uuid.UUID) (bool, error) {
 	holding := holdingStates()
 	scope := pol.ScopeID.UUID()
 	var exceeded bool
@@ -262,14 +398,14 @@ func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, 
 	switch pol.Scope {
 	case scopeUser:
 		id := entity.NewID[entity.UserKind](scope)
-		exceeded, err = p.q.UserExceeds(ctx, p.tx, sqlgen.UserExceedsParams{ScopeID: &id, ResourceGroupID: rg, Holding: holding, KernelIds: a.kernels, AgentIds: a.agents, PolicyID: pol.PolicyID})
+		exceeded, err = p.q.UserExceeds(ctx, p.tx, sqlgen.UserExceedsParams{ScopeID: &id, ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID})
 	case scopeProject:
 		exceeded, err = p.q.ProjectExceeds(ctx, p.tx, sqlgen.ProjectExceedsParams{
-			ScopeID: entity.NewID[entity.ProjectKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: a.kernels, AgentIds: a.agents, PolicyID: pol.PolicyID,
+			ScopeID: entity.NewID[entity.ProjectKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
 		})
 	case scopeDomain:
 		exceeded, err = p.q.DomainExceeds(ctx, p.tx, sqlgen.DomainExceedsParams{
-			ScopeID: entity.NewID[entity.DomainKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: a.kernels, AgentIds: a.agents, PolicyID: pol.PolicyID,
+			ScopeID: entity.NewID[entity.DomainKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
 		})
 	default:
 		return false, fmt.Errorf("unknown scope %q of a resource policy", pol.Scope)

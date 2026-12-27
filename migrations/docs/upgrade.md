@@ -17,6 +17,7 @@ What an operator needs to know that the header comment of the SQL file does not 
 
 ## After the run
 
+- `0097`: no GPU is placed on a node while a GPU kernel on it has no recorded device. The worker records the devices of running kernels from their claims; a kernel it cannot record holds its node until it ends.
 - `0046` moves `notification_channels.config` to `settings` and `secret`. `secret` is plaintext JSON until the secret re-encryption encrypts it.
 - `0069`: a `users.totp_key` stored as plain text stays readable until the re-encryption pass encrypts it. No registration is reset.
 - `0086` names in a `NOTICE` each `query_template` that may not be PromQL, or may not mean the same. It does not stop. Check those presets.

@@ -183,7 +183,7 @@ This structure is planned. BEPs decide the details.
 
 ![The start of a session](session.svg)
 
-- The placement picks an agent by the limits, the free resources and the architecture (`FindAgent`). It does not check whether the volume of a vfolder is ready in the cluster.
+- The placement picks an agent by the limits, the free resources and the architecture (`FindAgents`), and for a GPU request by the free devices of each device model. It does not check whether the volume of a vfolder is ready in the cluster.
 - The preparation waits until the PVC is `Bound`. After 10 minutes by default (`DefaultWaitTimeout`) the session ends with the reason.
 - The cluster pulls the image after the Pod is created.
 
