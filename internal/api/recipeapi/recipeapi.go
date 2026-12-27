@@ -14,6 +14,7 @@ import (
 // Ops are the operations of the recipe the API calls. The store methods document the
 // permission and the failures of each.
 type Ops interface {
+	capability.Creator[recipe.CreateInput, recipe.Recipe]
 	capability.Getter[recipeentity.RecipeID, recipe.Recipe]
 }
 

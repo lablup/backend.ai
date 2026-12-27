@@ -398,6 +398,56 @@ func TestModelDeploymentReadsAsSaved(t *testing.T) {
 	require.Empty(t, got.Revision.Supports)
 }
 
+func TestARowThatDoesNotExistIsNamedByItsItem(t *testing.T) {
+	e := newEnv(t)
+	variant, presets := e.variant(t)
+	missing := uuid.Must(uuid.NewV7())
+	for _, c := range []struct {
+		want  string
+		input func() recipe.CreateInput
+	}{
+		{"common: imageId does not exist", func() recipe.CreateInput {
+			in := e.input(t, "image")
+			in.Common = common(t, missing)
+			return in
+		}},
+		// The id of a row of another table is not that of an image.
+		{"common: imageId does not exist", func() recipe.CreateInput {
+			in := e.input(t, "other table")
+			in.Common = common(t, e.h100.UUID())
+			return in
+		}},
+		{"configurations.a100: imageId does not exist", func() recipe.CreateInput {
+			in := e.input(t, "override")
+			in.Configurations[1].Settings = settings(t, `{"imageId":"`+missing.String()+`"}`)
+			return in
+		}},
+		{"inputs.data.defaultVfolderId does not exist", func() recipe.CreateInput {
+			in := e.input(t, "folder")
+			in.Inputs[0].DefaultVFolderID = ptr(recipe.NewReference(missing))
+			return in
+		}},
+		{"common: initialRevision.presetValues.1.runtimeVariantPresetId does not exist", func() recipe.CreateInput {
+			return modelInput(t, e, variant, [2]uuid.UUID{presets[0], missing})
+		}},
+		{"configurations.h100: a device model does not exist", func() recipe.CreateInput {
+			in := e.input(t, "model")
+			in.Configurations[0].Condition = named(entity.NewID[devicemodelentity.Kind](missing))
+			return in
+		}},
+		{"unsupported.0: the device model does not exist", func() recipe.CreateInput {
+			in := e.input(t, "unsupported")
+			in.Unsupported = []recipe.UnsupportedDevice{{DeviceModelID: entity.NewID[devicemodelentity.Kind](missing), Reason: "old"}}
+			return in
+		}},
+	} {
+		_, err := e.store.Create(e.admin, c.input())
+		require.ErrorIs(t, err, errcode.InvalidInput, c.want)
+		require.ErrorContains(t, err, c.want)
+	}
+	require.Zero(t, e.recipes(t))
+}
+
 func TestAScopeThatIsNotReadyTakesNoRecipe(t *testing.T) {
 	e := newEnv(t)
 	for table, id := range map[string]uuid.UUID{"projects": e.project.UUID(), "users": e.user.UUID()} {

@@ -115,10 +115,14 @@ func (r rejection) check(raw jsontext.Value, input, path string) error {
 	return nil
 }
 
-// Parse reads the settings of a recipe of kind. It rejects a field the create input of the
+// Parse is ParseAt of settings that are not part of a revision.
+func Parse(kind Kind, raw []byte) (Settings, error) { return ParseAt(kind, "", raw) }
+
+// ParseAt reads the settings of a recipe of kind. path is the item of the revision, which the
+// error names before the field. It rejects a field the create input of the
 // kind does not have and a field a recipe cannot hold, and checks the values given. A null is
 // a field left out.
-func Parse(kind Kind, raw []byte) (Settings, error) {
+func ParseAt(kind Kind, path string, raw []byte) (Settings, error) {
 	var (
 		s     Settings
 		input string
@@ -134,15 +138,15 @@ func Parse(kind Kind, raw []byte) (Settings, error) {
 		return nil, invalid(fmt.Sprintf("%q is not a recipe kind", string(kind)))
 	}
 	if t := bytes.TrimSpace(raw); len(t) == 0 || t[0] != '{' {
-		return nil, invalid("the settings are a JSON object")
+		return nil, invalid(path + "the settings are a JSON object")
 	}
-	if err := (rejection{rules: inputRules()}).check(raw, input, ""); err != nil {
+	if err := (rejection{rules: inputRules()}).check(raw, input, path); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(raw, s, json.RejectUnknownMembers(true)); err != nil {
-		return nil, invalid(err.Error())
+		return nil, invalid(path + err.Error())
 	}
-	c := &checker{}
+	c := &checker{path: path}
 	s.normalize(c)
 	if c.err != nil {
 		return nil, c.err
