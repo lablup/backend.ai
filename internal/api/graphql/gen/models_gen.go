@@ -9560,6 +9560,12 @@ type PartialBulkDeleteProjectInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
+// Added in 27.01.0. Input for soft deleting several recipes, each answered for separately.
+type PartialBulkDeleteRecipeInput struct {
+	// UUIDs of the recipes to soft delete. At least one and at most 100, and a recipe at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
 // Added in 27.01.0. Input for the bulk `delete` of several roles, each answered for separately.
 type PartialBulkDeleteRoleInput struct {
 	// UUIDs of the roles to process. At least one and at most 100, and a row at most once.
@@ -10220,6 +10226,12 @@ type PartialBulkPurgeProjectInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
+// Added in 27.01.0. Input for purging several soft deleted recipes, each answered for separately.
+type PartialBulkPurgeRecipeInput struct {
+	// UUIDs of the recipes to purge. At least one and at most 100, and a recipe at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
 // Added in 27.01.0. Input for deleting several resource groups for good, each answered for separately.
 type PartialBulkPurgeResourceGroupInput struct {
 	// UUIDs of the resource groups to purge. At least one and at most 100, and a resource group at most once.
@@ -10356,6 +10368,14 @@ type PartialBulkPurgeVFolderInput struct {
 	Force *bool `json:"force,omitempty"`
 }
 
+// Added in 27.01.0. Result of a partial bulk operation on recipes. A recipe that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+type PartialBulkRecipePayload struct {
+	// The recipes processed, as they stand after the request.
+	Successes []*Recipe `json:"successes"`
+	// The recipes not processed, each with the reason.
+	Failed []*PartialBulkFailure `json:"failed"`
+}
+
 // Added in 27.01.0. Input for removing permissions from roles, each answered for separately.
 type PartialBulkRemoveRolePermissionInput struct {
 	// UUIDs of the permissions to remove. At least one and at most 100, and a row at most once.
@@ -10421,6 +10441,12 @@ type PartialBulkRestoreImageInput struct {
 // Added in 27.01.0. Input for the bulk `restore` of several projects, each answered for separately.
 type PartialBulkRestoreProjectInput struct {
 	// UUIDs of the projects to process. At least one and at most 100, and a row at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Input for restoring several soft deleted recipes, each answered for separately.
+type PartialBulkRestoreRecipeInput struct {
+	// UUIDs of the recipes to restore. At least one and at most 100, and a recipe at most once.
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
@@ -11136,6 +11162,20 @@ type PartialBulkUpdateProjectItemInput struct {
 	ID uuid.UUID `json:"id" validate:"required"`
 	// Fields to update on the project.
 	Input *UpdateProjectInput `json:"input"`
+}
+
+// Added in 27.01.0. Input for updating several recipes, each answered for separately.
+type PartialBulkUpdateRecipeInput struct {
+	// The recipes to update. At least one and at most 100, and a recipe at most once.
+	Items []*PartialBulkUpdateRecipeItemInput `json:"items" validate:"min=1,max=100,unique=ID,dive"`
+}
+
+// Added in 27.01.0. One recipe of a partial bulk update with its fields.
+type PartialBulkUpdateRecipeItemInput struct {
+	// UUID of the recipe to update.
+	ID uuid.UUID `json:"id" validate:"required"`
+	// Fields to update on the recipe.
+	Input *UpdateRecipeInput `json:"input"`
 }
 
 // Added in 27.01.0. Input for updating several resource groups, each answered for separately.
@@ -17879,6 +17919,14 @@ type UpdateProjectInput struct {
 	StorageProfileID graphql.Omittable[*uuid.UUID] `json:"storageProfileId,omitempty"`
 	// UUID of the session profile (superadmin only).
 	SessionProfileID graphql.Omittable[*uuid.UUID] `json:"sessionProfileId,omitempty"`
+}
+
+// Added in 27.01.0. Input for updating the name and the description of a recipe. A field left out stays as it is.
+type UpdateRecipeInput struct {
+	// New name, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128"`
+	// New description. `null` clears it.
+	Description graphql.Omittable[*string] `json:"description,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating a replica group.

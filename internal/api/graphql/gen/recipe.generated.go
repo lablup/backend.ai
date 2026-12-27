@@ -55,6 +55,70 @@ type RecipeRevisionResolver interface {
 
 // region    **************************** field.gotpl *****************************
 
+func (ec *executionContext) _PartialBulkRecipePayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkRecipePayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkRecipePayload_successes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Successes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*Recipe) graphql.Marshaler {
+			return ec.marshalNRecipe2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkRecipePayload_successes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkRecipePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Recipe(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PartialBulkRecipePayload_failed(ctx context.Context, field graphql.CollectedField, obj *PartialBulkRecipePayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkRecipePayload_failed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Failed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*PartialBulkFailure) graphql.Marshaler {
+			return ec.marshalNPartialBulkFailure2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkFailureᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkRecipePayload_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkRecipePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkFailure(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Recipe_id(ctx context.Context, field graphql.CollectedField, obj *Recipe) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1568,6 +1632,223 @@ func UnmarshalCreateRecipeInput(ctx context.Context, raw any) (CreateRecipeInput
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputPartialBulkDeleteRecipeInput(ctx context.Context, obj any) (PartialBulkDeleteRecipeInput, error) {
+	var it PartialBulkDeleteRecipeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ids"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ids":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ids"))
+			data, err := ec.unmarshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Ids = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkDeleteRecipeInput unmarshals raw into the PartialBulkDeleteRecipeInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkDeleteRecipeInput(ctx context.Context, raw any) (PartialBulkDeleteRecipeInput, error) {
+	var out PartialBulkDeleteRecipeInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkDeleteRecipeInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkPurgeRecipeInput(ctx context.Context, obj any) (PartialBulkPurgeRecipeInput, error) {
+	var it PartialBulkPurgeRecipeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ids"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ids":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ids"))
+			data, err := ec.unmarshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Ids = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkPurgeRecipeInput unmarshals raw into the PartialBulkPurgeRecipeInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkPurgeRecipeInput(ctx context.Context, raw any) (PartialBulkPurgeRecipeInput, error) {
+	var out PartialBulkPurgeRecipeInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkPurgeRecipeInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkRestoreRecipeInput(ctx context.Context, obj any) (PartialBulkRestoreRecipeInput, error) {
+	var it PartialBulkRestoreRecipeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ids"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ids":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ids"))
+			data, err := ec.unmarshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Ids = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkRestoreRecipeInput unmarshals raw into the PartialBulkRestoreRecipeInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkRestoreRecipeInput(ctx context.Context, raw any) (PartialBulkRestoreRecipeInput, error) {
+	var out PartialBulkRestoreRecipeInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkRestoreRecipeInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateRecipeInput(ctx context.Context, obj any) (PartialBulkUpdateRecipeInput, error) {
+	var it PartialBulkUpdateRecipeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"items"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "items":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("items"))
+			data, err := ec.unmarshalNPartialBulkUpdateRecipeItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateRecipeItemInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Items = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateRecipeInput unmarshals raw into the PartialBulkUpdateRecipeInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateRecipeInput(ctx context.Context, raw any) (PartialBulkUpdateRecipeInput, error) {
+	var out PartialBulkUpdateRecipeInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateRecipeInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateRecipeItemInput(ctx context.Context, obj any) (PartialBulkUpdateRecipeItemInput, error) {
+	var it PartialBulkUpdateRecipeItemInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id", "input"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		case "input":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
+			data, err := ec.unmarshalNUpdateRecipeInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateRecipeInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Input = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateRecipeItemInput unmarshals raw into the PartialBulkUpdateRecipeItemInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateRecipeItemInput(ctx context.Context, raw any) (PartialBulkUpdateRecipeItemInput, error) {
+	var out PartialBulkUpdateRecipeItemInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateRecipeItemInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputRecipeConfigurationInput(ctx context.Context, obj any) (RecipeConfigurationInput, error) {
 	var it RecipeConfigurationInput
 	if obj == nil {
@@ -1929,6 +2210,55 @@ func UnmarshalUnsupportedRecipeDeviceInput(ctx context.Context, raw any) (Unsupp
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputUpdateRecipeInput(ctx context.Context, obj any) (UpdateRecipeInput, error) {
+	var it UpdateRecipeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "description"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "description":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("description"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Description = graphql.OmittableOf(data)
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUpdateRecipeInput unmarshals raw into the UpdateRecipeInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUpdateRecipeInput(ctx context.Context, raw any) (UpdateRecipeInput, error) {
+	var out UpdateRecipeInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UpdateRecipeInput", raw, &out)
+	return out, err
+}
+
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -1936,6 +2266,44 @@ func UnmarshalUnsupportedRecipeDeviceInput(ctx context.Context, raw any) (Unsupp
 // endregion ************************** interface.gotpl ***************************
 
 // region    **************************** object.gotpl ****************************
+
+var partialBulkRecipePayloadImplementors = []string{"PartialBulkRecipePayload"}
+
+func (ec *executionContext) _PartialBulkRecipePayload(ctx context.Context, sel ast.SelectionSet, obj *PartialBulkRecipePayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, partialBulkRecipePayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PartialBulkRecipePayload")
+		case "successes":
+			out.Values[i] = ec._PartialBulkRecipePayload_successes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failed":
+			out.Values[i] = ec._PartialBulkRecipePayload_failed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
 
 var recipeImplementors = []string{"Recipe", "Node"}
 
@@ -2459,6 +2827,69 @@ func (ec *executionContext) unmarshalNCreateRecipeInput2githubᚗcomᚋlablupᚋ
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNPartialBulkDeleteRecipeInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkDeleteRecipeInput(ctx context.Context, v any) (PartialBulkDeleteRecipeInput, error) {
+	res, err := ec.unmarshalInputPartialBulkDeleteRecipeInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkPurgeRecipeInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeRecipeInput(ctx context.Context, v any) (PartialBulkPurgeRecipeInput, error) {
+	res, err := ec.unmarshalInputPartialBulkPurgeRecipeInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPartialBulkRecipePayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkRecipePayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkRecipePayload) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PartialBulkRecipePayload!")
+		return graphql.Null
+	}
+	return ec._PartialBulkRecipePayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkRestoreRecipeInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkRestoreRecipeInput(ctx context.Context, v any) (PartialBulkRestoreRecipeInput, error) {
+	res, err := ec.unmarshalInputPartialBulkRestoreRecipeInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateRecipeInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateRecipeInput(ctx context.Context, v any) (PartialBulkUpdateRecipeInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateRecipeInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateRecipeItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateRecipeItemInputᚄ(ctx context.Context, v any) ([]*PartialBulkUpdateRecipeItemInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*PartialBulkUpdateRecipeItemInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNPartialBulkUpdateRecipeItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateRecipeItemInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateRecipeItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateRecipeItemInput(ctx context.Context, v any) (*PartialBulkUpdateRecipeItemInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateRecipeItemInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNRecipe2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeᚄ(ctx context.Context, sel ast.SelectionSet, v []*Recipe) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRecipe2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipe(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNRecipe2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipe(ctx context.Context, sel ast.SelectionSet, v *Recipe) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "Recipe!")
@@ -2688,6 +3119,16 @@ func (ec *executionContext) marshalNRecipeState2githubᚗcomᚋlablupᚋbackend�
 
 func (ec *executionContext) unmarshalNUnsupportedRecipeDeviceInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUnsupportedRecipeDeviceInput(ctx context.Context, v any) (*UnsupportedRecipeDeviceInput, error) {
 	res, err := ec.unmarshalInputUnsupportedRecipeDeviceInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateRecipeInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateRecipeInput(ctx context.Context, v any) (UpdateRecipeInput, error) {
+	res, err := ec.unmarshalInputUpdateRecipeInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateRecipeInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateRecipeInput(ctx context.Context, v any) (*UpdateRecipeInput, error) {
+	res, err := ec.unmarshalInputUpdateRecipeInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 

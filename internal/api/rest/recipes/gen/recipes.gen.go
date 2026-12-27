@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -202,6 +203,57 @@ type FieldError struct {
 
 // JSON Any JSON value.
 type JSON = any
+
+// PartialBulkDeleteRecipeInput Input for soft deleting several recipes, each answered for separately.
+type PartialBulkDeleteRecipeInput struct {
+	// Ids UUIDs of the recipes to soft delete. At least one and at most 100, and a recipe at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// PartialBulkFailure One entity a partial bulk operation named and did not process.
+type PartialBulkFailure struct {
+	// Id ID of the entity the failed item named.
+	Id openapi_types.UUID `json:"id"`
+
+	// Message Reason the item failed.
+	Message string `json:"message"`
+}
+
+// PartialBulkPurgeRecipeInput Input for purging several soft deleted recipes, each answered for separately.
+type PartialBulkPurgeRecipeInput struct {
+	// Ids UUIDs of the recipes to purge. At least one and at most 100, and a recipe at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// PartialBulkRecipePayload Result of a partial bulk operation on recipes. A recipe that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+type PartialBulkRecipePayload struct {
+	// Failed The recipes not processed, each with the reason.
+	Failed []PartialBulkFailure `json:"failed"`
+
+	// Successes The recipes processed, as they stand after the request.
+	Successes []Recipe `json:"successes"`
+}
+
+// PartialBulkRestoreRecipeInput Input for restoring several soft deleted recipes, each answered for separately.
+type PartialBulkRestoreRecipeInput struct {
+	// Ids UUIDs of the recipes to restore. At least one and at most 100, and a recipe at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// PartialBulkUpdateRecipeInput Input for updating several recipes, each answered for separately.
+type PartialBulkUpdateRecipeInput struct {
+	// Items The recipes to update. At least one and at most 100, and a recipe at most once.
+	Items []PartialBulkUpdateRecipeItemInput `json:"items" validate:"min=1,max=100,unique=Id,dive"`
+}
+
+// PartialBulkUpdateRecipeItemInput One recipe of a partial bulk update with its fields.
+type PartialBulkUpdateRecipeItemInput struct {
+	// Id UUID of the recipe to update.
+	Id openapi_types.UUID `json:"id" validate:"required"`
+
+	// Input Input for updating the name and the description of a recipe. A field left out stays as it is.
+	Input *UpdateRecipeInput `json:"input" validate:"required"`
+}
 
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
@@ -506,8 +558,32 @@ type UnsupportedRecipeDeviceInput struct {
 	Reason string `json:"reason" validate:"min=1"`
 }
 
+// UpdateRecipeInput Input for updating the name and the description of a recipe. A field left out stays as it is.
+type UpdateRecipeInput struct {
+	// Description New description. `null` clears it.
+	Description patch.Value[string] `json:"description,omitzero"`
+
+	// Name New name, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128"`
+}
+
 // CreateRecipeJSONRequestBody defines body for CreateRecipe for application/json ContentType.
 type CreateRecipeJSONRequestBody = CreateRecipeInput
+
+// PartialBulkDeleteRecipeJSONRequestBody defines body for PartialBulkDeleteRecipe for application/json ContentType.
+type PartialBulkDeleteRecipeJSONRequestBody = PartialBulkDeleteRecipeInput
+
+// PartialBulkPurgeRecipeJSONRequestBody defines body for PartialBulkPurgeRecipe for application/json ContentType.
+type PartialBulkPurgeRecipeJSONRequestBody = PartialBulkPurgeRecipeInput
+
+// PartialBulkRestoreRecipeJSONRequestBody defines body for PartialBulkRestoreRecipe for application/json ContentType.
+type PartialBulkRestoreRecipeJSONRequestBody = PartialBulkRestoreRecipeInput
+
+// PartialBulkUpdateRecipeJSONRequestBody defines body for PartialBulkUpdateRecipe for application/json ContentType.
+type PartialBulkUpdateRecipeJSONRequestBody = PartialBulkUpdateRecipeInput
+
+// UpdateRecipeJSONRequestBody defines body for UpdateRecipe for application/json ContentType.
+type UpdateRecipeJSONRequestBody = UpdateRecipeInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -523,9 +599,33 @@ type ServerInterface interface {
 	// CreateRecipe Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
 	// (POST /v2/recipes)
 	CreateRecipe(w http.ResponseWriter, r *http.Request)
+	// PartialBulkDeleteRecipe Soft delete several recipes. Each item is answered for separately.
+	// (POST /v2/recipes/partial-bulk-delete)
+	PartialBulkDeleteRecipe(w http.ResponseWriter, r *http.Request)
+	// PartialBulkPurgeRecipe Delete several soft deleted recipes. Each item is answered for separately.
+	// (POST /v2/recipes/partial-bulk-purge)
+	PartialBulkPurgeRecipe(w http.ResponseWriter, r *http.Request)
+	// PartialBulkRestoreRecipe Restore several soft deleted recipes. Each item is answered for separately.
+	// (POST /v2/recipes/partial-bulk-restore)
+	PartialBulkRestoreRecipe(w http.ResponseWriter, r *http.Request)
+	// PartialBulkUpdateRecipe Update several recipes. Each item is answered for separately.
+	// (POST /v2/recipes/partial-bulk-update)
+	PartialBulkUpdateRecipe(w http.ResponseWriter, r *http.Request)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
 	// (GET /v2/recipes/{recipe_id})
 	GetRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
+	// UpdateRecipe Update the name and the description of a recipe. Needs the update permission of the recipe.
+	// (PATCH /v2/recipes/{recipe_id})
+	UpdateRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
+	// DeleteRecipe Soft delete a recipe. The request sets `state` to `deleted`. Needs the soft delete permission of the recipe.
+	// (POST /v2/recipes/{recipe_id}/delete)
+	DeleteRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
+	// PurgeRecipe Delete a soft deleted recipe with its revisions. Needs the purge permission of the recipe. A recipe whose `state` is not `deleted` answers a conflict. The workloads that started from it keep their settings.
+	// (POST /v2/recipes/{recipe_id}/purge)
+	PurgeRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
+	// RestoreRecipe Restore a soft deleted recipe. The request sets `state` to `ready`. Needs the update permission of the recipe.
+	// (POST /v2/recipes/{recipe_id}/restore)
+	RestoreRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -629,6 +729,62 @@ func (siw *ServerInterfaceWrapper) CreateRecipe(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// PartialBulkDeleteRecipe operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkDeleteRecipe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkDeleteRecipe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkPurgeRecipe operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkPurgeRecipe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkPurgeRecipe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkRestoreRecipe operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkRestoreRecipe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkRestoreRecipe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkUpdateRecipe operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkUpdateRecipe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkUpdateRecipe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRecipe operation middleware
 func (siw *ServerInterfaceWrapper) GetRecipe(w http.ResponseWriter, r *http.Request) {
 
@@ -646,6 +802,110 @@ func (siw *ServerInterfaceWrapper) GetRecipe(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRecipe(w, r, recipeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRecipe operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipe_id" -------------
+	var recipeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipe_id", r.PathValue("recipe_id"), &recipeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipe_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRecipe(w, r, recipeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRecipe operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipe_id" -------------
+	var recipeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipe_id", r.PathValue("recipe_id"), &recipeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipe_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRecipe(w, r, recipeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeRecipe operation middleware
+func (siw *ServerInterfaceWrapper) PurgeRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipe_id" -------------
+	var recipeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipe_id", r.PathValue("recipe_id"), &recipeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipe_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeRecipe(w, r, recipeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreRecipe operation middleware
+func (siw *ServerInterfaceWrapper) RestoreRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipe_id" -------------
+	var recipeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipe_id", r.PathValue("recipe_id"), &recipeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipe_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreRecipe(w, r, recipeId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -780,6 +1040,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/recipe-revisions/{recipe_revision_id}/device-supports", wrapper.GetRecipeRevisionDeviceSupports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes", wrapper.CreateRecipe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/recipes/{recipe_id}", wrapper.GetRecipe)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/recipes/{recipe_id}", wrapper.UpdateRecipe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/delete", wrapper.DeleteRecipe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/purge", wrapper.PurgeRecipe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/restore", wrapper.RestoreRecipe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/partial-bulk-delete", wrapper.PartialBulkDeleteRecipe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/partial-bulk-purge", wrapper.PartialBulkPurgeRecipe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/partial-bulk-restore", wrapper.PartialBulkRestoreRecipe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/partial-bulk-update", wrapper.PartialBulkUpdateRecipe)
 
 	return m
 }
@@ -1012,6 +1280,150 @@ func (response CreateRecipe409ApplicationProblemPlusJSONResponse) VisitCreateRec
 	return err
 }
 
+type PartialBulkDeleteRecipeRequestObject struct {
+	Body *PartialBulkDeleteRecipeJSONRequestBody
+}
+
+type PartialBulkDeleteRecipeResponseObject interface {
+	VisitPartialBulkDeleteRecipeResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkDeleteRecipe200JSONResponse PartialBulkRecipePayload
+
+func (response PartialBulkDeleteRecipe200JSONResponse) VisitPartialBulkDeleteRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkDeleteRecipe400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkDeleteRecipe400ApplicationProblemPlusJSONResponse) VisitPartialBulkDeleteRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkPurgeRecipeRequestObject struct {
+	Body *PartialBulkPurgeRecipeJSONRequestBody
+}
+
+type PartialBulkPurgeRecipeResponseObject interface {
+	VisitPartialBulkPurgeRecipeResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkPurgeRecipe200JSONResponse PartialBulkRecipePayload
+
+func (response PartialBulkPurgeRecipe200JSONResponse) VisitPartialBulkPurgeRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkPurgeRecipe400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkPurgeRecipe400ApplicationProblemPlusJSONResponse) VisitPartialBulkPurgeRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkRestoreRecipeRequestObject struct {
+	Body *PartialBulkRestoreRecipeJSONRequestBody
+}
+
+type PartialBulkRestoreRecipeResponseObject interface {
+	VisitPartialBulkRestoreRecipeResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkRestoreRecipe200JSONResponse PartialBulkRecipePayload
+
+func (response PartialBulkRestoreRecipe200JSONResponse) VisitPartialBulkRestoreRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkRestoreRecipe400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkRestoreRecipe400ApplicationProblemPlusJSONResponse) VisitPartialBulkRestoreRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateRecipeRequestObject struct {
+	Body *PartialBulkUpdateRecipeJSONRequestBody
+}
+
+type PartialBulkUpdateRecipeResponseObject interface {
+	VisitPartialBulkUpdateRecipeResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkUpdateRecipe200JSONResponse PartialBulkRecipePayload
+
+func (response PartialBulkUpdateRecipe200JSONResponse) VisitPartialBulkUpdateRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateRecipe400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkUpdateRecipe400ApplicationProblemPlusJSONResponse) VisitPartialBulkUpdateRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRecipeRequestObject struct {
 	RecipeId openapi_types.UUID `json:"recipe_id"`
 }
@@ -1062,6 +1474,277 @@ func (response GetRecipe404ApplicationProblemPlusJSONResponse) VisitGetRecipeRes
 	return err
 }
 
+type UpdateRecipeRequestObject struct {
+	RecipeId openapi_types.UUID `json:"recipe_id"`
+	Body     *UpdateRecipeJSONRequestBody
+}
+
+type UpdateRecipeResponseObject interface {
+	VisitUpdateRecipeResponse(w http.ResponseWriter) error
+}
+
+type UpdateRecipe200JSONResponse Recipe
+
+func (response UpdateRecipe200JSONResponse) VisitUpdateRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipe400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRecipe400ApplicationProblemPlusJSONResponse) VisitUpdateRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipe403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRecipe403ApplicationProblemPlusJSONResponse) VisitUpdateRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipe404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRecipe404ApplicationProblemPlusJSONResponse) VisitUpdateRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipe409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRecipe409ApplicationProblemPlusJSONResponse) VisitUpdateRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipeRequestObject struct {
+	RecipeId openapi_types.UUID `json:"recipe_id"`
+}
+
+type DeleteRecipeResponseObject interface {
+	VisitDeleteRecipeResponse(w http.ResponseWriter) error
+}
+
+type DeleteRecipe200JSONResponse Recipe
+
+func (response DeleteRecipe200JSONResponse) VisitDeleteRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipe403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRecipe403ApplicationProblemPlusJSONResponse) VisitDeleteRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipe404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRecipe404ApplicationProblemPlusJSONResponse) VisitDeleteRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipe409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRecipe409ApplicationProblemPlusJSONResponse) VisitDeleteRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeRecipeRequestObject struct {
+	RecipeId openapi_types.UUID `json:"recipe_id"`
+}
+
+type PurgeRecipeResponseObject interface {
+	VisitPurgeRecipeResponse(w http.ResponseWriter) error
+}
+
+type PurgeRecipe200JSONResponse Recipe
+
+func (response PurgeRecipe200JSONResponse) VisitPurgeRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeRecipe403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeRecipe403ApplicationProblemPlusJSONResponse) VisitPurgeRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeRecipe404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeRecipe404ApplicationProblemPlusJSONResponse) VisitPurgeRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeRecipe409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeRecipe409ApplicationProblemPlusJSONResponse) VisitPurgeRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreRecipeRequestObject struct {
+	RecipeId openapi_types.UUID `json:"recipe_id"`
+}
+
+type RestoreRecipeResponseObject interface {
+	VisitRestoreRecipeResponse(w http.ResponseWriter) error
+}
+
+type RestoreRecipe200JSONResponse Recipe
+
+func (response RestoreRecipe200JSONResponse) VisitRestoreRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreRecipe403ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreRecipe403ApplicationProblemPlusJSONResponse) VisitRestoreRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreRecipe404ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreRecipe404ApplicationProblemPlusJSONResponse) VisitRestoreRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreRecipe409ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreRecipe409ApplicationProblemPlusJSONResponse) VisitRestoreRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetRecipeRevision Get a revision of a recipe, the current one or an earlier one. The caller needs the read permission of the recipe.
@@ -1076,9 +1759,33 @@ type StrictServerInterface interface {
 	// CreateRecipe Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
 	// (POST /v2/recipes)
 	CreateRecipe(ctx context.Context, request CreateRecipeRequestObject) (CreateRecipeResponseObject, error)
+	// PartialBulkDeleteRecipe Soft delete several recipes. Each item is answered for separately.
+	// (POST /v2/recipes/partial-bulk-delete)
+	PartialBulkDeleteRecipe(ctx context.Context, request PartialBulkDeleteRecipeRequestObject) (PartialBulkDeleteRecipeResponseObject, error)
+	// PartialBulkPurgeRecipe Delete several soft deleted recipes. Each item is answered for separately.
+	// (POST /v2/recipes/partial-bulk-purge)
+	PartialBulkPurgeRecipe(ctx context.Context, request PartialBulkPurgeRecipeRequestObject) (PartialBulkPurgeRecipeResponseObject, error)
+	// PartialBulkRestoreRecipe Restore several soft deleted recipes. Each item is answered for separately.
+	// (POST /v2/recipes/partial-bulk-restore)
+	PartialBulkRestoreRecipe(ctx context.Context, request PartialBulkRestoreRecipeRequestObject) (PartialBulkRestoreRecipeResponseObject, error)
+	// PartialBulkUpdateRecipe Update several recipes. Each item is answered for separately.
+	// (POST /v2/recipes/partial-bulk-update)
+	PartialBulkUpdateRecipe(ctx context.Context, request PartialBulkUpdateRecipeRequestObject) (PartialBulkUpdateRecipeResponseObject, error)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
 	// (GET /v2/recipes/{recipe_id})
 	GetRecipe(ctx context.Context, request GetRecipeRequestObject) (GetRecipeResponseObject, error)
+	// UpdateRecipe Update the name and the description of a recipe. Needs the update permission of the recipe.
+	// (PATCH /v2/recipes/{recipe_id})
+	UpdateRecipe(ctx context.Context, request UpdateRecipeRequestObject) (UpdateRecipeResponseObject, error)
+	// DeleteRecipe Soft delete a recipe. The request sets `state` to `deleted`. Needs the soft delete permission of the recipe.
+	// (POST /v2/recipes/{recipe_id}/delete)
+	DeleteRecipe(ctx context.Context, request DeleteRecipeRequestObject) (DeleteRecipeResponseObject, error)
+	// PurgeRecipe Delete a soft deleted recipe with its revisions. Needs the purge permission of the recipe. A recipe whose `state` is not `deleted` answers a conflict. The workloads that started from it keep their settings.
+	// (POST /v2/recipes/{recipe_id}/purge)
+	PurgeRecipe(ctx context.Context, request PurgeRecipeRequestObject) (PurgeRecipeResponseObject, error)
+	// RestoreRecipe Restore a soft deleted recipe. The request sets `state` to `ready`. Needs the update permission of the recipe.
+	// (POST /v2/recipes/{recipe_id}/restore)
+	RestoreRecipe(ctx context.Context, request RestoreRecipeRequestObject) (RestoreRecipeResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1232,6 +1939,130 @@ func (sh *strictHandler) CreateRecipe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// PartialBulkDeleteRecipe operation middleware
+func (sh *strictHandler) PartialBulkDeleteRecipe(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkDeleteRecipeRequestObject
+
+	var body PartialBulkDeleteRecipeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkDeleteRecipe(ctx, request.(PartialBulkDeleteRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkDeleteRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkDeleteRecipeResponseObject); ok {
+		if err := validResponse.VisitPartialBulkDeleteRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkPurgeRecipe operation middleware
+func (sh *strictHandler) PartialBulkPurgeRecipe(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkPurgeRecipeRequestObject
+
+	var body PartialBulkPurgeRecipeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkPurgeRecipe(ctx, request.(PartialBulkPurgeRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkPurgeRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkPurgeRecipeResponseObject); ok {
+		if err := validResponse.VisitPartialBulkPurgeRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkRestoreRecipe operation middleware
+func (sh *strictHandler) PartialBulkRestoreRecipe(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkRestoreRecipeRequestObject
+
+	var body PartialBulkRestoreRecipeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkRestoreRecipe(ctx, request.(PartialBulkRestoreRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkRestoreRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkRestoreRecipeResponseObject); ok {
+		if err := validResponse.VisitPartialBulkRestoreRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkUpdateRecipe operation middleware
+func (sh *strictHandler) PartialBulkUpdateRecipe(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkUpdateRecipeRequestObject
+
+	var body PartialBulkUpdateRecipeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkUpdateRecipe(ctx, request.(PartialBulkUpdateRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkUpdateRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkUpdateRecipeResponseObject); ok {
+		if err := validResponse.VisitPartialBulkUpdateRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetRecipe operation middleware
 func (sh *strictHandler) GetRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
 	var request GetRecipeRequestObject
@@ -1251,6 +2082,117 @@ func (sh *strictHandler) GetRecipe(w http.ResponseWriter, r *http.Request, recip
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRecipeResponseObject); ok {
 		if err := validResponse.VisitGetRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRecipe operation middleware
+func (sh *strictHandler) UpdateRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
+	var request UpdateRecipeRequestObject
+
+	request.RecipeId = recipeId
+
+	var body UpdateRecipeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateRecipe(ctx, request.(UpdateRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRecipeResponseObject); ok {
+		if err := validResponse.VisitUpdateRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRecipe operation middleware
+func (sh *strictHandler) DeleteRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
+	var request DeleteRecipeRequestObject
+
+	request.RecipeId = recipeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRecipe(ctx, request.(DeleteRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRecipeResponseObject); ok {
+		if err := validResponse.VisitDeleteRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeRecipe operation middleware
+func (sh *strictHandler) PurgeRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
+	var request PurgeRecipeRequestObject
+
+	request.RecipeId = recipeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeRecipe(ctx, request.(PurgeRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeRecipeResponseObject); ok {
+		if err := validResponse.VisitPurgeRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreRecipe operation middleware
+func (sh *strictHandler) RestoreRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
+	var request RestoreRecipeRequestObject
+
+	request.RecipeId = recipeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreRecipe(ctx, request.(RestoreRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreRecipeResponseObject); ok {
+		if err := validResponse.VisitRestoreRecipeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
