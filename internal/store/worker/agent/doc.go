@@ -30,8 +30,9 @@
 //   - A merge of device models locks them before it changes a device. A report locks FOR KEY
 //     SHARE, in the order of their ids, the device models that the device rows it writes have
 //     before and after, before it locks an agent, capacity or device row. It reads them again
-//     after the lock and, when a merge moved one, releases the locks (a savepoint) and takes them
-//     again. A report that changes no device locks none.
+//     after the lock and, when a merge or a purge moved or removed one, releases the locks (a
+//     savepoint) and starts again, making a device model a purge removed. A report that changes no
+//     device locks none.
 //   - After a report with a device list commits, a second transaction fills the empty device
 //     model of the unended kernels that got a device of the agent, when all their devices have one
 //     model and memory. It locks the device models and then the kernels, and skips a locked

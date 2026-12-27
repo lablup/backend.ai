@@ -117,57 +117,58 @@ func (s *Store) applyDevices(ctx context.Context, tx pgx.Tx, w deviceWrite) erro
 // before it locks a device, a capacity or an agent row. A report that changes no device locks
 // none.
 func (s *Store) lockDeviceModels(ctx context.Context, tx pgx.Tx, w deviceWrite) error {
-	need, err := s.reportDeviceModels(ctx, tx, w)
-	if err != nil {
-		return err
-	}
-	if len(need.missing) > 0 {
-		if err := s.makeDeviceModels(ctx, tx, w, need.missing); err != nil {
+	for {
+		need, err := s.reportDeviceModels(ctx, tx, w)
+		if err != nil {
 			return err
 		}
-		if need, err = s.reportDeviceModels(ctx, tx, w); err != nil {
+		if len(need.missing) > 0 {
+			if err := s.makeDeviceModels(ctx, tx, w, need.missing); err != nil {
+				return err
+			}
+			continue
+		}
+		if len(need.models) == 0 {
+			return nil
+		}
+		// A merge or a purge that committed while the lock waited moved or removed names, so the
+		// report starts again from what it reads now.
+		held, err := s.tryLockDeviceModels(ctx, tx, w, need.models)
+		if err != nil || held {
 			return err
 		}
 	}
-	// A merge that committed while the lock waited moved the names and the devices to another
-	// device model, so the locks are taken again from the start.
-	for len(need.models) > 0 {
-		var held bool
-		if need, held, err = s.tryLockDeviceModels(ctx, tx, w, need.models); err != nil || held {
-			return err
-		}
-	}
-	return nil
 }
 
-// tryLockDeviceModels locks models in a savepoint and reads again what the report writes. held is
-// true when that needs no other device model; the locks then stay until the transaction ends.
-// Otherwise they are released, so the next try locks in the order of the ids.
-func (s *Store) tryLockDeviceModels(ctx context.Context, tx pgx.Tx, w deviceWrite, models []uuid.UUID) (neededModels, bool, error) {
+// tryLockDeviceModels locks models in a savepoint and reads again what the report writes. It is
+// true when that needs no device model to be made and no other one locked; the locks then stay
+// until the transaction ends. Otherwise they are released, so the next try locks in the order of
+// the ids.
+func (s *Store) tryLockDeviceModels(ctx context.Context, tx pgx.Tx, w deviceWrite, models []uuid.UUID) (bool, error) {
 	kind := devicemodelentity.Kind{}.Type()
-	var need neededModels
 	savepoint, err := tx.Begin(ctx)
 	if err != nil {
-		return need, false, db.TranslateError(err, kind, errcode.Update)
+		return false, db.TranslateError(err, kind, errcode.Update)
 	}
 	// Rolls back to the savepoint, which releases the locks. It does nothing after the Commit.
 	defer func() { _ = savepoint.Rollback(ctx) }()
 	locked, err := s.q.LockDeviceModels(ctx, savepoint, models)
 	if err != nil {
-		return need, false, db.TranslateError(err, kind, errcode.Update)
+		return false, db.TranslateError(err, kind, errcode.Update)
 	}
-	if need, err = s.reportDeviceModels(ctx, savepoint, w); err != nil {
-		return need, false, err
+	need, err := s.reportDeviceModels(ctx, savepoint, w)
+	if err != nil || len(need.missing) > 0 {
+		return false, err
 	}
 	for _, id := range need.models {
 		if !slices.Contains(locked, id) {
-			return need, false, nil
+			return false, nil
 		}
 	}
 	if err := savepoint.Commit(ctx); err != nil {
-		return need, false, db.TranslateError(err, kind, errcode.Update)
+		return false, db.TranslateError(err, kind, errcode.Update)
 	}
-	return need, true, nil
+	return true, nil
 }
 
 // neededModels is what ReportDeviceModels reads.
