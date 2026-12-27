@@ -15,4 +15,8 @@
 //     device models of a configuration are not written in JSON.
 //   - EqualInputs and DeviceCondition.Equal compare without regard to order. The settings of a
 //     configuration are compared with Equal: its name, order and device condition are not part.
+//   - Suggest orders the combinations of resource group, device and run configuration from facts
+//     already read, and keeps those that cannot start with every reason (BEP-1106). A shortage of
+//     free resources or of a remaining limit is a wait, and an input still to choose is listed:
+//     neither excludes.
 package recipe
