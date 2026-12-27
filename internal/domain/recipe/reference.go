@@ -169,3 +169,18 @@ func put(places []place, refs []PlacedReference) error {
 	}
 	return nil
 }
+
+// References are the ids of the entities of the kind the settings refer to. A deleted
+// reference has none.
+func References(s Settings, kind ReferenceKind) []uuid.UUID {
+	var out []uuid.UUID
+	for _, p := range s.places() {
+		if p.kind != kind || *p.field == nil {
+			continue
+		}
+		if id, ok := (*p.field).ID(); ok {
+			out = append(out, id)
+		}
+	}
+	return out
+}

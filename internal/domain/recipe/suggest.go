@@ -19,7 +19,8 @@ type SuggestionRequest struct {
 	// Verified holds the supports marked verified; any other one is unverified.
 	Verified map[SupportKey]bool
 	// Fits holds the fit of each combination. It has to hold one for a combination that nothing
-	// else excludes: not the device, not the condition and not a deleted reference.
+	// else excludes: not the device, not the condition and not a deleted reference. A combination
+	// that is excluded needs no placement.
 	Fits map[Combination]Fit
 }
 
@@ -31,6 +32,9 @@ type SuggestionGroup struct {
 	Default bool
 	// Devices lists each device model of the group once.
 	Devices []SuggestionDevice
+	// Refused are the names of the configurations the group does not take. Their combinations
+	// are neither suggested nor excluded.
+	Refused []string
 }
 
 // SuggestionDevice is a GPU device of a resource group.
@@ -214,16 +218,46 @@ type suggester struct {
 	excluded  []excluded
 }
 
-// Suggest matches the run configurations to the devices of the groups. The order does not depend
-// on that of the request: verified first, then those that start now, the order of the
-// configuration, the default group of the project, the group name and the device name.
-func Suggest(request SuggestionRequest) (Suggestions, error) {
+// DeviceExcludes reports whether the device alone excludes the GPU configuration, so that no
+// placement of the combination has to be computed.
+func (r SuggestionRequest) DeviceExcludes(g SuggestionConfiguration, d SuggestionDevice) (bool, error) {
+	minMemory, err := g.minMemory()
+	if err != nil {
+		return false, err
+	}
+	return len(newSuggester(r).device(g, d, minMemory)) > 0, nil
+}
+
+func newSuggester(request SuggestionRequest) *suggester {
 	s := &suggester{request: request, named: map[devicemodelentity.DeviceModelID]bool{}}
 	for _, g := range request.Configurations {
 		for _, id := range g.Condition.DeviceModelIDs {
 			s.named[id] = true
 		}
 	}
+	return s
+}
+
+// minMemory is that of a generic condition, zero for another one.
+func (g SuggestionConfiguration) minMemory() (int64, error) {
+	if g.Condition.Type != ConditionGeneric {
+		return 0, nil
+	}
+	if g.Condition.MinMemory == nil {
+		return 0, fmt.Errorf("configuration %s: a generic condition has no minimum memory", g.Name)
+	}
+	n, err := resourceopts.ParseSize(g.Condition.MinMemory.Expr)
+	if err != nil {
+		return 0, fmt.Errorf("configuration %s: read the minimum memory: %w", g.Name, err)
+	}
+	return n, nil
+}
+
+// Suggest matches the run configurations to the devices of the groups. The order does not depend
+// on that of the request: verified first, then those that start now, the order of the
+// configuration, the default group of the project, the group name and the device name.
+func Suggest(request SuggestionRequest) (Suggestions, error) {
+	s := newSuggester(request)
 	for _, g := range request.Configurations {
 		if err := s.configuration(g); err != nil {
 			return Suggestions{}, err
@@ -233,21 +267,20 @@ func Suggest(request SuggestionRequest) (Suggestions, error) {
 }
 
 func (s *suggester) configuration(g SuggestionConfiguration) error {
-	var minMemory int64
-	if g.Condition.Type == ConditionGeneric {
-		if g.Condition.MinMemory == nil {
-			return fmt.Errorf("configuration %s: a generic condition has no minimum memory", g.Name)
-		}
-		n, err := resourceopts.ParseSize(g.Condition.MinMemory.Expr)
-		if err != nil {
-			return fmt.Errorf("configuration %s: read the minimum memory: %w", g.Name, err)
-		}
-		minMemory = n
+	minMemory, err := g.minMemory()
+	if err != nil {
+		return err
 	}
 	hasDevice := false
 	for _, group := range s.request.Groups {
+		// A refused configuration still counts the devices of the group, so that it is not told as
+		// one no resource group has a device for.
+		refused := slices.Contains(group.Refused, g.Name)
 		if g.Condition.Type == ConditionCPU {
 			hasDevice = true
+			if refused {
+				continue
+			}
 			if err := s.add(g, group, SuggestionDevice{}, nil); err != nil {
 				return err
 			}
@@ -256,6 +289,9 @@ func (s *suggester) configuration(g SuggestionConfiguration) error {
 		for _, d := range group.Devices {
 			named := slices.Contains(g.Condition.DeviceModelIDs, d.ModelID)
 			hasDevice = hasDevice || named || g.Condition.Type == ConditionGeneric
+			if refused {
+				continue
+			}
 			if err := s.add(g, group, d, s.device(g, d, minMemory)); err != nil {
 				return err
 			}
@@ -318,7 +354,7 @@ func (s *suggester) fit(g SuggestionConfiguration, key Combination, excluded boo
 	var reasons []ExclusionReason
 	var waits []WaitType
 	fit, ok := s.request.Fits[key]
-	broken := fit.ImageUnusable || len(g.DeletedReferences) > 0
+	broken := fit.ImageUnusable || fit.Limit == LimitOver || len(g.DeletedReferences) > 0
 	if (!ok || fit.Placement == "" || fit.Limit == "") && !broken && !excluded {
 		return fitted{}, fmt.Errorf("configuration %s: a combination has no fit", g.Name)
 	}

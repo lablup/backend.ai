@@ -59,19 +59,61 @@ func (e RecipeDeviceConditionType) Valid() bool {
 
 // Defines values for RecipeDeviceSupportStatus.
 const (
-	Unsupported RecipeDeviceSupportStatus = "unsupported"
-	Unverified  RecipeDeviceSupportStatus = "unverified"
-	Verified    RecipeDeviceSupportStatus = "verified"
+	RecipeDeviceSupportStatusUnsupported RecipeDeviceSupportStatus = "unsupported"
+	RecipeDeviceSupportStatusUnverified  RecipeDeviceSupportStatus = "unverified"
+	RecipeDeviceSupportStatusVerified    RecipeDeviceSupportStatus = "verified"
 )
 
 // Valid indicates whether the value is a known member of the RecipeDeviceSupportStatus enum.
 func (e RecipeDeviceSupportStatus) Valid() bool {
 	switch e {
-	case Unsupported:
+	case RecipeDeviceSupportStatusUnsupported:
 		return true
-	case Unverified:
+	case RecipeDeviceSupportStatusUnverified:
 		return true
-	case Verified:
+	case RecipeDeviceSupportStatusVerified:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecipeExclusionType.
+const (
+	RecipeExclusionTypeDeletedReference RecipeExclusionType = "deleted_reference"
+	RecipeExclusionTypeImage            RecipeExclusionType = "image"
+	RecipeExclusionTypeMemory           RecipeExclusionType = "memory"
+	RecipeExclusionTypeNamedElsewhere   RecipeExclusionType = "named_elsewhere"
+	RecipeExclusionTypeNoDevice         RecipeExclusionType = "no_device"
+	RecipeExclusionTypeNoDeviceModel    RecipeExclusionType = "no_device_model"
+	RecipeExclusionTypeNotNamed         RecipeExclusionType = "not_named"
+	RecipeExclusionTypeOverLimit        RecipeExclusionType = "over_limit"
+	RecipeExclusionTypeOverNode         RecipeExclusionType = "over_node"
+	RecipeExclusionTypeUnsupported      RecipeExclusionType = "unsupported"
+)
+
+// Valid indicates whether the value is a known member of the RecipeExclusionType enum.
+func (e RecipeExclusionType) Valid() bool {
+	switch e {
+	case RecipeExclusionTypeDeletedReference:
+		return true
+	case RecipeExclusionTypeImage:
+		return true
+	case RecipeExclusionTypeMemory:
+		return true
+	case RecipeExclusionTypeNamedElsewhere:
+		return true
+	case RecipeExclusionTypeNoDevice:
+		return true
+	case RecipeExclusionTypeNoDeviceModel:
+		return true
+	case RecipeExclusionTypeNotNamed:
+		return true
+	case RecipeExclusionTypeOverLimit:
+		return true
+	case RecipeExclusionTypeOverNode:
+		return true
+	case RecipeExclusionTypeUnsupported:
 		return true
 	default:
 		return false
@@ -165,6 +207,24 @@ func (e RecipeState) Valid() bool {
 	}
 }
 
+// Defines values for RecipeWait.
+const (
+	Limit     RecipeWait = "limit"
+	Resources RecipeWait = "resources"
+)
+
+// Valid indicates whether the value is a known member of the RecipeWait enum.
+func (e RecipeWait) Valid() bool {
+	switch e {
+	case Limit:
+		return true
+	case Resources:
+		return true
+	default:
+		return false
+	}
+}
+
 // ActivateRecipeRevisionInput The revision to make current.
 type ActivateRecipeRevisionInput struct {
 	// RevisionId UUID of a revision of the recipe.
@@ -252,6 +312,9 @@ type AdminSearchRecipesInput struct {
 	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
 	OrderBy *[]RecipeOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
+
+// BigInt A 64-bit integer.
+type BigInt = int64
 
 // BinarySizeInfo Binary size with both raw bytes and human-readable format.
 type BinarySizeInfo struct {
@@ -668,6 +731,42 @@ type RecipeDeviceSupportList struct {
 // RecipeDeviceSupportStatus Whether a revision was checked on a device.
 type RecipeDeviceSupportStatus string
 
+// RecipeExclusion A combination that cannot start.
+type RecipeExclusion struct {
+	// ConfigurationId UUID of the run configuration.
+	ConfigurationId *openapi_types.UUID `json:"configuration_id,omitempty"`
+
+	// DeviceModelId UUID of the device model. Absent for a CPU configuration, a device with no model and `no_device`.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
+	// Reasons Every reason it cannot start.
+	Reasons []RecipeExclusionReason `json:"reasons"`
+
+	// ResourceGroupId UUID of the resource group. Absent for `no_device`.
+	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
+}
+
+// RecipeExclusionReason One reason of an exclusion.
+type RecipeExclusionReason struct {
+	// Memory Memory of the device in bytes, for `memory`.
+	Memory *BigInt `json:"memory,omitempty"`
+
+	// Message The reason written in the recipe, for `unsupported`.
+	Message *string `json:"message,omitempty"`
+
+	// MinMemory Least memory of a device in bytes the configuration asks, for `memory`.
+	MinMemory *BigInt `json:"min_memory,omitempty"`
+
+	// Paths Fields of the settings that refer to a deleted entity, for `deleted_reference`.
+	Paths []string `json:"paths"`
+
+	// Type Why a combination cannot start.
+	Type RecipeExclusionType `json:"type"`
+}
+
+// RecipeExclusionType Why a combination cannot start.
+type RecipeExclusionType string
+
 // RecipeFilter Filter on the fields of a recipe. The conditions that are set apply together.
 type RecipeFilter struct {
 	// CreatedAt Filter for datetime fields supporting range and equality operations.
@@ -936,6 +1035,63 @@ type RecipeStateEnumFilter struct {
 	NotIn *[]RecipeState `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
+// RecipeSuggestion A combination of a resource group, a run configuration and a device model that can start.
+type RecipeSuggestion struct {
+	// ConfigurationId UUID of the run configuration.
+	ConfigurationId *openapi_types.UUID `json:"configuration_id,omitempty"`
+
+	// DeviceModelId UUID of the device model. Absent for a CPU configuration.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
+	// InputsToChoose Names of the inputs to choose before the start.
+	InputsToChoose []string `json:"inputs_to_choose"`
+
+	// ResourceGroupId UUID of the resource group.
+	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
+
+	// StartsNow Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at. A request computes this up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for `resources`.
+	StartsNow bool `json:"starts_now"`
+
+	// Verified Whether the configuration is verified on the device model.
+	Verified bool `json:"verified"`
+
+	// Waits Why it does not start now. Empty when `starts_now`.
+	Waits []RecipeWait `json:"waits"`
+}
+
+// RecipeSuggestionResult The suggestions of a recipe revision.
+type RecipeSuggestionResult struct {
+	// Exclusions The combinations that cannot start.
+	Exclusions []RecipeExclusion `json:"exclusions"`
+
+	// RevisionId UUID of the revision the suggestions are of.
+	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
+
+	// Suggestions The combinations that can start: verified first, then those that start now, then the order of the configurations, the default resource group, the resource group name and the device model name.
+	Suggestions []RecipeSuggestion `json:"suggestions"`
+}
+
+// RecipeSuggestionsInput What the suggestions of a recipe are asked for. Exactly one of `project_id` and `deployment_id` is set.
+type RecipeSuggestionsInput struct {
+	// DeploymentId UUID of the deployment a revision would be added to. The caller needs the update permission of the deployment, and only its resource group is used.
+	DeploymentId *openapi_types.UUID `json:"deployment_id,omitempty" validate:"required_without=ProjectId,excluded_with=ProjectId"`
+
+	// ProjectId UUID of the project the workload would be made in. The caller needs the create permission of the kind of the recipe in the project.
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty" validate:"required_without=DeploymentId,excluded_with=DeploymentId"`
+
+	// RecipeId UUID of the recipe.
+	RecipeId openapi_types.UUID `json:"recipe_id" validate:"required"`
+
+	// Replicas Number of replicas, 1 to 100. That of the deployment, else of the recipe, when left out.
+	Replicas *int `json:"replicas,omitempty" validate:"omitnil,min=1,max=100"`
+
+	// RevisionId UUID of the revision of the recipe. The current revision when left out.
+	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
+}
+
+// RecipeWait Why a suggestion does not start now: `resources` when the free resources do not hold all the replicas, `limit` when what is left of a resource limit does not. A request computes the free resources up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for `resources`.
+type RecipeWait string
+
 // ScopedRecipeFilter Filter for the scoped and public searches of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.
 type ScopedRecipeFilter struct {
 	// AND All of these conditions apply. At least one condition.
@@ -1150,6 +1306,9 @@ type ScopedSearchRecipesJSONRequestBody = ScopedSearchRecipesInput
 // AdminSearchRecipesJSONRequestBody defines body for AdminSearchRecipes for application/json ContentType.
 type AdminSearchRecipesJSONRequestBody = AdminSearchRecipesInput
 
+// RecipeSuggestionsJSONRequestBody defines body for RecipeSuggestions for application/json ContentType.
+type RecipeSuggestionsJSONRequestBody = RecipeSuggestionsInput
+
 // UpdateRecipeJSONRequestBody defines body for UpdateRecipe for application/json ContentType.
 type UpdateRecipeJSONRequestBody = UpdateRecipeInput
 
@@ -1206,6 +1365,9 @@ type ServerInterface interface {
 	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/search)
 	AdminSearchRecipes(w http.ResponseWriter, r *http.Request)
+	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
+	// (POST /v2/recipes/suggestions)
+	RecipeSuggestions(w http.ResponseWriter, r *http.Request)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
 	// (GET /v2/recipes/{recipe_id})
 	GetRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
@@ -1442,6 +1604,20 @@ func (siw *ServerInterfaceWrapper) AdminSearchRecipes(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminSearchRecipes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RecipeSuggestions operation middleware
+func (siw *ServerInterfaceWrapper) RecipeSuggestions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecipeSuggestions(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1853,6 +2029,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/public/search", wrapper.PublicSearchRecipes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/scoped/search", wrapper.ScopedSearchRecipes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/search", wrapper.AdminSearchRecipes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/suggestions", wrapper.RecipeSuggestions)
 
 	return m
 }
@@ -2425,6 +2602,84 @@ func (response AdminSearchRecipes403ApplicationProblemPlusJSONResponse) VisitAdm
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecipeSuggestionsRequestObject struct {
+	Body *RecipeSuggestionsJSONRequestBody
+}
+
+type RecipeSuggestionsResponseObject interface {
+	VisitRecipeSuggestionsResponse(w http.ResponseWriter) error
+}
+
+type RecipeSuggestions200JSONResponse RecipeSuggestionResult
+
+func (response RecipeSuggestions200JSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecipeSuggestions400ApplicationProblemPlusJSONResponse Problem
+
+func (response RecipeSuggestions400ApplicationProblemPlusJSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecipeSuggestions403ApplicationProblemPlusJSONResponse Problem
+
+func (response RecipeSuggestions403ApplicationProblemPlusJSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecipeSuggestions404ApplicationProblemPlusJSONResponse Problem
+
+func (response RecipeSuggestions404ApplicationProblemPlusJSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecipeSuggestions409ApplicationProblemPlusJSONResponse Problem
+
+func (response RecipeSuggestions409ApplicationProblemPlusJSONResponse) VisitRecipeSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3169,6 +3424,9 @@ type StrictServerInterface interface {
 	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/search)
 	AdminSearchRecipes(ctx context.Context, request AdminSearchRecipesRequestObject) (AdminSearchRecipesResponseObject, error)
+	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
+	// (POST /v2/recipes/suggestions)
+	RecipeSuggestions(ctx context.Context, request RecipeSuggestionsRequestObject) (RecipeSuggestionsResponseObject, error)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
 	// (GET /v2/recipes/{recipe_id})
 	GetRecipe(ctx context.Context, request GetRecipeRequestObject) (GetRecipeResponseObject, error)
@@ -3593,6 +3851,37 @@ func (sh *strictHandler) AdminSearchRecipes(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminSearchRecipesResponseObject); ok {
 		if err := validResponse.VisitAdminSearchRecipesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RecipeSuggestions operation middleware
+func (sh *strictHandler) RecipeSuggestions(w http.ResponseWriter, r *http.Request) {
+	var request RecipeSuggestionsRequestObject
+
+	var body RecipeSuggestionsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RecipeSuggestions(ctx, request.(RecipeSuggestionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RecipeSuggestions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RecipeSuggestionsResponseObject); ok {
+		if err := validResponse.VisitRecipeSuggestionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

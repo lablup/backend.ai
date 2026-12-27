@@ -723,6 +723,26 @@ models:
         resolver: true
       revisions:
         resolver: true
+  RecipeSuggestionResult:
+    fields:
+      revision:
+        resolver: true
+  RecipeSuggestion:
+    fields:
+      configuration:
+        resolver: true
+      resourceGroup:
+        resolver: true
+      deviceModel:
+        resolver: true
+  RecipeExclusion:
+    fields:
+      configuration:
+        resolver: true
+      resourceGroup:
+        resolver: true
+      deviceModel:
+        resolver: true
   RecipeRevision:
     fields:
       configurations:

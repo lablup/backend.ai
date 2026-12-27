@@ -8,7 +8,6 @@ import (
 	"maps"
 	"math/big"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -106,8 +105,8 @@ func (s *Store) resolve(ctx context.Context, tx pgx.Tx, spec resolveSpec) (creat
 	if in.Kind != nil {
 		kind = *in.Kind
 	}
-	if len(rg.AllowedSessionTypes) > 0 && !slices.ContainsFunc(rg.AllowedSessionTypes, func(t string) bool { return strings.EqualFold(t, string(kind)) }) {
-		return c, bad("the resource group does not allow " + string(kind) + " sessions")
+	if !session.AllowsKind(rg.AllowedSessionTypes, kind) {
+		return c, bad(session.KindRefusal(kind))
 	}
 
 	assigns, err := s.assignments(ctx, tx, c)

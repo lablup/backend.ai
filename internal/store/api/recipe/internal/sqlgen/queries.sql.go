@@ -246,6 +246,69 @@ func (q *Queries) GetRecipeProjectState(ctx context.Context, db DBTX, id entity.
 	return state, err
 }
 
+const getRecipeRevision = `-- name: GetRecipeRevision :one
+
+SELECT r.id, r.name, r.description, r.kind, r.scope_type, r.project_id, r.user_id, r.creator_id, r.state,
+    r.created_at, r.updated_at, r.deleted_at,
+    v.id AS revision_id, v.number, v.common_settings, v.inputs, v.created_at AS revision_created_at
+FROM recipes r
+JOIN recipe_revisions v ON v.recipe_id = r.id
+WHERE r.id = $1 AND v.id = $2
+`
+
+type GetRecipeRevisionParams struct {
+	ID         recipe.RecipeID
+	RevisionID recipe.RevisionID
+}
+
+type GetRecipeRevisionRow struct {
+	ID                recipe.RecipeID
+	Name              string
+	Description       pgtype.Text
+	Kind              string
+	ScopeType         string
+	ProjectID         *entity.ProjectID
+	UserID            *entity.UserID
+	CreatorID         *entity.UserID
+	State             string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	DeletedAt         pgtype.Timestamptz
+	RevisionID        recipe.RevisionID
+	Number            int32
+	CommonSettings    []byte
+	Inputs            []byte
+	RevisionCreatedAt pgtype.Timestamptz
+}
+
+// The reads of the suggestions. Each runs once whatever the number of resource groups and
+// configurations.
+// The recipe with the revision named, in the columns of GetRecipes.
+func (q *Queries) GetRecipeRevision(ctx context.Context, db DBTX, arg GetRecipeRevisionParams) (GetRecipeRevisionRow, error) {
+	row := db.QueryRow(ctx, getRecipeRevision, arg.ID, arg.RevisionID)
+	var i GetRecipeRevisionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.ScopeType,
+		&i.ProjectID,
+		&i.UserID,
+		&i.CreatorID,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.RevisionID,
+		&i.Number,
+		&i.CommonSettings,
+		&i.Inputs,
+		&i.RevisionCreatedAt,
+	)
+	return i, err
+}
+
 const getRecipeShape = `-- name: GetRecipeShape :one
 
 SELECT kind, scope_type FROM recipes WHERE id = $1
@@ -351,6 +414,80 @@ func (q *Queries) GetRecipes(ctx context.Context, db DBTX, ids []uuid.UUID) ([]G
 		return nil, err
 	}
 	return items, nil
+}
+
+const getSuggestionDeployment = `-- name: GetSuggestionDeployment :one
+SELECT d.project_id, d.resource_group_id, d.owner_id, d.desired_replica_count, d.desired_state,
+    EXISTS (SELECT 1 FROM model_deployments m WHERE m.id = d.id) AS is_model
+FROM deployments d
+WHERE d.id = $1
+`
+
+type GetSuggestionDeploymentRow struct {
+	ProjectID           entity.ProjectID
+	ResourceGroupID     entity.ResourceGroupID
+	OwnerID             entity.UserID
+	DesiredReplicaCount pgtype.Int4
+	DesiredState        string
+	IsModel             bool
+}
+
+func (q *Queries) GetSuggestionDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (GetSuggestionDeploymentRow, error) {
+	row := db.QueryRow(ctx, getSuggestionDeployment, id)
+	var i GetSuggestionDeploymentRow
+	err := row.Scan(
+		&i.ProjectID,
+		&i.ResourceGroupID,
+		&i.OwnerID,
+		&i.DesiredReplicaCount,
+		&i.DesiredState,
+		&i.IsModel,
+	)
+	return i, err
+}
+
+const getSuggestionOwners = `-- name: GetSuggestionOwners :one
+SELECT p.domain_id, p.state AS project_state, p.session_profile_id AS project_profile_id, p.resource_policy_id AS project_policy_id,
+    u.session_profile_id AS user_profile_id, u.resource_policy_id AS user_policy_id,
+    d.session_profile_id AS domain_profile_id, d.resource_policy_id AS domain_policy_id
+FROM projects p
+JOIN domains d ON d.id = p.domain_id
+JOIN users u ON u.id = $1
+WHERE p.id = $2
+`
+
+type GetSuggestionOwnersParams struct {
+	UserID    entity.UserID
+	ProjectID entity.ProjectID
+}
+
+type GetSuggestionOwnersRow struct {
+	DomainID         entity.DomainID
+	ProjectState     string
+	ProjectProfileID *entity.SessionProfileID
+	ProjectPolicyID  *entity.ResourcePolicyID
+	UserProfileID    *entity.SessionProfileID
+	UserPolicyID     entity.ResourcePolicyID
+	DomainProfileID  *entity.SessionProfileID
+	DomainPolicyID   *entity.ResourcePolicyID
+}
+
+// The domain of the project, and the own session profile and resource policy of the project, the
+// user and the domain.
+func (q *Queries) GetSuggestionOwners(ctx context.Context, db DBTX, arg GetSuggestionOwnersParams) (GetSuggestionOwnersRow, error) {
+	row := db.QueryRow(ctx, getSuggestionOwners, arg.UserID, arg.ProjectID)
+	var i GetSuggestionOwnersRow
+	err := row.Scan(
+		&i.DomainID,
+		&i.ProjectState,
+		&i.ProjectProfileID,
+		&i.ProjectPolicyID,
+		&i.UserProfileID,
+		&i.UserPolicyID,
+		&i.DomainProfileID,
+		&i.DomainPolicyID,
+	)
+	return i, err
 }
 
 const inheritDeviceSupport = `-- name: InheritDeviceSupport :exec
@@ -534,6 +671,542 @@ func (q *Queries) ListRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) (
 			&i.Inputs,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionAgentResources = `-- name: ListSuggestionAgentResources :many
+SELECT r.agent_id, t.slot_name, r.capacity::text AS capacity,
+    (r.capacity - r.prereserved - r.reserved - r.used)::text AS free
+FROM agent_resources r
+JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
+WHERE r.agent_id = ANY($1::uuid[])
+`
+
+type ListSuggestionAgentResourcesRow struct {
+	AgentID  entity.AgentID
+	SlotName string
+	Capacity string
+	Free     string
+}
+
+func (q *Queries) ListSuggestionAgentResources(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]ListSuggestionAgentResourcesRow, error) {
+	rows, err := db.Query(ctx, listSuggestionAgentResources, agentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionAgentResourcesRow{}
+	for rows.Next() {
+		var i ListSuggestionAgentResourcesRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.SlotName,
+			&i.Capacity,
+			&i.Free,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionAgents = `-- name: ListSuggestionAgents :many
+SELECT a.id, a.resource_group_id, a.architecture,
+    (a.schedulable AND EXISTS (SELECT 1 FROM runtime_objects o
+        WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive'))::boolean AS placeable
+FROM agents a
+WHERE a.resource_group_id = ANY($1::uuid[])
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
+ORDER BY a.id
+`
+
+type ListSuggestionAgentsRow struct {
+	ID              entity.AgentID
+	ResourceGroupID entity.ResourceGroupID
+	Architecture    string
+	Placeable       bool
+}
+
+// The agents of the groups. A session is placed on a placeable one, as ComputeAgents of the
+// session store; the devices of the others are still those of the group.
+func (q *Queries) ListSuggestionAgents(ctx context.Context, db DBTX, groupIds []uuid.UUID) ([]ListSuggestionAgentsRow, error) {
+	rows, err := db.Query(ctx, listSuggestionAgents, groupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionAgentsRow{}
+	for rows.Next() {
+		var i ListSuggestionAgentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ResourceGroupID,
+			&i.Architecture,
+			&i.Placeable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionAssignments = `-- name: ListSuggestionAssignments :many
+SELECT 'project'::text AS scope, pa.resource_group_id, pa.session_profile_id, pa.resource_policy_id
+FROM project_resource_group_assignments pa
+WHERE pa.project_id = $1 AND pa.resource_group_id = ANY($2::uuid[])
+UNION ALL
+SELECT 'user', ua.resource_group_id, ua.session_profile_id, ua.resource_policy_id
+FROM user_resource_group_assignments ua
+WHERE ua.user_id = $3 AND ua.resource_group_id = ANY($2::uuid[])
+UNION ALL
+SELECT 'domain', da.resource_group_id, da.session_profile_id, da.resource_policy_id
+FROM domain_resource_group_assignments da
+WHERE da.domain_id = $4 AND da.resource_group_id = ANY($2::uuid[])
+`
+
+type ListSuggestionAssignmentsParams struct {
+	ProjectID entity.ProjectID
+	GroupIds  []uuid.UUID
+	UserID    entity.UserID
+	DomainID  entity.DomainID
+}
+
+type ListSuggestionAssignmentsRow struct {
+	Scope            string
+	ResourceGroupID  entity.ResourceGroupID
+	SessionProfileID *entity.SessionProfileID
+	ResourcePolicyID *entity.ResourcePolicyID
+}
+
+// The session profile and the resource policy the resource groups assign to the project, the
+// user and the domain.
+func (q *Queries) ListSuggestionAssignments(ctx context.Context, db DBTX, arg ListSuggestionAssignmentsParams) ([]ListSuggestionAssignmentsRow, error) {
+	rows, err := db.Query(ctx, listSuggestionAssignments,
+		arg.ProjectID,
+		arg.GroupIds,
+		arg.UserID,
+		arg.DomainID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionAssignmentsRow{}
+	for rows.Next() {
+		var i ListSuggestionAssignmentsRow
+		if err := rows.Scan(
+			&i.Scope,
+			&i.ResourceGroupID,
+			&i.SessionProfileID,
+			&i.ResourcePolicyID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionDeviceModels = `-- name: ListSuggestionDeviceModels :many
+SELECT id, display_name FROM device_models WHERE id = ANY($1::uuid[])
+`
+
+type ListSuggestionDeviceModelsRow struct {
+	ID          devicemodel.DeviceModelID
+	DisplayName string
+}
+
+func (q *Queries) ListSuggestionDeviceModels(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionDeviceModelsRow, error) {
+	rows, err := db.Query(ctx, listSuggestionDeviceModels, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionDeviceModelsRow{}
+	for rows.Next() {
+		var i ListSuggestionDeviceModelsRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionGroups = `-- name: ListSuggestionGroups :many
+SELECT rg.id, rg.name, rg.is_default, rg.session_profile_id, sp.cuda_share_unit_memory, rg.allowed_session_types
+FROM resource_groups rg
+LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
+WHERE CASE WHEN $1::uuid IS NOT NULL THEN rg.id = $1::uuid
+    ELSE rg.is_active
+        AND EXISTS (SELECT 1 FROM project_resource_group_relations pr
+                    WHERE pr.resource_group_id = rg.id AND pr.project_id = $2)
+        AND EXISTS (SELECT 1 FROM domain_resource_group_relations dr
+                    WHERE dr.resource_group_id = rg.id AND dr.domain_id = $3)
+        AND EXISTS (SELECT 1 FROM entity_memberships em
+                    JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = $2
+                    JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = $4)
+    END
+ORDER BY rg.name, rg.id
+`
+
+type ListSuggestionGroupsParams struct {
+	OnlyGroup uuid.NullUUID
+	ProjectID entity.ProjectID
+	DomainID  entity.DomainID
+	UserID    uuid.UUID
+}
+
+type ListSuggestionGroupsRow struct {
+	ID                  entity.ResourceGroupID
+	Name                string
+	IsDefault           bool
+	SessionProfileID    *entity.SessionProfileID
+	CudaShareUnitMemory pgtype.Int8
+	AllowedSessionTypes []string
+}
+
+// The resource groups a session of the user in the project may be created in, as
+// ListUsableResourceGroups of the session store. A resource group named by @only_group is that of a
+// deployment and is taken as it is.
+func (q *Queries) ListSuggestionGroups(ctx context.Context, db DBTX, arg ListSuggestionGroupsParams) ([]ListSuggestionGroupsRow, error) {
+	rows, err := db.Query(ctx, listSuggestionGroups,
+		arg.OnlyGroup,
+		arg.ProjectID,
+		arg.DomainID,
+		arg.UserID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionGroupsRow{}
+	for rows.Next() {
+		var i ListSuggestionGroupsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.IsDefault,
+			&i.SessionProfileID,
+			&i.CudaShareUnitMemory,
+			&i.AllowedSessionTypes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionImages = `-- name: ListSuggestionImages :many
+SELECT id, state, architecture FROM images WHERE id = ANY($1::uuid[])
+`
+
+type ListSuggestionImagesRow struct {
+	ID           entity.ImageID
+	State        string
+	Architecture string
+}
+
+func (q *Queries) ListSuggestionImages(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionImagesRow, error) {
+	rows, err := db.Query(ctx, listSuggestionImages, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionImagesRow{}
+	for rows.Next() {
+		var i ListSuggestionImagesRow
+		if err := rows.Scan(&i.ID, &i.State, &i.Architecture); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionOccupied = `-- name: ListSuggestionOccupied :many
+SELECT x.scope, s.resource_group_id, t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM (
+    SELECT 'user'::text AS scope, se.id FROM sessions se WHERE se.user_id = $1
+    UNION ALL
+    SELECT 'project', se.id FROM sessions se WHERE se.project_id = $2
+    UNION ALL
+    SELECT 'domain', se.id FROM sessions se JOIN projects p ON p.id = se.project_id WHERE p.domain_id = $3
+) x
+JOIN sessions s ON s.id = x.id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY($4::text[])
+GROUP BY x.scope, s.resource_group_id, t.slot_name
+`
+
+type ListSuggestionOccupiedParams struct {
+	UserID    *entity.UserID
+	ProjectID entity.ProjectID
+	DomainID  entity.DomainID
+	Holding   []string
+}
+
+type ListSuggestionOccupiedRow struct {
+	Scope           string
+	ResourceGroupID entity.ResourceGroupID
+	SlotName        string
+	Quantity        string
+}
+
+// What the sessions of the user, the project and the domain occupy in each resource group, as
+// the scheduler counts it against a resource policy.
+func (q *Queries) ListSuggestionOccupied(ctx context.Context, db DBTX, arg ListSuggestionOccupiedParams) ([]ListSuggestionOccupiedRow, error) {
+	rows, err := db.Query(ctx, listSuggestionOccupied,
+		arg.UserID,
+		arg.ProjectID,
+		arg.DomainID,
+		arg.Holding,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionOccupiedRow{}
+	for rows.Next() {
+		var i ListSuggestionOccupiedRow
+		if err := rows.Scan(
+			&i.Scope,
+			&i.ResourceGroupID,
+			&i.SlotName,
+			&i.Quantity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionPolicyLimits = `-- name: ListSuggestionPolicyLimits :many
+SELECT p.id AS policy_id, p.default_for_unspecified, p.max_concurrent_sessions, p.max_containers_per_session,
+    COALESCE(t.slot_name, '')::text AS slot_name,
+    trim_scale(COALESCE(s.quantity, 0))::text AS quantity, (s.quantity IS NOT NULL)::boolean AS limited
+FROM resource_policies p
+LEFT JOIN resource_policy_slots s ON s.resource_policy_id = p.id AND s.limit_type = 'total'
+LEFT JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
+WHERE p.id = ANY($1::uuid[])
+`
+
+type ListSuggestionPolicyLimitsRow struct {
+	PolicyID                entity.ResourcePolicyID
+	DefaultForUnspecified   string
+	MaxConcurrentSessions   pgtype.Int4
+	MaxContainersPerSession pgtype.Int4
+	SlotName                string
+	Quantity                string
+	Limited                 bool
+}
+
+// One row for each total limit of each policy, and one with no slot for a policy with none. A
+// NULL quantity of the policy is no limit.
+func (q *Queries) ListSuggestionPolicyLimits(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionPolicyLimitsRow, error) {
+	rows, err := db.Query(ctx, listSuggestionPolicyLimits, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionPolicyLimitsRow{}
+	for rows.Next() {
+		var i ListSuggestionPolicyLimitsRow
+		if err := rows.Scan(
+			&i.PolicyID,
+			&i.DefaultForUnspecified,
+			&i.MaxConcurrentSessions,
+			&i.MaxContainersPerSession,
+			&i.SlotName,
+			&i.Quantity,
+			&i.Limited,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionProfileSlots = `-- name: ListSuggestionProfileSlots :many
+SELECT p.session_profile_id, t.slot_name, p.quantity::text AS quantity
+FROM session_profile_kernel_slots p
+JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
+WHERE p.session_profile_id = ANY($1::uuid[])
+ORDER BY p.session_profile_id, t.slot_name
+`
+
+type ListSuggestionProfileSlotsRow struct {
+	SessionProfileID entity.SessionProfileID
+	SlotName         string
+	Quantity         string
+}
+
+func (q *Queries) ListSuggestionProfileSlots(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionProfileSlotsRow, error) {
+	rows, err := db.Query(ctx, listSuggestionProfileSlots, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionProfileSlotsRow{}
+	for rows.Next() {
+		var i ListSuggestionProfileSlotsRow
+		if err := rows.Scan(&i.SessionProfileID, &i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionProfiles = `-- name: ListSuggestionProfiles :many
+SELECT id, kernel_image_id, cluster_mode, kernel_shared_memory FROM session_profiles WHERE id = ANY($1::uuid[])
+`
+
+type ListSuggestionProfilesRow struct {
+	ID                 entity.SessionProfileID
+	KernelImageID      *entity.ImageID
+	ClusterMode        pgtype.Text
+	KernelSharedMemory pgtype.Int8
+}
+
+func (q *Queries) ListSuggestionProfiles(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionProfilesRow, error) {
+	rows, err := db.Query(ctx, listSuggestionProfiles, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionProfilesRow{}
+	for rows.Next() {
+		var i ListSuggestionProfilesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.KernelImageID,
+			&i.ClusterMode,
+			&i.KernelSharedMemory,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionSessionCounts = `-- name: ListSuggestionSessionCounts :many
+SELECT x.scope, x.resource_group_id, count(*) AS sessions
+FROM (
+    SELECT 'user'::text AS scope, se.resource_group_id, se.state FROM sessions se WHERE se.user_id = $1
+    UNION ALL
+    SELECT 'project', se.resource_group_id, se.state FROM sessions se WHERE se.project_id = $2
+    UNION ALL
+    SELECT 'domain', se.resource_group_id, se.state FROM sessions se JOIN projects p ON p.id = se.project_id WHERE p.domain_id = $3
+) x
+WHERE x.state = ANY($4::text[])
+GROUP BY x.scope, x.resource_group_id
+`
+
+type ListSuggestionSessionCountsParams struct {
+	UserID    *entity.UserID
+	ProjectID entity.ProjectID
+	DomainID  entity.DomainID
+	Holding   []string
+}
+
+type ListSuggestionSessionCountsRow struct {
+	Scope           string
+	ResourceGroupID entity.ResourceGroupID
+	Sessions        int64
+}
+
+// The sessions of the user, the project and the domain that hold resources in each resource
+// group, as the scheduler counts them against max_concurrent_sessions.
+func (q *Queries) ListSuggestionSessionCounts(ctx context.Context, db DBTX, arg ListSuggestionSessionCountsParams) ([]ListSuggestionSessionCountsRow, error) {
+	rows, err := db.Query(ctx, listSuggestionSessionCounts,
+		arg.UserID,
+		arg.ProjectID,
+		arg.DomainID,
+		arg.Holding,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionSessionCountsRow{}
+	for rows.Next() {
+		var i ListSuggestionSessionCountsRow
+		if err := rows.Scan(&i.Scope, &i.ResourceGroupID, &i.Sessions); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionSlotTypes = `-- name: ListSuggestionSlotTypes :many
+SELECT slot_name, required FROM resource_slot_types WHERE enabled ORDER BY rank, slot_name
+`
+
+type ListSuggestionSlotTypesRow struct {
+	SlotName string
+	Required bool
+}
+
+func (q *Queries) ListSuggestionSlotTypes(ctx context.Context, db DBTX) ([]ListSuggestionSlotTypesRow, error) {
+	rows, err := db.Query(ctx, listSuggestionSlotTypes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionSlotTypesRow{}
+	for rows.Next() {
+		var i ListSuggestionSlotTypesRow
+		if err := rows.Scan(&i.SlotName, &i.Required); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

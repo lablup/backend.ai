@@ -326,8 +326,8 @@ func (m merger) decode(merged tree) (Settings, error) {
 		merged.setList("kernelGroups", groups)
 	}
 	raw := merged.raw()
-	if err := rejectDeleted(raw, ""); err != nil {
-		return nil, err
+	if paths := deletedPaths(raw, ""); len(paths) > 0 {
+		return nil, invalid(paths[0] + ": the recipe refers to a deleted entity: write another value")
 	}
 	out := emptySettings(m.in.Common)
 	if err := json.Unmarshal(raw, out, json.RejectUnknownMembers(true)); err != nil {
@@ -352,32 +352,29 @@ func dropMountsWithoutFolder(holder tree) {
 	holder.setList("mounts", kept)
 }
 
-// rejectDeleted rejects a reference written as null, the form of a deleted one.
-func rejectDeleted(v jsontext.Value, path string) error {
+// deletedPaths are the references written as null, the form of a deleted one.
+func deletedPaths(v jsontext.Value, path string) []string {
+	var out []string
 	for i, item := range readList(v) {
 		name := item.text("role")
 		if name == "" {
 			name = strconv.Itoa(i)
 		}
-		if err := rejectDeleted(item.raw(), path+name+"."); err != nil {
-			return err
-		}
+		out = append(out, deletedPaths(item.raw(), path+name+".")...)
 	}
 	object := readTree(v)
 	for _, key := range slices.Sorted(maps.Keys(object)) {
 		switch key {
 		case "imageId", "runtimeVariantId", "runtimeVariantPresetId":
 			if object[key].Kind() == 'n' {
-				return invalid(path + key + ": the recipe refers to a deleted entity: write another value")
+				out = append(out, path+key)
 			}
 		case "environ", "resourceOpts", "strategySettings", "modelDefinition":
 		default:
-			if err := rejectDeleted(object[key], path+key+"."); err != nil {
-				return err
-			}
+			out = append(out, deletedPaths(object[key], path+key+".")...)
 		}
 	}
-	return nil
+	return out
 }
 
 // missingFields are the fields the create of the kind cannot do without and no default fills.

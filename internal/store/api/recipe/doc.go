@@ -42,6 +42,18 @@
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     recipeRows. They read any number of recipes with the same number of statements.
 //
+//   - Suggest computes what a revision can start with, without reserving anything. It needs the
+//     READ of the recipe and the CREATE of its kind in the project, or the UPDATE of the
+//     deployment. Only resource groups the caller may read are told. A configuration is in
+//     neither list for a group that does not allow its session type, where it has no image, or
+//     where its slots or shared memory are ones no create takes; a deployment on a group that does not allow
+//     inference sessions is InvalidInput. It reads with a number of statements that does not
+//     grow with the groups or the configurations.
+//     What every combination shares is not judged, and the create refuses it: a value the
+//     recipe leaves out (the startup command of a batch session, the runtime variant and the
+//     model folder of a model deployment) and the tier, sudo, uid and pending limits of a
+//     resource policy.
+//
 //   - GlobalSearch, ScopedSearch, MySearch and PublicSearch select the ids of a page under the
 //     condition of their scope and read the recipes of the page as BulkGet does, so the count,
 //     the page and the items hold readable recipes only. A scoped search needs the READ in every

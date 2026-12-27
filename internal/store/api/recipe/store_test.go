@@ -42,12 +42,14 @@ func (recorder) Record(context.Context, pgx.Tx, audit.Entry) error { return nil 
 
 // statements counts the statements that read a recipe table.
 type statements struct {
-	n int
+	n     int
+	total atomic.Int64
 	// deadlocks counts the statements a deadlock ended, which a write runs again.
 	deadlocks atomic.Int32
 }
 
 func (s *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	s.total.Add(1)
 	if strings.Contains(d.SQL, "FROM recipe") {
 		s.n++
 	}
@@ -88,6 +90,11 @@ func actor(id entity.UserID, role rbac.SystemRole) context.Context {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, recipestore.Options{})
+}
+
+func newEnvWith(t *testing.T, options recipestore.Options) *env {
+	t.Helper()
 	e := &env{statements: &statements{}}
 	config := dbtest.New(t).Config()
 	config.ConnConfig.Tracer = e.statements
@@ -102,6 +109,7 @@ func newEnv(t *testing.T) *env {
 	e.store, err = recipestore.New(recipestore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
 		Audit: recorder{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Options: options,
 	})
 	require.NoError(t, err)
 
@@ -174,7 +182,13 @@ func settings(t *testing.T, raw string) recipe.Settings {
 
 func common(t *testing.T, image uuid.UUID) recipe.Settings {
 	t.Helper()
-	return settings(t, `{"imageId":"`+image.String()+`","resources":[{"slotName":"cuda.device","quantity":"1"}]}`)
+	return settings(t, `{"imageId":"`+image.String()+`","resources":[`+slots("1")+`]}`)
+}
+
+// slots are the resources of a kernel: the required slots and the GPU devices.
+func slots(devices string) string {
+	return `{"slotName":"cpu","quantity":"1"},{"slotName":"mem","quantity":"1073741824"},{"slotName":"cuda.device","quantity":"` +
+		devices + `"}`
 }
 
 func named(id devicemodelentity.DeviceModelID) recipe.DeviceCondition {

@@ -83,9 +83,12 @@ type ResolverRoot interface {
 	RecipeConfiguration() RecipeConfigurationResolver
 	RecipeDeviceCondition() RecipeDeviceConditionResolver
 	RecipeDeviceSupport() RecipeDeviceSupportResolver
+	RecipeExclusion() RecipeExclusionResolver
 	RecipeImageReference() RecipeImageReferenceResolver
 	RecipeInputItem() RecipeInputItemResolver
 	RecipeRevision() RecipeRevisionResolver
+	RecipeSuggestion() RecipeSuggestionResolver
+	RecipeSuggestionResult() RecipeSuggestionResultResolver
 	Replica() ReplicaResolver
 	ReplicaGroup() ReplicaGroupResolver
 	ResourceGroup() ResourceGroupResolver
@@ -3648,6 +3651,7 @@ type ComplexityRoot struct {
 		RbacScopeEntityCombinations              func(childComplexity int) int
 		ReadableArtifactRegistries               func(childComplexity int, filter *ArtifactRegistryFilter, orderBy []*ArtifactRegistryOrderBy, limit *int, offset *int) int
 		Recipe                                   func(childComplexity int, id uuid.UUID) int
+		RecipeSuggestions                        func(childComplexity int, input RecipeSuggestionsInput) int
 		Replica                                  func(childComplexity int, id uuid.UUID) int
 		ReplicaGroup                             func(childComplexity int, id uuid.UUID) int
 		ResourceGroup                            func(childComplexity int, id uuid.UUID) int
@@ -3785,6 +3789,21 @@ type ComplexityRoot struct {
 		VerifiedBy      func(childComplexity int) int
 	}
 
+	RecipeExclusion struct {
+		Configuration func(childComplexity int) int
+		DeviceModel   func(childComplexity int) int
+		Reasons       func(childComplexity int) int
+		ResourceGroup func(childComplexity int) int
+	}
+
+	RecipeExclusionReason struct {
+		Memory    func(childComplexity int) int
+		Message   func(childComplexity int) int
+		MinMemory func(childComplexity int) int
+		Paths     func(childComplexity int) int
+		Type      func(childComplexity int) int
+	}
+
 	RecipeImageReference struct {
 		Deleted func(childComplexity int) int
 		Image   func(childComplexity int) int
@@ -3827,6 +3846,22 @@ type ComplexityRoot struct {
 	RecipeRevisionPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	RecipeSuggestion struct {
+		Configuration  func(childComplexity int) int
+		DeviceModel    func(childComplexity int) int
+		InputsToChoose func(childComplexity int) int
+		ResourceGroup  func(childComplexity int) int
+		StartsNow      func(childComplexity int) int
+		Verified       func(childComplexity int) int
+		Waits          func(childComplexity int) int
+	}
+
+	RecipeSuggestionResult struct {
+		Exclusions  func(childComplexity int) int
+		Revision    func(childComplexity int) int
+		Suggestions func(childComplexity int) int
 	}
 
 	RemovedImageAlias struct {
@@ -23713,6 +23748,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Recipe(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.recipeSuggestions":
+		if e.ComplexityRoot.Query.RecipeSuggestions == nil {
+			break
+		}
+
+		args, err := ec.field_Query_recipeSuggestions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.RecipeSuggestions(childComplexity, args["input"].(RecipeSuggestionsInput)), true
 	case "Query.replica":
 		if e.ComplexityRoot.Query.Replica == nil {
 			break
@@ -24896,6 +24942,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RecipeDeviceSupport.VerifiedBy(childComplexity), true
 
+	case "RecipeExclusion.configuration":
+		if e.ComplexityRoot.RecipeExclusion.Configuration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusion.Configuration(childComplexity), true
+	case "RecipeExclusion.deviceModel":
+		if e.ComplexityRoot.RecipeExclusion.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusion.DeviceModel(childComplexity), true
+	case "RecipeExclusion.reasons":
+		if e.ComplexityRoot.RecipeExclusion.Reasons == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusion.Reasons(childComplexity), true
+	case "RecipeExclusion.resourceGroup":
+		if e.ComplexityRoot.RecipeExclusion.ResourceGroup == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusion.ResourceGroup(childComplexity), true
+
+	case "RecipeExclusionReason.memory":
+		if e.ComplexityRoot.RecipeExclusionReason.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.Memory(childComplexity), true
+	case "RecipeExclusionReason.message":
+		if e.ComplexityRoot.RecipeExclusionReason.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.Message(childComplexity), true
+	case "RecipeExclusionReason.minMemory":
+		if e.ComplexityRoot.RecipeExclusionReason.MinMemory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.MinMemory(childComplexity), true
+	case "RecipeExclusionReason.paths":
+		if e.ComplexityRoot.RecipeExclusionReason.Paths == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.Paths(childComplexity), true
+	case "RecipeExclusionReason.type":
+		if e.ComplexityRoot.RecipeExclusionReason.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeExclusionReason.Type(childComplexity), true
+
 	case "RecipeImageReference.deleted":
 		if e.ComplexityRoot.RecipeImageReference.Deleted == nil {
 			break
@@ -25057,6 +25159,68 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RecipeRevisionPage.TotalCount(childComplexity), true
+
+	case "RecipeSuggestion.configuration":
+		if e.ComplexityRoot.RecipeSuggestion.Configuration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.Configuration(childComplexity), true
+	case "RecipeSuggestion.deviceModel":
+		if e.ComplexityRoot.RecipeSuggestion.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.DeviceModel(childComplexity), true
+	case "RecipeSuggestion.inputsToChoose":
+		if e.ComplexityRoot.RecipeSuggestion.InputsToChoose == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.InputsToChoose(childComplexity), true
+	case "RecipeSuggestion.resourceGroup":
+		if e.ComplexityRoot.RecipeSuggestion.ResourceGroup == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.ResourceGroup(childComplexity), true
+	case "RecipeSuggestion.startsNow":
+		if e.ComplexityRoot.RecipeSuggestion.StartsNow == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.StartsNow(childComplexity), true
+	case "RecipeSuggestion.verified":
+		if e.ComplexityRoot.RecipeSuggestion.Verified == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.Verified(childComplexity), true
+	case "RecipeSuggestion.waits":
+		if e.ComplexityRoot.RecipeSuggestion.Waits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestion.Waits(childComplexity), true
+
+	case "RecipeSuggestionResult.exclusions":
+		if e.ComplexityRoot.RecipeSuggestionResult.Exclusions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestionResult.Exclusions(childComplexity), true
+	case "RecipeSuggestionResult.revision":
+		if e.ComplexityRoot.RecipeSuggestionResult.Revision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestionResult.Revision(childComplexity), true
+	case "RecipeSuggestionResult.suggestions":
+		if e.ComplexityRoot.RecipeSuggestionResult.Suggestions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeSuggestionResult.Suggestions(childComplexity), true
 
 	case "RemovedImageAlias.alias":
 		if e.ComplexityRoot.RemovedImageAlias.Alias == nil {
@@ -32118,6 +32282,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("RecipeScopeInput", ec.unmarshalInputRecipeScopeInput),
 			graphql.NewInputUnmarshaler("RecipeScopeTypeEnumFilter", ec.unmarshalInputRecipeScopeTypeEnumFilter),
 			graphql.NewInputUnmarshaler("RecipeStateEnumFilter", ec.unmarshalInputRecipeStateEnumFilter),
+			graphql.NewInputUnmarshaler("RecipeSuggestionsInput", ec.unmarshalInputRecipeSuggestionsInput),
 			graphql.NewInputUnmarshaler("ReplaceResourceGroupAssignmentsInput", ec.unmarshalInputReplaceResourceGroupAssignmentsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePermissionsInput", ec.unmarshalInputReplaceRolePermissionsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePresetPermissionsInput", ec.unmarshalInputReplaceRolePresetPermissionsInput),
@@ -54334,6 +54499,193 @@ extend type Mutation {
   activateRecipeRevision(id: UUID!, input: ActivateRecipeRevisionInput!): Recipe!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/recipe_suggestion.graphqls", Input: `"""
+Added in 27.01.0. Why a suggestion does not start now: ` + "`" + `RESOURCES` + "`" + ` when the free resources do not hold all the replicas, ` + "`" + `LIMIT` + "`" + ` when what is left of a resource limit does not. A request computes the free resources up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for ` + "`" + `RESOURCES` + "`" + `.
+"""
+enum RecipeWait {
+  RESOURCES
+  LIMIT
+}
+
+"""
+Added in 27.01.0. Why a combination cannot start.
+"""
+enum RecipeExclusionType {
+  """
+  The configuration does not name the device model.
+  """
+  NOT_NAMED
+  """
+  Another configuration names the device model of a generic one.
+  """
+  NAMED_ELSEWHERE
+  """
+  No resource group has a device for the configuration.
+  """
+  NO_DEVICE
+  """
+  The device has no device model.
+  """
+  NO_DEVICE_MODEL
+  """
+  The recipe marks the device model as not supported.
+  """
+  UNSUPPORTED
+  """
+  A device has less memory than the configuration asks.
+  """
+  MEMORY
+  """
+  The request is over all the resources of any one node.
+  """
+  OVER_NODE
+  """
+  The request is over a resource limit.
+  """
+  OVER_LIMIT
+  """
+  The image cannot be used.
+  """
+  IMAGE
+  """
+  The recipe refers to a deleted entity.
+  """
+  DELETED_REFERENCE
+}
+
+"""
+Added in 27.01.0. One reason of an exclusion.
+"""
+type RecipeExclusionReason {
+  """
+  Kind of the reason.
+  """
+  type: RecipeExclusionType!
+  """
+  The reason written in the recipe, for ` + "`" + `UNSUPPORTED` + "`" + `.
+  """
+  message: String
+  """
+  Least memory of a device in bytes the configuration asks, for ` + "`" + `MEMORY` + "`" + `.
+  """
+  minMemory: BigInt
+  """
+  Memory of the device in bytes, for ` + "`" + `MEMORY` + "`" + `.
+  """
+  memory: BigInt
+  """
+  Fields of the settings that refer to a deleted entity, for ` + "`" + `DELETED_REFERENCE` + "`" + `.
+  """
+  paths: [String!]!
+}
+
+"""
+Added in 27.01.0. A combination of a resource group, a run configuration and a device model that can start.
+"""
+type RecipeSuggestion {
+  """
+  Resource group.
+  """
+  resourceGroup: ResourceGroup
+  """
+  Run configuration.
+  """
+  configuration: RecipeConfiguration
+  """
+  Device model. ` + "`" + `null` + "`" + ` for a CPU configuration.
+  """
+  deviceModel: DeviceModel
+  """
+  Whether the configuration is verified on the device model.
+  """
+  verified: Boolean!
+  """
+  Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at. A request computes this up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for ` + "`" + `RESOURCES` + "`" + `.
+  """
+  startsNow: Boolean!
+  """
+  Why it does not start now. Empty when ` + "`" + `startsNow` + "`" + `.
+  """
+  waits: [RecipeWait!]!
+  """
+  Names of the inputs to choose before the start.
+  """
+  inputsToChoose: [String!]!
+}
+
+"""
+Added in 27.01.0. A combination that cannot start.
+"""
+type RecipeExclusion {
+  """
+  Resource group. ` + "`" + `null` + "`" + ` for ` + "`" + `NO_DEVICE` + "`" + `.
+  """
+  resourceGroup: ResourceGroup
+  """
+  Run configuration.
+  """
+  configuration: RecipeConfiguration
+  """
+  Device model. ` + "`" + `null` + "`" + ` for a CPU configuration, a device with no model and ` + "`" + `NO_DEVICE` + "`" + `.
+  """
+  deviceModel: DeviceModel
+  """
+  Every reason it cannot start.
+  """
+  reasons: [RecipeExclusionReason!]!
+}
+
+"""
+Added in 27.01.0. What the suggestions of a recipe are asked for. Exactly one of ` + "`" + `projectId` + "`" + ` and ` + "`" + `deploymentId` + "`" + ` is set.
+"""
+input RecipeSuggestionsInput {
+  """
+  UUID of the recipe.
+  """
+  recipeId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the revision of the recipe. The current revision when left out.
+  """
+  revisionId: UUID = null
+  """
+  UUID of the project the workload would be made in. The caller needs the create permission of the kind of the recipe in the project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without=DeploymentID,excluded_with=DeploymentID")
+  """
+  UUID of the deployment a revision would be added to. The caller needs the update permission of the deployment, and only its resource group is used.
+  """
+  deploymentId: UUID = null @goTag(key: "validate", value: "required_without=ProjectID,excluded_with=ProjectID")
+  """
+  Number of replicas, 1 to 100. That of the deployment, else of the recipe, when left out.
+  """
+  replicas: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=100")
+}
+
+"""
+Added in 27.01.0. The suggestions of a recipe revision.
+"""
+type RecipeSuggestionResult {
+  """
+  Revision the suggestions are of.
+  """
+  revision: RecipeRevision
+  """
+  The combinations that can start: verified first, then those that start now, then the order of the configurations, the default resource group, the resource group name and the device model name.
+  """
+  suggestions: [RecipeSuggestion!]!
+  """
+  The combinations that cannot start.
+  """
+  exclusions: [RecipeExclusion!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. Only the resource groups the caller may read and that take sessions of the kind of the configuration are told. A deployment whose resource group does not take inference sessions is an error. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
+  """
+  recipeSuggestions(input: RecipeSuggestionsInput!): RecipeSuggestionResult!
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/replica.graphqls", Input: `"""
 Added in 27.01.0. The state of a replica: ` + "`" + `CREATING` + "`" + `, ` + "`" + `RUNNING` + "`" + `, ` + "`" + `TERMINATING` + "`" + ` or ` + "`" + `TERMINATED` + "`" + `. Read only.
 """
@@ -75079,6 +75431,36 @@ func (ec *executionContext) childFields_RecipeDeviceSupport(ctx context.Context,
 	return nil, fmt.Errorf("no field named %q was found under type RecipeDeviceSupport", field.Name)
 }
 
+func (ec *executionContext) childFields_RecipeExclusion(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "resourceGroup":
+		return ec.fieldContext_RecipeExclusion_resourceGroup(ctx, field)
+	case "configuration":
+		return ec.fieldContext_RecipeExclusion_configuration(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_RecipeExclusion_deviceModel(ctx, field)
+	case "reasons":
+		return ec.fieldContext_RecipeExclusion_reasons(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeExclusion", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeExclusionReason(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "type":
+		return ec.fieldContext_RecipeExclusionReason_type(ctx, field)
+	case "message":
+		return ec.fieldContext_RecipeExclusionReason_message(ctx, field)
+	case "minMemory":
+		return ec.fieldContext_RecipeExclusionReason_minMemory(ctx, field)
+	case "memory":
+		return ec.fieldContext_RecipeExclusionReason_memory(ctx, field)
+	case "paths":
+		return ec.fieldContext_RecipeExclusionReason_paths(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeExclusionReason", field.Name)
+}
+
 func (ec *executionContext) childFields_RecipeImageReference(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "path":
@@ -75165,6 +75547,38 @@ func (ec *executionContext) childFields_RecipeRevisionPage(ctx context.Context, 
 		return ec.fieldContext_RecipeRevisionPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RecipeRevisionPage", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeSuggestion(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "resourceGroup":
+		return ec.fieldContext_RecipeSuggestion_resourceGroup(ctx, field)
+	case "configuration":
+		return ec.fieldContext_RecipeSuggestion_configuration(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_RecipeSuggestion_deviceModel(ctx, field)
+	case "verified":
+		return ec.fieldContext_RecipeSuggestion_verified(ctx, field)
+	case "startsNow":
+		return ec.fieldContext_RecipeSuggestion_startsNow(ctx, field)
+	case "waits":
+		return ec.fieldContext_RecipeSuggestion_waits(ctx, field)
+	case "inputsToChoose":
+		return ec.fieldContext_RecipeSuggestion_inputsToChoose(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeSuggestion", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipeSuggestionResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "revision":
+		return ec.fieldContext_RecipeSuggestionResult_revision(ctx, field)
+	case "suggestions":
+		return ec.fieldContext_RecipeSuggestionResult_suggestions(ctx, field)
+	case "exclusions":
+		return ec.fieldContext_RecipeSuggestionResult_exclusions(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeSuggestionResult", field.Name)
 }
 
 func (ec *executionContext) childFields_RemovedImageAlias(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

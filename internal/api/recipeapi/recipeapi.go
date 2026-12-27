@@ -24,6 +24,7 @@ import (
 type Ops interface {
 	capability.Creator[recipe.CreateInput, recipe.Recipe]
 	capability.Getter[recipeentity.RecipeID, recipe.Recipe]
+	Suggester
 	capability.Updater[recipeentity.RecipeID, recipe.UpdateInput, recipe.UpdateItem, recipe.Recipe]
 	capability.SoftDeleter[recipeentity.RecipeID, recipe.Recipe]
 	capability.Purger[recipeentity.RecipeID, recipe.Recipe]

@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -183,8 +182,8 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 		c.refusal = "the resource group is not usable by the project and the domain, or the owner is not a member of the project"
 		return c, nil
 	}
-	if len(rg.AllowedSessionTypes) > 0 && !slices.ContainsFunc(rg.AllowedSessionTypes, func(t string) bool { return strings.EqualFold(t, string(session.KindInference)) }) {
-		c.refusal = "the resource group does not allow inference sessions"
+	if !session.AllowsKind(rg.AllowedSessionTypes, session.KindInference) {
+		c.refusal = session.KindRefusal(session.KindInference)
 		return c, nil
 	}
 	req, err := r.request(ctx, tx, in)
