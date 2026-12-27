@@ -17,6 +17,9 @@ sources:
 generated:
   by: claude-code/opus-5.6
   at: 2026-12-27
+updated:
+  by: claude-code/sonnet-5.6
+  at: 2026-12-27
 status: draft
 ---
 
@@ -151,6 +154,7 @@ Agree in a BEP before a PR breaks one of these.
 | A resource group has at most one cluster, and one cluster is divided into many resource groups | `migrations/0094_resource_group_clusters.sql` |
 | A resource limit or a default does not give access to a resource group. Only the relation to the resource group does | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.md) |
 | The manager api sends no request to a cluster. Only the manager worker does | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
+| The GPU and Pod settings of a cluster, the device attribute names included, are on its execution environment | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 
 ## Connections in are points, connections out are policies
 

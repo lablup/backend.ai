@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/99designs/gqlgen/graphql"
@@ -65,6 +66,8 @@ func TestExecutionEnvironmentSettingsOfAnUpdateAreSetClearedOrOmitted(t *testing
 		GpuDriver:           graphql.OmittableOf[*string](&driver),
 		EntrypointImage:     graphql.OmittableOf[*string](&image),
 		ClusterDomain:       graphql.OmittableOf[*string](nil),
+		GpuModelAttribute:   graphql.OmittableOf[*string](&driver),
+		GpuUUIDAttribute:    graphql.OmittableOf[*string](nil),
 		GpuDeviceAttributes: graphql.OmittableOf[any](map[string]any{"type": "gpu"}),
 		DisablePodGroups:    &off,
 	})
@@ -73,6 +76,9 @@ func TestExecutionEnvironmentSettingsOfAnUpdateAreSetClearedOrOmitted(t *testing
 	}
 	if v, ok := got.GPUDriver.Get(); !ok || v != driver || got.EntrypointImage.IsOmitted() || !got.ClusterDomain.IsNull() || !got.GPUMemoryCapacity.IsOmitted() {
 		t.Fatalf("settings = %+v, want the driver and the image set, the domain cleared and the capacity omitted", got.SettingsUpdate)
+	}
+	if v, ok := got.GPUModelAttribute.Get(); !ok || v != driver || !got.GPUUUIDAttribute.IsNull() || !got.GPUGenerationAttribute.IsOmitted() {
+		t.Fatalf("attribute names = %+v", got.SettingsUpdate)
 	}
 	if m, ok := got.GPUDeviceAttributes.Get(); !ok || m["type"] != "gpu" {
 		t.Fatalf("device attributes = %+v, want the map set", got.SettingsUpdate)
@@ -96,6 +102,7 @@ func TestExecutionEnvironmentSettingsOfACreateAndTheNode(t *testing.T) {
 	on := true
 	in, err := executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{
 		Name: "n", Kind: "fake", GpuDriver: &driver, DisablePodGroups: &on,
+		GpuModelAttribute: &driver, GpuGenerationAttribute: &driver, GpuUUIDAttribute: &driver,
 		GpuDeviceAttributes: map[string]any{"type": "gpu"},
 	})
 	if err != nil {
@@ -110,6 +117,9 @@ func TestExecutionEnvironmentSettingsOfACreateAndTheNode(t *testing.T) {
 	node := executionEnvironmentNode(executionenvironment.ExecutionEnvironment{Settings: in.Settings})
 	if node.GpuDriver == nil || *node.GpuDriver != driver || !node.DisablePodGroups || node.GpuDeviceAttributes == nil {
 		t.Fatalf("node = %+v", node)
+	}
+	if !reflect.DeepEqual([]*string{node.GpuModelAttribute, node.GpuGenerationAttribute, node.GpuUUIDAttribute}, []*string{&driver, &driver, &driver}) {
+		t.Fatalf("node attribute names = %+v", node)
 	}
 }
 

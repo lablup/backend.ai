@@ -4278,6 +4278,12 @@ type CreateExecutionEnvironmentInput struct {
 	GpuDeviceClass *string `json:"gpuDeviceClass,omitempty" validate:"omitnil,min=1,max=253"`
 	// Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.
 	GpuMemoryCapacity *string `json:"gpuMemoryCapacity,omitempty" validate:"omitnil,min=1,max=96"`
+	// Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.
+	GpuModelAttribute *string `json:"gpuModelAttribute,omitempty" validate:"omitnil,min=1,max=96"`
+	// Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.
+	GpuGenerationAttribute *string `json:"gpuGenerationAttribute,omitempty" validate:"omitnil,min=1,max=96"`
+	// Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.
+	GpuUUIDAttribute *string `json:"gpuUuidAttribute,omitempty" validate:"omitnil,min=1,max=96"`
 	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or `subdomain/name` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
 	GpuDeviceAttributes any `json:"gpuDeviceAttributes,omitempty"`
 	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
@@ -6853,6 +6859,12 @@ type ExecutionEnvironment struct {
 	GpuDeviceClass *string `json:"gpuDeviceClass,omitempty"`
 	// Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.
 	GpuMemoryCapacity *string `json:"gpuMemoryCapacity,omitempty"`
+	// Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.
+	GpuModelAttribute *string `json:"gpuModelAttribute,omitempty"`
+	// Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.
+	GpuGenerationAttribute *string `json:"gpuGenerationAttribute,omitempty"`
+	// Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.
+	GpuUUIDAttribute *string `json:"gpuUuidAttribute,omitempty"`
 	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or `subdomain/name` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
 	GpuDeviceAttributes any `json:"gpuDeviceAttributes,omitempty"`
 	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
@@ -17090,6 +17102,12 @@ type UpdateExecutionEnvironmentInput struct {
 	GpuDeviceClass graphql.Omittable[*string] `json:"gpuDeviceClass,omitempty" validate:"omitnil,min=1,max=253"`
 	// Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`. `null` clears it to the default.
 	GpuMemoryCapacity graphql.Omittable[*string] `json:"gpuMemoryCapacity,omitempty" validate:"omitnil,min=1,max=96"`
+	// Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`. `null` clears it to the default.
+	GpuModelAttribute graphql.Omittable[*string] `json:"gpuModelAttribute,omitempty" validate:"omitnil,min=1,max=96"`
+	// Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`. `null` clears it to the default.
+	GpuGenerationAttribute graphql.Omittable[*string] `json:"gpuGenerationAttribute,omitempty" validate:"omitnil,min=1,max=96"`
+	// Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`. `null` clears it to the default.
+	GpuUUIDAttribute graphql.Omittable[*string] `json:"gpuUuidAttribute,omitempty" validate:"omitnil,min=1,max=96"`
 	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or `subdomain/name` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none. `null` clears it to the default.
 	GpuDeviceAttributes graphql.Omittable[any] `json:"gpuDeviceAttributes,omitempty"`
 	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. `null` clears it to the default.

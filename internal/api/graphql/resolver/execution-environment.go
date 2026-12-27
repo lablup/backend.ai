@@ -56,6 +56,7 @@ func executionEnvironmentNode(v executionenvironment.ExecutionEnvironment) *gen.
 		UpdatedAt:    v.UpdatedAt,
 
 		GpuDriver: v.GPUDriver, GpuDeviceClass: v.GPUDeviceClass, GpuMemoryCapacity: v.GPUMemoryCapacity,
+		GpuModelAttribute: v.GPUModelAttribute, GpuGenerationAttribute: v.GPUGenerationAttribute, GpuUUIDAttribute: v.GPUUUIDAttribute,
 		EntrypointImage: v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
 		VolumePvcPrefix: v.VolumePVCPrefix, ClusterDomain: v.ClusterDomain, DisablePodGroups: v.DisablePodGroups,
 		NetworkIsolation: v.NetworkIsolation, GatewayNamespace: v.GatewayNamespace,
@@ -131,6 +132,7 @@ func executionEnvironmentUpdateInput(in gen.UpdateExecutionEnvironmentInput) (ex
 func executionEnvironmentSettings(in gen.CreateExecutionEnvironmentInput) (executionenvironment.Settings, error) {
 	s := executionenvironment.Settings{
 		GPUDriver: in.GpuDriver, GPUDeviceClass: in.GpuDeviceClass, GPUMemoryCapacity: in.GpuMemoryCapacity,
+		GPUModelAttribute: in.GpuModelAttribute, GPUGenerationAttribute: in.GpuGenerationAttribute, GPUUUIDAttribute: in.GpuUUIDAttribute,
 		EntrypointImage: in.EntrypointImage, KernelServiceAccount: in.KernelServiceAccount,
 		VolumePVCPrefix: in.VolumePvcPrefix, ClusterDomain: in.ClusterDomain, GatewayNamespace: in.GatewayNamespace,
 	}
@@ -146,16 +148,19 @@ func executionEnvironmentSettings(in gen.CreateExecutionEnvironmentInput) (execu
 // executionEnvironmentSettingsUpdate reads the GPU and Pod settings of an update input.
 func executionEnvironmentSettingsUpdate(in gen.UpdateExecutionEnvironmentInput) (executionenvironment.SettingsUpdate, error) {
 	u := executionenvironment.SettingsUpdate{
-		GPUDriver:            executionEnvironmentClearable(in.GpuDriver.ValueOK()),
-		GPUDeviceClass:       executionEnvironmentClearable(in.GpuDeviceClass.ValueOK()),
-		GPUMemoryCapacity:    executionEnvironmentClearable(in.GpuMemoryCapacity.ValueOK()),
-		EntrypointImage:      executionEnvironmentClearable(in.EntrypointImage.ValueOK()),
-		KernelServiceAccount: executionEnvironmentClearable(in.KernelServiceAccount.ValueOK()),
-		VolumePVCPrefix:      executionEnvironmentClearable(in.VolumePvcPrefix.ValueOK()),
-		ClusterDomain:        executionEnvironmentClearable(in.ClusterDomain.ValueOK()),
-		DisablePodGroups:     in.DisablePodGroups,
-		NetworkIsolation:     in.NetworkIsolation,
-		GatewayNamespace:     executionEnvironmentClearable(in.GatewayNamespace.ValueOK()),
+		GPUDriver:              executionEnvironmentClearable(in.GpuDriver.ValueOK()),
+		GPUDeviceClass:         executionEnvironmentClearable(in.GpuDeviceClass.ValueOK()),
+		GPUMemoryCapacity:      executionEnvironmentClearable(in.GpuMemoryCapacity.ValueOK()),
+		GPUModelAttribute:      executionEnvironmentClearable(in.GpuModelAttribute.ValueOK()),
+		GPUGenerationAttribute: executionEnvironmentClearable(in.GpuGenerationAttribute.ValueOK()),
+		GPUUUIDAttribute:       executionEnvironmentClearable(in.GpuUUIDAttribute.ValueOK()),
+		EntrypointImage:        executionEnvironmentClearable(in.EntrypointImage.ValueOK()),
+		KernelServiceAccount:   executionEnvironmentClearable(in.KernelServiceAccount.ValueOK()),
+		VolumePVCPrefix:        executionEnvironmentClearable(in.VolumePvcPrefix.ValueOK()),
+		ClusterDomain:          executionEnvironmentClearable(in.ClusterDomain.ValueOK()),
+		DisablePodGroups:       in.DisablePodGroups,
+		NetworkIsolation:       in.NetworkIsolation,
+		GatewayNamespace:       executionEnvironmentClearable(in.GatewayNamespace.ValueOK()),
 	}
 	attributes, attributesSent := in.GpuDeviceAttributes.ValueOK()
 	var err error

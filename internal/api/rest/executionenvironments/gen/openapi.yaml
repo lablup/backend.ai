@@ -113,8 +113,29 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,max=63
+        gpu_generation_attribute:
+          description: 'Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.'
+          maxLength: 96
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=96
         gpu_memory_capacity:
           description: 'Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.'
+          maxLength: 96
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=96
+        gpu_model_attribute:
+          description: 'Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.'
+          maxLength: 96
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=96
+        gpu_uuid_attribute:
+          description: 'Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.'
           maxLength: 96
           minLength: 1
           type: string
@@ -259,8 +280,20 @@ components:
           description: DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
           nullable: true
           type: string
+        gpu_generation_attribute:
+          description: 'Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.'
+          nullable: true
+          type: string
         gpu_memory_capacity:
           description: 'Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.'
+          nullable: true
+          type: string
+        gpu_model_attribute:
+          description: 'Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.'
+          nullable: true
+          type: string
+        gpu_uuid_attribute:
+          description: 'Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.'
           nullable: true
           type: string
         id:
@@ -737,8 +770,47 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,max=63
           x-omitzero: true
+        gpu_generation_attribute:
+          description: 'Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`. `null` clears it to the default.'
+          maxLength: 96
+          minLength: 1
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=96
+          x-omitzero: true
         gpu_memory_capacity:
           description: 'Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`. `null` clears it to the default.'
+          maxLength: 96
+          minLength: 1
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=96
+          x-omitzero: true
+        gpu_model_attribute:
+          description: 'Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`. `null` clears it to the default.'
+          maxLength: 96
+          minLength: 1
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=96
+          x-omitzero: true
+        gpu_uuid_attribute:
+          description: 'Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`. `null` clears it to the default.'
           maxLength: 96
           minLength: 1
           nullable: true

@@ -101,6 +101,12 @@ type Options struct {
 	// request policy of the driver rounds it up to its step, so the capacity must be a multiple of
 	// the step. Default "memory".
 	GPUMemoryCapacity string
+	// GPUModelAttribute, GPUGenerationAttribute and GPUUUIDAttribute are the names of the
+	// attributes of a device that hold its model name, generation and UUID, a name of GPUDriver
+	// or `domain/name`. Default "productName", "architecture" and "uuid".
+	GPUModelAttribute      string
+	GPUGenerationAttribute string
+	GPUUUIDAttribute       string
 	// GPUDeviceAttributes are the string attributes a device of GPUDriver has to have to be a GPU,
 	// to filter the devices as the selectors of the DeviceClass do: a MIG or partition device the
 	// driver publishes next to the GPUs is no GPU. The node report counts only such devices and the
@@ -195,6 +201,9 @@ func (o Options) withDefaults() (Options, error) {
 	o.GPUSlot = orDefault(o.GPUSlot, "cuda.mem")
 	o.GPUMemoryCapacity = orDefault(o.GPUMemoryCapacity, "memory")
 	o.GPUDeviceClass = orDefault(o.GPUDeviceClass, "gpu.nvidia.com")
+	o.GPUModelAttribute = orDefault(o.GPUModelAttribute, "productName")
+	o.GPUGenerationAttribute = orDefault(o.GPUGenerationAttribute, "architecture")
+	o.GPUUUIDAttribute = orDefault(o.GPUUUIDAttribute, "uuid")
 	if o.DeviceClasses == nil {
 		o.DeviceClasses = map[string]string{o.GPUSlot: o.GPUDeviceClass}
 	}
@@ -253,7 +262,7 @@ func (o Options) qualify(name string) (domain, short string) {
 // subdomain of at most DeviceMaxDomainLength characters, and the attribute values of the length the
 // kube API takes.
 func (o Options) validateDeviceNames() error {
-	names := []string{o.GPUMemoryCapacity}
+	names := []string{o.GPUMemoryCapacity, o.GPUModelAttribute, o.GPUGenerationAttribute, o.GPUUUIDAttribute}
 	for n := range o.GPUDeviceAttributes {
 		names = append(names, n)
 	}

@@ -37,6 +37,12 @@ func TestSettingsValidate(t *testing.T) {
 		{"a capacity name that is not an identifier", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("my-memory") }, false},
 		{"a capacity name that starts with a digit", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("1memory") }, false},
 		{"a capacity name of 33 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr(strings.Repeat("a", 33)) }, false},
+		{"the attribute names", func(s *executionenvironment.Settings) {
+			s.GPUModelAttribute, s.GPUGenerationAttribute, s.GPUUUIDAttribute = ptr("model"), ptr("example.com/generation"), ptr("uuid")
+		}, true},
+		{"a model attribute with a hyphen", func(s *executionenvironment.Settings) { s.GPUModelAttribute = ptr("product-name") }, false},
+		{"a generation attribute with an empty domain", func(s *executionenvironment.Settings) { s.GPUGenerationAttribute = ptr("/architecture") }, false},
+		{"a UUID attribute of 33 characters", func(s *executionenvironment.Settings) { s.GPUUUIDAttribute = ptr(strings.Repeat("a", 33)) }, false},
 		{"an attribute value of 65 characters", func(s *executionenvironment.Settings) {
 			s.GPUDeviceAttributes = map[string]string{"type": strings.Repeat("a", 65)}
 		}, false},
@@ -80,6 +86,7 @@ func TestSettingsValidate(t *testing.T) {
 func TestUpdateChecksTheValuesItSetsAndNotTheOnesItClears(t *testing.T) {
 	cleared := executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{
 		GPUDriver: patch.Null[string](), GPUDeviceAttributes: patch.Null[map[string]string](),
+		GPUModelAttribute: patch.Null[string](), GPUGenerationAttribute: patch.Null[string](), GPUUUIDAttribute: patch.Null[string](),
 	}}
 	if err := cleared.Validate(); err != nil || cleared.IsEmpty() {
 		t.Fatalf("a clear = %v, empty %v, want valid and not empty", err, cleared.IsEmpty())
@@ -89,6 +96,9 @@ func TestUpdateChecksTheValuesItSetsAndNotTheOnesItClears(t *testing.T) {
 		"an image":            {EntrypointImage: patch.Set("a b")},
 		"a capacity name":     {GPUMemoryCapacity: patch.Set("a/b/c")},
 		"a gateway namespace": {GatewayNamespace: patch.Set("a.b")},
+		"a model attribute":   {GPUModelAttribute: patch.Set("a/b/c")},
+		"a generation name":   {GPUGenerationAttribute: patch.Set("my-generation")},
+		"a UUID attribute":    {GPUUUIDAttribute: patch.Set("")},
 	} {
 		in := executionenvironment.UpdateInput{SettingsUpdate: u}
 		err := in.Validate()

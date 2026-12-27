@@ -36,6 +36,9 @@ func toExecutionEnvironment(r sqlgen.ExecutionEnvironment) (executionenvironment
 	v.GPUDriver = textPtr(r.GpuDriver)
 	v.GPUDeviceClass = textPtr(r.GpuDeviceClass)
 	v.GPUMemoryCapacity = textPtr(r.GpuMemoryCapacity)
+	v.GPUModelAttribute = textPtr(r.GpuModelAttribute)
+	v.GPUGenerationAttribute = textPtr(r.GpuGenerationAttribute)
+	v.GPUUUIDAttribute = textPtr(r.GpuUuidAttribute)
 	v.EntrypointImage = textPtr(r.EntrypointImage)
 	v.KernelServiceAccount = textPtr(r.KernelServiceAccount)
 	v.VolumePVCPrefix = textPtr(r.VolumePvcPrefix)
@@ -103,18 +106,21 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (executionenvironment
 		Namespace:    text(in.Namespace),
 		DataGid:      int4(in.DataGID),
 
-		GpuDriver:            text(in.GPUDriver),
-		GpuDeviceClass:       text(in.GPUDeviceClass),
-		GpuMemoryCapacity:    text(in.GPUMemoryCapacity),
-		GpuDeviceAttributes:  attributes,
-		EntrypointImage:      text(in.EntrypointImage),
-		KernelServiceAccount: text(in.KernelServiceAccount),
-		VolumePvcPrefix:      text(in.VolumePVCPrefix),
-		ClusterDomain:        text(in.ClusterDomain),
-		DisablePodGroups:     in.DisablePodGroups,
-		NetworkIsolation:     in.NetworkIsolation,
-		GatewayNamespace:     text(in.GatewayNamespace),
-		NodeLabelKey:         pgtype.Text{String: key, Valid: labeled},
+		GpuDriver:              text(in.GPUDriver),
+		GpuDeviceClass:         text(in.GPUDeviceClass),
+		GpuMemoryCapacity:      text(in.GPUMemoryCapacity),
+		GpuDeviceAttributes:    attributes,
+		GpuModelAttribute:      text(in.GPUModelAttribute),
+		GpuGenerationAttribute: text(in.GPUGenerationAttribute),
+		GpuUuidAttribute:       text(in.GPUUUIDAttribute),
+		EntrypointImage:        text(in.EntrypointImage),
+		KernelServiceAccount:   text(in.KernelServiceAccount),
+		VolumePvcPrefix:        text(in.VolumePVCPrefix),
+		ClusterDomain:          text(in.ClusterDomain),
+		DisablePodGroups:       in.DisablePodGroups,
+		NetworkIsolation:       in.NetworkIsolation,
+		GatewayNamespace:       text(in.GatewayNamespace),
+		NodeLabelKey:           pgtype.Text{String: key, Valid: labeled},
 	})
 	if err != nil {
 		return executionenvironment.ExecutionEnvironment{}, db.TranslateError(err, executionenvironment.Type(), errcode.Create)
@@ -217,6 +223,9 @@ func setSettings(p *sqlgen.UpdateExecutionEnvironmentParams, in executionenviron
 	p.ClearGpuDriver, p.GpuDriver = textPatch(in.GPUDriver)
 	p.ClearGpuDeviceClass, p.GpuDeviceClass = textPatch(in.GPUDeviceClass)
 	p.ClearGpuMemoryCapacity, p.GpuMemoryCapacity = textPatch(in.GPUMemoryCapacity)
+	p.ClearGpuModelAttribute, p.GpuModelAttribute = textPatch(in.GPUModelAttribute)
+	p.ClearGpuGenerationAttribute, p.GpuGenerationAttribute = textPatch(in.GPUGenerationAttribute)
+	p.ClearGpuUuidAttribute, p.GpuUuidAttribute = textPatch(in.GPUUUIDAttribute)
 	p.ClearEntrypointImage, p.EntrypointImage = textPatch(in.EntrypointImage)
 	p.ClearKernelServiceAccount, p.KernelServiceAccount = textPatch(in.KernelServiceAccount)
 	p.ClearVolumePvcPrefix, p.VolumePvcPrefix = textPatch(in.VolumePVCPrefix)

@@ -75,3 +75,9 @@ func partialOf(s *corev1.Secret) *metav1.PartialObjectMetadata {
 		ObjectMeta: s.ObjectMeta,
 	}
 }
+
+// DefaultAttributeNames are the names of the model, generation and UUID attributes New takes for o.
+func DefaultAttributeNames(o Options) ([]string, error) {
+	o, err := o.withDefaults()
+	return []string{o.GPUModelAttribute, o.GPUGenerationAttribute, o.GPUUUIDAttribute}, err
+}
