@@ -456,6 +456,31 @@ type Session implements Node {
 	wantProblem(t, pairProblems(gql, rest(peers)), "Session.designated_agent_ids: missing")
 }
 
+func TestOwnRevisionAndNodeListInREST(t *testing.T) {
+	gql := gqlShapesOf(t, `
+interface Node { id: ID! }
+type DeviceModel implements Node { id: ID! }
+type RecipeRevision implements Node { id: ID! }
+type Recipe implements Node {
+  id: ID!
+  currentRevision: RecipeRevision!
+  deviceModels: [DeviceModel!]!
+}`)
+	rest := func(revision, models string) map[string]*shapeType {
+		return restShapesOf(t, "Recipe: {type: object, required: ["+revision+", "+models+"], properties: {"+
+			map[string]string{
+				"current_revision":    "current_revision: {$ref: '#/components/schemas/RecipeRevision'}",
+				"current_revision_id": "current_revision_id: {type: string, format: uuid}",
+			}[revision]+", "+
+			map[string]string{
+				"device_models":    "device_models: {type: array, items: {$ref: '#/components/schemas/DeviceModel'}}",
+				"device_model_ids": "device_model_ids: {type: array, items: {type: string, format: uuid}}",
+			}[models]+"}}")
+	}
+	wantProblem(t, pairProblems(gql, rest("current_revision", "device_model_ids")), "")
+	wantProblem(t, pairProblems(gql, rest("current_revision_id", "device_models")), "")
+}
+
 func TestOneIDPerReference(t *testing.T) {
 	gql := gqlShapesOf(t, `
 scalar UUID

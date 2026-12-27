@@ -39,6 +39,9 @@ type shape struct {
 	// to a type that implements Node, `abstract` for the `Node` interface itself, and `many` for
 	// a list of a type that implements Node, beside the list of its ids.
 	Ref string
+	// NodeList is set on a GraphQL field that is a list of a type that implements Node, with no
+	// list of its ids beside it.
+	NodeList bool
 	// Loose skips the required comparison: the id of a reference is null where the reference is.
 	Loose bool
 }
@@ -66,7 +69,10 @@ const purgedID = "purgedId"
 //   - a GraphQL object field with arguments (a list under a parent) has no REST property
 //   - a GraphQL field that is a to-one reference to a Node (`project: Project`) is the REST id of
 //     the target (`project_id`); where the type has the matching `projectId`, that field is the
-//     only one (see refShapes)
+//     only one (see refShapes). A non-null reference to a revision of the entity itself is
+//     the revision object where REST has the property (`current_revision`)
+//   - a GraphQL field that is a list of a Node type is the list of those objects, or the list of
+//     their ids (`device_model_ids`) where REST has that property
 //   - a GraphQL field that is a list of a Node type (`designatedAgents: [Agent!]!`) beside the
 //     list of its ids (`designatedAgentIds`) is not compared: REST has the ids only
 
@@ -150,8 +156,12 @@ func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 					s.Ref = "abstract"
 				}
 			}
-			if d.Kind == ast.Object && f.Type.Elem != nil && f.Type.Elem.Elem == nil && nodes[f.Type.Elem.NamedType] && hasIDList(d, f.Name) {
-				s.Ref = refMany
+			if d.Kind == ast.Object && f.Type.Elem != nil && f.Type.Elem.Elem == nil && nodes[f.Type.Elem.NamedType] {
+				if hasIDList(d, f.Name) {
+					s.Ref = refMany
+				} else {
+					s.NodeList = true
+				}
 			}
 			t.Fields = append(t.Fields, s)
 		}
@@ -539,19 +549,27 @@ func pairProblems(gql, rest map[string]*shapeType) []string {
 			names[f.Name] = true
 		}
 		isID := entityIsID(gql, name)
+		got := flatFields(rest, name, map[string]bool{})
+		inREST := map[string]bool{}
+		for _, f := range got {
+			inREST[f.Name] = true
+		}
 		var want []shape
 		for _, f := range g.Fields {
 			if g.Node && f.Name == "id" || f.Name == purgedID {
 				continue
 			}
-			if f.Ref != "" {
+			if ids := strcase.ToSnake(singular(f.Name)) + "_ids"; f.NodeList && inREST[ids] {
+				want = append(want, shape{Name: ids, Type: "[UUID]", Required: f.Required})
+				continue
+			}
+			if f.Ref != "" && !isOwnRevision(f, names, inREST) {
 				want = append(want, refShapes(f, names)...)
 				continue
 			}
 			f.Name = restName(isID, f.Name)
 			want = append(want, f)
 		}
-		got := flatFields(rest, name, map[string]bool{})
 		out = append(out, fieldDiffs(name, want, got, sameRestField)...)
 		have := map[string]bool{}
 		for _, f := range want {
@@ -604,6 +622,12 @@ func refNullableProblems(gql map[string]*shapeType) []string {
 		}
 	}
 	return out
+}
+
+// isOwnRevision reports a reference to a revision of the entity itself that REST holds as the
+// object: non-null, with no id field beside it, and a REST property of its name.
+func isOwnRevision(f shape, names, inREST map[string]bool) bool {
+	return f.Required && strings.HasSuffix(f.Type, "Revision") && !hasRefID(f.Name, names) && inREST[strcase.ToSnake(f.Name)]
 }
 
 // refShapes returns the REST fields of a to-one reference: none where the type has the
