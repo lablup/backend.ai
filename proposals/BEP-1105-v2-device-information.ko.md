@@ -10,7 +10,7 @@
 | 장치 종류 | 아직 없음(`api/graphql/`) | 새 모델의 노드를 연결하면 장치 종류가 자동으로 생김 | (이슈 미정) |
 | 장치 종류로 배치 | 아직 없음(`internal/store/worker/session/queries.sql`) | H100 을 고른 세션이 H100 을 받고 A100 노드에 배치되지 않음 | (이슈 미정) |
 | 자원 그룹의 장치 현황 | 아직 없음(`api/graphql/resource-group.graphqls`) | 사용자가 자원 그룹의 장치 종류와 남은 수를 조회 | (이슈 미정) |
-| 커널이 받은 장치 | 아직 없음(`internal/runtime/kubernetes/kernels.go`) | 장치 하나를 사용한 세션의 목록을 관리자가 조회 | (이슈 미정) |
+| 커널이 받은 장치 | 아직 없음(`internal/runtime/kubernetes/kernels.go`) | 장치 하나를 사용한 세션의 목록을 agent 의 READ 가 있는 사용자가 조회 | (이슈 미정) |
 
 ## 목표가 아닌 것
 
@@ -96,7 +96,7 @@ DRA driver 는 노드의 장치와 속성을 `ResourceSlice` 로 게시하고, w
 
 ![장치 정보의 조회 권한](BEP-1105/permission.ko.svg)
 
-사용자는 자원 그룹의 장치 종류와 수만 조회하고, 장치 하나하나는 agent 의 READ 가 있는 관리자만 조회합니다. 커널이 받은 장치는 세션의 READ 로 조회하되, UUID, 위치, 속성은 agent 의 READ 가 있을 때만 응답에 넣습니다.
+자원 그룹의 장치 종류와 수는 자원 그룹의 READ 로, 장치 하나하나는 agent 의 READ 로 조회합니다. 기본 설치에서는 role preset `domain_admin`, `project_admin`, `project_member`, `user_owner` 가 agent 의 READ 를 가지며, 프로젝트의 사용자도 장치 하나하나를 조회합니다. 커널이 받은 장치는 세션의 READ 로 조회하되, UUID, 위치, 속성은 agent 의 READ 가 있을 때만 응답에 넣습니다.
 
 | 조회와 변경 | 판단 |
 |---|---|

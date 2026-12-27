@@ -27,7 +27,7 @@
 <text class="s" x="378" y="167">종류와 메모리</text>
 <rect class="box" x="539" y="20" width="160" height="70" rx="10"/>
 <text class="t" x="551" y="43">agent 의 READ</text>
-<text class="s" x="551" y="62">관리자</text>
+<text class="s" x="551" y="62">프로젝트의 사용자</text>
 <path class="ln" d="M619 90V119"/><path class="ah" d="M619 125l-4 -6h8z"/>
 <rect class="acc" x="539" y="125" width="160" height="65" rx="10"/>
 <text class="t" x="551" y="148">장치 하나하나</text>
