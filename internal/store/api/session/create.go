@@ -80,6 +80,7 @@ func (createWrite) AuditTargets(v session.Session) []entity.RuntimeID {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (session.Session, error) {
+	*w.directories = nil
 	if err := w.in.Validate(); err != nil {
 		return session.Session{}, err
 	}

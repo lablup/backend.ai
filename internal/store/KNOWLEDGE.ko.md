@@ -179,11 +179,15 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 단계 목록은 pipeline 안에 고정합니다.
 - 권한 graph 를 변경한 쓰기는 전역 permission position 을 올립니다. 그래서 다른 사용자의 다음 읽기가 그 변경을 보지 못한 standby 로 가지 않습니다.
 - 읽기 트랜잭션은 gate 와 본문이 같은 snapshot 을 봅니다. 쓰기는 행 lock 과 조건부 update 로 경합을 정합니다.
-- `WriteBulk` 는 item 을 id 순서(`lockOrder`)로 실행합니다. 순서는 item 을 출력한 글이라 struct item 은 field 를 차례로 비교하고, field row 는 owner 를 먼저 비교합니다. bulk write 두 개는 함께 담은 item 을 같은 순서로 잠급니다.
+- `WriteBulk` 는 item 을 id 순서(`lockOrder`)로 실행합니다. 순서는 item 을 출력한 글이라 struct item 은 field 를 차례로 비교하고, field row 는 owner 를 먼저 비교합니다. 단 writer 가 `pipeline.IDOrdered` 인 경우는 재실행하지 않는 worker 가 잠그는 것과 같이 id 순서입니다(artifact revision 의 import, cleanup). import 는 artifact 를 `FOR SHARE` 로 잠그므로 artifact 의 일괄 쓰기와 교착될 수 있고, 재실행으로 끝납니다. bulk write 두 개는 함께 담은 item 을 같은 순서로 잠급니다.
   - 응답은 요청 순서를 유지하고, audit 기록은 모든 item 을 실행한 후 요청 순서로 남깁니다. 기록의 시각은 item 을 실행한 때라서, 시각순 목록에는 item 을 실행한 순서로 나옵니다.
   - body 가 id 하나가 참조하는 것을 잠그는 item type 은 그 id 를 첫 field 로 둡니다(`datasource.AgentPair` 는 agent 가 먼저입니다. link 변경이 agent 를 잠급니다).
   - item 은 요청 순서가 아니라 이 순서에서 앞선 item 이 변경한 것을 봅니다. body 는 요청 안에서의 자기 위치에 기대지 않습니다.
-  - 순서는 item 과 field row 의 owner 에만 적용합니다. item 이 잠그는 그 밖의 row 와 item 하나 안의 변경은 각자의 순서를 따릅니다.
+  - 순서는 item 과, writer 가 `IDOrdered` 가 아닌 경우 field row 의 owner 에만 적용합니다. item 이 잠그는 그 밖의 row 와 item 하나 안의 변경은 각자의 순서를 따릅니다.
+- 교착(SQLSTATE `40P01`, `db.Deadlocked`)으로 끝난 쓰기 transaction 은 처음부터 재실행합니다. `pipeline.Env` 의 `DeadlockOptions` 이고, 기본은 처음을 포함해 3번, 실행 사이에 짧은 무작위 간격이며, 요청 context 가 끝나면 그만둡니다. 그 밖의 에러는 한 번만 실행합니다.
+  - 실행마다 같은 상태에서 시작하므로 응답과 audit 기록은 마지막 실행의 것입니다. 재실행하는 실행은 기록을 남기지 않고, 마지막 실행은 한 번만 실행한 것과 같이 기록하고 응답합니다.
+  - bulk write 의 item 이 교착인 경우 그 item 만이 아니라 모든 item 을 재실행합니다. 마지막 실행에서는 그 item 의 실패입니다.
+  - body 는 두 번 이상 실행될 수 있습니다. 앞 실행의 값을 남기지 않고(append 하는 field 나 captured slice 는 `Write` 시작에서 비웁니다) transaction 밖의 일을 하지 않습니다.
 
 ```go
 func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
@@ -349,7 +353,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - `ReportFromEnvironment` 는 node label key 가 있는 클러스터의 agent 를 그 값을 고른 자원 그룹에 둡니다. 고른 그룹이 없으면 새 agent 는 만들지 않고 있는 agent 는 그대로 둡니다.
 - 그 그룹은 `FOR SHARE` 로 잠가 읽습니다. 그룹의 클러스터 변경은 보고를 기다린 뒤 agent 를 보거나, 먼저 커밋해 보고에 그룹이 없게 합니다.
 - `ReportFromEnvironment` 는 끝나지 않은 세션의 커널이 실행 중인 agent 를 옮기지 않습니다. `force` 없는 api 의 이동과 같습니다. 행 잠금은 보고한 column 의 UPDATE 가 잡은 것입니다. 지정(designate)만 한 세션이 있는 agent 는 그룹을 변경합니다.
-- 강제 이동은 agent 다음 세션을, 배정은 세션 다음 agent 를 잠급니다. 그 agent 를 지정한 pending 세션에서 둘이 교착할 수 있습니다. 배정은 다음 주기에 다시 실행되고, 이동은 internal 에러를 응답합니다.
+- 강제 이동은 agent 다음 세션을, 배정은 세션 다음 agent 를 잠급니다. 그 agent 를 지정한 pending 세션에서 둘이 교착할 수 있습니다. 데이터베이스가 이동을 끝낸 경우 이동의 transaction 을 재실행해(pipeline 절) 배정 후 성공하고, 배정을 끝낸 경우 배정은 다음 주기에 다시 실행됩니다.
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.
 - API 서버의 history 조회(`store/api/history`)는 `transition_history` 와 함께 `runtime_observations` 를 읽어 최신 순으로 합칩니다. 관측은 category `observed_state` 의 기록이며, `to_state` 는 관측한 state, `from_state` 는 같은 외부 객체의 앞 관측의 state 이고 actor 는 없습니다. actor 나 `from_state` 조건은 관측을 제외합니다. offset 쪽은 두 table 을 쪽의 끝까지 읽으므로 `Options.MaxOffset` 이 offset 을 제한합니다. category 조건이 한 table 만 고르면 그 table 만 읽습니다. cursor 쪽은 두 table 의 항목을 `(created_at, id)` 의 최신 순으로 정렬합니다.
 - session template(`store/api/sessiontemplate`)은 desired state 가 없으므로 purge 가 행을 바로 삭제하고(`standard.PurgeNow`), soft delete 된 template 만 purge 합니다. kernel group, 환경 변수, resource slot, mount 는 자식 table 의 행이며 update 가 전체를 변경합니다.

@@ -46,6 +46,9 @@ type call struct {
 	// reference is true while a reference is decided: an option of an AnyOf that passes does
 	// not change the audit shape, which is the one of the main requirement.
 	reference bool
+	// mayRerun is true while the transaction is not the last one: a deadlock then rolls all of
+	// it back and records nothing.
+	mayRerun bool
 }
 
 // entry builds the audit entry of an outcome, with the detail of the call.
@@ -126,7 +129,8 @@ func (position) around(ctx context.Context, c *call, next chain) error {
 }
 
 // writeTx runs the rest in a READ COMMITTED transaction on the primary. Writes settle
-// contention with row locks and conditional updates.
+// contention with row locks and conditional updates. A transaction that ends in a deadlock is
+// run again from its start (DeadlockOptions), and the last one ends as it would alone.
 type writeTx struct{}
 
 func (writeTx) around(ctx context.Context, c *call, next chain) error {
@@ -134,10 +138,20 @@ func (writeTx) around(ctx context.Context, c *call, next chain) error {
 		return checktx.Err()
 	}
 	opts := pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
-	return pgx.BeginTxFunc(ctx, c.env.Pools.Primary(), opts, func(tx pgx.Tx) error {
-		c.tx = tx
-		return next.run(ctx, c)
-	})
+	// Every run starts from the call the outer steps left, so nothing of a run that was rolled
+	// back stays.
+	before, attempts := *c, c.env.Deadlock.attempts()
+	for attempt := 1; ; attempt++ {
+		*c = before
+		c.mayRerun = attempt < attempts
+		err := pgx.BeginTxFunc(ctx, c.env.Pools.Primary(), opts, func(tx pgx.Tx) error {
+			c.tx = tx
+			return next.run(ctx, c)
+		})
+		if !c.mayRerun || !db.Deadlocked(err) || c.env.Deadlock.wait(ctx) != nil {
+			return err
+		}
+	}
 }
 
 // readTx runs the rest in a REPEATABLE READ READ ONLY transaction on the pool of the read
@@ -170,7 +184,8 @@ func (s readTx) around(ctx context.Context, c *call, next chain) error {
 // auditStep runs the rest in a savepoint and records how it ended in the transaction: a
 // refusal or a failure leaves no write of the body and its entry still commits. The error
 // of the rest is kept in failed, not returned, so the transaction commits; a failure to
-// record is returned and rolls back everything.
+// record is returned and rolls back everything. A deadlock of a transaction that runs again is
+// returned with no entry.
 type auditStep struct{}
 
 func (auditStep) around(ctx context.Context, c *call, next chain) error {
@@ -187,6 +202,9 @@ func (auditStep) around(ctx context.Context, c *call, next chain) error {
 		return nil
 	})
 	c.tx = outer
+	if c.mayRerun && db.Deadlocked(err) {
+		return err
+	}
 	o := outcome{result: c.result, err: err, started: started, took: time.Since(started)}
 	targets := c.targets
 	if err != nil {
