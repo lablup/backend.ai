@@ -272,26 +272,19 @@ func recipeCreateInput(ctx context.Context, in gen.CreateRecipeInput) (recipe.Cr
 		Name: in.Name, Description: in.Description, Kind: recipe.Kind(strings.ToLower(string(in.Kind))),
 		ProjectID: idPtr[entity.ProjectKind](in.Scope.ProjectID), UserID: idPtr[entity.UserKind](in.Scope.UserID),
 	}
-	switch {
-	case out.ProjectID != nil:
-		out.ScopeType = recipe.ScopeProject
-	case out.UserID != nil:
-		out.ScopeType = recipe.ScopeUser
-	case in.Scope.Public != nil && *in.Scope.Public:
-		out.ScopeType = recipe.ScopePublic
-	default:
-		return out, recipeInputError("scope: public is true")
+	if err := recipeapi.SetScope(&out, in.Scope.Public); err != nil {
+		return out, err
 	}
 	written := writtenInput(ctx)
 	decoded, err := json.Marshal(in.CommonSettings)
 	if err != nil {
-		return out, recipeInputError("common: " + err.Error())
+		return out, recipeapi.InputError("common: " + err.Error())
 	}
 	common, err := written.field("commonSettings").json(decoded)
 	if err != nil {
-		return out, recipeInputError("common: " + err.Error())
+		return out, recipeapi.InputError("common: " + err.Error())
 	}
-	if out.Common, err = recipe.ParseAt(out.Kind, "common: ", common); err != nil {
+	if out.Common, err = recipeapi.CommonSettings(out.Kind, common); err != nil {
 		return out, err
 	}
 	for i, v := range in.Inputs {
@@ -307,13 +300,13 @@ func recipeCreateInput(ctx context.Context, in gen.CreateRecipeInput) (recipe.Cr
 			path := "configurations." + c.Name + ": "
 			decoded, err := json.Marshal(c.Settings)
 			if err != nil {
-				return out, recipeInputError(path + err.Error())
+				return out, recipeapi.InputError(path + err.Error())
 			}
 			raw, err := written.field("configurations").item(i).field("settings").json(decoded)
 			if err != nil {
-				return out, recipeInputError(path + err.Error())
+				return out, recipeapi.InputError(path + err.Error())
 			}
-			if g.Settings, err = recipe.ParseAt(out.Kind, path, raw); err != nil {
+			if g.Settings, err = recipeapi.ConfigurationSettings(out.Kind, c.Name, raw); err != nil {
 				return out, err
 			}
 		}
@@ -327,10 +320,6 @@ func recipeCreateInput(ctx context.Context, in gen.CreateRecipeInput) (recipe.Cr
 	return out, nil
 }
 
-func recipeInputError(msg string) error {
-	return errcode.NewEntity(recipe.Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg)
-}
-
 func recipeInput(in *gen.RecipeInputItemInput, written writtenValue) (recipe.Input, error) {
 	out := recipe.Input{
 		Name: in.Name, Type: recipe.InputType(strings.ToLower(string(in.Type))), Required: in.Required, Options: in.Options,
@@ -339,10 +328,10 @@ func recipeInput(in *gen.RecipeInputItemInput, written writtenValue) (recipe.Inp
 	if in.Default != nil {
 		decoded, err := json.Marshal(in.Default)
 		if err != nil {
-			return out, recipeInputError("inputs." + in.Name + ": " + err.Error())
+			return out, recipeapi.InputError("inputs." + in.Name + ": " + err.Error())
 		}
 		if out.Default, err = written.field("default").json(decoded); err != nil {
-			return out, recipeInputError("inputs." + in.Name + ": " + err.Error())
+			return out, recipeapi.InputError("inputs." + in.Name + ": " + err.Error())
 		}
 	}
 	if id := in.DefaultVfolderID; id != nil {

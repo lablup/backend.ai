@@ -2,15 +2,18 @@ package app
 
 import (
 	"errors"
+	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	recipesrest "github.com/lablup/backend.ai/internal/api/rest/recipes"
+	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
-// recipeSlot is the slot of the Recipe.
+// recipeSlot is the slot of the Recipe (REST tag recipes).
 type recipeSlot struct {
 	emptySlot
 	store *recipestore.Store
@@ -31,6 +34,10 @@ func (s *recipeSlot) build(d storeDeps) error {
 	}
 	s.store = st
 	return nil
+}
+
+func (s *recipeSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
+	recipesrest.Mount(mux, baseURL, s.store, v)
 }
 
 func (s *recipeSlot) connect(r *resolver.Resolver) error {

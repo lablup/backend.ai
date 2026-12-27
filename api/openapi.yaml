@@ -9763,6 +9763,53 @@ components:
         - domain_id
         - name
       type: object
+    CreateRecipeInput:
+      description: A new recipe and its first revision.
+      properties:
+        common_settings:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: 'Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named.'
+        configurations:
+          description: The run configurations, 1 to 20. Their order here is their order in the recipe.
+          items:
+            $ref: '#/components/schemas/RecipeConfigurationInput'
+          maxItems: 20
+          minItems: 1
+          type: array
+        description:
+          description: Description of the recipe.
+          type: string
+        inputs:
+          description: The values that differ from user to user.
+          items:
+            $ref: '#/components/schemas/RecipeInputItemInput'
+          maxItems: 100
+          type: array
+        kind:
+          $ref: '#/components/schemas/RecipeKind'
+        name:
+          description: Name of the recipe, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+          maxLength: 128
+          minLength: 1
+          type: string
+        scope:
+          allOf:
+            - $ref: '#/components/schemas/RecipeScopeInput'
+          description: Scope the recipe belongs to.
+        unsupported_devices:
+          description: The device models the recipe does not run on.
+          items:
+            $ref: '#/components/schemas/UnsupportedRecipeDeviceInput'
+          maxItems: 100
+          type: array
+      required:
+        - name
+        - kind
+        - scope
+        - common_settings
+        - configurations
+      type: object
     CreateResourceGroupInput:
       description: Input for creating a resource group. A field left out takes its default.
       properties:
@@ -24774,6 +24821,392 @@ components:
               type: array
           type: object
       description: The filter, order and page of the search of the readable artifact registries. The filter is ArtifactRegistryFilter, so type selects the registry type. The page arguments are those of PageInput.
+    Recipe:
+      description: Saved settings a session, a deployment or a model deployment starts from.
+      properties:
+        created_at:
+          description: Time the recipe was created.
+          format: date-time
+          type: string
+        creator_id:
+          description: UUID of the user that created the recipe. `null` after the user is purged.
+          format: uuid
+          nullable: true
+          type: string
+        current_revision:
+          $ref: '#/components/schemas/RecipeRevision'
+        deleted_at:
+          description: Time the recipe was soft deleted.
+          format: date-time
+          nullable: true
+          type: string
+        description:
+          description: Description of the recipe.
+          nullable: true
+          type: string
+        id:
+          description: UUID of the recipe.
+          format: uuid
+          type: string
+        kind:
+          $ref: '#/components/schemas/RecipeKind'
+        name:
+          description: Name of the recipe. At most 128 characters.
+          type: string
+        project_id:
+          description: UUID of the project of a project recipe.
+          format: uuid
+          nullable: true
+          type: string
+        scope_type:
+          $ref: '#/components/schemas/RecipeScopeType'
+        state:
+          $ref: '#/components/schemas/RecipeState'
+        updated_at:
+          description: Time the recipe was last updated.
+          format: date-time
+          type: string
+        user_id:
+          description: UUID of the user of a user recipe.
+          format: uuid
+          nullable: true
+          type: string
+      required:
+        - id
+        - name
+        - kind
+        - scope_type
+        - state
+        - created_at
+        - updated_at
+        - current_revision
+      type: object
+    RecipeConfiguration:
+      description: One run configuration of a recipe revision.
+      properties:
+        device_condition:
+          $ref: '#/components/schemas/RecipeDeviceCondition'
+        id:
+          description: UUID of the configuration.
+          format: uuid
+          type: string
+        name:
+          description: Name of the configuration.
+          type: string
+        order:
+          description: Order of the configuration. A lower value comes first.
+          type: integer
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: Settings of this configuration over the common settings, in the form of the create input of the kind of the recipe. The images they refer to are left out. A runtime variant or preset that was purged is `null`.
+      required:
+        - id
+        - name
+        - order
+        - settings
+        - device_condition
+      type: object
+    RecipeConfigurationInput:
+      description: One run configuration of a new recipe.
+      properties:
+        device_condition:
+          allOf:
+            - $ref: '#/components/schemas/RecipeDeviceConditionInput'
+          description: The devices the configuration is for.
+        name:
+          description: Name of the configuration, once in the recipe. 1 to 128 characters.
+          maxLength: 128
+          minLength: 1
+          type: string
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: Settings of this configuration over the common settings, in the same form as `common_settings`.
+      required:
+        - name
+        - device_condition
+      type: object
+    RecipeDeviceCondition:
+      description: The devices a run configuration is for.
+      properties:
+        device_model_ids:
+          description: UUIDs of the device models of a `named` condition. Empty after all of them are purged, and for another type.
+          items:
+            format: uuid
+            type: string
+          type: array
+        min_memory:
+          allOf:
+            - $ref: '#/components/schemas/BinarySizeInfo'
+          description: Least memory of a device of a `generic` condition.
+          nullable: true
+        type:
+          $ref: '#/components/schemas/RecipeDeviceConditionType'
+      required:
+        - type
+        - device_model_ids
+      type: object
+    RecipeDeviceConditionInput:
+      description: The devices a new run configuration is for.
+      properties:
+        device_model_ids:
+          description: UUIDs of the device models of a `named` condition.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          uniqueItems: true
+        min_memory:
+          allOf:
+            - $ref: '#/components/schemas/BinarySizeInput'
+          description: Least memory of a device of a `generic` condition.
+        type:
+          $ref: '#/components/schemas/RecipeDeviceConditionType'
+      required:
+        - type
+      type: object
+    RecipeDeviceConditionType:
+      description: 'What a run configuration runs on: the named device models, any device with enough memory, or the CPU.'
+      enum:
+        - named
+        - generic
+        - cpu
+      type: string
+    RecipeDeviceSupport:
+      description: The status of a device in a recipe revision.
+      properties:
+        configuration_id:
+          description: '`id` of the configuration. `null` for an unsupported device.'
+          format: uuid
+          nullable: true
+          type: string
+        device_model_id:
+          description: UUID of the device model. `null` for a CPU configuration.
+          format: uuid
+          nullable: true
+          type: string
+        id:
+          description: UUID of the device support.
+          format: uuid
+          type: string
+        reason:
+          description: Why the device is not supported.
+          nullable: true
+          type: string
+        status:
+          $ref: '#/components/schemas/RecipeDeviceSupportStatus'
+        verified_at:
+          description: Time the device was verified.
+          format: date-time
+          nullable: true
+          type: string
+        verified_by_id:
+          description: UUID of the user that verified the device.
+          format: uuid
+          nullable: true
+          type: string
+      required:
+        - id
+        - status
+      type: object
+    RecipeDeviceSupportStatus:
+      description: Whether a revision was checked on a device.
+      enum:
+        - unverified
+        - verified
+        - unsupported
+      type: string
+    RecipeInputItem:
+      description: A value of a recipe that differs from user to user.
+      properties:
+        default:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: Default value of a `text`, `number`, `boolean` or `select` input. The default folder of a `vfolder` input is left out of the answer, so an input with a default folder reads as one without a default.
+          nullable: true
+        name:
+          description: Name of the input.
+          type: string
+        options:
+          description: Choices of a `select` input. Empty for another type.
+          items:
+            type: string
+          type: array
+        required:
+          description: Whether a value must be given.
+          type: boolean
+        target:
+          $ref: '#/components/schemas/RecipeInputTarget'
+        type:
+          $ref: '#/components/schemas/RecipeInputType'
+      required:
+        - name
+        - type
+        - required
+        - options
+        - target
+      type: object
+    RecipeInputItemInput:
+      description: A value of a new recipe that differs from user to user.
+      properties:
+        default:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: Default value of a `text`, `number`, `boolean` or `select` input.
+        default_vfolder_id:
+          description: UUID of the default folder of a `vfolder` input. The caller needs the read permission of the folder. A public recipe has none.
+          format: uuid
+          type: string
+        name:
+          description: Name of the input, once in the recipe. 1 to 128 characters.
+          maxLength: 128
+          minLength: 1
+          type: string
+        options:
+          description: Choices of a `select` input, at most 100. Not set for another type.
+          items:
+            type: string
+          maxItems: 100
+          type: array
+        required:
+          default: false
+          description: Whether a value must be given.
+          type: boolean
+        target:
+          allOf:
+            - $ref: '#/components/schemas/RecipeInputTargetInput'
+          description: Where the value goes.
+        type:
+          $ref: '#/components/schemas/RecipeInputType'
+      required:
+        - name
+        - type
+        - target
+      type: object
+    RecipeInputTarget:
+      description: 'Where the value of an input goes: exactly one property is set, unless the runtime variant preset was deleted.'
+      properties:
+        environ:
+          description: Name of an environment variable.
+          nullable: true
+          type: string
+        mount_destination:
+          description: Path a folder is mounted at.
+          nullable: true
+          type: string
+        runtime_variant_preset_id:
+          description: UUID of the runtime variant preset. `null` after the preset is purged.
+          format: uuid
+          nullable: true
+          type: string
+      type: object
+    RecipeInputTargetInput:
+      description: 'Where the value of a new input goes: exactly one property is set.'
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        environ:
+          description: Name of an environment variable.
+          type: string
+        mount_destination:
+          description: Path a folder is mounted at, for a `vfolder` input.
+          type: string
+        runtime_variant_preset_id:
+          description: UUID of the runtime variant preset, for a model deployment recipe whose common settings name a runtime variant.
+          format: uuid
+          type: string
+      type: object
+    RecipeInputType:
+      description: The form of the value of an input of a recipe.
+      enum:
+        - text
+        - number
+        - boolean
+        - select
+        - vfolder
+      type: string
+    RecipeKind:
+      description: 'What a recipe starts: a session, a deployment or a model deployment.'
+      enum:
+        - session
+        - deployment
+        - model_deployment
+      type: string
+    RecipeRevision:
+      description: One revision of a recipe.
+      properties:
+        common_settings:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: Settings every configuration starts from, in the form of the create input of the kind of the recipe. The images they refer to are left out. A runtime variant or preset that was purged is `null`.
+        configurations:
+          description: The run configurations, in their order.
+          items:
+            $ref: '#/components/schemas/RecipeConfiguration'
+          type: array
+        created_at:
+          description: Time the revision was created.
+          format: date-time
+          type: string
+        device_supports:
+          description: The status of each device of the configurations, and the unsupported devices.
+          items:
+            $ref: '#/components/schemas/RecipeDeviceSupport'
+          type: array
+        id:
+          description: UUID of the revision.
+          format: uuid
+          type: string
+        inputs:
+          description: The values that differ from user to user.
+          items:
+            $ref: '#/components/schemas/RecipeInputItem'
+          type: array
+        revision_number:
+          description: Number of the revision, from 1.
+          type: integer
+      required:
+        - id
+        - revision_number
+        - created_at
+        - common_settings
+        - inputs
+        - configurations
+        - device_supports
+      type: object
+    RecipeScopeInput:
+      description: 'The scope of a new recipe: exactly one property is set.'
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        project_id:
+          description: UUID of the project of a project recipe.
+          format: uuid
+          type: string
+        public:
+          description: '`true` for a public recipe. A superadmin creates it.'
+          type: boolean
+        user_id:
+          description: UUID of the user of a user recipe.
+          format: uuid
+          type: string
+      type: object
+    RecipeScopeType:
+      description: The scope a recipe belongs to.
+      enum:
+        - public
+        - project
+        - user
+      type: string
+    RecipeState:
+      description: 'The state of a recipe: `ready` or `deleted` (soft deleted, restorable).'
+      enum:
+        - ready
+        - deleted
+      type: string
     RedirectCallbackForm:
       description: The form of a POST callback of the IdP. The fields below are the ones the redirect kinds send (OIDC form_post, OAuth2, SAML). The server passes every field of the form to the plugin of the instance, the declared ones and the others (iss, SAMLart), which the plugin reads as it needs.
       properties:
@@ -34675,6 +35108,21 @@ components:
             $ref: '#/components/schemas/ResourceSlotQuantity'
           nullable: true
           type: array
+      type: object
+    UnsupportedRecipeDeviceInput:
+      description: A device model a new recipe does not run on.
+      properties:
+        device_model_id:
+          description: UUID of the device model. No configuration names it.
+          format: uuid
+          type: string
+        reason:
+          description: Why the device is not supported.
+          minLength: 1
+          type: string
+      required:
+        - device_model_id
+        - reason
       type: object
     UpdateAgentInput:
       description: Input for updating an agent. A field left out stays as it is.
@@ -55493,6 +55941,81 @@ paths:
       summary: Search projects by cursor, with no total count (a superadmin, a monitor, or a role with the global read of projects).
       tags:
         - projects
+  /v2/recipes:
+    post:
+      operationId: createRecipe
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRecipeInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Recipe'
+          description: The new recipe.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The scope has a recipe of the name.
+      summary: Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
+      tags:
+        - recipes
+  /v2/recipes/{recipe_id}:
+    get:
+      operationId: getRecipe
+      parameters:
+        - in: path
+          name: recipe_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Recipe'
+          description: The recipe.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Get a recipe with its current revision. A public recipe is read by every user; another needs the read permission of the recipe.
+      tags:
+        - recipes
   /v2/replica-groups/{replica_group_id}:
     get:
       operationId: getReplicaGroup
