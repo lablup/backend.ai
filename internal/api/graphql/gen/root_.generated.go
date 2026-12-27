@@ -54,6 +54,7 @@ type ResolverRoot interface {
 	IdleCheckerBinding() IdleCheckerBindingResolver
 	Image() ImageResolver
 	Kernel() KernelResolver
+	KernelDevice() KernelDeviceResolver
 	KernelGroup() KernelGroupResolver
 	KernelGroupVFolderMount() KernelGroupVFolderMountResolver
 	LoginClientType() LoginClientTypeResolver
@@ -1663,6 +1664,7 @@ type ComplexityRoot struct {
 		ClusterRole         func(childComplexity int) int
 		ContainerID         func(childComplexity int) int
 		CreatedAt           func(childComplexity int) int
+		Devices             func(childComplexity int) int
 		ExitCode            func(childComplexity int) int
 		FieldID             func(childComplexity int) int
 		ID                  func(childComplexity int) int
@@ -1678,6 +1680,22 @@ type ComplexityRoot struct {
 		StateChangedAt      func(childComplexity int) int
 		TerminatedAt        func(childComplexity int) int
 		UpdatedAt           func(childComplexity int) int
+	}
+
+	KernelDevice struct {
+		AgentDevice   func(childComplexity int) int
+		AgentDeviceID func(childComplexity int) int
+		Attributes    func(childComplexity int) int
+		DeviceModel   func(childComplexity int) int
+		DeviceModelID func(childComplexity int) int
+		DeviceName    func(childComplexity int) int
+		DeviceUUID    func(childComplexity int) int
+		Driver        func(childComplexity int) int
+		FieldID       func(childComplexity int) int
+		ID            func(childComplexity int) int
+		KernelID      func(childComplexity int) int
+		Memory        func(childComplexity int) int
+		Pool          func(childComplexity int) int
 	}
 
 	KernelGroup struct {
@@ -11471,6 +11489,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Kernel.CreatedAt(childComplexity), true
+	case "Kernel.devices":
+		if e.ComplexityRoot.Kernel.Devices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Kernel.Devices(childComplexity), true
 	case "Kernel.exitCode":
 		if e.ComplexityRoot.Kernel.ExitCode == nil {
 			break
@@ -11566,6 +11590,85 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Kernel.UpdatedAt(childComplexity), true
+
+	case "KernelDevice.agentDevice":
+		if e.ComplexityRoot.KernelDevice.AgentDevice == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.AgentDevice(childComplexity), true
+	case "KernelDevice.agentDeviceId":
+		if e.ComplexityRoot.KernelDevice.AgentDeviceID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.AgentDeviceID(childComplexity), true
+	case "KernelDevice.attributes":
+		if e.ComplexityRoot.KernelDevice.Attributes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.Attributes(childComplexity), true
+	case "KernelDevice.deviceModel":
+		if e.ComplexityRoot.KernelDevice.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.DeviceModel(childComplexity), true
+	case "KernelDevice.deviceModelId":
+		if e.ComplexityRoot.KernelDevice.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.DeviceModelID(childComplexity), true
+	case "KernelDevice.deviceName":
+		if e.ComplexityRoot.KernelDevice.DeviceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.DeviceName(childComplexity), true
+	case "KernelDevice.deviceUuid":
+		if e.ComplexityRoot.KernelDevice.DeviceUUID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.DeviceUUID(childComplexity), true
+	case "KernelDevice.driver":
+		if e.ComplexityRoot.KernelDevice.Driver == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.Driver(childComplexity), true
+	case "KernelDevice.fieldId":
+		if e.ComplexityRoot.KernelDevice.FieldID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.FieldID(childComplexity), true
+	case "KernelDevice.id":
+		if e.ComplexityRoot.KernelDevice.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.ID(childComplexity), true
+	case "KernelDevice.kernelId":
+		if e.ComplexityRoot.KernelDevice.KernelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.KernelID(childComplexity), true
+	case "KernelDevice.memory":
+		if e.ComplexityRoot.KernelDevice.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.Memory(childComplexity), true
+	case "KernelDevice.pool":
+		if e.ComplexityRoot.KernelDevice.Pool == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelDevice.Pool(childComplexity), true
 
 	case "KernelGroup.architecture":
 		if e.ComplexityRoot.KernelGroup.Architecture == nil {
@@ -46227,6 +46330,64 @@ type ImageAggregate {
   groups: [ImageAggregateGroup!]!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/kernel-device.graphqls", Input: `"""
+Added in 27.01.0. One GPU a kernel got. The identity and the location of the device (` + "`" + `agentDeviceId` + "`" + `, ` + "`" + `agentDevice` + "`" + `, ` + "`" + `deviceUuid` + "`" + `, ` + "`" + `driver` + "`" + `, ` + "`" + `pool` + "`" + `, ` + "`" + `deviceName` + "`" + `, ` + "`" + `attributes` + "`" + `) are ` + "`" + `null` + "`" + ` unless the caller may read the agent.
+"""
+type KernelDevice implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the received device.
+  """
+  fieldId: UUID!
+  """
+  UUID of the kernel.
+  """
+  kernelId: UUID!
+  """
+  UUID of the device model. ` + "`" + `null` + "`" + ` when the driver reports no model name.
+  """
+  deviceModelId: UUID
+  """
+  The device model of the device. ` + "`" + `null` + "`" + ` when it has none.
+  """
+  deviceModel: DeviceModel
+  """
+  Memory of the device the kernel got, in bytes.
+  """
+  memory: Decimal!
+  """
+  UUID of the device of the node.
+  """
+  agentDeviceId: UUID
+  """
+  The device of the node.
+  """
+  agentDevice: AgentDevice
+  """
+  UUID the driver gives the device. Also ` + "`" + `null` + "`" + ` when the driver gives none.
+  """
+  deviceUuid: String
+  """
+  Name of the driver that publishes the device.
+  """
+  driver: String
+  """
+  Name of the resource pool of the device.
+  """
+  pool: String
+  """
+  Name of the device in its pool.
+  """
+  deviceName: String
+  """
+  The attributes the driver publishes, as they are.
+  """
+  attributes: JSON
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/kernel-group.graphqls", Input: `"""
 Added in 27.01.0. One environment variable of a kernel group.
 """
@@ -46683,6 +46844,10 @@ type Kernel implements Node {
   The agent the kernel runs on. ` + "`" + `null` + "`" + ` before it is placed and when the caller may not read the agent.
   """
   agent: Agent
+  """
+  The GPUs the kernel got. ` + "`" + `[]` + "`" + ` for a kernel that got none and ` + "`" + `null` + "`" + ` when they are unknown: the kernel ran and ended before they were recorded.
+  """
+  devices: [KernelDevice!]
   """
   The resource allocations of the kernel.
   """
@@ -70388,10 +70553,44 @@ func (ec *executionContext) childFields_Kernel(ctx context.Context, field graphq
 		return ec.fieldContext_Kernel_kernelGroup(ctx, field)
 	case "agent":
 		return ec.fieldContext_Kernel_agent(ctx, field)
+	case "devices":
+		return ec.fieldContext_Kernel_devices(ctx, field)
 	case "resourceAllocations":
 		return ec.fieldContext_Kernel_resourceAllocations(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Kernel", field.Name)
+}
+
+func (ec *executionContext) childFields_KernelDevice(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_KernelDevice_id(ctx, field)
+	case "fieldId":
+		return ec.fieldContext_KernelDevice_fieldId(ctx, field)
+	case "kernelId":
+		return ec.fieldContext_KernelDevice_kernelId(ctx, field)
+	case "deviceModelId":
+		return ec.fieldContext_KernelDevice_deviceModelId(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_KernelDevice_deviceModel(ctx, field)
+	case "memory":
+		return ec.fieldContext_KernelDevice_memory(ctx, field)
+	case "agentDeviceId":
+		return ec.fieldContext_KernelDevice_agentDeviceId(ctx, field)
+	case "agentDevice":
+		return ec.fieldContext_KernelDevice_agentDevice(ctx, field)
+	case "deviceUuid":
+		return ec.fieldContext_KernelDevice_deviceUuid(ctx, field)
+	case "driver":
+		return ec.fieldContext_KernelDevice_driver(ctx, field)
+	case "pool":
+		return ec.fieldContext_KernelDevice_pool(ctx, field)
+	case "deviceName":
+		return ec.fieldContext_KernelDevice_deviceName(ctx, field)
+	case "attributes":
+		return ec.fieldContext_KernelDevice_attributes(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type KernelDevice", field.Name)
 }
 
 func (ec *executionContext) childFields_KernelGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

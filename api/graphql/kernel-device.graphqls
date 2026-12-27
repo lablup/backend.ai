@@ -1,0 +1,57 @@
+"""
+Added in 27.01.0. One GPU a kernel got. The identity and the location of the device (`agentDeviceId`, `agentDevice`, `deviceUuid`, `driver`, `pool`, `deviceName`, `attributes`) are `null` unless the caller may read the agent.
+"""
+type KernelDevice implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the received device.
+  """
+  fieldId: UUID!
+  """
+  UUID of the kernel.
+  """
+  kernelId: UUID!
+  """
+  UUID of the device model. `null` when the driver reports no model name.
+  """
+  deviceModelId: UUID
+  """
+  The device model of the device. `null` when it has none.
+  """
+  deviceModel: DeviceModel
+  """
+  Memory of the device the kernel got, in bytes.
+  """
+  memory: Decimal!
+  """
+  UUID of the device of the node.
+  """
+  agentDeviceId: UUID
+  """
+  The device of the node.
+  """
+  agentDevice: AgentDevice
+  """
+  UUID the driver gives the device. Also `null` when the driver gives none.
+  """
+  deviceUuid: String
+  """
+  Name of the driver that publishes the device.
+  """
+  driver: String
+  """
+  Name of the resource pool of the device.
+  """
+  pool: String
+  """
+  Name of the device in its pool.
+  """
+  deviceName: String
+  """
+  The attributes the driver publishes, as they are.
+  """
+  attributes: JSON
+}

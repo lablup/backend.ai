@@ -294,7 +294,15 @@ models:
         resolver: true
       agent:
         resolver: true
+      devices:
+        resolver: true
       resourceAllocations:
+        resolver: true
+  KernelDevice:
+    fields:
+      deviceModel:
+        resolver: true
+      agentDevice:
         resolver: true
   KernelGroup:
     fields:

@@ -33,6 +33,8 @@ type Ops interface {
 	SearchSessions(ctx context.Context, agents []entity.AgentID, in session.SearchInput) (query.Result[session.Session], error)
 	// SearchDevices reads one page of the devices of the node of an agent.
 	SearchDevices(ctx context.Context, id entity.AgentID, in agent.NodeDeviceSearchInput) (query.Result[agent.NodeDevice], error)
+	// BulkGetDevices reads devices of nodes by their own id under the READ of the agent of each.
+	BulkGetDevices(ctx context.Context, ids []agent.NodeDeviceID) (query.Partial[agent.NodeDeviceID, agent.NodeDevice], error)
 	// PurgeImages records the request to delete images from the disk of an agent (a superadmin).
 	PurgeImages(ctx context.Context, in agent.PurgeImagesInput) (agent.Agent, error)
 	// InstalledAgents returns one page of the agents an image is installed on.

@@ -691,6 +691,13 @@ func (ec *executionContext) marshalNAgentDevicePage2ᚖgithubᚗcomᚋlablupᚋb
 	return ec._AgentDevicePage(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalOAgentDevice2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAgentDevice(ctx context.Context, sel ast.SelectionSet, v *AgentDevice) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._AgentDevice(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalOAgentDeviceFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAgentDeviceFilter(ctx context.Context, v any) (*AgentDeviceFilter, error) {
 	if v == nil {
 		return nil, nil

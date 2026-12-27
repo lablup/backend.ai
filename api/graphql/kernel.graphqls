@@ -113,6 +113,10 @@ type Kernel implements Node {
   """
   agent: Agent
   """
+  The GPUs the kernel got. `[]` for a kernel that got none and `null` when they are unknown: the kernel ran and ended before they were recorded.
+  """
+  devices: [KernelDevice!]
+  """
   The resource allocations of the kernel.
   """
   resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!

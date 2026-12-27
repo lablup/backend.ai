@@ -73,6 +73,8 @@ graphql:
   user:
     get: [myUser]
 rest:
+  agent_device:
+    search: [searchDevicesOfAgent]
   container_registry:
     link: [unlinkCredentialContainerRegistry]
   container_registry_namespace:
@@ -119,6 +121,8 @@ rest:
   image_alias:
     create: [addImageAlias]
     purge: [removeImageAlias]
+  kernel_device:
+    get: [getKernelDevices]
   model_revision:
     create: [addModelRevision]
   notification_delivery:

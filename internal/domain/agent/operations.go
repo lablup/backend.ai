@@ -98,6 +98,18 @@ func RelatedSessionsOperation() rbac.BulkOp {
 	}}
 }
 
+// KernelDeviceAgentsOperation is the READ of the agents of the GPUs kernels got: without it the
+// identity and the location of a device are left out.
+func KernelDeviceAgentsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "read_kernel_device_agents", errcode.Read)}
+}
+
+// BulkGetNodeDevicesOperation is the partial bulk get of devices of nodes by their own id,
+// under the READ of the agent of each.
+func BulkGetNodeDevicesOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_agent_devices", errcode.Read)}
+}
+
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
 	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }

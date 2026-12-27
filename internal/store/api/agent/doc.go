@@ -29,6 +29,7 @@
 //     search and reads the rows with its own query, apart from the session store.
 //   - SearchDevices reads the devices of the node of one agent (`agent_devices`) under the READ
 //     of the agent, the gone ones included, newest first. The worker writes them.
+//     BulkGetDevices reads them by their own id under the READ of the agent of each.
 //   - PurgeImages inserts a pending row of `agent_image_purges`: a request to delete images from
 //     the disk of an agent (a write on the agent entity type as a whole, a superadmin). It
 //     answers with the agent. The row holds the canonical names of the images, in the order of
