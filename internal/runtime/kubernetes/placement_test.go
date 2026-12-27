@@ -258,3 +258,33 @@ func TestAKernelWithoutANodeLabelValueIsNotPlaced(t *testing.T) {
 		})
 	}
 }
+
+// The excluded nodes are one field condition each in the required term, and are not in the hash: a
+// repeated CreateKernel after they changed keeps the object.
+func TestThePodExcludesTheNodesOfTheRequest(t *testing.T) {
+	for name, kind := range map[string]kernelOpt{"pod": func(*session.KernelRequest) {}, "job": batch} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, nil)
+			req := newKernel(e.dir.add("node-a"), kind, withNodeValues("a"))
+			req.ExcludedNodes = []string{"node-b", "node-c"}
+			prepareAndCreate(t, e, req)
+			spec := placedSpec(t, e, req)
+			wantPlacement(t, spec, "a")
+			var excluded []string
+			for _, m := range spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms[0].MatchFields {
+				if m.Key != "metadata.name" || m.Operator != corev1.NodeSelectorOpNotIn || len(m.Values) != 1 {
+					t.Fatalf("field condition = %+v, want metadata.name NotIn one node", m)
+				}
+				excluded = append(excluded, m.Values[0])
+			}
+			if !slices.Equal(excluded, req.ExcludedNodes) {
+				t.Errorf("excluded nodes = %v, want %v", excluded, req.ExcludedNodes)
+			}
+			again := req
+			again.ExcludedNodes = []string{"node-d"}
+			if reply, err := e.rt.Kernels().CreateKernel(t.Context(), again); err != nil || reply.Rejected {
+				t.Errorf("CreateKernel after the excluded nodes changed = %+v, %v, want accepted", reply, err)
+			}
+		})
+	}
+}

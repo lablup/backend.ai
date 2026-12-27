@@ -141,9 +141,9 @@ func unplaced(req session.KernelRequest) bool {
 }
 
 // selectGroupNodes places the Pod on the nodes of the resource group: a required node condition on
-// the node label key of the request and one toleration for each value. Without a key or a value the
-// spec is not changed. It is called after stamp, so that the key and the values are not in the
-// hash: a CreateKernel that repeats after they changed still finds the same spec.
+// the node label key of the request and not on its excluded nodes, and one toleration for each
+// value. Without a key or a value the spec is not changed. It is called after stamp, so that none
+// of them is in the hash: a CreateKernel that repeats after they changed still finds the same spec.
 func (r *Runtime) selectGroupNodes(spec *corev1.PodSpec, req session.KernelRequest) {
 	key, values := req.NodeLabelKey, req.NodeLabelValues
 	if key == "" || len(values) == 0 {
@@ -163,10 +163,17 @@ func (r *Runtime) selectGroupNodes(spec *corev1.PodSpec, req session.KernelReque
 	if spec.Affinity.NodeAffinity == nil {
 		spec.Affinity.NodeAffinity = &corev1.NodeAffinity{}
 	}
+	term := corev1.NodeSelectorTerm{MatchExpressions: []corev1.NodeSelectorRequirement{{
+		Key: key, Operator: corev1.NodeSelectorOpIn, Values: slices.Clone(values),
+	}}}
+	// A field condition takes one value: one for each node.
+	for _, node := range req.ExcludedNodes {
+		term.MatchFields = append(term.MatchFields, corev1.NodeSelectorRequirement{
+			Key: nodeNameField, Operator: corev1.NodeSelectorOpNotIn, Values: []string{node},
+		})
+	}
 	spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution = &corev1.NodeSelector{
-		NodeSelectorTerms: []corev1.NodeSelectorTerm{{MatchExpressions: []corev1.NodeSelectorRequirement{{
-			Key: key, Operator: corev1.NodeSelectorOpIn, Values: slices.Clone(values),
-		}}}},
+		NodeSelectorTerms: []corev1.NodeSelectorTerm{term},
 	}
 }
 

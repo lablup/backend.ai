@@ -207,3 +207,39 @@ func TestTheKernelSpecsCarryTheNodeLabelValuesOfTheResourceGroup(t *testing.T) {
 		}
 	}
 }
+
+// The kernel specs exclude the nodes of the agents of another resource group whose label value the
+// group of the session selects.
+func TestTheKernelSpecsExcludeTheNodesOfTheAgentsOfOtherResourceGroups(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	envA := environmentOf(t, e, "env-a")
+	group := entity.NewID[entity.ResourceGroupKind](e.GroupA)
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE execution_environments SET node_label_key = 'pool' WHERE id = @id`, pgx.NamedArgs{"id": envA.UUID()})
+		selection := groupcluster.Selection{Group: group, Cluster: envA, Values: []string{"a"}}
+		if err := groupcluster.New().Set(t.Context(), tx, selection, errcode.Update); err != nil {
+			t.Fatal(err)
+		}
+	})
+	session, kernel := e.AddSession(e.GroupA, "s")
+	placed(e, session, kernel, onAgent{&envA, "creating"})
+	other := uuid.Must(uuid.NewV7())
+	for node, a := range map[string]struct {
+		group uuid.UUID
+		value string
+	}{"relabeled": {other, "a"}, "other-value": {other, "z"}, "own": {e.GroupA, "a"}} {
+		id := uuid.Must(uuid.NewV7())
+		e.AddAgent(id, a.group, 4)
+		e.Tx(func(tx pgx.Tx) {
+			e.Exec(tx, `UPDATE agents SET name = @n, execution_environment_id = @env, node_label_value = @v WHERE id = @id`,
+				pgx.NamedArgs{"n": "env-a_" + node, "env": envA.UUID(), "v": a.value, "id": id})
+		})
+	}
+	specs, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(session)})
+	if err != nil || len(specs) != 1 {
+		t.Fatalf("KernelRequests = %+v, %v, want the kernel", specs, err)
+	}
+	if got := specs[0].ExcludedNodes; !slices.Equal(got, []string{"relabeled"}) {
+		t.Errorf("excluded nodes = %v, want relabeled", got)
+	}
+}
