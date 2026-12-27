@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -97,8 +98,7 @@ func TestSuggestTellsTheVerifiedFirstWithReasons(t *testing.T) {
 		require.Len(t, x.Reasons, 1)
 		require.Equal(t, recipe.ExcludedNotNamed, x.Reasons[0].Type)
 	}
-	require.Equal(t, made.Revision.ID, got.RevisionID)
-	require.Equal(t, made.Revision.Configurations[0].ID, got.ConfigurationIDs["h100"])
+	require.Equal(t, made.Revision.ID, got.Revision.ID)
 }
 
 func TestSuggestTellsTheInputsToChoose(t *testing.T) {
@@ -215,5 +215,110 @@ func TestSuggestNeverTellsAnUnreadableReference(t *testing.T) {
 	require.True(t, slices.ContainsFunc(got.Excluded, func(x recipe.Exclusion) bool {
 		return slices.ContainsFunc(x.Reasons, func(r recipe.ExclusionReason) bool { return r.Type == recipe.ExcludedImage })
 	}))
-	require.NotContains(t, fmt.Sprintf("%+v", got), image.String())
+	require.NotContains(t, fmt.Sprintf("%+v", got.Suggestions), image.String())
+}
+
+func TestSuggestAsksForAFolderTheCallerCannotRead(t *testing.T) {
+	e := newEnv(t)
+	e.launcher(t)
+	e.group(t, "h", e.h100, nil)
+	other := seed.NewProject(t, e.pool, seed.Project{Domain: e.domain})
+	folder := e.scan(t, `INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
+		VALUES ('hidden', $1, '/mnt/hidden', 'project:x', 'general', false, 'rw', 'ready') RETURNING id`, other)
+	e.node(t, entity.NewID[entity.VFolderKind](folder).Runtime(), other)
+	in := e.input(t, "folder")
+	in.ScopeType, in.ProjectID = recipe.ScopeProject, &e.project
+	in.Inputs[0].DefaultVFolderID = ptr(recipe.NewReference(folder))
+	seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
+		{On: recipe.Type(), Perm: rbac.PermissionRead},
+	}})
+	made, err := e.store.Create(e.admin, in)
+	require.NoError(t, err)
+
+	got := e.suggest(t, made)
+	require.NotEmpty(t, got.Suggested)
+	require.Equal(t, []string{"data"}, got.Suggested[0].InputsToChoose)
+	require.NotContains(t, fmt.Sprintf("%+v", got.Suggestions), folder.String())
+}
+
+// allow sets the session types of the resource group.
+func (e *env) allow(t *testing.T, group entity.ResourceGroupID, kinds ...string) {
+	t.Helper()
+	e.exec(t, `UPDATE resource_groups SET allowed_session_types = $2 WHERE id = $1`, group, kinds)
+}
+
+func TestSuggestLeavesOutAGroupThatRefusesTheKind(t *testing.T) {
+	e := newEnv(t)
+	e.launcher(t)
+	h := e.group(t, "h", e.h100, nil)
+	batch := e.group(t, "batch-only", e.a100, nil)
+	e.allow(t, batch, "batch")
+	made, err := e.store.Create(e.member, e.input(t, "vllm"))
+	require.NoError(t, err)
+
+	got := e.suggest(t, made)
+	require.Equal(t, []string{"h100 " + h.String()}, suggested(got))
+	for _, x := range got.Excluded {
+		require.NotEqual(t, batch, x.ResourceGroupID)
+	}
+}
+
+// deployed is a deployment of the project on the group, with a recipe of its kind.
+func (e *env) deployed(t *testing.T, group entity.ResourceGroupID, kind recipe.Kind) (recipe.Recipe, entity.DeploymentID) {
+	t.Helper()
+	id := entity.NewID[entity.DeploymentKind](e.scan(t, `INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id,
+		desired_state, state, state_changed_at, replica_count, desired_replica_count, open_to_public, updated_at)
+		VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, 1, false, now()) RETURNING id`,
+		"d-"+string(kind), e.domain, e.project, group, e.user))
+	e.node(t, id.Runtime(), e.project)
+	if kind == recipe.KindModelDeployment {
+		e.exec(t, `INSERT INTO model_deployments (id) VALUES ($1)`, id)
+		// An owned deployment is decided as its model deployment, which has a node of its own.
+		e.node(t, entity.NewID[modeldeployment.Kind](id.UUID()).Runtime(), e.project)
+	}
+	common, err := recipe.Parse(kind, []byte(`{"initialRevision":{"imageId":"`+e.image.String()+`",
+		"resourceSlots":[{"slotName":"cuda.device","quantity":"1"}]}}`))
+	require.NoError(t, err)
+	made, err := e.store.Create(e.admin, recipe.CreateInput{
+		Name: "r-" + string(kind), Kind: kind, ScopeType: recipe.ScopePublic, Common: common,
+		Configurations: []recipe.Configuration{{Name: "h100", Order: 1, Condition: named(e.h100)}},
+	})
+	require.NoError(t, err)
+	return made, id
+}
+
+func TestSuggestForADeployment(t *testing.T) {
+	for _, kind := range []recipe.Kind{recipe.KindDeployment, recipe.KindModelDeployment} {
+		t.Run(string(kind), func(t *testing.T) {
+			e := newEnv(t)
+			e.launcher(t)
+			h := e.group(t, "h", e.h100, nil)
+			e.group(t, "unused", e.h100, nil)
+			made, id := e.deployed(t, h, kind)
+			in := recipe.SuggestInput{RecipeID: made.ID, DeploymentID: &id}
+
+			_, err := e.store.Suggest(e.member, in)
+			require.ErrorIs(t, err, errcode.Forbidden, "the create of the project is not the update of the deployment")
+			seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
+				{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
+				{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
+				{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionUpdate},
+			}})
+			got, err := e.store.Suggest(e.member, in)
+			require.NoError(t, err)
+			require.Equal(t, []string{"h100 " + h.String()}, suggested(got))
+
+			inProject := recipe.SuggestInput{RecipeID: made.ID, ProjectID: &e.project}
+			if kind == recipe.KindDeployment {
+				got, err = e.store.Suggest(e.member, inProject)
+				require.NoError(t, err)
+				require.Len(t, got.Suggested, 2)
+			}
+
+			e.allow(t, h, "interactive", "batch")
+			_, err = e.store.Suggest(e.member, in)
+			require.ErrorIs(t, err, errcode.InvalidInput)
+			require.ErrorContains(t, err, "the resource group does not allow inference sessions")
+		})
+	}
 }
