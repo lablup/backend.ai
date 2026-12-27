@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/recipes/gen"
@@ -12,6 +14,7 @@ import (
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 )
 
@@ -62,22 +65,73 @@ func (h *Handler) CreateRecipe(ctx context.Context, req gen.CreateRecipeRequestO
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.answer(ctx, v)
-	if err != nil {
-		return nil, err
-	}
-	return gen.CreateRecipe201JSONResponse(out), nil
+	return gen.CreateRecipe201JSONResponse(response(v)), nil
 }
 
-// GetRecipe reads one recipe with its current revision.
+// GetRecipe reads one recipe.
 func (h *Handler) GetRecipe(ctx context.Context, req gen.GetRecipeRequestObject) (gen.GetRecipeResponseObject, error) {
 	v, err := h.ops.Recipes.Get(ctx, entity.NewID[recipeentity.Kind](req.RecipeId))
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.answer(ctx, v)
+	return gen.GetRecipe200JSONResponse(response(v)), nil
+}
+
+// revision reads a revision of a recipe, current or not.
+func (h *Handler) revision(ctx context.Context, id uuid.UUID) (recipe.SavedRevision, error) {
+	v, err := h.ops.Recipes.GetRevision(ctx, entity.NewFieldID[recipeentity.RevisionKind](id))
+	return v.Revision, err
+}
+
+// GetRecipeRevision reads one revision of a recipe.
+func (h *Handler) GetRecipeRevision(ctx context.Context, req gen.GetRecipeRevisionRequestObject) (gen.GetRecipeRevisionResponseObject, error) {
+	v, err := h.revision(ctx, req.RecipeRevisionId)
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetRecipe200JSONResponse(out), nil
+	readable, err := h.readable(ctx, []recipe.Settings{v.Common}, v.Inputs)
+	if err != nil {
+		return nil, err
+	}
+	out, err := revisionResponse(v, readable)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetRecipeRevision200JSONResponse(out), nil
+}
+
+// GetRecipeRevisionConfigurations reads the run configurations of a revision.
+func (h *Handler) GetRecipeRevisionConfigurations(ctx context.Context, req gen.GetRecipeRevisionConfigurationsRequestObject) (gen.GetRecipeRevisionConfigurationsResponseObject, error) {
+	v, err := h.revision(ctx, req.RecipeRevisionId)
+	if err != nil {
+		return nil, err
+	}
+	settings := make([]recipe.Settings, len(v.Configurations))
+	for i, c := range v.Configurations {
+		settings[i] = c.Settings
+	}
+	readable, err := h.readable(ctx, settings, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.RecipeConfigurationList{Configurations: make([]gen.RecipeConfiguration, len(v.Configurations))}
+	for i, c := range v.Configurations {
+		if out.Configurations[i], err = configurationResponse(c, readable); err != nil {
+			return nil, err
+		}
+	}
+	return gen.GetRecipeRevisionConfigurations200JSONResponse(out), nil
+}
+
+// GetRecipeRevisionDeviceSupports reads the device statuses of a revision.
+func (h *Handler) GetRecipeRevisionDeviceSupports(ctx context.Context, req gen.GetRecipeRevisionDeviceSupportsRequestObject) (gen.GetRecipeRevisionDeviceSupportsResponseObject, error) {
+	v, err := h.revision(ctx, req.RecipeRevisionId)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.RecipeDeviceSupportList{DeviceSupports: make([]gen.RecipeDeviceSupport, len(v.Supports))}
+	for i, s := range v.Supports {
+		out.DeviceSupports[i] = supportResponse(s)
+	}
+	return gen.GetRecipeRevisionDeviceSupports200JSONResponse(out), nil
 }

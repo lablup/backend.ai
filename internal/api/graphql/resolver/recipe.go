@@ -222,9 +222,12 @@ func recipeConfigurationNode(id recipeentity.RecipeID, c recipe.SavedConfigurati
 	condition := &gen.RecipeDeviceCondition{
 		Type:         templateEnum[gen.RecipeDeviceConditionType](string(c.Condition.Type)),
 		DeviceModels: make([]*gen.DeviceModel, len(c.Condition.DeviceModelIDs)),
+
+		DeviceModelIds: make([]uuid.UUID, len(c.Condition.DeviceModelIDs)),
 	}
 	for i, m := range c.Condition.DeviceModelIDs {
 		condition.DeviceModels[i] = &gen.DeviceModel{EntityID: m.UUID()}
+		condition.DeviceModelIds[i] = m.UUID()
 	}
 	if m := c.Condition.MinMemory; m != nil {
 		n, err := session.ParseSize(errcode.Read, m.Expr)

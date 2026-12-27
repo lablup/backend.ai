@@ -137,22 +137,29 @@ func (k children) recipe(r sqlgen.GetRecipesRow) (recipe.Recipe, error) {
 	if r.DeletedAt.Valid {
 		out.DeletedAt = &r.DeletedAt.Time
 	}
-	common, inputs := k.placed(r.RevisionID)
 	var err error
-	if out.Revision.Common, err = settings(out.Kind, r.CommonSettings, common[recipeentity.ConfigurationID{}]); err != nil {
+	out.Revision, err = k.revision(out.Kind, out.Revision, r.CommonSettings, r.Inputs)
+	return out, err
+}
+
+// revision fills a revision from its stored settings and inputs and the rows under it.
+func (k children) revision(kind recipe.Kind, out recipe.SavedRevision, rawCommon, rawInputs []byte) (recipe.SavedRevision, error) {
+	common, inputs := k.placed(out.ID)
+	var err error
+	if out.Common, err = settings(kind, rawCommon, common[recipeentity.ConfigurationID{}]); err != nil {
 		return out, err
 	}
 	var stored []recipe.Input
-	if err := json.Unmarshal(r.Inputs, &stored); err != nil {
+	if err := json.Unmarshal(rawInputs, &stored); err != nil {
 		return out, fmt.Errorf("read recipe inputs: %w", err)
 	}
-	if out.Revision.Inputs, err = recipe.JoinInputs(stored, inputs); err != nil {
+	if out.Inputs, err = recipe.JoinInputs(stored, inputs); err != nil {
 		return out, err
 	}
-	for _, d := range k.supports[r.RevisionID] {
-		out.Revision.Supports = append(out.Revision.Supports, support(d))
+	for _, d := range k.supports[out.ID] {
+		out.Supports = append(out.Supports, support(d))
 	}
-	for _, c := range k.configurations[r.RevisionID] {
+	for _, c := range k.configurations[out.ID] {
 		g := recipe.SavedConfiguration{ID: c.ID, Configuration: recipe.Configuration{
 			Name: c.Name, Order: c.Rank,
 			Condition: recipe.DeviceCondition{Type: recipe.ConditionType(c.DeviceCondition)},
@@ -160,15 +167,15 @@ func (k children) recipe(r sqlgen.GetRecipesRow) (recipe.Recipe, error) {
 		if c.MinDeviceMemory.Valid {
 			g.Condition.MinMemory = &recipe.Size{Expr: strconv.FormatInt(c.MinDeviceMemory.Int64, 10)}
 		}
-		for _, d := range out.Revision.Supports {
+		for _, d := range out.Supports {
 			if d.ConfigurationID != nil && *d.ConfigurationID == c.ID && d.DeviceModelID != nil {
 				g.Condition.DeviceModelIDs = append(g.Condition.DeviceModelIDs, *d.DeviceModelID)
 			}
 		}
-		if g.Settings, err = settings(out.Kind, c.Settings, common[c.ID]); err != nil {
+		if g.Settings, err = settings(kind, c.Settings, common[c.ID]); err != nil {
 			return out, err
 		}
-		out.Revision.Configurations = append(out.Revision.Configurations, g)
+		out.Configurations = append(out.Configurations, g)
 	}
 	return out, nil
 }

@@ -134,7 +134,6 @@ A schema change runs `apischema compat` and `scripts/check-webui-relay.sh`. Neit
 - The descriptions of the new GraphQL schema say `Added in 27.01.0`. A type moved from the legacy files does not keep its old version.
 - The creation time is `createdAt` and the modification time `updatedAt` (REST `created_at`, `updated_at`). Rename the legacy `modifiedAt` when the entity moves.
 - A to-one reference of a REST schema is the id (`<x>_id`), never the nested object. A cursor over it needs no REST schema.
-- A revision of the entity that no REST API reads by itself (`Recipe.current_revision`) is nested in REST. One with its own REST read is the id (`BootstrapScript.latest_revision_id`).
 - A purge answers the entity it removed (no `Purged<X>` or `Removed<X>` type; REST 202 when a worker finishes it, 200 when immediate). A byte size is `BigInt`.
 - A partial bulk write answers `PartialBulk<X>Payload { successes, failed: [PartialBulkFailure!]! }` (`proposals/BEP-1086/bulk.md`).
 - Its input list has `min=1,max=100` and no repeated id: `unique` on a list of ids, `unique=ID` (GraphQL) or `unique=Id` (REST) on a list of items, written before `dive`.

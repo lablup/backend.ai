@@ -108,28 +108,25 @@ func condition(in gen.RecipeDeviceConditionInput) recipe.DeviceCondition {
 	return out
 }
 
-// response converts a recipe with its current revision. The settings are without the images
-// they refer to; an image or a default folder has its id only when the caller may read it, as
-// the READ of a recipe gives the READ of neither.
-func response(v recipe.Recipe, readable references) (gen.Recipe, error) {
-	out := gen.Recipe{
+// response converts a recipe.
+func response(v recipe.Recipe) gen.Recipe {
+	return gen.Recipe{
 		Id: v.ID.UUID(), Name: v.Name, Description: v.Description, Kind: gen.RecipeKind(v.Kind),
 		ScopeType: gen.RecipeScopeType(v.ScopeType), State: gen.RecipeState(v.State),
 		ProjectId: optID(v.ProjectID), UserId: optID(v.UserID), CreatorId: optID(v.CreatorID),
 		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, DeletedAt: v.DeletedAt,
+		CurrentRevisionId: v.Revision.ID.UUID(),
 	}
-	var err error
-	out.CurrentRevision, err = revisionResponse(v.Revision, readable)
-	return out, err
 }
 
+// revisionResponse converts a revision. The settings are without the images they refer to; an
+// image or a default folder has its id only when the caller may read it, as the READ of a
+// recipe gives the READ of neither.
 func revisionResponse(v recipe.SavedRevision, readable references) (gen.RecipeRevision, error) {
 	out := gen.RecipeRevision{
 		Id: v.ID.UUID(), RevisionNumber: int(v.Number), CreatedAt: v.CreatedAt,
-		Inputs:         make([]gen.RecipeInputItem, len(v.Inputs)),
-		Configurations: make([]gen.RecipeConfiguration, len(v.Configurations)),
-		DeviceSupports: make([]gen.RecipeDeviceSupport, len(v.Supports)),
-		Images:         readable.imageResponses(v.Common),
+		Inputs: make([]gen.RecipeInputItem, len(v.Inputs)),
+		Images: readable.imageResponses(v.Common),
 	}
 	common, err := recipeapi.Settings(v.Common)
 	if err != nil {
@@ -138,14 +135,6 @@ func revisionResponse(v recipe.SavedRevision, readable references) (gen.RecipeRe
 	out.CommonSettings = json.RawMessage(common)
 	for i, in := range v.Inputs {
 		out.Inputs[i] = inputResponse(in, readable)
-	}
-	for i, c := range v.Configurations {
-		if out.Configurations[i], err = configurationResponse(c, readable); err != nil {
-			return out, err
-		}
-	}
-	for i, s := range v.Supports {
-		out.DeviceSupports[i] = supportResponse(s)
 	}
 	return out, nil
 }

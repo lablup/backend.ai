@@ -3,6 +3,7 @@
 package recipeapi
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"slices"
 
@@ -19,6 +20,8 @@ import (
 type Ops interface {
 	capability.Creator[recipe.CreateInput, recipe.Recipe]
 	capability.Getter[recipeentity.RecipeID, recipe.Recipe]
+	// GetRevision reads a revision, current or not, with its recipe.
+	GetRevision(ctx context.Context, id recipeentity.RevisionID) (recipe.RevisionOf, error)
 }
 
 // Settings writes stored settings as an answer gives them: without the images they refer to,

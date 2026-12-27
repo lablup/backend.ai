@@ -12284,6 +12284,8 @@ type RecipeDeviceCondition struct {
 	Type RecipeDeviceConditionType `json:"type"`
 	// The device models of a `NAMED` condition. Empty after all of them are purged, and for another type.
 	DeviceModels []*DeviceModel `json:"deviceModels"`
+	// UUIDs of the device models of a `NAMED` condition. Empty after all of them are purged, and for another type.
+	DeviceModelIds []uuid.UUID `json:"deviceModelIds"`
 	// Least memory of a device of a `GENERIC` condition.
 	MinMemory *BinarySizeInfo `json:"minMemory,omitempty"`
 }

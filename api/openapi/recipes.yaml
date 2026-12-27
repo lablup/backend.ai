@@ -110,8 +110,10 @@ components:
           type: string
           format: date-time
           nullable: true
-        current_revision:
-          $ref: '#/components/schemas/RecipeRevision'
+        current_revision_id:
+          description: UUID of the current revision.
+          type: string
+          format: uuid
       type: object
       required:
       - id
@@ -121,7 +123,7 @@ components:
       - state
       - created_at
       - updated_at
-      - current_revision
+      - current_revision_id
     RecipeConfiguration:
       description: One run configuration of a recipe revision.
       properties:
@@ -184,6 +186,17 @@ components:
       required:
       - name
       - device_condition
+    RecipeConfigurationList:
+      description: The run configurations of a recipe revision.
+      properties:
+        configurations:
+          description: The run configurations, in their order.
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeConfiguration'
+      type: object
+      required:
+      - configurations
     RecipeDeviceCondition:
       description: The devices a run configuration is for.
       properties:
@@ -271,6 +284,17 @@ components:
       required:
       - id
       - status
+    RecipeDeviceSupportList:
+      description: The device statuses of a recipe revision.
+      properties:
+        device_supports:
+          description: The status of each device of the configurations, and the unsupported devices.
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeDeviceSupport'
+      type: object
+      required:
+      - device_supports
     RecipeDeviceSupportStatus:
       description: Whether a revision was checked on a device.
       enum:
@@ -464,16 +488,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecipeInputItem'
-        configurations:
-          description: The run configurations, in their order.
-          type: array
-          items:
-            $ref: '#/components/schemas/RecipeConfiguration'
-        device_supports:
-          description: The status of each device of the configurations, and the unsupported devices.
-          type: array
-          items:
-            $ref: '#/components/schemas/RecipeDeviceSupport'
         images:
           description: The images the common settings refer to.
           type: array
@@ -486,8 +500,6 @@ components:
       - created_at
       - common_settings
       - inputs
-      - configurations
-      - device_supports
       - images
     RecipeScopeInput:
       description: 'The scope of a new recipe: exactly one property is set.'
@@ -617,6 +629,102 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No such entity.
-      summary: Get a recipe with its current revision. A public recipe is read by every user; another needs the read permission of the recipe.
+      summary: Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
+      tags:
+      - recipes
+  /v2/recipe-revisions/{recipe_revision_id}:
+    get:
+      operationId: getRecipeRevision
+      parameters:
+      - in: path
+        name: recipe_revision_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeRevision'
+          description: The revision.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such revision, or the caller may not read its recipe.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such revision (a superadmin).
+      summary: Get a revision of a recipe, the current one or an earlier one. The caller needs the read permission of the recipe.
+      tags:
+      - recipes
+  /v2/recipe-revisions/{recipe_revision_id}/configurations:
+    get:
+      operationId: getRecipeRevisionConfigurations
+      parameters:
+      - in: path
+        name: recipe_revision_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeConfigurationList'
+          description: The run configurations.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such revision, or the caller may not read its recipe.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such revision (a superadmin).
+      summary: Get the run configurations of a recipe revision. The caller needs the read permission of the recipe.
+      tags:
+      - recipes
+  /v2/recipe-revisions/{recipe_revision_id}/device-supports:
+    get:
+      operationId: getRecipeRevisionDeviceSupports
+      parameters:
+      - in: path
+        name: recipe_revision_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeDeviceSupportList'
+          description: The device statuses.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such revision, or the caller may not read its recipe.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such revision (a superadmin).
+      summary: Get the device statuses of a recipe revision. The caller needs the read permission of the recipe.
       tags:
       - recipes

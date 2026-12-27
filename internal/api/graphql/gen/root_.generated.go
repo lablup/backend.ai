@@ -3738,9 +3738,10 @@ type ComplexityRoot struct {
 	}
 
 	RecipeDeviceCondition struct {
-		DeviceModels func(childComplexity int) int
-		MinMemory    func(childComplexity int) int
-		Type         func(childComplexity int) int
+		DeviceModelIds func(childComplexity int) int
+		DeviceModels   func(childComplexity int) int
+		MinMemory      func(childComplexity int) int
+		Type           func(childComplexity int) int
 	}
 
 	RecipeDeviceSupport struct {
@@ -24529,6 +24530,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RecipeConfiguration.Settings(childComplexity), true
 
+	case "RecipeDeviceCondition.deviceModelIds":
+		if e.ComplexityRoot.RecipeDeviceCondition.DeviceModelIds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeDeviceCondition.DeviceModelIds(childComplexity), true
 	case "RecipeDeviceCondition.deviceModels":
 		if e.ComplexityRoot.RecipeDeviceCondition.DeviceModels == nil {
 			break
@@ -53174,6 +53181,10 @@ type RecipeDeviceCondition {
   """
   deviceModels: [DeviceModel!]!
   """
+  UUIDs of the device models of a ` + "`" + `NAMED` + "`" + ` condition. Empty after all of them are purged, and for another type.
+  """
+  deviceModelIds: [UUID!]!
+  """
   Least memory of a device of a ` + "`" + `GENERIC` + "`" + ` condition.
   """
   minMemory: BinarySizeInfo
@@ -74199,6 +74210,8 @@ func (ec *executionContext) childFields_RecipeDeviceCondition(ctx context.Contex
 		return ec.fieldContext_RecipeDeviceCondition_type(ctx, field)
 	case "deviceModels":
 		return ec.fieldContext_RecipeDeviceCondition_deviceModels(ctx, field)
+	case "deviceModelIds":
+		return ec.fieldContext_RecipeDeviceCondition_deviceModelIds(ctx, field)
 	case "minMemory":
 		return ec.fieldContext_RecipeDeviceCondition_minMemory(ctx, field)
 	}

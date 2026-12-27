@@ -14,27 +14,14 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 )
 
-// references are the images and default folders of a recipe the caller may read.
+// references are the images and default folders the caller may read.
 type references struct {
 	images, folders map[uuid.UUID]bool
 }
 
-// answer converts a recipe with the references the caller may read.
-func (h *Handler) answer(ctx context.Context, v recipe.Recipe) (gen.Recipe, error) {
-	readable, err := h.readable(ctx, v.Revision)
-	if err != nil {
-		return gen.Recipe{}, err
-	}
-	return response(v, readable)
-}
-
-// readable reads the images and default folders of a revision, each kind in bulk gets of the
-// size a bulk get takes.
-func (h *Handler) readable(ctx context.Context, v recipe.SavedRevision) (references, error) {
-	settings := []recipe.Settings{v.Common}
-	for _, c := range v.Configurations {
-		settings = append(settings, c.Settings)
-	}
+// readable reads the images of the settings and the default folders of the inputs, each kind in
+// bulk gets of the size a bulk get takes.
+func (h *Handler) readable(ctx context.Context, settings []recipe.Settings, inputs []recipe.Input) (references, error) {
 	var images, folders []uuid.UUID
 	for _, s := range settings {
 		for _, r := range recipeapi.ImageReferences(s) {
@@ -43,7 +30,7 @@ func (h *Handler) readable(ctx context.Context, v recipe.SavedRevision) (referen
 			}
 		}
 	}
-	for _, in := range v.Inputs {
+	for _, in := range inputs {
 		if id, ok := recipeapi.DefaultFolder(in); ok {
 			folders = append(folders, id)
 		}

@@ -22,6 +22,11 @@ func GetOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_recipe", errcode.Read)}
 }
 
+// GetRevisionOperation is the get of one revision of a recipe, current or not.
+func GetRevisionOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_recipe_revision", errcode.Read)}
+}
+
 // BulkGetOperation is the partial bulk get.
 func BulkGetOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_recipes", errcode.Read)}

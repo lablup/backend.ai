@@ -55,6 +55,21 @@ func TestServerServesARecipeOverREST(t *testing.T) {
 	get := func(token, recipeID string) reply {
 		return as(t, token).do(http.MethodGet, base+app.APIPrefix+"/v2/recipes/"+recipeID, "")
 	}
+	// ofRevision reads a path below a revision: "", "/configurations" or "/device-supports".
+	ofRevision := func(token, revisionID, below string) reply {
+		return as(t, token).do(http.MethodGet, base+app.APIPrefix+"/v2/recipe-revisions/"+revisionID+below, "")
+	}
+	below := []string{"", "/configurations", "/device-supports"}
+	// revisionOf reads the revision, its configurations and its device supports as one object.
+	revisionOf := func(token string, recipeBody map[string]any) map[string]any {
+		out := map[string]any{}
+		for _, b := range below {
+			got := ofRevision(token, recipeBody["current_revision_id"].(string), b)
+			wantStatus(t, token+" "+b, got, http.StatusOK)
+			maps.Copy(out, got.body)
+		}
+		return out
+	}
 	// body is a recipe of the scope with a configuration for H100 and one for A100.
 	body := func(name string, scope map[string]any) map[string]any {
 		configuration := func(name, tag, id string) map[string]any {
@@ -76,7 +91,8 @@ func TestServerServesARecipeOverREST(t *testing.T) {
 	wantStatus(t, "get", read, http.StatusOK)
 	require.Equal(t, made.body, read.body)
 	require.Equal(t, "project", read.body["scope_type"])
-	revision := read.body["current_revision"].(map[string]any)
+	revision := revisionOf("user", read.body)
+	require.Equal(t, read.body["current_revision_id"], revision["id"])
 	configurations := revision["configurations"].([]any)
 	require.Len(t, configurations, 2)
 	for i, want := range []struct{ name, model string }{{"h100", h100}, {"a100", a100}} {
@@ -94,6 +110,68 @@ func TestServerServesARecipeOverREST(t *testing.T) {
 	personal := post("admin", body("personal", map[string]any{"user_id": other.String()}))
 	wantStatus(t, "personal of another", personal, http.StatusCreated)
 	wantStatus(t, "read of another", get("user", personal.body["id"].(string)), http.StatusForbidden)
+
+	// The three reads of the revision answer what GraphQL answers.
+	answer := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/admin/gql", text(map[string]any{"query": `{ recipe(id: "` + read.body["id"].(string) + `") {
+		currentRevision { fieldId revisionNumber createdAt commonSettings images { path }
+		inputs { name type required options default target { environ mountDestination runtimeVariantPresetId } }
+		configurations { fieldId name order settings images { path } deviceCondition { type deviceModelIds deviceModels { entityId } } }
+		deviceSupports { fieldId status configurationId deviceModel { entityId } reason } } } }`}))
+	wantStatus(t, "graphql revision", answer, http.StatusOK)
+	require.Nil(t, answer.body["errors"], text(answer.body))
+	gql := answer.body["data"].(map[string]any)["recipe"].(map[string]any)["currentRevision"].(map[string]any)
+	require.Equal(t, gql["fieldId"], revision["id"])
+	require.EqualValues(t, gql["revisionNumber"], revision["revision_number"])
+	require.Equal(t, gql["createdAt"], revision["created_at"])
+	require.Equal(t, text(gql["commonSettings"]), text(revision["common_settings"]))
+	require.Empty(t, gql["images"])
+	require.Empty(t, revision["images"])
+	input := revision["inputs"].([]any)[0].(map[string]any)
+	gqlInputItem := gql["inputs"].([]any)[0].(map[string]any)
+	require.Equal(t, strings.ToLower(gqlInputItem["type"].(string)), input["type"])
+	for _, f := range []string{"name", "required", "options", "default"} {
+		require.Equal(t, gqlInputItem[f], input[f], f)
+	}
+	require.Equal(t, gqlInputItem["target"].(map[string]any)["environ"], input["target"].(map[string]any)["environ"])
+	for i, v := range gql["configurations"].([]any) {
+		g, r := v.(map[string]any), configurations[i].(map[string]any)
+		require.Equal(t, g["fieldId"], r["id"])
+		require.Equal(t, g["name"], r["name"])
+		require.EqualValues(t, g["order"], r["order"])
+		require.Equal(t, text(g["settings"]), text(r["settings"]))
+		require.Empty(t, r["images"])
+		condition, rest := g["deviceCondition"].(map[string]any), r["device_condition"].(map[string]any)
+		require.Equal(t, strings.ToLower(condition["type"].(string)), rest["type"])
+		require.Equal(t, condition["deviceModelIds"], rest["device_model_ids"])
+		require.Equal(t, condition["deviceModels"].([]any)[0].(map[string]any)["entityId"], condition["deviceModelIds"].([]any)[0])
+	}
+	require.Len(t, gql["deviceSupports"], len(supports))
+	for i, v := range gql["deviceSupports"].([]any) {
+		g, r := v.(map[string]any), supports[i].(map[string]any)
+		require.Equal(t, g["fieldId"], r["id"])
+		require.Equal(t, strings.ToLower(g["status"].(string)), r["status"])
+		require.Equal(t, g["configurationId"], r["configuration_id"])
+		require.Equal(t, g["deviceModel"].(map[string]any)["entityId"], r["device_model_id"])
+		require.Equal(t, g["reason"], r["reason"])
+	}
+
+	// Without the READ of the recipe every read of its revision is refused, as for an id of no
+	// revision, and the answer holds neither an id nor a name.
+	hidden := get("admin", personal.body["id"].(string))
+	wantStatus(t, "personal by admin", hidden, http.StatusOK)
+	of := revisionOf("admin", hidden.body)
+	for _, b := range below {
+		refused := ofRevision("user", of["id"].(string), b)
+		require.Equal(t, http.StatusBadRequest, refused.status, "%s: %v", b, refused.body)
+		missing := ofRevision("user", uuid.Must(uuid.NewV7()).String(), b)
+		require.Equal(t, refused.status, missing.status, b)
+		require.Equal(t, refused.body["error_code"], missing.body["error_code"], b)
+		require.Equal(t, refused.body["msg"], missing.body["msg"], b)
+		wantStatus(t, "missing"+b, ofRevision("admin", uuid.Must(uuid.NewV7()).String(), b), http.StatusNotFound)
+		for _, secret := range []any{of["id"], hidden.body["id"], "personal", "h100", "a100", of["configurations"].([]any)[0].(map[string]any)["id"]} {
+			require.NotContains(t, text(refused.body), secret, b)
+		}
+	}
 
 	// The same input wrong in the same way is the same error over both APIs.
 	graphql := func(token string, input map[string]any) reply {
@@ -253,7 +331,7 @@ func TestServerServesARecipeOverREST(t *testing.T) {
 	ofREST := func(token string) string {
 		got := get(token, recipeID)
 		wantStatus(t, token, got, http.StatusOK)
-		revision := got.body["current_revision"].(map[string]any)
+		revision := revisionOf(token, got.body)
 		out := []any{revision["images"]}
 		for _, c := range revision["configurations"].([]any) {
 			out = append(out, c.(map[string]any)["images"])
@@ -295,7 +373,8 @@ func TestServerServesARecipeOverREST(t *testing.T) {
 	}
 	require.Contains(t, ofREST("user"), shared)
 	for _, hidden := range []string{secret, folder} {
-		require.NotContains(t, text(get("user", recipeID).body), hidden)
+		require.NotContains(t, ofREST("user"), hidden)
+		require.NotContains(t, text(revisionOf("user", get("user", recipeID).body)), hidden)
 	}
 
 	for _, q := range []string{`DELETE FROM images WHERE id = $1`, `DELETE FROM vfolders WHERE id = $1`} {

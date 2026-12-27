@@ -647,6 +647,29 @@ func (ec *executionContext) fieldContext_RecipeDeviceCondition_deviceModels(_ co
 	return fc, nil
 }
 
+func (ec *executionContext) _RecipeDeviceCondition_deviceModelIds(ctx context.Context, field graphql.CollectedField, obj *RecipeDeviceCondition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RecipeDeviceCondition_deviceModelIds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeviceModelIds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RecipeDeviceCondition_deviceModelIds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RecipeDeviceCondition", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _RecipeDeviceCondition_minMemory(ctx context.Context, field graphql.CollectedField, obj *RecipeDeviceCondition) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2102,6 +2125,11 @@ func (ec *executionContext) _RecipeDeviceCondition(ctx context.Context, sel ast.
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._RecipeDeviceCondition_deviceModels(ctx, field, obj)
 				})
+		case "deviceModelIds":
+			out.Values[i] = ec._RecipeDeviceCondition_deviceModelIds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "minMemory":
 			out.Values[i] = ec._RecipeDeviceCondition_minMemory(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {

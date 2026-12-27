@@ -19,9 +19,8 @@ A GraphQL input, object or enum and the REST schema of the same name must match.
 - `BigInt` is an `integer` of format `int64`. The `id` of a `Node` and the `purgedId` of an unlink payload have no REST field.
 - A to-one reference to a `Node`, or to a catalog in `gqlShapes` (`MetricPreset`, `MetricPresetCategory`), is the object in GraphQL and `<x>_id` in REST. `<x>_type` goes beside it when the target is the abstract `Node`.
 - A GraphQL id field beside the object (`<x>Id`, `<x>UserId`, or the name without `User`: `grantedBy` for `grantedByUser`) is then the only id.
-- `<Entity>.<x>: <Entity>Revision!` with no id field beside it may be the revision object in REST: only where no REST API reads that revision by itself (`api/AGENTS.md`).
 - A to-one reference is nullable in GraphQL; `check` rejects a non-null one, except a revision of the entity itself.
-- A list of nodes is `<x>_ids` in REST, or the list of objects where the parent holds them (`RecipeRevision.configurations`). A GraphQL node list with the id list beside it has the id list only in REST.
+- A list of nodes is `<x>_ids` in REST. A GraphQL node list with the id list beside it has the id list only in REST.
 - A list under a parent with no argument that the REST response of the parent does not hold, as its own path answers it, is listed with that path in `ownPathFields` (`ownpath.go`).
 
 ## Name check

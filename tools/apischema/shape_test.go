@@ -456,50 +456,6 @@ type Session implements Node {
 	wantProblem(t, pairProblems(gql, rest(peers)), "Session.designated_agent_ids: missing")
 }
 
-func TestOwnRevisionAndNodeListInREST(t *testing.T) {
-	gql := gqlShapesOf(t, `
-interface Node { id: ID! }
-type DeviceModel implements Node { id: ID! }
-type RecipeRevision implements Node { id: ID! }
-type Recipe implements Node {
-  id: ID!
-  currentRevision: RecipeRevision!
-  deviceModels: [DeviceModel!]!
-}`)
-	rest := func(revision, models string) map[string]*shapeType {
-		return restShapesOf(t, "Recipe: {type: object, required: ["+revision+", "+models+"], properties: {"+
-			map[string]string{
-				"current_revision":    "current_revision: {$ref: '#/components/schemas/RecipeRevision'}",
-				"current_revision_id": "current_revision_id: {type: string, format: uuid}",
-			}[revision]+", "+
-			map[string]string{
-				"device_models":    "device_models: {type: array, items: {$ref: '#/components/schemas/DeviceModel'}}",
-				"device_model_ids": "device_model_ids: {type: array, items: {type: string, format: uuid}}",
-			}[models]+"}}")
-	}
-	wantProblem(t, pairProblems(gql, rest("current_revision", "device_model_ids")), "")
-	wantProblem(t, pairProblems(gql, rest("current_revision_id", "device_models")), "")
-}
-
-func TestOnlyANonNullRevisionOfTheEntityIsNested(t *testing.T) {
-	for name, c := range map[string]struct{ fields, held string }{
-		"a revision of another entity":  {"currentRevision: DeploymentRevision!", "DeploymentRevision"},
-		"a nullable revision":           {"currentRevision: SessionRevision", "SessionRevision"},
-		"a revision with its id beside": {"currentRevision: SessionRevision! currentRevisionId: UUID!", "SessionRevision"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			gql := gqlShapesOf(t, `
-scalar UUID
-interface Node { id: ID! }
-type SessionRevision implements Node { id: ID! }
-type DeploymentRevision implements Node { id: ID! }
-type Session implements Node { id: ID! `+c.fields+` }`)
-			rest := restShapesOf(t, "Session: {type: object, required: [current_revision], properties: {current_revision: {$ref: '#/components/schemas/"+c.held+"'}}}")
-			wantProblem(t, pairProblems(gql, rest), "Session.current_revision: REST only")
-		})
-	}
-}
-
 func TestOneIDPerReference(t *testing.T) {
 	gql := gqlShapesOf(t, `
 scalar UUID

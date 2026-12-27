@@ -17,7 +17,11 @@ type ownPathField struct {
 
 // ownPathFields lists those fields.
 func ownPathFields() []ownPathField {
-	return []ownPathField{{Type: "Kernel", Field: "devices", Path: "/v2/kernels/{kernel_id}/devices"}}
+	return []ownPathField{
+		{Type: "Kernel", Field: "devices", Path: "/v2/kernels/{kernel_id}/devices"},
+		{Type: "RecipeRevision", Field: "configurations", Path: "/v2/recipe-revisions/{recipe_revision_id}/configurations"},
+		{Type: "RecipeRevision", Field: "deviceSupports", Path: "/v2/recipe-revisions/{recipe_revision_id}/device-supports"},
+	}
 }
 
 // ownPathProblems checks each listed field against its path and takes it out of gql, so the pair

@@ -374,6 +374,48 @@ func (q *Queries) ListReferences(ctx context.Context, db DBTX, ids []uuid.UUID) 
 	return items, nil
 }
 
+const listRevisions = `-- name: ListRevisions :many
+SELECT id, recipe_id, number, common_settings, inputs, created_at
+FROM recipe_revisions
+WHERE id = ANY($1::uuid[])
+`
+
+type ListRevisionsRow struct {
+	ID             recipe.RevisionID
+	RecipeID       recipe.RecipeID
+	Number         int32
+	CommonSettings []byte
+	Inputs         []byte
+	CreatedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) ListRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListRevisionsRow, error) {
+	rows, err := db.Query(ctx, listRevisions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRevisionsRow{}
+	for rows.Next() {
+		var i ListRevisionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecipeID,
+			&i.Number,
+			&i.CommonSettings,
+			&i.Inputs,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRecipeCreator = `-- name: LockRecipeCreator :one
 
 SELECT id FROM users WHERE id = $1 FOR KEY SHARE
@@ -504,6 +546,35 @@ func (q *Queries) LockRecipeVFolders(ctx context.Context, db DBTX, ids []uuid.UU
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recipeRevisionOwners = `-- name: RecipeRevisionOwners :many
+SELECT id, recipe_id FROM recipe_revisions WHERE id = ANY($1::uuid[])
+`
+
+type RecipeRevisionOwnersRow struct {
+	ID       recipe.RevisionID
+	RecipeID recipe.RecipeID
+}
+
+func (q *Queries) RecipeRevisionOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]RecipeRevisionOwnersRow, error) {
+	rows, err := db.Query(ctx, recipeRevisionOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecipeRevisionOwnersRow{}
+	for rows.Next() {
+		var i RecipeRevisionOwnersRow
+		if err := rows.Scan(&i.ID, &i.RecipeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

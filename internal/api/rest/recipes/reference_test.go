@@ -37,7 +37,11 @@ func TestTheImagesOfARevisionAreReadInBulk(t *testing.T) {
 	}
 	images := &countedImages{}
 	h := &Handler{ops: Ops{Images: images}}
-	_, err := h.readable(t.Context(), revision)
+	all := []recipe.Settings{revision.Common}
+	for _, c := range revision.Configurations {
+		all = append(all, c.Settings)
+	}
+	_, err := h.readable(t.Context(), all, nil)
 	require.NoError(t, err)
 	require.Equal(t, []int{image.MaxBulkItems, 1}, images.sizes)
 }

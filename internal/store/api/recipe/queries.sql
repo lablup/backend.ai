@@ -88,3 +88,11 @@ SELECT revision_id, configuration_id, location, kind, image_id, runtime_variant_
 FROM recipe_references
 WHERE revision_id = ANY(@ids::uuid[])
 ORDER BY revision_id, location;
+
+-- name: RecipeRevisionOwners :many
+SELECT id, recipe_id FROM recipe_revisions WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListRevisions :many
+SELECT id, recipe_id, number, common_settings, inputs, created_at
+FROM recipe_revisions
+WHERE id = ANY(@ids::uuid[]);
