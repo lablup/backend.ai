@@ -99,11 +99,14 @@ Restore the backup when earlier migrations were applied, set the resource group 
 A resource group change that a manager without `0094` made leaves the cluster on the old group. Setting the new group again is then rejected as a conflict.
 For such an environment, set the group in two steps with a previous version that has `0094`, which writes both:
 
-1. Find the group that has the cluster. No row means that one step is enough.
+1. Find the group that has the node pool label value of the environment (`fake`: the group that has the cluster). No row means that one step is enough.
 
    ```sql
    SELECT g.name FROM resource_groups g JOIN execution_environments e ON g.execution_environment_id = e.id
-   WHERE e.name = '<execution environment>';
+   WHERE e.name = '<execution environment>' AND (e.kind = 'fake' OR EXISTS (
+       SELECT 1 FROM resource_group_node_label_values v
+       WHERE v.resource_group_id = g.id AND v.execution_environment_id = e.id AND v.value = COALESCE(NULLIF(
+           CASE WHEN strpos(e.node_pool_label, '=') > 0 THEN substr(e.node_pool_label, strpos(e.node_pool_label, '=') + 1) END, ''), 'kernel')));
    ```
 
 2. Set that group on the environment (`updateExecutionEnvironment`, `resourceGroupId`).
