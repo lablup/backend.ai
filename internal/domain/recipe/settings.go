@@ -17,6 +17,8 @@ const (
 type Settings interface {
 	normalize(c *checker)
 	places() []place
+	// resources returns the resource lists written, nil when none is.
+	resources() [][]Slot
 	clone() Settings
 }
 

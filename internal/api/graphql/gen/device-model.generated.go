@@ -264,6 +264,70 @@ func (ec *executionContext) fieldContext_DeviceModelPage_totalCount(_ context.Co
 	return graphql.NewScalarFieldContext("DeviceModelPage", field, false, false, "Int")
 }
 
+func (ec *executionContext) _PartialBulkDeviceModelPayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkDeviceModelPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkDeviceModelPayload_successes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Successes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DeviceModel) graphql.Marshaler {
+			return ec.marshalNDeviceModel2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeviceModelᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkDeviceModelPayload_successes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkDeviceModelPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeviceModel(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PartialBulkDeviceModelPayload_failed(ctx context.Context, field graphql.CollectedField, obj *PartialBulkDeviceModelPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkDeviceModelPayload_failed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Failed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*PartialBulkFailure) graphql.Marshaler {
+			return ec.marshalNPartialBulkFailure2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkFailureᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkDeviceModelPayload_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkDeviceModelPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkFailure(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
@@ -471,6 +535,244 @@ func UnmarshalDeviceModelOrderBy(ctx context.Context, raw any) (DeviceModelOrder
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputMergeDeviceModelsInput(ctx context.Context, obj any) (MergeDeviceModelsInput, error) {
+	var it MergeDeviceModelsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"targetId", "sourceId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "targetId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TargetID = data
+		case "sourceId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sourceId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SourceID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalMergeDeviceModelsInput unmarshals raw into the MergeDeviceModelsInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalMergeDeviceModelsInput(ctx context.Context, raw any) (MergeDeviceModelsInput, error) {
+	var out MergeDeviceModelsInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "MergeDeviceModelsInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkPurgeDeviceModelInput(ctx context.Context, obj any) (PartialBulkPurgeDeviceModelInput, error) {
+	var it PartialBulkPurgeDeviceModelInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ids"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ids":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ids"))
+			data, err := ec.unmarshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Ids = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkPurgeDeviceModelInput unmarshals raw into the PartialBulkPurgeDeviceModelInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkPurgeDeviceModelInput(ctx context.Context, raw any) (PartialBulkPurgeDeviceModelInput, error) {
+	var out PartialBulkPurgeDeviceModelInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkPurgeDeviceModelInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateDeviceModelInput(ctx context.Context, obj any) (PartialBulkUpdateDeviceModelInput, error) {
+	var it PartialBulkUpdateDeviceModelInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"items"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "items":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("items"))
+			data, err := ec.unmarshalNPartialBulkUpdateDeviceModelItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateDeviceModelItemInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Items = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateDeviceModelInput unmarshals raw into the PartialBulkUpdateDeviceModelInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateDeviceModelInput(ctx context.Context, raw any) (PartialBulkUpdateDeviceModelInput, error) {
+	var out PartialBulkUpdateDeviceModelInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateDeviceModelInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateDeviceModelItemInput(ctx context.Context, obj any) (PartialBulkUpdateDeviceModelItemInput, error) {
+	var it PartialBulkUpdateDeviceModelItemInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id", "input"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		case "input":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
+			data, err := ec.unmarshalNUpdateDeviceModelInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateDeviceModelInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Input = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateDeviceModelItemInput unmarshals raw into the PartialBulkUpdateDeviceModelItemInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateDeviceModelItemInput(ctx context.Context, raw any) (PartialBulkUpdateDeviceModelItemInput, error) {
+	var out PartialBulkUpdateDeviceModelItemInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateDeviceModelItemInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputUpdateDeviceModelInput(ctx context.Context, obj any) (UpdateDeviceModelInput, error) {
+	var it UpdateDeviceModelInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"displayName", "vendor", "generation"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "displayName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("displayName"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DisplayName = data
+		case "vendor":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("vendor"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Vendor = graphql.OmittableOf(data)
+		case "generation":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("generation"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Generation = graphql.OmittableOf(data)
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUpdateDeviceModelInput unmarshals raw into the UpdateDeviceModelInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUpdateDeviceModelInput(ctx context.Context, raw any) (UpdateDeviceModelInput, error) {
+	var out UpdateDeviceModelInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UpdateDeviceModelInput", raw, &out)
+	return out, err
+}
+
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -585,6 +887,44 @@ func (ec *executionContext) _DeviceModelPage(ctx context.Context, sel ast.Select
 	return out
 }
 
+var partialBulkDeviceModelPayloadImplementors = []string{"PartialBulkDeviceModelPayload"}
+
+func (ec *executionContext) _PartialBulkDeviceModelPayload(ctx context.Context, sel ast.SelectionSet, obj *PartialBulkDeviceModelPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, partialBulkDeviceModelPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PartialBulkDeviceModelPayload")
+		case "successes":
+			out.Values[i] = ec._PartialBulkDeviceModelPayload_successes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failed":
+			out.Values[i] = ec._PartialBulkDeviceModelPayload_failed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 // endregion **************************** object.gotpl ****************************
 
 // region    ***************************** type.gotpl *****************************
@@ -629,6 +969,58 @@ func (ec *executionContext) marshalNDeviceModelPage2ᚖgithubᚗcomᚋlablupᚋb
 		return graphql.Null
 	}
 	return ec._DeviceModelPage(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNMergeDeviceModelsInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMergeDeviceModelsInput(ctx context.Context, v any) (MergeDeviceModelsInput, error) {
+	res, err := ec.unmarshalInputMergeDeviceModelsInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPartialBulkDeviceModelPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkDeviceModelPayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkDeviceModelPayload) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PartialBulkDeviceModelPayload!")
+		return graphql.Null
+	}
+	return ec._PartialBulkDeviceModelPayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkPurgeDeviceModelInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeDeviceModelInput(ctx context.Context, v any) (PartialBulkPurgeDeviceModelInput, error) {
+	res, err := ec.unmarshalInputPartialBulkPurgeDeviceModelInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateDeviceModelInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateDeviceModelInput(ctx context.Context, v any) (PartialBulkUpdateDeviceModelInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateDeviceModelInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateDeviceModelItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateDeviceModelItemInputᚄ(ctx context.Context, v any) ([]*PartialBulkUpdateDeviceModelItemInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*PartialBulkUpdateDeviceModelItemInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNPartialBulkUpdateDeviceModelItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateDeviceModelItemInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateDeviceModelItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateDeviceModelItemInput(ctx context.Context, v any) (*PartialBulkUpdateDeviceModelItemInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateDeviceModelItemInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateDeviceModelInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateDeviceModelInput(ctx context.Context, v any) (UpdateDeviceModelInput, error) {
+	res, err := ec.unmarshalInputUpdateDeviceModelInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateDeviceModelInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateDeviceModelInput(ctx context.Context, v any) (*UpdateDeviceModelInput, error) {
+	res, err := ec.unmarshalInputUpdateDeviceModelInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalOAdminDeviceModelFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDeviceModelFilterᚄ(ctx context.Context, v any) ([]*AdminDeviceModelFilter, error) {

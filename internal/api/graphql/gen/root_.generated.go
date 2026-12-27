@@ -2135,6 +2135,7 @@ type ComplexityRoot struct {
 		LinkRoleUser                                 func(childComplexity int, input RoleUserPairInput) int
 		LinkUserIdleChecker                          func(childComplexity int, id uuid.UUID, input LinkIdleCheckerInput) int
 		LinkUserResourceGroup                        func(childComplexity int, input UserResourceGroupPairInput) int
+		MergeDeviceModels                            func(childComplexity int, input MergeDeviceModelsInput) int
 		PartialBulkAddRolePermission                 func(childComplexity int, input PartialBulkAddRolePermissionInput) int
 		PartialBulkAddRolePresetPermission           func(childComplexity int, input PartialBulkAddRolePresetPermissionInput) int
 		PartialBulkCleanupArtifactRevision           func(childComplexity int, input PartialBulkCleanupArtifactRevisionInput) int
@@ -2187,6 +2188,7 @@ type ComplexityRoot struct {
 		PartialBulkPurgeDeploymentAccessToken        func(childComplexity int, input PartialBulkPurgeDeploymentAccessTokenInput) int
 		PartialBulkPurgeDeploymentAutoScalingRule    func(childComplexity int, input PartialBulkPurgeDeploymentAutoScalingRuleInput) int
 		PartialBulkPurgeDeploymentRevisionPreset     func(childComplexity int, input PartialBulkPurgeDeploymentRevisionPresetInput) int
+		PartialBulkPurgeDeviceModel                  func(childComplexity int, input PartialBulkPurgeDeviceModelInput) int
 		PartialBulkPurgeDomain                       func(childComplexity int, input PartialBulkPurgeDomainInput) int
 		PartialBulkPurgeEntityLabel                  func(childComplexity int, input PartialBulkPurgeEntityLabelInput) int
 		PartialBulkPurgeIdleChecker                  func(childComplexity int, input PartialBulkPurgeIdleCheckerInput) int
@@ -2262,6 +2264,7 @@ type ComplexityRoot struct {
 		PartialBulkUpdateDeployment                  func(childComplexity int, input PartialBulkUpdateDeploymentInput) int
 		PartialBulkUpdateDeploymentAutoScalingRule   func(childComplexity int, input PartialBulkUpdateDeploymentAutoScalingRuleInput) int
 		PartialBulkUpdateDeploymentRevisionPreset    func(childComplexity int, input PartialBulkUpdateDeploymentRevisionPresetInput) int
+		PartialBulkUpdateDeviceModel                 func(childComplexity int, input PartialBulkUpdateDeviceModelInput) int
 		PartialBulkUpdateDomain                      func(childComplexity int, input PartialBulkUpdateDomainInput) int
 		PartialBulkUpdateErrorLog                    func(childComplexity int, input PartialBulkUpdateErrorLogInput) int
 		PartialBulkUpdateImage                       func(childComplexity int, input PartialBulkUpdateImageInput) int
@@ -2308,6 +2311,7 @@ type ComplexityRoot struct {
 		PurgeDeploymentAccessToken                   func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentAutoScalingRule               func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentRevisionPreset                func(childComplexity int, id uuid.UUID) int
+		PurgeDeviceModel                             func(childComplexity int, id uuid.UUID) int
 		PurgeDomain                                  func(childComplexity int, id uuid.UUID) int
 		PurgeEntityLabel                             func(childComplexity int, id uuid.UUID) int
 		PurgeExecutionEnvironment                    func(childComplexity int, id uuid.UUID) int
@@ -2419,6 +2423,7 @@ type ComplexityRoot struct {
 		UpdateDeployment                             func(childComplexity int, id uuid.UUID, input UpdateDeploymentInput) int
 		UpdateDeploymentAutoScalingRule              func(childComplexity int, id uuid.UUID, input UpdateDeploymentAutoScalingRuleInput) int
 		UpdateDeploymentRevisionPreset               func(childComplexity int, id uuid.UUID, input UpdateDeploymentRevisionPresetInput) int
+		UpdateDeviceModel                            func(childComplexity int, id uuid.UUID, input UpdateDeviceModelInput) int
 		UpdateDomain                                 func(childComplexity int, id uuid.UUID, input UpdateDomainInput) int
 		UpdateErrorLog                               func(childComplexity int, id uuid.UUID, input UpdateErrorLogInput) int
 		UpdateExecutionEnvironment                   func(childComplexity int, id uuid.UUID, input UpdateExecutionEnvironmentInput) int
@@ -2704,6 +2709,11 @@ type ComplexityRoot struct {
 	}
 
 	PartialBulkDeploymentRevisionPresetPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
+	PartialBulkDeviceModelPayload struct {
 		Failed    func(childComplexity int) int
 		Successes func(childComplexity int) int
 	}
@@ -14260,6 +14270,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.LinkUserResourceGroup(childComplexity, args["input"].(UserResourceGroupPairInput)), true
+	case "Mutation.mergeDeviceModels":
+		if e.ComplexityRoot.Mutation.MergeDeviceModels == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_mergeDeviceModels_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MergeDeviceModels(childComplexity, args["input"].(MergeDeviceModelsInput)), true
 	case "Mutation.partialBulkAddRolePermission":
 		if e.ComplexityRoot.Mutation.PartialBulkAddRolePermission == nil {
 			break
@@ -14832,6 +14853,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkPurgeDeploymentRevisionPreset(childComplexity, args["input"].(PartialBulkPurgeDeploymentRevisionPresetInput)), true
+	case "Mutation.partialBulkPurgeDeviceModel":
+		if e.ComplexityRoot.Mutation.PartialBulkPurgeDeviceModel == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkPurgeDeviceModel_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkPurgeDeviceModel(childComplexity, args["input"].(PartialBulkPurgeDeviceModelInput)), true
 	case "Mutation.partialBulkPurgeDomain":
 		if e.ComplexityRoot.Mutation.PartialBulkPurgeDomain == nil {
 			break
@@ -15657,6 +15689,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkUpdateDeploymentRevisionPreset(childComplexity, args["input"].(PartialBulkUpdateDeploymentRevisionPresetInput)), true
+	case "Mutation.partialBulkUpdateDeviceModel":
+		if e.ComplexityRoot.Mutation.PartialBulkUpdateDeviceModel == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkUpdateDeviceModel_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkUpdateDeviceModel(childComplexity, args["input"].(PartialBulkUpdateDeviceModelInput)), true
 	case "Mutation.partialBulkUpdateDomain":
 		if e.ComplexityRoot.Mutation.PartialBulkUpdateDomain == nil {
 			break
@@ -16163,6 +16206,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeDeploymentRevisionPreset(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeDeviceModel":
+		if e.ComplexityRoot.Mutation.PurgeDeviceModel == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeDeviceModel_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeDeviceModel(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeDomain":
 		if e.ComplexityRoot.Mutation.PurgeDomain == nil {
 			break
@@ -17384,6 +17438,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateDeploymentRevisionPreset(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateDeploymentRevisionPresetInput)), true
+	case "Mutation.updateDeviceModel":
+		if e.ComplexityRoot.Mutation.UpdateDeviceModel == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateDeviceModel_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateDeviceModel(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateDeviceModelInput)), true
 	case "Mutation.updateDomain":
 		if e.ComplexityRoot.Mutation.UpdateDomain == nil {
 			break
@@ -18708,6 +18773,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PartialBulkDeploymentRevisionPresetPayload.Successes(childComplexity), true
+
+	case "PartialBulkDeviceModelPayload.failed":
+		if e.ComplexityRoot.PartialBulkDeviceModelPayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkDeviceModelPayload.Failed(childComplexity), true
+	case "PartialBulkDeviceModelPayload.successes":
+		if e.ComplexityRoot.PartialBulkDeviceModelPayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkDeviceModelPayload.Successes(childComplexity), true
 
 	case "PartialBulkDisableDomainIdleCheckerPayload.failed":
 		if e.ComplexityRoot.PartialBulkDisableDomainIdleCheckerPayload.Failed == nil {
@@ -30720,6 +30798,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("LoginSessionOrderBy", ec.unmarshalInputLoginSessionOrderBy),
 			graphql.NewInputUnmarshaler("LoginSessionScope", ec.unmarshalInputLoginSessionScope),
 			graphql.NewInputUnmarshaler("LoginSessionStatusEnumFilter", ec.unmarshalInputLoginSessionStatusEnumFilter),
+			graphql.NewInputUnmarshaler("MergeDeviceModelsInput", ec.unmarshalInputMergeDeviceModelsInput),
 			graphql.NewInputUnmarshaler("MetricChartFilter", ec.unmarshalInputMetricChartFilter),
 			graphql.NewInputUnmarshaler("MetricChartOrderBy", ec.unmarshalInputMetricChartOrderBy),
 			graphql.NewInputUnmarshaler("MetricChartScope", ec.unmarshalInputMetricChartScope),
@@ -30809,6 +30888,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkPurgeDeploymentAccessTokenInput", ec.unmarshalInputPartialBulkPurgeDeploymentAccessTokenInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeDeploymentAutoScalingRuleInput", ec.unmarshalInputPartialBulkPurgeDeploymentAutoScalingRuleInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeDeploymentRevisionPresetInput", ec.unmarshalInputPartialBulkPurgeDeploymentRevisionPresetInput),
+			graphql.NewInputUnmarshaler("PartialBulkPurgeDeviceModelInput", ec.unmarshalInputPartialBulkPurgeDeviceModelInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeDomainInput", ec.unmarshalInputPartialBulkPurgeDomainInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeEntityLabelInput", ec.unmarshalInputPartialBulkPurgeEntityLabelInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeIdleCheckerInput", ec.unmarshalInputPartialBulkPurgeIdleCheckerInput),
@@ -30894,6 +30974,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkUpdateDeploymentItemInput", ec.unmarshalInputPartialBulkUpdateDeploymentItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateDeploymentRevisionPresetInput", ec.unmarshalInputPartialBulkUpdateDeploymentRevisionPresetInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateDeploymentRevisionPresetItemInput", ec.unmarshalInputPartialBulkUpdateDeploymentRevisionPresetItemInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateDeviceModelInput", ec.unmarshalInputPartialBulkUpdateDeviceModelInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateDeviceModelItemInput", ec.unmarshalInputPartialBulkUpdateDeviceModelItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateDomainInput", ec.unmarshalInputPartialBulkUpdateDomainInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateDomainItemInput", ec.unmarshalInputPartialBulkUpdateDomainItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateErrorLogInput", ec.unmarshalInputPartialBulkUpdateErrorLogInput),
@@ -31217,6 +31299,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateDeploymentAutoScalingRuleInput", ec.unmarshalInputUpdateDeploymentAutoScalingRuleInput),
 			graphql.NewInputUnmarshaler("UpdateDeploymentInput", ec.unmarshalInputUpdateDeploymentInput),
 			graphql.NewInputUnmarshaler("UpdateDeploymentRevisionPresetInput", ec.unmarshalInputUpdateDeploymentRevisionPresetInput),
+			graphql.NewInputUnmarshaler("UpdateDeviceModelInput", ec.unmarshalInputUpdateDeviceModelInput),
 			graphql.NewInputUnmarshaler("UpdateDomainInput", ec.unmarshalInputUpdateDomainInput),
 			graphql.NewInputUnmarshaler("UpdateErrorLogInput", ec.unmarshalInputUpdateErrorLogInput),
 			graphql.NewInputUnmarshaler("UpdateExecutionEnvironmentInput", ec.unmarshalInputUpdateExecutionEnvironmentInput),
@@ -41217,6 +41300,109 @@ extend type Query {
   Added in 27.01.0. Search device models (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 device models. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
   adminDeviceModels(filter: AdminDeviceModelFilter = null, orderBy: [DeviceModelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeviceModelPage!
+}
+
+"""
+Added in 27.01.0. Input for updating a device model. A field left out stays as it is, and ` + "`" + `vendor` + "`" + ` and ` + "`" + `generation` + "`" + ` sent as ` + "`" + `null` + "`" + ` are cleared. The memory cannot be changed.
+"""
+input UpdateDeviceModelInput {
+  """
+  Name shown to users, 1 to 256 characters.
+  """
+  displayName: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  Vendor of the device, 1 to 256 characters. ` + "`" + `null` + "`" + ` clears it.
+  """
+  vendor: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256") @goField(omittable: true)
+  """
+  Generation of the device, 1 to 256 characters. ` + "`" + `null` + "`" + ` clears it.
+  """
+  generation: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256") @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. One device model of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateDeviceModelItemInput {
+  """
+  UUID of the device model to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the device model.
+  """
+  input: UpdateDeviceModelInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several device models, each answered for separately.
+"""
+input PartialBulkUpdateDeviceModelInput {
+  """
+  The device models to update. At least one and at most 100, and a device model at most once.
+  """
+  items: [PartialBulkUpdateDeviceModelItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for purging several device models, each answered for separately.
+"""
+input PartialBulkPurgeDeviceModelInput {
+  """
+  UUIDs of the device models to purge. At least one and at most 100, and a device model at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on device models. A device model that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkDeviceModelPayload {
+  """
+  The device models processed, as they stand after the request.
+  """
+  successes: [DeviceModel!]!
+  """
+  The device models not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for merging two device models.
+"""
+input MergeDeviceModelsInput {
+  """
+  UUID of the device model that stays.
+  """
+  targetId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the device model that is merged into the target and purged.
+  """
+  sourceId: UUID! @goTag(key: "validate", value: "required")
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Update a device model (superadmin only). Only the fields sent are changed.
+  """
+  updateDeviceModel(id: UUID!, input: UpdateDeviceModelInput!): DeviceModel!
+  """
+  Added in 27.01.0. Purge a device model (superadmin only). The row and the model names drivers report for it are removed inside the request, and the answer is its value just before. A device of a node or a kernel that refers to it answers a conflict. The next report of a node with one of the names makes a new device model.
+  """
+  purgeDeviceModel(id: UUID!): DeviceModel!
+  """
+  Added in 27.01.0. Update several device models (superadmin only). Each item is answered for separately.
+  """
+  partialBulkUpdateDeviceModel(input: PartialBulkUpdateDeviceModelInput!): PartialBulkDeviceModelPayload!
+  """
+  Added in 27.01.0. Purge several device models (superadmin only). Like ` + "`" + `purgeDeviceModel` + "`" + `, each item answered for separately.
+  """
+  partialBulkPurgeDeviceModel(input: PartialBulkPurgeDeviceModelInput!): PartialBulkDeviceModelPayload!
+  """
+  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices and the kernels of the source move to the target, the source is purged and the answer is the target. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
+  """
+  mergeDeviceModels(input: MergeDeviceModelsInput!): DeviceModel!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/domain.graphqls", Input: `"""
@@ -71241,6 +71427,16 @@ func (ec *executionContext) childFields_PartialBulkDeploymentRevisionPresetPaylo
 		return ec.fieldContext_PartialBulkDeploymentRevisionPresetPayload_failed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkDeploymentRevisionPresetPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkDeviceModelPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkDeviceModelPayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkDeviceModelPayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkDeviceModelPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_PartialBulkDisableDomainIdleCheckerPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

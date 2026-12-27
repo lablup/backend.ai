@@ -117,7 +117,12 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 
 The figures have every entity and field of the API. The parts of an entity that the API does not identify on their own, such as the mounts of a session profile, are not drawn. A field in the same panel as its entity is drawn below it, set in. A field drawn in another panel or figure is named by a small box in the box of its entity. A field every entity has (label, audit log, transition history) is not repeated in each box.
 
-`go run ./tools/figure structure` prints these boxes with their tables and the foreign keys between them as JSON.
+`go run ./tools/figure structure` prints these boxes with their tables, the foreign keys between them and the operations of both APIs as JSON.
+An operation is linked to an entity and an action by its name, and one outside the naming rules is written in `api/operations.yaml`. An operation in neither is listed in `unclassified`.
+An aggregate is a `search`, and enable and disable are an `update`.
+
+Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit for `superadmin` and READ for `monitor`.
+A pair without a bit is left out. A permission type of a seed that is no box, such as `scope_admin`, is listed in `unclassified`.
 
 ### Workloads
 
@@ -213,6 +218,8 @@ Go through the row of the part you change from the left: whether it differs from
 | A type with a `fieldId` is not drawn as a field | `go run ./tools/figure` fails |
 | An entity is in a group whose question does not fit | Compare with the questions above in review |
 | A dangling field is drawn as another kind | Compare with the table of the kinds above in review |
+| The migrations do not have a table of a box | `go run ./tools/figure` fails |
+| An operation of `api/operations.yaml` is not in the schema, or the naming rules give the same | `go run ./tools/figure` fails |
 | The data changed and the committed figures were not drawn again | The check of the diff after `go generate` in CI fails |
 | The SVG of a new figure is not committed, or the SVG of a removed one stays | Compare the files of the PR in review |
 | A new relation, or an entity in the REST API only, is in no figure | Compare with the API of the PR in review |

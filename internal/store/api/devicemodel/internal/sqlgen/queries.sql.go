@@ -8,8 +8,33 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
+
+const deleteDeviceModel = `-- name: DeleteDeviceModel :execrows
+DELETE FROM device_models WHERE id = $1
+`
+
+func (q *Queries) DeleteDeviceModel(ctx context.Context, db DBTX, id devicemodel.DeviceModelID) (int64, error) {
+	result, err := db.Exec(ctx, deleteDeviceModel, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deviceModelInUse = `-- name: DeviceModelInUse :one
+SELECT EXISTS (SELECT 1 FROM agent_devices a WHERE a.device_model_id = $1)
+    OR EXISTS (SELECT 1 FROM kernels k WHERE k.device_model_id = $1)
+`
+
+func (q *Queries) DeviceModelInUse(ctx context.Context, db DBTX, id *devicemodel.DeviceModelID) (pgtype.Bool, error) {
+	row := db.QueryRow(ctx, deviceModelInUse, id)
+	var column_1 pgtype.Bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
 
 const getDeviceModel = `-- name: GetDeviceModel :one
 SELECT id, vendor, display_name, generation, memory, created_at, updated_at
@@ -30,4 +55,123 @@ func (q *Queries) GetDeviceModel(ctx context.Context, db DBTX, id devicemodel.De
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const kernelWaitsForDevice = `-- name: KernelWaitsForDevice :one
+SELECT EXISTS (
+    SELECT 1 FROM kernels k
+    WHERE k.device_model_id IN ($1, $2) AND k.state NOT IN ('terminated', 'cancelled')
+        AND NOT EXISTS (SELECT 1 FROM kernel_devices d WHERE d.kernel_id = k.id)
+)
+`
+
+type KernelWaitsForDeviceParams struct {
+	TargetID *devicemodel.DeviceModelID
+	SourceID *devicemodel.DeviceModelID
+}
+
+// A kernel waits for its allocation when its device model is set, it has not ended and no device
+// of it is recorded.
+func (q *Queries) KernelWaitsForDevice(ctx context.Context, db DBTX, arg KernelWaitsForDeviceParams) (bool, error) {
+	row := db.QueryRow(ctx, kernelWaitsForDevice, arg.TargetID, arg.SourceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const lockDeviceModel = `-- name: LockDeviceModel :one
+SELECT id, vendor, display_name, generation, memory, created_at, updated_at
+FROM device_models
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockDeviceModel(ctx context.Context, db DBTX, id devicemodel.DeviceModelID) (DeviceModel, error) {
+	row := db.QueryRow(ctx, lockDeviceModel, id)
+	var i DeviceModel
+	err := row.Scan(
+		&i.ID,
+		&i.Vendor,
+		&i.DisplayName,
+		&i.Generation,
+		&i.Memory,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const moveAgentDevices = `-- name: MoveAgentDevices :exec
+UPDATE agent_devices SET device_model_id = $1, updated_at = now() WHERE device_model_id = $2
+`
+
+type MoveAgentDevicesParams struct {
+	TargetID *devicemodel.DeviceModelID
+	SourceID *devicemodel.DeviceModelID
+}
+
+func (q *Queries) MoveAgentDevices(ctx context.Context, db DBTX, arg MoveAgentDevicesParams) error {
+	_, err := db.Exec(ctx, moveAgentDevices, arg.TargetID, arg.SourceID)
+	return err
+}
+
+const moveDeviceModelNames = `-- name: MoveDeviceModelNames :exec
+UPDATE device_model_names SET device_model_id = $1 WHERE device_model_id = $2
+`
+
+type MoveDeviceModelNamesParams struct {
+	TargetID devicemodel.DeviceModelID
+	SourceID devicemodel.DeviceModelID
+}
+
+func (q *Queries) MoveDeviceModelNames(ctx context.Context, db DBTX, arg MoveDeviceModelNamesParams) error {
+	_, err := db.Exec(ctx, moveDeviceModelNames, arg.TargetID, arg.SourceID)
+	return err
+}
+
+const moveKernels = `-- name: MoveKernels :exec
+UPDATE kernels SET device_model_id = $1, updated_at = now() WHERE device_model_id = $2
+`
+
+type MoveKernelsParams struct {
+	TargetID *devicemodel.DeviceModelID
+	SourceID *devicemodel.DeviceModelID
+}
+
+func (q *Queries) MoveKernels(ctx context.Context, db DBTX, arg MoveKernelsParams) error {
+	_, err := db.Exec(ctx, moveKernels, arg.TargetID, arg.SourceID)
+	return err
+}
+
+const updateDeviceModel = `-- name: UpdateDeviceModel :execrows
+UPDATE device_models
+SET display_name = COALESCE($1::text, display_name),
+    vendor = CASE WHEN $2::boolean THEN NULL ELSE COALESCE($3::text, vendor) END,
+    generation = CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::text, generation) END,
+    updated_at = now()
+WHERE id = $6
+`
+
+type UpdateDeviceModelParams struct {
+	DisplayName     pgtype.Text
+	ClearVendor     bool
+	Vendor          pgtype.Text
+	ClearGeneration bool
+	Generation      pgtype.Text
+	ID              devicemodel.DeviceModelID
+}
+
+func (q *Queries) UpdateDeviceModel(ctx context.Context, db DBTX, arg UpdateDeviceModelParams) (int64, error) {
+	result, err := db.Exec(ctx, updateDeviceModel,
+		arg.DisplayName,
+		arg.ClearVendor,
+		arg.Vendor,
+		arg.ClearGeneration,
+		arg.Generation,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
