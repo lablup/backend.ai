@@ -34,6 +34,14 @@
 //     its preset. The store reads the preset images before the transaction, and a preset image
 //     that differs in the write is a conflict. The file reads (ModelFileRequest and the others)
 //     need the same READ.
+//   - A revision may name a device model, stored on both revision tables. It needs a GPU slot
+//     above 0 after the preset filled the slots, and the model exists, else InvalidInput. The
+//     revision that becomes the target (the first one, an activation, an add with activate, a
+//     component of a deployment group) is InvalidInput unless an agent of the resource group has
+//     a device of the model, gone or not. An add with no activation asks no such record. No READ
+//     of the model is asked. The replica sessions ask for the model of their revision.
+//     The write locks the device model FOR KEY SHARE, a new group those of its components in
+//     the order of their ids, so that a merge or a purge waits for it.
 //   - route_port is the port the route opens, one of the active revisions (the current and the
 //     target one). A create or update that names another one, or opens a deployment whose
 //     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is

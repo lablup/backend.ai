@@ -12,6 +12,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
@@ -39,6 +40,7 @@ type revisionValues struct {
 	defaults    presetDefaults
 	hasPreset   bool
 	termination float64
+	deviceModel *devicemodelentity.DeviceModelID
 }
 
 // presetDefaults are the deployment values a preset sets.
@@ -240,12 +242,29 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 	if v.slots, err = s.resolveSlots(ctx, tx, op, slotRequest{fromPreset: slotByType, in: in.Slots}); err != nil {
 		return v, err
 	}
+	v.deviceModel = in.DeviceModelID
+	if err := s.checkDeviceModel(ctx, tx, op, v); err != nil {
+		return v, err
+	}
 	if v.variant != nil {
 		if v.presets, err = s.resolvePresetValues(ctx, tx, op, presetRequest{variant: *v.variant, fromPreset: values, in: in.PresetValues}); err != nil {
 			return v, err
 		}
 	}
 	return v, nil
+}
+
+// checkDeviceModel checks the device model of a revision against its slots and locks its row,
+// so that a merge or a purge of it waits for the transaction.
+func (s *Store) checkDeviceModel(ctx context.Context, tx pgx.Tx, op errcode.Operation, v revisionValues) error {
+	if err := deployment.CheckDeviceModelRequest(op, v.deviceModel, v.slots); err != nil || v.deviceModel == nil {
+		return err
+	}
+	found, err := s.q.LockDeviceModel(ctx, tx, *v.deviceModel)
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), op)
+	}
+	return deployment.CheckDeviceModelExists(op, len(found) > 0)
 }
 
 // slotRequest is the slots of a preset and the slots of a request.
@@ -366,7 +385,7 @@ func revisionParams(nr newRevision) sqlgen.CreateRevisionParams {
 		DeploymentID: nr.dep, ImageID: &v.image, ResourceGroupID: &nr.group,
 		ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts,
 		Environ: v.environ, StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap),
-		CallbackUrl: text(in.CallbackURL), TerminationGracePeriod: v.termination,
+		CallbackUrl: text(in.CallbackURL), TerminationGracePeriod: v.termination, DeviceModelID: v.deviceModel,
 	}
 	if in.HealthCheck != nil {
 		h := in.HealthCheck.Resolve()

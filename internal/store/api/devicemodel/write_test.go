@@ -86,14 +86,45 @@ func (r *refs) group(t *testing.T, id devicemodelentity.DeviceModelID) {
 	r.exec(t, `UPDATE kernel_groups SET device_model_id = $2 WHERE id = $1`, group, id.UUID())
 }
 
+// deployment adds a deployment and returns its id.
+func (r *refs) deployment(t *testing.T) uuid.UUID {
+	t.Helper()
+	domain := r.fix.Domain()
+	var id uuid.UUID
+	if err := r.e.pool.QueryRow(t.Context(), `INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id,
+		desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, 'ready', 'ready', now(), 1, false, now()) RETURNING id`,
+		domain, r.fix.Project(domain), r.fix.Group("dep"), r.fix.User(domain)).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// revision adds a revision of a deployment that asks for the device model.
+func (r *refs) revision(t *testing.T, id devicemodelentity.DeviceModelID) {
+	t.Helper()
+	r.exec(t, `INSERT INTO deployment_revisions (deployment_id, revision_number, termination_grace_period, device_model_id)
+		VALUES ($1, 1, 0, $2)`, r.deployment(t), id.UUID())
+}
+
+// modelRevision adds a model revision that asks for the device model.
+func (r *refs) modelRevision(t *testing.T, id devicemodelentity.DeviceModelID) {
+	t.Helper()
+	deployment := r.deployment(t)
+	r.exec(t, `INSERT INTO model_deployments (id) VALUES ($1)`, deployment)
+	r.exec(t, `INSERT INTO model_revisions (model_deployment_id, revision_number, device_model_id) VALUES ($1, 1, $2)`, deployment, id.UUID())
+}
+
 // referrers are the tables with a foreign key to device_models and how a test adds a row of
 // each that refers to a device model. A new foreign key has no entry here, so
 // TestMergeMovesEveryReference fails until the merge moves it.
 func referrers() map[string]func(*refs, *testing.T, devicemodelentity.DeviceModelID) {
 	return map[string]func(*refs, *testing.T, devicemodelentity.DeviceModelID){
-		"device_model_names": func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.name(t, id, "A100-"+id.String()) },
-		"kernel_groups":      func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.group(t, id) },
-		"agent_devices":      func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.device(t, id) },
+		"device_model_names":   func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.name(t, id, "A100-"+id.String()) },
+		"kernel_groups":        func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.group(t, id) },
+		"agent_devices":        func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.device(t, id) },
+		"deployment_revisions": func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.revision(t, id) },
+		"model_revisions":      func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) { r.modelRevision(t, id) },
 		"kernels": func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) {
 			r.kernel(t, id, "terminated")
 		},
@@ -254,9 +285,12 @@ func TestPurge(t *testing.T) {
 	r.kernel(t, onKernel, "terminated")
 	requested := e.add(t, deviceModelRow{name: "D", memory: 100})
 	r.group(t, requested)
+	revised, modelRevised := e.add(t, deviceModelRow{name: "E", memory: 100}), e.add(t, deviceModelRow{name: "F", memory: 100})
+	r.revision(t, revised)
+	r.modelRevision(t, modelRevised)
 	r.name(t, free, "C")
 
-	for name, id := range map[string]devicemodelentity.DeviceModelID{"node device": onNode, "kernel": onKernel, "kernel group": requested} {
+	for name, id := range map[string]devicemodelentity.DeviceModelID{"node device": onNode, "kernel": onKernel, "kernel group": requested, "revision": revised, "model revision": modelRevised} {
 		if _, err := e.store.Purge(e.admin, id); !errors.Is(err, errcode.Conflict) {
 			t.Errorf("Purge of a model of a %s = %v, want Conflict", name, err)
 		}

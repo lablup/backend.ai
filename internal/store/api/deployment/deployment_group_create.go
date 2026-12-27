@@ -1,6 +1,7 @@
 package deploymentstore
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -98,6 +100,28 @@ func (createDeploymentGroupWrite) AuditTargets(g deployment.DeploymentGroup) []e
 	return []entity.RuntimeID{g.ID.Runtime()}
 }
 
+// lockDeviceModels locks the device models of the revisions in the order of their ids, as a
+// merge locks them, so that the two do not deadlock. One that does not exist is refused by the
+// checks of its revision.
+func (s *Store) lockDeviceModels(ctx context.Context, tx pgx.Tx, revisions []deployment.RevisionInput) error {
+	var models []devicemodelentity.DeviceModelID
+	for _, r := range revisions {
+		if r.DeviceModelID != nil {
+			models = append(models, *r.DeviceModelID)
+		}
+	}
+	slices.SortFunc(models, func(a, b devicemodelentity.DeviceModelID) int {
+		x, y := a.UUID(), b.UUID()
+		return bytes.Compare(x[:], y[:])
+	})
+	for _, id := range models {
+		if _, err := s.q.LockDeviceModel(ctx, tx, id); err != nil {
+			return db.TranslateError(err, deploymentgroup.Kind{}.Type(), errcode.Create)
+		}
+	}
+	return nil
+}
+
 // deploymentGroupCreator is the row.EntityCreator of a group with its components.
 type deploymentGroupCreator createDeploymentGroupWrite
 
@@ -106,6 +130,9 @@ func (c deploymentGroupCreator) Insert(ctx context.Context, tx pgx.Tx) (deployme
 	s, in, typ, op := c.s, c.in, deploymentgroup.Kind{}.Type(), errcode.Create
 	settled := make([]settledComponent, len(in.Components))
 	ports := map[string][]deployment.Port{}
+	if err := s.lockDeviceModels(ctx, tx, componentRevisions(in.Components)); err != nil {
+		return none, err
+	}
 	for i, component := range in.Components {
 		got, err := s.settleComponent(ctx, tx, componentRequest{in: component, user: c.user, images: c.images, file: c.files[component.Name]})
 		if err != nil {
@@ -276,7 +303,7 @@ func revisionSpec(nr newRevision) deployment.DeploymentGroupRevisionSpec {
 		Mounts:         specMounts(nr.in.Mounts),
 		StartupCommand: textPtr(p.StartupCommand), BootstrapScript: textPtr(p.BootstrapScript),
 		CallbackURL: textPtr(p.CallbackUrl), TerminationGracePeriod: p.TerminationGracePeriod,
-		Ports: nr.in.Ports, MetricsEndpoint: nr.in.MetricsEndpoint,
+		Ports: nr.in.Ports, MetricsEndpoint: nr.in.MetricsEndpoint, DeviceModelID: p.DeviceModelID,
 	}
 	if h := nr.in.HealthCheck; h != nil {
 		check := h.Resolve()
@@ -294,7 +321,7 @@ func modelRevisionSpec(in deployment.RevisionInput, v revisionValues) (deploymen
 	return deployment.DeploymentGroupRevisionSpec{
 		ImageID: p.ImageID, ClusterMode: deployment.ClusterMode(p.ClusterMode), ClusterSize: p.ClusterSize,
 		ResourceOpts: p.ResourceOpts, Slots: v.slots, Environ: p.Environ, RuntimeVariantID: p.RuntimeVariantID,
-		PresetValues: v.presets, RevisionPresetID: p.RevisionPresetID,
+		PresetValues: v.presets, RevisionPresetID: p.RevisionPresetID, DeviceModelID: p.DeviceModelID,
 		ModelMount: deployment.ModelMount{
 			VFolderID: p.ModelVfolderID, Destination: p.ModelMountDestination, Subpath: textPtr(p.ModelMountSubpath),
 			Permission: p.ModelMountPermission, DefinitionPath: textPtr(p.ModelDefinitionPath),

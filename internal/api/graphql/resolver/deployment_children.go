@@ -50,6 +50,7 @@ func revisionNode(v deployment.Revision) *gen.DeploymentRevision {
 	}
 	setRevisionServing(out, v)
 	out.RevisionPresetID = uuidOf(v.RevisionPresetID)
+	out.DeviceModelID = uuidOf(v.DeviceModelID)
 	for _, s := range v.Slots {
 		out.ResourceSlots = append(out.ResourceSlots, &gen.ResourceSlotQuantity{SlotName: s.SlotName, Quantity: scalar.Decimal(s.Quantity)})
 	}

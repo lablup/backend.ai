@@ -47,7 +47,7 @@ func modelRevisionNode(v deployment.ModelRevision) *gen.ModelRevision {
 		RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(upper(deployment.ClusterModeName(v.ClusterMode))), ClusterSize: int(v.ClusterSize),
 		ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), ImageID: uuidOf(v.ImageID),
 		RuntimeVariantID: uuidOf(v.RuntimeVariantID), RevisionPresetID: uuidOf(v.RevisionPresetID),
-		ModelDefinitionOverride: jsonValue(v.ModelDefinitionOverride), CreatedAt: v.CreatedAt,
+		ModelDefinitionOverride: jsonValue(v.ModelDefinitionOverride), DeviceModelID: uuidOf(v.DeviceModelID), CreatedAt: v.CreatedAt,
 		ModelMountConfig: &gen.ModelMountConfig{
 			VfolderID: uuidOf(m.VFolderID), MountDestination: m.Destination, Subpath: m.Subpath,
 			Permission: gen.VFolderMountPermission(upper(deployment.MountPermissionName(m.Permission))), DefinitionPath: m.DefinitionPath,
@@ -88,7 +88,7 @@ func modelCreateInput(in gen.CreateModelDeploymentInput) (deployment.CreateInput
 	if r := in.InitialRevision; r != nil {
 		out.InitialRevision = &gen.InitialDeploymentRevisionInput{
 			RevisionPresetID: r.RevisionPresetID, RuntimeVariantID: r.RuntimeVariantID, ImageID: r.ImageID, ClusterMode: r.ClusterMode,
-			ClusterSize: r.ClusterSize, ResourceSlots: r.ResourceSlots, ResourceOpts: r.ResourceOpts, Environ: r.Environ,
+			ClusterSize: r.ClusterSize, DeviceModelID: r.DeviceModelID, ResourceSlots: r.ResourceSlots, ResourceOpts: r.ResourceOpts, Environ: r.Environ,
 			PresetValues: r.PresetValues, ModelMountConfig: r.ModelMountConfig, ModelDefinition: r.ModelDefinition, Mounts: r.Mounts,
 		}
 	}
@@ -113,7 +113,7 @@ func addModelRevisionInput(id uuid.UUID, in gen.AddModelRevisionInput) (deployme
 	out := deployment.AddModelRevisionInput{ModelDeploymentID: modelDeploymentID(id)}
 	rev, err := deploymentRevisionInput(errcode.Update, gen.InitialDeploymentRevisionInput{
 		RevisionPresetID: in.RevisionPresetID, RuntimeVariantID: in.RuntimeVariantID, ImageID: in.ImageID, ClusterMode: in.ClusterMode,
-		ClusterSize: in.ClusterSize, ResourceSlots: in.ResourceSlots, ResourceOpts: in.ResourceOpts, Environ: in.Environ,
+		ClusterSize: in.ClusterSize, DeviceModelID: in.DeviceModelID, ResourceSlots: in.ResourceSlots, ResourceOpts: in.ResourceOpts, Environ: in.Environ,
 		PresetValues: in.PresetValues, ModelMountConfig: in.ModelMountConfig, ModelDefinition: in.ModelDefinition, Mounts: in.Mounts,
 	})
 	if err != nil {

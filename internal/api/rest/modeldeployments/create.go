@@ -5,6 +5,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/modeldeployments/gen"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 )
@@ -66,6 +67,10 @@ func revisionInput(op errcode.Operation, b gen.InitialModelRevisionInput) (deplo
 		id := entity.NewID[entity.ImageKind](*b.ImageId)
 		in.ImageID = &id
 	}
+	if b.DeviceModelId != nil {
+		id := entity.NewID[devicemodelentity.Kind](*b.DeviceModelId)
+		in.DeviceModelID = &id
+	}
 	if b.ClusterMode != nil {
 		m, ok := deployment.ClusterModeOf(string(*b.ClusterMode))
 		if !ok {
@@ -126,7 +131,7 @@ func revisionInput(op errcode.Operation, b gen.InitialModelRevisionInput) (deplo
 func addRevisionInput(b gen.AddModelRevisionInput) (deployment.AddModelRevisionInput, error) {
 	rev, err := revisionInput(errcode.Update, gen.InitialModelRevisionInput{
 		RevisionPresetId: b.RevisionPresetId, RuntimeVariantId: b.RuntimeVariantId, ImageId: b.ImageId, ClusterMode: b.ClusterMode,
-		ClusterSize: b.ClusterSize, ResourceSlots: b.ResourceSlots, ResourceOpts: b.ResourceOpts, Environ: b.Environ,
+		ClusterSize: b.ClusterSize, DeviceModelId: b.DeviceModelId, ResourceSlots: b.ResourceSlots, ResourceOpts: b.ResourceOpts, Environ: b.Environ,
 		PresetValues: b.PresetValues, ModelMountConfig: b.ModelMountConfig, ModelDefinition: b.ModelDefinition, Mounts: b.Mounts,
 	})
 	rev.Activate = b.Activate != nil && *b.Activate

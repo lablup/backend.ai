@@ -66,6 +66,8 @@ type AddDeploymentRevisionInput struct {
 	ClusterMode *ClusterMode `json:"clusterMode,omitempty"`
 	// Number of nodes, 1 or more.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
+	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
@@ -118,6 +120,8 @@ type AddModelRevisionInput struct {
 	ClusterMode *ClusterMode `json:"clusterMode,omitempty"`
 	// Number of nodes, 1 or more.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
+	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
@@ -5802,6 +5806,10 @@ type DeploymentRevision struct {
 	ClusterMode ClusterMode `json:"clusterMode"`
 	// Number of nodes.
 	ClusterSize int `json:"clusterSize"`
+	// Added in 27.01.0. UUID of the device model the revision asks for. `null` asks for no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// Added in 27.01.0. The device model the revision asks for.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts"`
 	// The resources of the revision.
@@ -7573,6 +7581,8 @@ type InitialDeploymentRevisionInput struct {
 	ClusterMode *ClusterMode `json:"clusterMode,omitempty"`
 	// Number of nodes, 1 or more.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
+	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
@@ -7615,6 +7625,8 @@ type InitialModelRevisionInput struct {
 	ClusterMode *ClusterMode `json:"clusterMode,omitempty"`
 	// Number of nodes, 1 or more.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
+	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
@@ -8864,6 +8876,10 @@ type ModelRevision struct {
 	ClusterMode ClusterMode `json:"clusterMode"`
 	// Number of nodes.
 	ClusterSize int `json:"clusterSize"`
+	// Added in 27.01.0. UUID of the device model the revision asks for. `null` asks for no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// Added in 27.01.0. The device model the revision asks for.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
 	// Resource options. The only key is `shmem`.
 	ResourceOpts any `json:"resourceOpts"`
 	// The resources of the model revision.

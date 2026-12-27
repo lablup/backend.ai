@@ -23,6 +23,8 @@ type ModelDeploymentResolver interface {
 	Revisions(ctx context.Context, obj *ModelDeployment, limit *int, offset *int) (*ModelRevisionPage, error)
 }
 type ModelRevisionResolver interface {
+	DeviceModel(ctx context.Context, obj *ModelRevision) (*DeviceModel, error)
+
 	DeploymentRevision(ctx context.Context, obj *ModelRevision) (*DeploymentRevision, error)
 	Image(ctx context.Context, obj *ModelRevision) (*Image, error)
 	RuntimeVariant(ctx context.Context, obj *ModelRevision) (*RuntimeVariant, error)
@@ -801,6 +803,61 @@ func (ec *executionContext) fieldContext_ModelRevision_clusterSize(_ context.Con
 	return graphql.NewScalarFieldContext("ModelRevision", field, false, false, "Int")
 }
 
+func (ec *executionContext) _ModelRevision_deviceModelId(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelRevision_deviceModelId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeviceModelID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ModelRevision_deviceModelId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModelRevision", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _ModelRevision_deviceModel(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelRevision_deviceModel(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ModelRevision().DeviceModel(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DeviceModel) graphql.Marshaler {
+			return ec.marshalODeviceModel2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeviceModel(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ModelRevision_deviceModel(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModelRevision",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeviceModel(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ModelRevision_resourceOpts(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1494,7 +1551,7 @@ func (ec *executionContext) unmarshalInputAddModelRevisionInput(ctx context.Cont
 		asMap["activate"] = false
 	}
 
-	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "modelDefinition", "mounts", "activate"}
+	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "deviceModelId", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "modelDefinition", "mounts", "activate"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1536,6 +1593,13 @@ func (ec *executionContext) unmarshalInputAddModelRevisionInput(ctx context.Cont
 				return it, err
 			}
 			it.ClusterSize = data
+		case "deviceModelId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deviceModelId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DeviceModelID = data
 		case "resourceSlots":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceSlots"))
 			data, err := ec.unmarshalOResourceSlotQuantityInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourceSlotQuantityInputᚄ(ctx, v)
@@ -1928,7 +1992,7 @@ func (ec *executionContext) unmarshalInputInitialModelRevisionInput(ctx context.
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "modelDefinition", "mounts"}
+	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "deviceModelId", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "modelDefinition", "mounts"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1970,6 +2034,13 @@ func (ec *executionContext) unmarshalInputInitialModelRevisionInput(ctx context.
 				return it, err
 			}
 			it.ClusterSize = data
+		case "deviceModelId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deviceModelId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DeviceModelID = data
 		case "resourceSlots":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceSlots"))
 			data, err := ec.unmarshalOResourceSlotQuantityInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourceSlotQuantityInputᚄ(ctx, v)
@@ -3436,6 +3507,17 @@ func (ec *executionContext) _ModelRevision(ctx context.Context, sel ast.Selectio
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "deviceModelId":
+			out.Values[i] = ec._ModelRevision_deviceModelId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "deviceModel":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ModelRevision_deviceModel(ctx, field, obj)
+				})
 		case "resourceOpts":
 			out.Values[i] = ec._ModelRevision_resourceOpts(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

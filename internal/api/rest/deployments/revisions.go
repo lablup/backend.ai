@@ -22,7 +22,7 @@ func (h *Handler) AddDeploymentRevision(ctx context.Context, req gen.AddDeployme
 	b := req.Body
 	rev, err := revisionInput(errcode.Update, gen.InitialDeploymentRevisionInput{
 		BootstrapScript: b.BootstrapScript, CallbackUrl: b.CallbackUrl, ClusterMode: b.ClusterMode, ClusterSize: b.ClusterSize,
-		Environ: b.Environ, ImageId: b.ImageId, ModelDefinition: b.ModelDefinition, ModelMountConfig: b.ModelMountConfig,
+		DeviceModelId: b.DeviceModelId, Environ: b.Environ, ImageId: b.ImageId, ModelDefinition: b.ModelDefinition, ModelMountConfig: b.ModelMountConfig,
 		Mounts: b.Mounts, PresetValues: b.PresetValues, ResourceOpts: b.ResourceOpts, ResourceSlots: b.ResourceSlots,
 		RevisionPresetId: b.RevisionPresetId, RuntimeVariantId: b.RuntimeVariantId, StartupCommand: b.StartupCommand,
 		TerminationGracePeriod: b.TerminationGracePeriod,
@@ -208,6 +208,7 @@ func revisionResponse(v deployment.Revision) gen.DeploymentRevision {
 		}
 	}
 	setRevisionServing(&out, v)
+	out.DeviceModelId = idPtr(v.DeviceModelID)
 	if v.RevisionPresetID != nil {
 		id := v.RevisionPresetID.UUID()
 		out.RevisionPresetId = &id

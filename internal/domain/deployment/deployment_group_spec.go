@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
 // DeploymentGroupSpecVersion is the format of DeploymentGroupSpec the store writes.
@@ -65,4 +66,5 @@ type DeploymentGroupRevisionSpec struct {
 	Ports                   []Port
 	HealthCheck             *HealthCheck
 	MetricsEndpoint         *MetricsEndpoint
+	DeviceModelID           *devicemodelentity.DeviceModelID `json:",omitempty"`
 }

@@ -320,7 +320,7 @@ func (r *ReplicaSessions) request(ctx context.Context, tx pgx.Tx, in deployment.
 		ClusterSize: &size, ClusterMode: &mode, AgentSelectionPolicy: &policy,
 		ResourceGroupID: &in.ResourceGroupID, AgentIDs: in.AgentIDs, SessionGroupID: &in.SessionGroupID, CallbackURL: in.CallbackURL,
 		KernelGroup: session.KernelGroupInput{
-			ImageID: in.ImageID, Resources: slots, Shmem: shmem, Environ: environ, Mounts: mountInputs(in.Mounts), BootstrapScript: in.BootstrapScript,
+			ImageID: in.ImageID, DeviceModelID: in.DeviceModelID, Resources: slots, Shmem: shmem, Environ: environ, Mounts: mountInputs(in.Mounts), BootstrapScript: in.BootstrapScript,
 		},
 	}}, nil
 }

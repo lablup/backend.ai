@@ -296,6 +296,14 @@ type DeploymentRevision implements Node {
   """
   clusterSize: Int!
   """
+  Added in 27.01.0. UUID of the device model the revision asks for. `null` asks for no particular model.
+  """
+  deviceModelId: UUID
+  """
+  Added in 27.01.0. The device model the revision asks for.
+  """
+  deviceModel: DeviceModel
+  """
   Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
   """
   resourceOpts: JSON!
@@ -500,6 +508,10 @@ input AddDeploymentRevisionInput {
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
   """
+  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+  """
+  deviceModelId: UUID = null
+  """
   The resources of the revision.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
@@ -585,6 +597,10 @@ input InitialDeploymentRevisionInput {
   Number of nodes, 1 or more.
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+  """
+  deviceModelId: UUID = null
   """
   The resources of the revision.
   """

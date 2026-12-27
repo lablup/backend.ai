@@ -113,6 +113,7 @@ type DeploymentValues struct {
 // RevisionValues is what both first revisions take.
 type RevisionValues struct {
 	ImageID       *Reference     `json:"imageId,omitzero"`
+	DeviceModelID *Reference     `json:"deviceModelId,omitzero" recipe:"request"`
 	ClusterMode   *string        `json:"clusterMode,omitzero"`
 	ClusterSize   *int32         `json:"clusterSize,omitzero"`
 	ResourceSlots []Slot         `json:"resourceSlots,omitzero"`

@@ -154,6 +154,7 @@ func modelRevisionParams(r modelRevisionRow) (sqlgen.InsertModelRevisionParams, 
 		ModelVfolderID: &mount.VFolderID, ModelMountDestination: deployment.DefaultModelMountDestination,
 		ModelMountSubpath: text(mount.Subpath), ModelMountPermission: mountPermission(mount.Permission),
 		RuntimeVariantID: v.variant, ModelDefinitionPath: text(mount.DefinitionPath), RevisionPresetID: v.preset,
+		DeviceModelID: v.deviceModel,
 	}
 	if mount.Destination != nil && *mount.Destination != "" {
 		params.ModelMountDestination = *mount.Destination

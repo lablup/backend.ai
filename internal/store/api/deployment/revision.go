@@ -37,7 +37,8 @@ func revisionColumns() []schema.AnyCol {
 		schema.DeploymentRevisionsHealthCheckInterval, schema.DeploymentRevisionsHealthCheckMaxRetries,
 		schema.DeploymentRevisionsHealthCheckInitialDelay, schema.DeploymentRevisionsHealthCheckMaxWaitTime,
 		schema.DeploymentRevisionsHealthCheckExpectedStatusCode, schema.DeploymentRevisionsMetricsPort,
-		schema.DeploymentRevisionsMetricsPath, schema.DeploymentRevisionsCreatedAt,
+		schema.DeploymentRevisionsMetricsPath, schema.DeploymentRevisionsDeviceModelID,
+		schema.DeploymentRevisionsCreatedAt,
 	}
 }
 
@@ -55,7 +56,7 @@ func (revisionScanner) Scan(r search.Row) (deployment.Revision, error) {
 		&environ, &mount.VFolderID, &mount.Destination, &mount.Subpath, &mount.Permission,
 		&mount.DefinitionPath, &def, &v.StartupCommand, &v.BootstrapScript, &v.CallbackURL, &v.TerminationGracePeriod,
 		&v.RevisionPresetID, &checks.port, &checks.path, &checks.interval, &checks.maxRetries, &checks.initialDelay,
-		&checks.maxWaitTime, &checks.statusCode, &checks.metricsPort, &checks.metricsPath, &v.CreatedAt,
+		&checks.maxWaitTime, &checks.statusCode, &checks.metricsPort, &checks.metricsPath, &v.DeviceModelID, &v.CreatedAt,
 	); err != nil {
 		return deployment.Revision{}, err
 	}
@@ -254,7 +255,7 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op er
 		ClusterSize: got.ClusterSize, ResourceOpts: got.ResourceOpts, RuntimeVariantID: got.RuntimeVariantID, Environ: got.Environ,
 		ModelDefinition: got.ModelDefinition, StartupCommand: textPtr(got.StartupCommand), BootstrapScript: textPtr(got.BootstrapScript),
 		CallbackURL: textPtr(got.CallbackUrl), TerminationGracePeriod: got.TerminationGracePeriod, RevisionPresetID: got.RevisionPresetID,
-		CreatedAt: got.CreatedAt.Time,
+		DeviceModelID: got.DeviceModelID, CreatedAt: got.CreatedAt.Time,
 	}
 	if got.RuntimeVariantID != nil {
 		v.ModelMount = &deployment.ModelMount{
@@ -577,7 +578,7 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 		if err := s.checkActivation(ctx, tx, activationOf{
 			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
 			serving:  []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID},
-			revision: out.revision,
+			revision: out.revision, group: cur.ResourceGroupID,
 		}); err != nil {
 			return out, err
 		}

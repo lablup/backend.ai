@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
@@ -1218,11 +1219,11 @@ func (q *Queries) InsertComponentModelDeployment(ctx context.Context, db DBTX, i
 const insertComponentModelRevision = `-- name: InsertComponentModelRevision :one
 INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
     resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
-    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id)
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id)
 VALUES ($1, 1, $2, $3, $4, $5,
     $6::jsonb, $7::jsonb, $8, $9, $10,
     $11, $12, $13, $14::jsonb,
-    $15)
+    $15, $16)
 RETURNING id
 `
 
@@ -1242,6 +1243,7 @@ type InsertComponentModelRevisionParams struct {
 	ModelDefinitionPath     pgtype.Text
 	ModelDefinitionOverride []byte
 	RevisionPresetID        *entity.DeploymentPresetID
+	DeviceModelID           *devicemodel.DeviceModelID
 }
 
 func (q *Queries) InsertComponentModelRevision(ctx context.Context, db DBTX, arg InsertComponentModelRevisionParams) (uuid.UUID, error) {
@@ -1261,6 +1263,7 @@ func (q *Queries) InsertComponentModelRevision(ctx context.Context, db DBTX, arg
 		arg.ModelDefinitionPath,
 		arg.ModelDefinitionOverride,
 		arg.RevisionPresetID,
+		arg.DeviceModelID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1357,12 +1360,12 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     resource_opts, environ, startup_command, bootstrap_script, callback_url,
     termination_grace_period, health_check_port, health_check_path, health_check_interval,
     health_check_max_retries, health_check_initial_delay, health_check_max_wait_time, health_check_expected_status_code,
-    metrics_port, metrics_path)
+    metrics_port, metrics_path, device_model_id)
 VALUES ($1, 1, $2, $3, $4, $5,
     $6::jsonb, $7::jsonb, $8, $9, $10, $11,
     $12, $13, $14,
     $15, $16, $17,
-    $18, $19, $20)
+    $18, $19, $20, $21)
 RETURNING id
 `
 
@@ -1387,6 +1390,7 @@ type InsertComponentRevisionParams struct {
 	HealthCheckExpectedStatusCode pgtype.Int4
 	MetricsPort                   pgtype.Int4
 	MetricsPath                   pgtype.Text
+	DeviceModelID                 *devicemodel.DeviceModelID
 }
 
 func (q *Queries) InsertComponentRevision(ctx context.Context, db DBTX, arg InsertComponentRevisionParams) (uuid.UUID, error) {
@@ -1411,6 +1415,7 @@ func (q *Queries) InsertComponentRevision(ctx context.Context, db DBTX, arg Inse
 		arg.HealthCheckExpectedStatusCode,
 		arg.MetricsPort,
 		arg.MetricsPath,
+		arg.DeviceModelID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -2448,7 +2453,8 @@ func (q *Queries) RetargetGroup(ctx context.Context, db DBTX, arg RetargetGroupP
 
 const revisionForSession = `-- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission
+    v.callback_url, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission,
+    v.device_model_id
 FROM deployment_revisions v
 WHERE v.id = $1
 `
@@ -2467,6 +2473,7 @@ type RevisionForSessionRow struct {
 	ModelMountDestination string
 	ModelMountSubpath     pgtype.Text
 	ModelMountPermission  string
+	DeviceModelID         *devicemodel.DeviceModelID
 }
 
 func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID) (RevisionForSessionRow, error) {
@@ -2486,6 +2493,7 @@ func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID)
 		&i.ModelMountDestination,
 		&i.ModelMountSubpath,
 		&i.ModelMountPermission,
+		&i.DeviceModelID,
 	)
 	return i, err
 }

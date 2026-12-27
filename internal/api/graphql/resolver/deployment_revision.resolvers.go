@@ -15,6 +15,14 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
+// DeviceModel is the resolver for the deviceModel field.
+func (r *deploymentRevisionResolver) DeviceModel(ctx context.Context, obj *gen.DeploymentRevision) (*gen.DeviceModel, error) {
+	if obj.DeviceModelID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.DeviceModel](ctx, r.Resolver, deviceModelTypeName, *obj.DeviceModelID)
+}
+
 // Deployment is the resolver for the deployment field.
 func (r *deploymentRevisionResolver) Deployment(ctx context.Context, obj *gen.DeploymentRevision) (*gen.Deployment, error) {
 	return linkedNode[*gen.Deployment](ctx, r.Resolver, deploymentTypeName, obj.DeploymentID)
@@ -64,7 +72,7 @@ func (r *modelMountConfigResolver) Vfolder(ctx context.Context, obj *gen.ModelMo
 func (r *mutationResolver) AddDeploymentRevision(ctx context.Context, deploymentID uuid.UUID, input gen.AddDeploymentRevisionInput) (*gen.DeploymentRevision, error) {
 	rev, err := deploymentRevisionInput(errcode.Update, gen.InitialDeploymentRevisionInput{
 		RevisionPresetID: input.RevisionPresetID, RuntimeVariantID: input.RuntimeVariantID, ImageID: input.ImageID, ClusterMode: input.ClusterMode,
-		ClusterSize: input.ClusterSize, ResourceSlots: input.ResourceSlots, ResourceOpts: input.ResourceOpts, Environ: input.Environ,
+		ClusterSize: input.ClusterSize, DeviceModelID: input.DeviceModelID, ResourceSlots: input.ResourceSlots, ResourceOpts: input.ResourceOpts, Environ: input.Environ,
 		PresetValues: input.PresetValues, ModelMountConfig: input.ModelMountConfig, ModelDefinition: input.ModelDefinition, Mounts: input.Mounts,
 		StartupCommand: input.StartupCommand, BootstrapScript: input.BootstrapScript, CallbackURL: input.CallbackURL,
 		TerminationGracePeriod: input.TerminationGracePeriod,

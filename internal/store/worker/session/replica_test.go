@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -373,5 +374,24 @@ func TestReplicaSessionTerminate(t *testing.T) {
 	}
 	if n := w.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND category = 'desired_state'`, ended.UUID()); n != 1 {
 		t.Errorf("%d desired state rows of the ended session, want only its first", n)
+	}
+}
+
+func TestReplicaSessionAsksForTheDeviceModelOfTheRevision(t *testing.T) {
+	w := newReplicaWorld(t)
+	var id uuid.UUID
+	if err := w.e.Pool.QueryRow(t.Context(), `INSERT INTO device_models (display_name, memory) VALUES ('H100', 80) RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	model := entity.NewID[devicemodelentity.Kind](id)
+	in := w.replica()
+	in.Resources = append(in.Resources, slotOf(w.cudaDevice, "1"))
+	in.DeviceModelID = &model
+	res := w.create(t, in)
+	if res.Rejected != "" {
+		t.Fatalf("the session was refused: %s", res.Rejected)
+	}
+	if n := w.count(t, `SELECT count(*) FROM kernel_groups WHERE session_id = $1 AND device_model_id = $2`, res.SessionID.UUID(), id); n != 1 {
+		t.Errorf("kernel groups of the device model = %d, want 1", n)
 	}
 }

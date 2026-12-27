@@ -3,9 +3,12 @@ package devicemodelstore
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -17,8 +20,8 @@ import (
 )
 
 // Merge moves the model names, the node devices, the kernels, the kernel group requests and the
-// recipe device supports of SourceID to TargetID, purges SourceID and returns TargetID. The
-// audit records name both. It needs
+// recipe device supports and the revisions of deployments and model deployments of SourceID to
+// TargetID, purges SourceID and returns TargetID. The audit records name both. It needs
 // the UPDATE of the target and the HARD_DELETE of the source. Device models of different memory
 // are InvalidInput, and a kernel that waits for the allocation of a GPU of either is a Conflict.
 func (s *Store) Merge(ctx context.Context, in devicemodel.MergeInput) (devicemodel.DeviceModel, error) {
@@ -117,5 +120,43 @@ func (w mergeWrite) move(ctx context.Context, tx pgx.Tx) error {
 	if err := q.MoveRecipeDeviceSupports(ctx, tx, sqlgen.MoveRecipeDeviceSupportsParams{SourceID: &from, TargetID: &to}); err != nil {
 		return err
 	}
-	return q.MoveKernelGroups(ctx, tx, sqlgen.MoveKernelGroupsParams{SourceID: &from, TargetID: &to})
+	if err := q.MoveKernelGroups(ctx, tx, sqlgen.MoveKernelGroupsParams{SourceID: &from, TargetID: &to}); err != nil {
+		return err
+	}
+	if err := q.MoveDeploymentRevisions(ctx, tx, sqlgen.MoveDeploymentRevisionsParams{SourceID: &from, TargetID: &to}); err != nil {
+		return err
+	}
+	if err := q.MoveModelRevisions(ctx, tx, sqlgen.MoveModelRevisionsParams{SourceID: &from, TargetID: &to}); err != nil {
+		return err
+	}
+	return w.moveComponents(ctx, tx)
+}
+
+// moveComponents rewrites the stored values of the components waiting to be made. No row of a
+// group is locked: the worker holds it while its insert waits for the device model, and then
+// fails on the purged id and reads the new values on its next pass.
+func (w mergeWrite) moveComponents(ctx context.Context, tx pgx.Tx) error {
+	rows, err := w.s.q.WaitingComponentsOfDeviceModel(ctx, tx, w.in.SourceID)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		var spec deployment.DeploymentGroupSpec
+		if err := json.Unmarshal(r.Spec, &spec); err != nil {
+			return fmt.Errorf("read the stored values of the component %s: %w", r.ID, err)
+		}
+		// The worker refuses another format, and reading it here would drop its fields.
+		if spec.Version != deployment.DeploymentGroupSpecVersion {
+			continue
+		}
+		spec.ReplaceDeviceModel(w.in.SourceID, w.in.TargetID)
+		raw, err := json.Marshal(spec)
+		if err != nil {
+			return fmt.Errorf("write the stored values of the component %s: %w", r.ID, err)
+		}
+		if err := w.s.q.SetComponentSpec(ctx, tx, sqlgen.SetComponentSpecParams{ID: r.ID, Spec: raw}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

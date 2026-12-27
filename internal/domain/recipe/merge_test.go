@@ -183,6 +183,21 @@ func deploymentMergeCases() []mergeCase {
 			changed: []string{"replicaCount", "inputs.length", "inputs.model"},
 		},
 		{
+			name: "the chosen device of a model revision", kind: kind, common: common, revisionOnly: true,
+			inputs:  []recipe.Input{modelFolder()},
+			values:  map[string]jsontext.Value{"model": jsontext.Value(folderA)},
+			request: `{"initialRevision":{"deviceModelId":` + presetA + `}}`,
+			want: `{"initialRevision":{"runtimeVariantId":` + variantID + `,"imageId":` + imageA +
+				`,"deviceModelId":` + presetA + `,"modelMountConfig":{"vfolderId":` + folderA + `}}}`,
+			changed: []string{"inputs.model"},
+		},
+		{
+			name: "the chosen device of a deployment", kind: recipe.KindDeployment,
+			common:  `{"initialRevision":{"imageId":` + imageA + `}}`,
+			request: `{"initialRevision":{"deviceModelId":` + presetA + `}}`,
+			want:    `{"initialRevision":{"imageId":` + imageA + `,"deviceModelId":` + presetA + `}}`,
+		},
+		{
 			name: "a revision takes no value of the deployment", kind: kind, common: common, revisionOnly: true,
 			inputs:  []recipe.Input{modelFolder()},
 			want:    `{"initialRevision":{"runtimeVariantId":` + variantID + `,"imageId":` + imageA + `}}`,

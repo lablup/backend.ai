@@ -265,7 +265,7 @@ func revisionColumns(r deployment.DeploymentGroupRevisionSpec) columns {
 		"environ": r.Environ, "runtime_variant_id": r.RuntimeVariantID, "revision_preset_id": r.RevisionPresetID,
 		"model_vfolder_id": m.VFolderID, "model_mount_destination": m.Destination, "model_mount_subpath": m.Subpath,
 		"model_mount_permission": m.Permission, "model_definition_path": m.DefinitionPath,
-		"model_definition_override": r.ModelDefinitionOverride,
+		"model_definition_override": r.ModelDefinitionOverride, "device_model_id": r.DeviceModelID,
 	}
 }
 
@@ -352,7 +352,8 @@ func (e *env) specInputs(t *testing.T) (deployment.DeploymentGroupComponentInput
 	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count')`, slot)
 	agent := entity.NewID[entity.AgentKind](e.scan(t, `INSERT INTO agents (name, resource_group_id, version, architecture)
 		VALUES ($1, $2, '1', 'x86_64') RETURNING id`, "a"+suffix(), e.group))
-	slots := []deployment.SlotInput{{SlotName: slot, Quantity: "1.5"}}
+	slots := []deployment.SlotInput{{SlotName: slot, Quantity: "1.5"}, e.gpuSlot(t)}
+	device := e.deviceModel(t, agent.UUID())
 
 	model := e.modelComponent(t, "model")
 	open, permission, definition, modelSubpath := true, "ro", "conf/model.yaml", "weights"
@@ -369,7 +370,7 @@ func (e *env) specInputs(t *testing.T) (deployment.DeploymentGroupComponentInput
 	in.Tags, in.AgentIDs = []string{"a", "b"}, []entity.AgentID{agent}
 	in.Revision.PresetID, in.Revision.Slots, in.Revision.Mounts = &presetID, slots, extra
 	in.Revision.Environ = json.RawMessage(`{"KEY":"value"}`)
-	in.Revision.CallbackURL = &callback
+	in.Revision.CallbackURL, in.Revision.DeviceModelID = &callback, &device
 	in.Revision.PresetValues = []deployment.PresetValueInput{{RuntimeVariantPresetID: e.preset(t, "env", "TUNE"), Value: "1x"}}
 
 	plain := e.plainComponent(t, "web", []int32{8000, 8001})
@@ -378,7 +379,7 @@ func (e *env) specInputs(t *testing.T) (deployment.DeploymentGroupComponentInput
 	in.OpenToPublic = &open
 	in.ReplicaCount, in.RevisionHistoryLimit, in.RoutePort, in.Strategy = &count, &limit, &chosen, &strategy
 	in.StrategySettings, in.AgentIDs = json.RawMessage(`{"auto_promote":true}`), []entity.AgentID{agent}
-	in.Revision.Slots, in.Revision.Mounts = slots, extra
+	in.Revision.Slots, in.Revision.Mounts, in.Revision.DeviceModelID = slots, extra, &device
 	in.Revision.HealthCheck = &deployment.HealthCheckInput{Port: 8001}
 	in.Revision.StartupCommand, in.Revision.BootstrapScript = &startup, &bootstrap
 
@@ -407,7 +408,7 @@ func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
 	}
 
 	got := e.spec(t, group.ID, "model")
-	if got.Version != deployment.DeploymentGroupSpecVersion || got.ModelRevision == nil || len(got.Revision.Slots) != 1 || len(got.ModelRevision.PresetValues) == 0 {
+	if got.Version != deployment.DeploymentGroupSpecVersion || got.ModelRevision == nil || len(got.Revision.Slots) != 2 || len(got.ModelRevision.PresetValues) == 0 {
 		t.Fatalf("spec = %+v", got)
 	}
 	// The served name of the deployment of a component is the id it will have.

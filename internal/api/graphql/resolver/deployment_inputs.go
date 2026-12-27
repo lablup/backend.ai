@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -72,6 +73,7 @@ func deploymentRevisionInput(op errcode.Operation, in gen.InitialDeploymentRevis
 		PresetID:         idPtr[entity.DeploymentPresetKind](in.RevisionPresetID),
 		RuntimeVariantID: idPtr[entity.RuntimeVariantKind](in.RuntimeVariantID),
 		ImageID:          idPtr[entity.ImageKind](in.ImageID),
+		DeviceModelID:    idPtr[devicemodelentity.Kind](in.DeviceModelID),
 		StartupCommand:   in.StartupCommand, BootstrapScript: in.BootstrapScript, CallbackURL: in.CallbackURL,
 	}
 	var err error
