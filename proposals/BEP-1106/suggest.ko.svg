@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 394" width="960" height="394" role="img" aria-label="제안의 예: 프로젝트가 쓸 수 있는 자원 그룹의 장치와 실행 구성을 맞춰 순서와 이유를 답한다"><style>
+.bg{fill:#f6f7f9}.pan{fill:#ffffff;stroke:#dfe3ea;stroke-width:1.2}.box{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1.2}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.ok{fill:#dcfce7}.wa{fill:#fef3c7}.no{fill:#e2e8f0}.okt{font:600 11.5px -apple-system,Pretendard,system-ui,sans-serif;fill:#166534}.wat{font:600 11.5px -apple-system,Pretendard,system-ui,sans-serif;fill:#92400e}.not{font:600 11.5px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}
+.h{font:700 14px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#55617a}.ln{fill:none;stroke:#64748b;stroke-width:1.5}.ah{fill:#64748b}.gr{fill:none;stroke:#e2e6ec;stroke-width:1}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.pan{fill:#121826;stroke:#263041}.box{fill:#182132;stroke:#334155}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.ok{fill:#14532d}.wa{fill:#713f12}.no{fill:#334155}.okt{fill:#bbf7d0}.wat{fill:#fde68a}.not{fill:#cbd5e1}.h{fill:#e5e7eb}.t{fill:#e5e7eb}.s{fill:#a3afc2}.ln{stroke:#94a3b8}.ah{fill:#94a3b8}.gr{stroke:#263041}}
+</style>
+<rect class="bg" width="960" height="394" rx="12"/>
+<rect class="pan" x="20" y="20" width="290" height="354" rx="12"/><text class="h" x="36" y="46">프로젝트가 쓸 수 있는 자원</text>
+<text class="s" x="36" y="64">요청: 리비전 3, 복제본 2개</text>
+<rect class="box" x="36" y="78" width="258" height="62" rx="9"/><text class="t" x="48" y="101">gpu-h100</text><text class="s" x="48" y="121">H100 80 GiB, 남은 GPU 6개</text>
+<rect class="box" x="36" y="150" width="258" height="62" rx="9"/><text class="t" x="48" y="173">gpu-a100</text><text class="s" x="48" y="193">A100 80 GiB, 남은 GPU 2개</text>
+<rect class="box" x="36" y="222" width="258" height="62" rx="9"/><text class="t" x="48" y="245">gpu-shared</text><text class="s" x="48" y="265">L40S 48 GiB, 남은 GPU 8개</text>
+<rect class="box" x="36" y="294" width="258" height="62" rx="9"/><text class="t" x="48" y="317">edge</text><text class="s" x="48" y="337">T4 16 GiB, 남은 GPU 4개</text>
+<path class="ln" d="M310 197H348"/><path class="ah" d="M354 197l-6 -4v8z"/>
+<rect class="pan" x="354" y="20" width="586" height="354" rx="12"/><text class="h" x="370" y="46">제안</text>
+<text class="s" x="370" y="64">장치와 실행 구성</text>
+<text class="s" x="612" y="64">상태와 시작 시점</text>
+<text class="s" x="762" y="64">이유</text>
+<rect class="acc" x="370" y="78" width="554" height="58" rx="9"/><text class="h" x="386" y="113">1</text><text class="t" x="412" y="102">H100, gpu-h100</text><text class="s" x="412" y="122">1. 정밀도 FP8, GPU 4개</text><rect class="ok" x="612" y="90" width="50" height="20" rx="5"/><text class="okt" x="637.0" y="104" text-anchor="middle">검증됨</text><text class="s" x="612" y="127">바로 시작</text><text class="s" x="762" y="112">검증되고 바로 시작</text>
+<rect class="box" x="370" y="150" width="554" height="58" rx="9"/><text class="h" x="386" y="185">2</text><text class="t" x="412" y="174">A100, gpu-a100</text><text class="s" x="412" y="194">2. 정밀도 FP16, GPU 8개</text><rect class="ok" x="612" y="162" width="50" height="20" rx="5"/><text class="okt" x="637.0" y="176" text-anchor="middle">검증됨</text><text class="s" x="612" y="199">대기</text><text class="s" x="762" y="184">검증됐지만 GPU 6개 부족</text>
+<rect class="box" x="370" y="222" width="554" height="58" rx="9"/><text class="h" x="386" y="257">3</text><text class="t" x="412" y="246">L40S, gpu-shared</text><text class="s" x="412" y="266">3. 범용, GPU 8개</text><rect class="wa" x="612" y="234" width="50" height="20" rx="5"/><text class="wat" x="637.0" y="248" text-anchor="middle">미검증</text><text class="s" x="612" y="271">바로 시작</text><text class="s" x="762" y="256">바로 시작하지만 미검증</text>
+<rect class="ext" x="370" y="294" width="554" height="58" rx="9"/>
+<text class="t" x="412" y="318">T4, edge</text>
+<text class="s" x="412" y="338">맞는 실행 구성 없음</text>
+<rect class="no" x="612" y="306" width="68" height="20" rx="5"/><text class="not" x="646.0" y="320" text-anchor="middle">지원 안 함</text>
+<text class="s" x="612" y="343">시작할 수 없음</text>
+<text class="s" x="762" y="328">메모리 부족</text>
+</svg>
