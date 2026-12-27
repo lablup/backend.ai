@@ -4780,7 +4780,7 @@ type CreateSessionGroupInput struct {
 	PlacementEnforcement SessionGroupPlacementEnforcement `json:"placementEnforcement"`
 }
 
-// Added in 27.01.0. Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
+// Added in 27.01.0. Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `deviceModelId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
 type CreateSessionInput struct {
 	// UUID of the project. It must be `READY`.
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
@@ -4792,6 +4792,8 @@ type CreateSessionInput struct {
 	SessionType *SessionType `json:"sessionType,omitempty" validate:"omitnil,oneof=INTERACTIVE BATCH"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 	// Shared memory size.
@@ -4848,6 +4850,8 @@ type CreateSessionKernelGroupInput struct {
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=1"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 	// Shared memory size.
@@ -7682,6 +7686,10 @@ type KernelGroup struct {
 	PreopenPorts []int `json:"preopenPorts"`
 	// Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
 	CudaDevices int `json:"cudaDevices"`
+	// Added in 27.01.0. UUID of the device model the group requested. `null` requested no particular model. It is the request, not the model a kernel got.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// Added in 27.01.0. The device model the group requested.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
 	// Time the group was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// The session of the group.

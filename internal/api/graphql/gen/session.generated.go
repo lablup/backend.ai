@@ -2713,7 +2713,7 @@ func (ec *executionContext) unmarshalInputCreateSessionInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"projectId", "userId", "name", "sessionType", "imageId", "resources", "shmem", "environ", "mounts", "preopenPorts", "bootstrapScript", "clusterSize", "kernelGroups", "clusterMode", "tier", "priority", "isPreemptible", "agentSelectionPolicy", "interpolation", "resourceGroupId", "agentIds", "dependencies", "networkId", "sessionGroupId", "tag", "callbackUrl", "batch", "sessionTemplateId"}
+	fieldsInOrder := [...]string{"projectId", "userId", "name", "sessionType", "imageId", "deviceModelId", "resources", "shmem", "environ", "mounts", "preopenPorts", "bootstrapScript", "clusterSize", "kernelGroups", "clusterMode", "tier", "priority", "isPreemptible", "agentSelectionPolicy", "interpolation", "resourceGroupId", "agentIds", "dependencies", "networkId", "sessionGroupId", "tag", "callbackUrl", "batch", "sessionTemplateId"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2755,6 +2755,13 @@ func (ec *executionContext) unmarshalInputCreateSessionInput(ctx context.Context
 				return it, err
 			}
 			it.ImageID = data
+		case "deviceModelId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deviceModelId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DeviceModelID = data
 		case "resources":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resources"))
 			data, err := ec.unmarshalOKernelGroupResourceSlotInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKernelGroupResourceSlotInputᚄ(ctx, v)
@@ -2944,7 +2951,7 @@ func (ec *executionContext) unmarshalInputCreateSessionKernelGroupInput(ctx cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"role", "replicaCount", "imageId", "resources", "shmem", "environ", "mounts", "preopenPorts", "bootstrapScript"}
+	fieldsInOrder := [...]string{"role", "replicaCount", "imageId", "deviceModelId", "resources", "shmem", "environ", "mounts", "preopenPorts", "bootstrapScript"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2972,6 +2979,13 @@ func (ec *executionContext) unmarshalInputCreateSessionKernelGroupInput(ctx cont
 				return it, err
 			}
 			it.ImageID = data
+		case "deviceModelId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deviceModelId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DeviceModelID = data
 		case "resources":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resources"))
 			data, err := ec.unmarshalOKernelGroupResourceSlotInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKernelGroupResourceSlotInputᚄ(ctx, v)

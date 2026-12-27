@@ -145,6 +145,14 @@ type KernelGroup implements Node {
   """
   cudaDevices: Int!
   """
+  Added in 27.01.0. UUID of the device model the group requested. `null` requested no particular model. It is the request, not the model a kernel got.
+  """
+  deviceModelId: UUID
+  """
+  Added in 27.01.0. The device model the group requested.
+  """
+  deviceModel: DeviceModel
+  """
   Time the group was created.
   """
   createdAt: DateTime!

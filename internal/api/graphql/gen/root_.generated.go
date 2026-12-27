@@ -1651,6 +1651,8 @@ type ComplexityRoot struct {
 		BootstrapScript func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
 		CudaDevices     func(childComplexity int) int
+		DeviceModel     func(childComplexity int) int
+		DeviceModelID   func(childComplexity int) int
 		Environ         func(childComplexity int, filter *KernelGroupEnvironFilter, orderBy []*KernelGroupEnvironOrderBy, limit *int, offset *int) int
 		FieldID         func(childComplexity int) int
 		ID              func(childComplexity int) int
@@ -11398,6 +11400,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.KernelGroup.CudaDevices(childComplexity), true
+	case "KernelGroup.deviceModel":
+		if e.ComplexityRoot.KernelGroup.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelGroup.DeviceModel(childComplexity), true
+	case "KernelGroup.deviceModelId":
+		if e.ComplexityRoot.KernelGroup.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelGroup.DeviceModelID(childComplexity), true
 	case "KernelGroup.environ":
 		if e.ComplexityRoot.KernelGroup.Environ == nil {
 			break
@@ -45889,6 +45903,14 @@ type KernelGroup implements Node {
   """
   cudaDevices: Int!
   """
+  Added in 27.01.0. UUID of the device model the group requested. ` + "`" + `null` + "`" + ` requested no particular model. It is the request, not the model a kernel got.
+  """
+  deviceModelId: UUID
+  """
+  Added in 27.01.0. The device model the group requested.
+  """
+  deviceModel: DeviceModel
+  """
   Time the group was created.
   """
   createdAt: DateTime!
@@ -60969,6 +60991,10 @@ input CreateSessionKernelGroupInput {
   """
   imageId: UUID = null
   """
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+  """
+  deviceModelId: UUID = null
+  """
   Requested resource slots. The GPU is asked as one of ` + "`" + `cuda.mem` + "`" + ` (bytes, a whole number), ` + "`" + `cuda.shares` + "`" + ` (becomes ` + "`" + `cuda.mem` + "`" + ` of the number times the ` + "`" + `cuda_share_unit_memory` + "`" + ` of the scheduling profile, rounded up to a byte) or ` + "`" + `cuda.device` + "`" + ` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
   """
   resources: [KernelGroupResourceSlotInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
@@ -60995,7 +61021,7 @@ input CreateSessionKernelGroupInput {
 }
 
 """
-Added in 27.01.0. Input for creating a session. Left out values come from ` + "`" + `sessionTemplateId` + "`" + `, then from the session profile and the scheduling profile; a value in the input wins. ` + "`" + `imageId` + "`" + `, ` + "`" + `resources` + "`" + `, ` + "`" + `shmem` + "`" + `, ` + "`" + `environ` + "`" + `, ` + "`" + `mounts` + "`" + `, ` + "`" + `preopenPorts` + "`" + ` and ` + "`" + `bootstrapScript` + "`" + ` apply to every group when ` + "`" + `kernelGroups` + "`" + ` is left out; ` + "`" + `clusterSize` + "`" + ` above 1 makes one ` + "`" + `main` + "`" + ` group and the rest ` + "`" + `sub` + "`" + `.
+Added in 27.01.0. Input for creating a session. Left out values come from ` + "`" + `sessionTemplateId` + "`" + `, then from the session profile and the scheduling profile; a value in the input wins. ` + "`" + `imageId` + "`" + `, ` + "`" + `deviceModelId` + "`" + `, ` + "`" + `resources` + "`" + `, ` + "`" + `shmem` + "`" + `, ` + "`" + `environ` + "`" + `, ` + "`" + `mounts` + "`" + `, ` + "`" + `preopenPorts` + "`" + ` and ` + "`" + `bootstrapScript` + "`" + ` apply to every group when ` + "`" + `kernelGroups` + "`" + ` is left out; ` + "`" + `clusterSize` + "`" + ` above 1 makes one ` + "`" + `main` + "`" + ` group and the rest ` + "`" + `sub` + "`" + `.
 """
 input CreateSessionInput {
   """
@@ -61018,6 +61044,10 @@ input CreateSessionInput {
   UUID of the image.
   """
   imageId: UUID = null
+  """
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+  """
+  deviceModelId: UUID = null
   """
   Requested resource slots. The GPU is asked as one of ` + "`" + `cuda.mem` + "`" + ` (bytes, a whole number), ` + "`" + `cuda.shares` + "`" + ` (becomes ` + "`" + `cuda.mem` + "`" + ` of the number times the ` + "`" + `cuda_share_unit_memory` + "`" + ` of the scheduling profile, rounded up to a byte) or ` + "`" + `cuda.device` + "`" + ` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
   """
@@ -69827,6 +69857,10 @@ func (ec *executionContext) childFields_KernelGroup(ctx context.Context, field g
 		return ec.fieldContext_KernelGroup_preopenPorts(ctx, field)
 	case "cudaDevices":
 		return ec.fieldContext_KernelGroup_cudaDevices(ctx, field)
+	case "deviceModelId":
+		return ec.fieldContext_KernelGroup_deviceModelId(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_KernelGroup_deviceModel(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_KernelGroup_createdAt(ctx, field)
 	case "session":

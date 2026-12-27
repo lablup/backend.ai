@@ -18,6 +18,8 @@ import (
 // region    ************************** generated!.gotpl **************************
 
 type KernelGroupResolver interface {
+	DeviceModel(ctx context.Context, obj *KernelGroup) (*DeviceModel, error)
+
 	Session(ctx context.Context, obj *KernelGroup) (*Session, error)
 	Image(ctx context.Context, obj *KernelGroup) (*Image, error)
 	Environ(ctx context.Context, obj *KernelGroup, filter *KernelGroupEnvironFilter, orderBy []*KernelGroupEnvironOrderBy, limit *int, offset *int) (*KernelGroupEnvironPage, error)
@@ -487,6 +489,61 @@ func (ec *executionContext) _KernelGroup_cudaDevices(ctx context.Context, field 
 }
 func (ec *executionContext) fieldContext_KernelGroup_cudaDevices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("KernelGroup", field, false, false, "Int")
+}
+
+func (ec *executionContext) _KernelGroup_deviceModelId(ctx context.Context, field graphql.CollectedField, obj *KernelGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_KernelGroup_deviceModelId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeviceModelID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_KernelGroup_deviceModelId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("KernelGroup", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _KernelGroup_deviceModel(ctx context.Context, field graphql.CollectedField, obj *KernelGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_KernelGroup_deviceModel(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.KernelGroup().DeviceModel(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DeviceModel) graphql.Marshaler {
+			return ec.marshalODeviceModel2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeviceModel(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_KernelGroup_deviceModel(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "KernelGroup",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeviceModel(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _KernelGroup_createdAt(ctx context.Context, field graphql.CollectedField, obj *KernelGroup) (ret graphql.Marshaler) {
@@ -1966,6 +2023,17 @@ func (ec *executionContext) _KernelGroup(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "deviceModelId":
+			out.Values[i] = ec._KernelGroup_deviceModelId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "deviceModel":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._KernelGroup_deviceModel(ctx, field, obj)
+				})
 		case "createdAt":
 			out.Values[i] = ec._KernelGroup_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

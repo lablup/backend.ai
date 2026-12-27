@@ -296,6 +296,8 @@ models:
         resolver: true
       image:
         resolver: true
+      deviceModel:
+        resolver: true
       environ:
         resolver: true
       resourceSlots:
