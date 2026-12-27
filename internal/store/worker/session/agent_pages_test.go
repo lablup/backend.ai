@@ -19,12 +19,17 @@ import (
 	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 )
 
-// deviceReads keeps the agents whose devices were read.
-type deviceReads struct{ agents map[uuid.UUID]bool }
+// deviceReads keeps the agents whose devices were read and the number of agents of each read.
+type deviceReads struct {
+	agents map[uuid.UUID]bool
+	pages  []int
+}
 
 func (r *deviceReads) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
 	if strings.HasPrefix(q.SQL, "-- name: ListAgentDevices ") {
-		for _, id := range q.Args[0].([]uuid.UUID) {
+		ids := q.Args[0].([]uuid.UUID)
+		r.pages = append(r.pages, len(ids))
+		for _, id := range ids {
 			r.agents[id] = true
 		}
 	}
@@ -40,7 +45,14 @@ func (r *deviceReads) read() []uuid.UUID {
 	return out
 }
 
-// pagedStore returns a store that reads the devices of two agents at a time.
+// sizes returns the number of agents of each read since the last call.
+func (r *deviceReads) sizes() []int {
+	out := r.pages
+	r.pages = nil
+	return out
+}
+
+// pagedStore returns a store whose first page of agents is two.
 func pagedStore(t *testing.T, e *sessiontest.Env) (*workersession.Store, *deviceReads) {
 	t.Helper()
 	reads := &deviceReads{agents: map[uuid.UUID]bool{}}
@@ -159,5 +171,31 @@ func TestASessionNoPageFitsWaitsAndTheNextIsPlaced(t *testing.T) {
 	out := schedule(t, store, s, cpu)
 	if len(out.Moved) != 1 || out.Moved[0] != sid(cpu) || p.recorded(k) != untouched() || p.e.State(s) != "pending" {
 		t.Fatalf("outcome = %+v, kernel %+v, want the cpu session placed and the other pending", out, p.recorded(k))
+	}
+}
+
+// The pages double, so their number grows with the logarithm of the number of agents.
+func TestEachPageOfAgentsIsTwiceTheOneBefore(t *testing.T) {
+	p := newParity(t)
+	p.dropParity()
+	h100, a100 := p.model("H100", gibibytes(40)), p.model("A100", gibibytes(40))
+	p.gpuAgents(&a100)
+	for n := byte(6); n <= 15; n++ {
+		p.gpuAgent(agentID(n), gpuDevice{model: &a100, gib: 40})
+	}
+	store, reads := pagedStore(t, p.e)
+	s, _ := p.wholeSession("h100", 1, &h100)
+	want := []int{2, 4, 8, 1}
+	if got := page(t, store, 10); len(got) != 0 {
+		t.Fatalf("candidates = %v, want none", got)
+	}
+	if got := reads.sizes(); !slices.Equal(got, want) {
+		t.Errorf("the candidates read pages of %v, want %v", got, want)
+	}
+	if out := schedule(t, store, s); len(out.Moved) != 0 {
+		t.Fatalf("outcome = %+v, want the session to wait", out)
+	}
+	if got := reads.sizes(); !slices.Equal(got, want) {
+		t.Errorf("the placement read pages of %v, want %v", got, want)
 	}
 }

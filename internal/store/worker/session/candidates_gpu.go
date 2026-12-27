@@ -197,7 +197,7 @@ func (g gpuScan) session(ctx context.Context, row sqlgen.ScheduleCandidatesRow, 
 // fit is placing.fit over the devices this scan reads, with what the earlier kernels of the
 // session take.
 func (g gpuScan) fit(ctx context.Context, found []sqlgen.FindAgentsRow, state fitState, reqs []gpufit.Request) (pick, bool, error) {
-	for page := range slices.Chunk(found, g.agentPage) {
+	for page := range agentPages(found, g.agentPage) {
 		if err := g.read(ctx, page); err != nil {
 			return pick{}, false, err
 		}

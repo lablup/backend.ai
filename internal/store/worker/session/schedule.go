@@ -274,10 +274,10 @@ type pick struct {
 }
 
 // fit returns the first of the agents whose devices meet the requests and whose free cuda.mem
-// covers what they take, with the group chosen for each request. It reads the devices of agentPage
-// agents at a time and stops at the page that holds such an agent.
+// covers what they take, with the group chosen for each request. It reads the devices in the pages of
+// agentPages and stops at the page that holds such an agent.
 func (p placing) fit(ctx context.Context, found []sqlgen.FindAgentsRow, reqs []gpufit.Request) (pick, bool, error) {
-	for page := range slices.Chunk(found, p.agentPage) {
+	for page := range agentPages(found, p.agentPage) {
 		ids := make([]entity.AgentID, len(page))
 		for i, f := range page {
 			ids[i] = f.ID

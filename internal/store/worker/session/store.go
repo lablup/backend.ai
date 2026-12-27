@@ -33,7 +33,8 @@ const defaultAgentPage = 64
 // Options is the tunable values of New.
 type Options struct {
 	// AgentPage is the number of agents whose devices a placement and the scan of the sessions to
-	// schedule read at a time, in the order of FindAgents, until one fits. Zero means 64.
+	// schedule read first, in the order of FindAgents; each next page is twice the one before,
+	// until one fits. Zero means 64.
 	AgentPage int
 }
 
