@@ -343,6 +343,7 @@ func response(rg resourcegroup.ResourceGroup, info resourcegroup.Info) gen.Resou
 		NodeLabelValues:     append([]string{}, rg.NodeLabelValues...),
 		ResourceInfo: gen.ResourceInfo{
 			Capacity: slots(info.Capacity), Used: slots(info.Used), Free: slots(info.Free), MaxPerNode: slots(info.MaxPerNode),
+			Devices: deviceModelCounts(info.Devices),
 		},
 		CreatedAt: rg.CreatedAt, UpdatedAt: rg.UpdatedAt,
 	}
@@ -364,6 +365,18 @@ func slots(in []resourcegroup.Slot) []gen.ResourceSlotQuantity {
 	out := make([]gen.ResourceSlotQuantity, len(in))
 	for i, s := range in {
 		out[i] = gen.ResourceSlotQuantity{SlotName: s.Name, Quantity: s.Quantity}
+	}
+	return out
+}
+
+func deviceModelCounts(in []resourcegroup.DeviceCount) []gen.DeviceModelCount {
+	out := make([]gen.DeviceModelCount, len(in))
+	for i, d := range in {
+		out[i] = gen.DeviceModelCount{Memory: d.Memory, Total: int(d.Total), Free: int(d.Free)}
+		if d.DeviceModelID != nil {
+			id := d.DeviceModelID.UUID()
+			out[i].DeviceModelId = &id
+		}
 	}
 	return out
 }

@@ -7,8 +7,8 @@
 //   - PublicSearch reads the whole table after the READ decision on the public scope.
 //   - Update, Purge and their partial bulk forms call standard with deviceModelRows. Purge is
 //     immediate: the names drivers report go with the row, so the next report of a node
-//     with one of them makes the device model again. A node device or a kernel that refers to
-//     it is a Conflict.
+//     with one of them makes the device model again. A node device, a kernel or a kernel group
+//     that refers to it is a Conflict.
 //   - Merge is the one non-standard write. It locks both rows FOR UPDATE in the order of their
 //     ids, so a concurrent report cannot add a reference to the removed one, moves every
 //     column that refers to device_models (TestMergeMovesEveryReference fails for a new

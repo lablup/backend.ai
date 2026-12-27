@@ -4379,6 +4379,95 @@ components:
         - plugin_name
         - value
       type: object
+    AgentDevice:
+      description: One device of the node of an agent, such as a GPU. The reports of the agent write it.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        attributes:
+          $ref: '#/components/schemas/JSON'
+        created_at:
+          description: Time the device was first recorded.
+          format: date-time
+          type: string
+        device_model_id:
+          description: UUID of the device model. null when the driver reports no model name.
+          format: uuid
+          nullable: true
+          type: string
+        device_name:
+          description: Name of the device in its pool.
+          type: string
+        device_uuid:
+          description: UUID the driver gives the device. null when the driver gives none.
+          nullable: true
+          type: string
+        driver:
+          description: Name of the driver that publishes the device.
+          type: string
+        gone_at:
+          description: Time the reports of the agent stopped listing the device. null while they list it.
+          format: date-time
+          nullable: true
+          type: string
+        id:
+          description: UUID of the device of the node.
+          format: uuid
+          type: string
+        memory:
+          $ref: '#/components/schemas/Decimal'
+        pool:
+          description: Name of the resource pool of the device.
+          type: string
+        shareable:
+          description: Whether several kernels can share the device.
+          type: boolean
+        updated_at:
+          description: Time the device was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - agent_id
+        - driver
+        - pool
+        - device_name
+        - memory
+        - shareable
+        - attributes
+        - created_at
+        - updated_at
+      type: object
+    AgentDeviceFilter:
+      description: Filter on the fields of a device of a node. The conditions that are set apply together.
+      properties:
+        device_model_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        device_uuid:
+          $ref: '#/components/schemas/StringFilter'
+        gone:
+          description: true for the gone devices only, false for the others only.
+          type: boolean
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    AgentDevicePage:
+      description: One page of the devices of a node.
+      properties:
+        items:
+          description: The devices of the page.
+          items:
+            $ref: '#/components/schemas/AgentDevice'
+          type: array
+        total_count:
+          description: Number of devices that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
     AgentFilter:
       description: Filter on the fields of an agent. The conditions that are set apply together.
       properties:
@@ -10103,7 +10192,7 @@ components:
         - placement_enforcement
       type: object
     CreateSessionInput:
-      description: Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
+      description: Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `deviceModelId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
       properties:
         agent_ids:
           description: UUIDs of agents of the resource group to place the kernels on.
@@ -10134,6 +10223,10 @@ components:
             format: uuid
             type: string
           type: array
+        device_model_id:
+          description: UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+          format: uuid
+          type: string
         environ:
           description: Environment variables.
           items:
@@ -10224,6 +10317,10 @@ components:
         bootstrap_script:
           description: Bootstrap script. At most 65,536 characters.
           maxLength: 65536
+          type: string
+        device_model_id:
+          description: UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+          format: uuid
           type: string
         environ:
           description: Environment variables.
@@ -12399,6 +12496,28 @@ components:
         - memory
         - created_at
         - updated_at
+      type: object
+    DeviceModelCount:
+      description: The GPU devices of one device model and memory in a resource group.
+      properties:
+        device_model_id:
+          description: UUID of the device model. null for the devices with no model name.
+          format: uuid
+          nullable: true
+          type: string
+        free:
+          description: 'Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.'
+          type: integer
+        memory:
+          $ref: '#/components/schemas/Decimal'
+          description: Memory of one device in bytes.
+        total:
+          description: Number of devices.
+          type: integer
+      required:
+        - memory
+        - total
+        - free
       type: object
     DeviceModelFilter:
       description: Filter on the fields of a device model. The conditions that are set apply together.
@@ -15409,6 +15528,11 @@ components:
         cuda_devices:
           description: Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
           type: integer
+        device_model_id:
+          description: UUID of the device model the group requested. `null` requested no particular model. It is the request, not the model a kernel got.
+          format: uuid
+          nullable: true
+          type: string
         id:
           description: UUID of the kernel group.
           format: uuid
@@ -25622,6 +25746,11 @@ components:
           items:
             $ref: '#/components/schemas/ResourceSlotQuantity'
           type: array
+        devices:
+          description: The GPU devices per device model and memory, of the agents that are ALIVE and schedulable and whose node label value the group selects. Devices that are gone are not counted. In the order of the memory, then the named device models first.
+          items:
+            $ref: '#/components/schemas/DeviceModelCount'
+          type: array
         free:
           description: capacity minus used.
           items:
@@ -25642,6 +25771,7 @@ components:
         - used
         - free
         - max_per_node
+        - devices
       type: object
     ResourceLimit:
       description: A limit on one resource slot. A slot with no limit has a null quantity.
@@ -30625,6 +30755,14 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the search of the revisions of one deployment. The page arguments are those of PageInput.
+    SearchDevicesOfAgentInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AgentDeviceFilter'
+          type: object
+      description: The filter and the page of the search of the devices of the node of the agent. The page arguments are those of PageInput.
     SearchImageInstalledAgentsInput:
       description: The page of the agents that have an image.
       properties:
@@ -38538,6 +38676,50 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: No such entity.
       summary: Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
+      tags:
+        - agents
+  /v2/agents/{agent_id}/devices/search:
+    post:
+      operationId: searchDevicesOfAgent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDevicesOfAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDevicePage'
+          description: A page of the devices of the node, the gone ones included, newest first.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the devices of the node of the agent, the gone ones included. The caller needs the read permission of the agent.
       tags:
         - agents
   /v2/agents/{agent_id}/installed-images/search:
@@ -46467,7 +46649,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A device of a node or a kernel refers to the device model.
+          description: A device of a node, a kernel or a kernel group refers to the device model.
       summary: Purge a device model (superadmin only). The row and the model names drivers report for it are removed; the next report of a node with one of the names makes a new device model.
       tags:
         - device-models
@@ -46511,7 +46693,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A kernel waits for the allocation of a GPU of one of the device models.
-      summary: Merge two device models of the same memory (superadmin only). The model names, the node devices and the kernels of the source move to the target and the source is purged.
+      summary: Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels and the kernel group requests of the source move to the target and the source is purged.
       tags:
         - device-models
   /v2/device-models/partial-bulk-purge:

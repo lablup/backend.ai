@@ -1375,9 +1375,9 @@ VALUES (
 RETURNING id;
 
 -- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
 VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
-    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices)
+    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices, sqlc.narg(device_model_id))
 RETURNING id;
 
 -- name: CreateKernelGroupEnviron :exec

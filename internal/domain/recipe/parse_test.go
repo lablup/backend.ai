@@ -52,6 +52,8 @@ func TestParseRejects(t *testing.T) {
 		{recipe.KindDeployment, `{"openToPublic":false}`, "openToPublic"},
 		{recipe.KindModelDeployment, `{"resourceGroupId":"x"}`, "resourceGroupId"},
 		{recipe.KindSession, `{"userId":"x"}`, "userId"},
+		{recipe.KindSession, `{"deviceModelId":"x"}`, "deviceModelId"},
+		{recipe.KindSession, `{"kernelGroups":[{"role":"main","deviceModelId":"x"}]}`, "kernelGroups.0.deviceModelId"},
 		{recipe.KindSession, `{"kernelGroups":[{"role":"main","mounts":[{"vfolderId":"x"}]}]}`, "kernelGroups.0.mounts.0.vfolderId"},
 		{recipe.KindSession, `{"batch":{"startsAt":"2027-01-01T00:00:00Z"}}`, "batch.startsAt"},
 		{recipe.KindDeployment, `{"initialRevision":{"callbackUrl":"x"}}`, "initialRevision.callbackUrl"},

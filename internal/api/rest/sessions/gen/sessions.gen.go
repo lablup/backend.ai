@@ -611,7 +611,7 @@ type ComputeSchedulePayload struct {
 	Results []ComputeScheduleKernelResult `json:"results"`
 }
 
-// CreateSessionInput Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
+// CreateSessionInput Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `deviceModelId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
 type CreateSessionInput struct {
 	// AgentIds UUIDs of agents of the resource group to place the kernels on.
 	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty"`
@@ -636,6 +636,9 @@ type CreateSessionInput struct {
 
 	// Dependencies UUIDs of the sessions this session waits for.
 	Dependencies *[]openapi_types.UUID `json:"dependencies,omitempty"`
+
+	// DeviceModelId UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
 
 	// Environ Environment variables.
 	Environ *[]KernelGroupEnvironInput `json:"environ,omitempty" validate:"omitnil,unique=Key,dive"`
@@ -702,6 +705,9 @@ type CreateSessionInput struct {
 type CreateSessionKernelGroupInput struct {
 	// BootstrapScript Bootstrap script. At most 65,536 characters.
 	BootstrapScript *string `json:"bootstrap_script,omitempty" validate:"omitnil,max=65536"`
+
+	// DeviceModelId UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
 
 	// Environ Environment variables.
 	Environ *[]KernelGroupEnvironInput `json:"environ,omitempty" validate:"omitnil,unique=Key,dive"`
@@ -972,6 +978,9 @@ type KernelGroup struct {
 
 	// CudaDevices Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
 	CudaDevices int `json:"cuda_devices"`
+
+	// DeviceModelId UUID of the device model the group requested. `null` requested no particular model. It is the request, not the model a kernel got.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id"`
 
 	// Id UUID of the kernel group.
 	Id openapi_types.UUID `json:"id"`

@@ -15,6 +15,7 @@ import (
 	resourcegroupsrest "github.com/lablup/backend.ai/internal/api/rest/resourcegroups"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
@@ -299,5 +300,18 @@ func TestTheClusterAndTheNodeLabelValuesAreAnswered(t *testing.T) {
 		if status != http.StatusOK || err != nil || string(got) != c.want {
 			t.Errorf("status = %d, %v, cluster and values = %s, want %s", status, err, got, c.want)
 		}
+	}
+}
+
+func TestResourceInfoAnswersTheDevicesPerModel(t *testing.T) {
+	mux, f := newAPI(t)
+	model := entity.NewID[devicemodelentity.Kind](uuid.Must(uuid.NewV7()))
+	f.InfoDevices = []resourcegroup.DeviceCount{{Memory: "40", Total: 1, Free: 1}, {DeviceModelID: &model, Memory: "80", Total: 6, Free: 2}}
+	status, body := do(mux, http.MethodGet, "/"+f.RG.ID.String(), "")
+	info, _ := body["resource_info"].(map[string]any)
+	got, err := json.Marshal(info["devices"])
+	want := `[{"device_model_id":null,"free":1,"memory":"40","total":1},{"device_model_id":"` + model.UUID().String() + `","free":2,"memory":"80","total":6}]`
+	if status != http.StatusOK || err != nil || string(got) != want {
+		t.Errorf("status = %d, %v, devices = %s, want %s", status, err, got, want)
 	}
 }

@@ -29,7 +29,8 @@
 //     GlobalAggregate do not.
 //   - GlobalAggregate computes the values in total and by group (search.Spec.Aggregate).
 //   - Info reads the resources of resource groups from their alive, schedulable agents whose node label
-//     value, if any, they select (pipeline.ReadBulk).
+//     value, if any, they select (pipeline.ReadBulk), and counts their GPU devices per device
+//     model and memory with store/common/devicecount and domain/gpufit.
 //   - ScopedSearch searches the resource groups of the domains, projects and users named
 //     through search.Spec.ScopeLinks over the three relation tables. The relation, not an
 //     assignment, makes a resource group visible to a scope.

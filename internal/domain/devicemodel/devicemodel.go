@@ -134,7 +134,7 @@ func MergeBlocked() error {
 // PurgeBlocked is the error of a purge of a device model that is referred to.
 func PurgeBlocked() error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
-		WithMsg("a device of a node or a kernel refers to the device model")
+		WithMsg("a device of a node, a kernel or a kernel group refers to the device model")
 }
 
 // ValidateBulkIDs checks the ids of a bulk operation: at least one, at most MaxBulkItems, and each

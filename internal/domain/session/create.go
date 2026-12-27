@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -60,9 +61,12 @@ type MountInput struct {
 
 // KernelGroupInput is the execution setting of one role.
 type KernelGroupInput struct {
-	Role            string
-	ReplicaCount    *int32
-	ImageID         *entity.ImageID
+	Role         string
+	ReplicaCount *int32
+	ImageID      *entity.ImageID
+	// DeviceModelID is the device model the group asks for; nil asks for no particular one. It
+	// is given with a GPU request only.
+	DeviceModelID   *devicemodelentity.DeviceModelID
 	Resources       []SlotInput
 	Shmem           *int64
 	Environ         []EnvironInput
@@ -166,8 +170,8 @@ func (in CreateInput) Validate() error {
 func (in CreateInput) Groups() ([]KernelGroupInput, error) {
 	op := errcode.Create
 	if len(in.KernelGroups) > 0 {
-		if in.ClusterSize != nil || len(in.KernelGroup.Resources) > 0 || in.KernelGroup.ImageID != nil {
-			return nil, invalid(op, "kernelGroups replaces clusterSize, imageId and resources")
+		if in.ClusterSize != nil || len(in.KernelGroup.Resources) > 0 || in.KernelGroup.ImageID != nil || in.KernelGroup.DeviceModelID != nil {
+			return nil, invalid(op, "kernelGroups replaces clusterSize, imageId, resources and deviceModelId")
 		}
 		var main int
 		roles := make(map[string]struct{}, len(in.KernelGroups))

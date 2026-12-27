@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/sessiontemplateapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
 )
@@ -152,4 +153,16 @@ func TestApplyRefusesAClusterSizeThatIsNotPositive(t *testing.T) {
 	zero := int32(0)
 	_, err := sessiontemplateapi.Apply(template(), session.CreateInput{ClusterSize: &zero})
 	require.Error(t, err)
+}
+
+func TestApplyPutsTheDeviceModelOfTheRequestOnEveryGroup(t *testing.T) {
+	model := entity.NewID[devicemodelentity.Kind](uuid.Must(uuid.NewV7()))
+	got, err := sessiontemplateapi.Apply(template(), session.CreateInput{
+		ClusterSize: ptr(int32(3)), KernelGroup: session.KernelGroupInput{DeviceModelID: &model},
+	})
+	require.NoError(t, err)
+	require.Len(t, got.KernelGroups, 2)
+	for _, g := range got.KernelGroups {
+		require.Equal(t, &model, g.DeviceModelID)
+	}
 }

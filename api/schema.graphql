@@ -2856,6 +2856,10 @@ type Agent implements Node {
   """
   resources: [AgentResource!]!
   """
+  The devices of the node, the gone ones included, newest first. With no `limit` the page has 10 devices. The caller needs the read permission of the agent.
+  """
+  devices(filter: AgentDeviceFilter = null, limit: Int = null, offset: Int = null): AgentDevicePage!
+  """
   Time the agent was created.
   """
   createdAt: DateTime!
@@ -2943,6 +2947,99 @@ type AgentComputePlugin {
   The value the agent reports for the plugin, as a JSON string.
   """
   value: String!
+}
+
+"""
+Added in 27.01.0. One device of the node of an agent, such as a GPU. Read only: the reports of the agent write it.
+"""
+type AgentDevice implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the device of the node.
+  """
+  fieldId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+  """
+  UUID of the device model. `null` when the driver reports no model name.
+  """
+  deviceModelId: UUID
+  """
+  The device model of the device. `null` when it has none.
+  """
+  deviceModel: DeviceModel
+  """
+  UUID the driver gives the device. `null` when the driver gives none.
+  """
+  deviceUuid: String
+  """
+  Name of the driver that publishes the device.
+  """
+  driver: String!
+  """
+  Name of the resource pool of the device.
+  """
+  pool: String!
+  """
+  Name of the device in its pool.
+  """
+  deviceName: String!
+  """
+  Memory of the device in bytes.
+  """
+  memory: Decimal!
+  """
+  Whether several kernels can share the device.
+  """
+  shareable: Boolean!
+  """
+  The attributes the driver publishes, as they are.
+  """
+  attributes: JSON!
+  """
+  Time the reports of the agent stopped listing the device. `null` while they list it.
+  """
+  goneAt: DateTime
+  """
+  Time the device was first recorded.
+  """
+  createdAt: DateTime!
+  """
+  Time the device was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a device of a node. The conditions that are set apply together.
+"""
+input AgentDeviceFilter {
+  fieldId: UUIDFilter = null
+  deviceModelId: UUIDFilter = null
+  deviceUuid: StringFilter = null
+  """
+  `true` for the gone devices only, `false` for the others only.
+  """
+  gone: Boolean = null
+}
+
+"""
+Added in 27.01.0. One page of the devices of a node.
+"""
+type AgentDevicePage {
+  """
+  The devices of the page.
+  """
+  items: [AgentDevice!]!
+  """
+  Number of devices that match the filter, not only those of the page.
+  """
+  totalCount: Int!
 }
 
 """
@@ -8022,7 +8119,7 @@ input CreateSessionGroupInput {
 }
 
 """
-Added in 27.01.0. Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
+Added in 27.01.0. Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `deviceModelId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
 """
 input CreateSessionInput {
   """
@@ -8045,6 +8142,10 @@ input CreateSessionInput {
   UUID of the image.
   """
   imageId: UUID = null
+  """
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+  """
+  deviceModelId: UUID = null
   """
   Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
   """
@@ -8155,6 +8256,10 @@ input CreateSessionKernelGroupInput {
   UUID of the image.
   """
   imageId: UUID = null
+  """
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+  """
+  deviceModelId: UUID = null
   """
   Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
   """
@@ -10206,6 +10311,32 @@ type DeviceModel implements Node {
   Time the device model was last updated.
   """
   updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. The GPU devices of one device model and memory in a resource group.
+"""
+type DeviceModelCount {
+  """
+  UUID of the device model. `null` for the devices with no model name.
+  """
+  deviceModelId: UUID
+  """
+  The device model. `null` for the devices with no model name.
+  """
+  deviceModel: DeviceModel
+  """
+  Memory of one device in bytes.
+  """
+  memory: Decimal!
+  """
+  Number of devices.
+  """
+  total: Int!
+  """
+  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+  """
+  free: Int!
 }
 
 """
@@ -13032,6 +13163,14 @@ type KernelGroup implements Node {
   Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
   """
   cudaDevices: Int!
+  """
+  Added in 27.01.0. UUID of the device model the group requested. `null` requested no particular model. It is the request, not the model a kernel got.
+  """
+  deviceModelId: UUID
+  """
+  Added in 27.01.0. The device model the group requested.
+  """
+  deviceModel: DeviceModel
   """
   Time the group was created.
   """
@@ -21600,6 +21739,10 @@ type ResourceInfo {
   The largest amount one agent has.
   """
   maxPerNode: [ResourceSlotQuantity!]!
+  """
+  The GPU devices per device model and memory, of the agents that are `ALIVE` and schedulable and whose node label value the group selects. Devices that are gone are not counted. In the order of the memory, then the named device models first.
+  """
+  devices: [DeviceModelCount!]!
 }
 
 """
@@ -32628,7 +32771,7 @@ extend type Mutation {
   """
   updateDeviceModel(id: UUID!, input: UpdateDeviceModelInput!): DeviceModel!
   """
-  Added in 27.01.0. Purge a device model (superadmin only). The row and the model names drivers report for it are removed inside the request, and the answer is its value just before. A device of a node or a kernel that refers to it answers a conflict. The next report of a node with one of the names makes a new device model.
+  Added in 27.01.0. Purge a device model (superadmin only). The row and the model names drivers report for it are removed inside the request, and the answer is its value just before. A device of a node, a kernel or a kernel group that refers to it answers a conflict. The next report of a node with one of the names makes a new device model.
   """
   purgeDeviceModel(id: UUID!): DeviceModel!
   """
@@ -32640,7 +32783,7 @@ extend type Mutation {
   """
   partialBulkPurgeDeviceModel(input: PartialBulkPurgeDeviceModelInput!): PartialBulkDeviceModelPayload!
   """
-  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices and the kernels of the source move to the target, the source is purged and the answer is the target. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
+  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels and the kernel group requests of the source move to the target, the source is purged and the answer is the target. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
   """
   mergeDeviceModels(input: MergeDeviceModelsInput!): DeviceModel!
 }

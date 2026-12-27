@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
 // Type is the entity type of a session.
@@ -164,7 +165,10 @@ type KernelGroup struct {
 	// CudaDevices is the number of whole devices each kernel of the group asks for. 0 is a
 	// request of the memory of cuda.mem.
 	CudaDevices int32
-	CreatedAt   time.Time
+	// DeviceModelID is the device model the group asked for, nil when it named none. The model
+	// a kernel got is not this one.
+	DeviceModelID *devicemodelentity.DeviceModelID
+	CreatedAt     time.Time
 }
 
 // Kernel is a kernel of a session.

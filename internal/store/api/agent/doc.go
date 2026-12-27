@@ -27,6 +27,8 @@
 //   - SearchSessions reads the sessions that have a current kernel on the agents (the READ of the
 //     sessions in the scope of each agent). It filters and orders by the fields of the session
 //     search and reads the rows with its own query, apart from the session store.
+//   - SearchDevices reads the devices of the node of one agent (`agent_devices`) under the READ
+//     of the agent, the gone ones included, newest first. The worker writes them.
 //   - PurgeImages inserts a pending row of `agent_image_purges`: a request to delete images from
 //     the disk of an agent (a write on the agent entity type as a whole, a superadmin). It
 //     answers with the agent. The row holds the canonical names of the images, in the order of

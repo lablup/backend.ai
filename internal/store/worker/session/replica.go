@@ -550,7 +550,7 @@ func (w replicaCreate) insertGroups(ctx context.Context, tx pgx.Tx, id entity.Se
 		p := sqlgen.CreateKernelGroupParams{
 			SessionID: id, Role: g.Role, ReplicaCount: g.ReplicaCount, ImageID: &imageID,
 			ImageName: pgtype.Text{String: img.Name, Valid: true}, Architecture: pgtype.Text{String: img.Architecture, Valid: true},
-			PreopenPorts: orEmpty(g.PreopenPorts), CudaDevices: g.CudaDevices,
+			PreopenPorts: orEmpty(g.PreopenPorts), CudaDevices: g.CudaDevices, DeviceModelID: g.DeviceModelID,
 		}
 		if g.Shmem != nil {
 			p.Shmem = pgtype.Int8{Int64: *g.Shmem, Valid: true}
