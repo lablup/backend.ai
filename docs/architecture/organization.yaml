@@ -1,0 +1,161 @@
+# What depends on more stands higher, and no line goes up. `go generate ./tools/figure`
+# draws it. The fields to use are in tools/figure/data.go.
+title: {en: "Organization", ko: "조직"}
+panels:
+  - id: sharing
+    group: organization
+    label: {en: "Sharing", ko: "공유"}
+    note: {en: "For one entity", ko: "엔티티 하나에 적용"}
+    col: 1
+    row: 1
+    span: 2
+    uses: [people]
+    boxes:
+      - id: entity_share
+        type: EntityShare
+        state: exists
+        label: {en: "Entity share", ko: "엔티티 공유"}
+        note: {en: "One entity to a user, a project or an email address", ko: "엔티티 하나를 사용자, 프로젝트, 이메일에 공유"}
+  - id: roles
+    group: organization
+    label: {en: "Permission", ko: "권한"}
+    note: {en: "What a user may do", ko: "무엇을 할 수 있는가"}
+    col: 3
+    row: 1
+    span: 3
+    uses: [people]
+    boxes:
+      - id: role
+        type: Role
+        state: exists
+        label: {en: "Role", ko: "역할"}
+        note: {en: "Owned by a domain, a project or a user, or public", ko: "도메인, 프로젝트, 사용자가 소유하거나 공용"}
+        refs: [{field: rolePresetId, to: role_preset}]
+      - id: permission
+        type: Permission
+        state: exists
+        kind: field
+        owner: role
+        label: {en: "Permission", ko: "역할의 권한"}
+      - id: role_user
+        type: RoleUser
+        state: exists
+        kind: relation
+        owner: role
+        label: {en: "Granted user", ko: "역할을 받은 사용자"}
+        note: {en: "A relation", ko: "연결"}
+      - id: role_preset
+        type: RolePreset
+        state: exists
+        label: {en: "Role preset", ko: "역할 프리셋"}
+        note: {en: "Makes the roles of a new scope", ko: "새 범위의 역할을 만듦"}
+      - id: role_permission_preset
+        type: RolePermissionPreset
+        state: exists
+        kind: field
+        owner: role_preset
+        label: {en: "Permission of the preset", ko: "프리셋의 권한"}
+  - id: people
+    group: organization
+    label: {en: "Organization", ko: "조직"}
+    note: {en: "Who uses it", ko: "누가 쓰는가"}
+    col: 1
+    row: 2
+    span: 5
+    uses: [limits, login]
+    boxes:
+      - id: domain
+        type: Domain
+        state: exists
+        label: {en: Domain, ko: 도메인}
+        note: {en: "Contains many projects and many users", ko: "여러 프로젝트와 여러 사용자를 포함"}
+        owns: [role]
+      - id: project
+        type: Project
+        state: exists
+        in: domain
+        label: {en: Project, ko: 프로젝트}
+        note: {en: Owns the workloads, ko: 작업을 소유}
+        owns: [role]
+        refs: [{field: domainId, to: domain}, {field: resourcePolicyId, to: resource_policy}, {field: storagePolicyId, to: storage_policy}]
+      - id: user
+        type: User
+        state: exists
+        in: domain
+        label: {en: "User", ko: "사용자"}
+        note: {en: "Belongs to one domain", ko: "도메인 하나에 속함"}
+        owns: [role]
+        refs: [{field: domainId, to: domain}, {field: projects, to: project, member: true, label: {en: "members, many to many", ko: "멤버, 다대다"}}]
+      - id: ssh_key
+        type: SSHKey
+        state: exists
+        in: domain
+        kind: field
+        owner: user
+        label: {en: "SSH key", ko: "SSH 키"}
+      - id: user_token
+        state: exists
+        in: domain
+        kind: field
+        owner: user
+        label: {en: "User token", ko: "사용자 토큰"}
+        note: {en: "In the REST API only", ko: "REST API 에만 있음"}
+      - id: login_session
+        type: LoginSession
+        state: exists
+        in: domain
+        kind: field
+        owner: user
+        label: {en: "Login session", ko: "로그인 세션"}
+        refs: [{field: loginClientTypeId, to: login_client_type}]
+      - id: login_history
+        type: LoginHistory
+        state: exists
+        in: domain
+        kind: field
+        owner: user
+        label: {en: "Login history", ko: "로그인 기록"}
+        note: {en: "Only appended", ko: "추가만 함"}
+  - id: limits
+    group: organization
+    label: {en: "Limits", ko: "한도"}
+    note: {en: "How much", ko: "얼마나 쓰는가"}
+    col: 1
+    row: 3
+    span: 4
+    across: 2
+    boxes:
+      - id: resource_policy
+        type: ResourcePolicy
+        state: exists
+        label: {en: Resource policy, ko: 자원 정책}
+        note: {en: Limits of the sessions, ko: 세션의 한도}
+      - id: storage_policy
+        type: StoragePolicy
+        state: exists
+        label: {en: Storage policy, ko: 스토리지 정책}
+        note: {en: Limits and allowed actions of the vfolders, ko: vfolder 의 한도와 허용 동작}
+      - id: egress_policy
+        state: planned
+        label: {en: Egress policy, ko: egress 정책}
+        note: {en: "Where the sessions may connect to outside, as far as the cluster supports it", ko: "세션의 외부 접속 범위. 클러스터가 지원하는 수준까지"}
+      - id: idle_checker
+        type: IdleChecker
+        state: exists
+        label: {en: "Idle checker", ko: "idle checker"}
+        note: {en: "Lifetime, network use or utilization", ko: "수명, 네트워크 사용, 이용률로 판단"}
+  - id: login
+    group: organization
+    label: {en: "Login", ko: "로그인"}
+    note: {en: "How a user gets in", ko: "어떻게 들어오는가"}
+    col: 5
+    row: 3
+    boxes:
+      - id: login_client_type
+        type: LoginClientType
+        state: exists
+        label: {en: "Login client type", ko: "로그인 프로그램 종류"}
+      - id: auth_provider
+        state: exists
+        label: {en: "Login method", ko: "로그인 방식"}
+        note: {en: "In the REST API only", ko: "REST API 에만 있음"}

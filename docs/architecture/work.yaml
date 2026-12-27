@@ -1,0 +1,165 @@
+# What depends on more stands higher, and no line goes up. `go generate ./tools/figure`
+# draws it. The fields to use are in tools/figure/data.go.
+title: {en: "Workloads", ko: "작업"}
+panels:
+  - id: groups
+    group: work
+    label: {en: "Deployment group", ko: "배포 그룹"}
+    col: 3
+    row: 1
+    span: 3
+    uses: [run]
+    boxes:
+      - id: deployment_group
+        state: planned
+        label: {en: "Deployment group", ko: "배포 그룹"}
+        note: {en: "Several deployments started in order", ko: "여러 배포를 순서대로 실행"}
+  - id: model
+    group: work
+    label: {en: "Model deployment", ko: "모델 배포"}
+    note: {en: "The model inputs", ko: "모델에 관한 입력"}
+    col: 1
+    row: 1
+    span: 2
+    uses: [run]
+    boxes:
+      - id: model_deployment
+        type: ModelDeployment
+        state: exists
+        label: {en: "Model deployment", ko: "모델 배포"}
+        note: {en: "Owns the deployment of the same id", ko: "같은 id 의 배포를 소유"}
+      - id: model_revision
+        type: ModelRevision
+        state: exists
+        kind: field
+        owner: model_deployment
+        label: {en: "Model revision", ko: "모델 리비전"}
+        note: {en: "Makes one deployment revision", ko: "배포 리비전 하나를 만듦"}
+        refs: [{field: deploymentRevisionId, to: deployment_revision}]
+  - id: run
+    group: work
+    label: {en: "Deployment", ko: "배포"}
+    note: {en: "What runs, with or without a model", ko: "모델이 있든 없든 실제로 실행하는 단위"}
+    col: 1
+    row: 2
+    span: 5
+    uses: [sessions]
+    boxes:
+      - id: deployment
+        type: Deployment
+        state: partial
+        label: {en: "Deployment", ko: "배포"}
+        note: {en: "The route to it is planned", ko: "접속 경로는 예정"}
+      - id: deployment_revision
+        type: DeploymentRevision
+        state: exists
+        kind: field
+        owner: deployment
+        label: {en: "Deployment revision", ko: "배포 리비전"}
+        note: {en: "The settings, which do not change", ko: "바뀌지 않는 실행 설정"}
+      - id: replica_group
+        type: ReplicaGroup
+        state: exists
+        kind: field
+        owner: deployment
+        label: {en: "Replica group", ko: "복제본 그룹"}
+        note: {en: "The number of replicas of each revision and the traffic weight", ko: "리비전마다의 복제본 수와 트래픽 비율"}
+      - id: replica
+        type: Replica
+        state: exists
+        kind: field
+        owner: deployment
+        label: {en: "Replica", ko: "복제본"}
+        note: {en: "One session", ko: "세션 하나"}
+        refs: [{field: replicaGroupId, to: replica_group, member: true}, {field: sessionId, to: session}]
+      - id: scaling_rule
+        type: DeploymentAutoScalingRule
+        state: exists
+        kind: field
+        owner: deployment
+        label: {en: "Auto scaling rule", ko: "자동 확장 규칙"}
+        note: {en: "By a metric", ko: "지표 기준"}
+      - id: access_token
+        type: DeploymentAccessToken
+        state: exists
+        kind: field
+        owner: deployment
+        label: {en: "Access token", ko: "접근 토큰"}
+      - id: designated_agent
+        type: DeploymentAgent
+        state: exists
+        kind: relation
+        owner: deployment
+        label: {en: "Designated agent", ko: "지정한 agent"}
+        note: {en: "A relation", ko: "연결"}
+  - id: sessions
+    group: work
+    label: {en: "Session", ko: "세션"}
+    note: {en: "What runs", ko: "실제로 실행되는 것"}
+    col: 1
+    row: 3
+    span: 5
+    uses: [data]
+    boxes:
+      - id: session
+        type: Session
+        state: exists
+        label: {en: "Session", ko: "세션"}
+        note: {en: "The request, and the state of the whole", ko: "실행 요청과 전체 상태"}
+        refs: [{field: sessionGroup, to: session_group}]
+      - id: kernel_group
+        type: KernelGroup
+        state: exists
+        kind: field
+        owner: session
+        with: [KernelGroupEnviron, KernelGroupResourceSlot, KernelGroupVFolderMount]
+        label: {en: "Kernel group", ko: "커널 그룹"}
+        note: {en: "Image, resources, environment and mounts of one role", ko: "역할 하나의 이미지, 자원, 환경 변수, 마운트"}
+      - id: kernel
+        type: Kernel
+        state: exists
+        kind: field
+        owner: session
+        label: {en: "Kernel", ko: "커널"}
+        note: {en: "One container", ko: "컨테이너 하나"}
+        refs: [{field: kernelGroupId, to: kernel_group, member: true}]
+      - id: allocation
+        type: ResourceAllocation
+        state: exists
+        kind: field
+        owner: session
+        label: {en: "Resource allocation", ko: "자원 할당"}
+        note: {en: "Requested, reserved and used amount of a kernel", ko: "커널이 요청, 예약, 사용한 양"}
+        refs: [{field: kernelId, to: kernel, member: true}]
+      - id: session_group
+        type: SessionGroup
+        state: exists
+        label: {en: "Session group", ko: "세션 그룹"}
+        note: {en: "Sessions placed together", ko: "함께 배치하는 세션"}
+  - id: data
+    group: work
+    label: {en: "Data and network", ko: "데이터와 네트워크"}
+    note: {en: "Used by the sessions", ko: "세션이 사용"}
+    col: 1
+    row: 4
+    span: 5
+    across: 2
+    boxes:
+      - id: vfolder
+        type: VFolder
+        state: exists
+        label: {en: VFolder, ko: vfolder}
+        makes: {en: a directory on the volume, ko: 볼륨의 디렉터리}
+      - id: network
+        type: Network
+        state: exists
+        label: {en: Network, ko: 네트워크}
+        makes: {en: a Service and a NetworkPolicy, ko: "Service, NetworkPolicy"}
+        note: {en: Between sessions, ko: 세션 사이 통신}
+      - id: mount_policy
+        type: VFolderMountPolicy
+        state: exists
+        kind: field
+        owner: vfolder
+        label: {en: "Mount policy", ko: "마운트 정책"}
+        note: {en: "How one user mounts the vfolder", ko: "사용자마다 마운트하는 방식"}

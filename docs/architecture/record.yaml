@@ -1,0 +1,191 @@
+# What depends on more stands higher, and no line goes up. `go generate ./tools/figure`
+# draws it. The fields to use are in tools/figure/data.go.
+title: {en: "Records and settings", ko: "기록과 설정"}
+panels:
+  - id: traces
+    group: record
+    label: {en: "Dangling fields", ko: "dangling field"}
+    note: {en: "Kept after the entity is purged. Whoever may read the entity may read them", ko: "엔티티가 삭제돼도 남는 데이터. 그 엔티티를 조회할 수 있으면 함께 조회"}
+    col: 1
+    row: 1
+    span: 5
+    across: 4
+    uses: [observe, keeping]
+    boxes:
+      - id: audit_log
+        type: AuditLog
+        state: exists
+        kind: dangling
+        of: ["*"]
+        label: {en: "Audit log", ko: "감사 로그"}
+        note: {en: "Of any entity. Who did what", ko: "모든 엔티티. 누가 무엇을 했는가"}
+      - id: session_metric
+        type: SessionMetricResult
+        state: partial
+        kind: dangling
+        of: [Session]
+        label: {en: "Session metric", ko: "세션 지표"}
+        note: {en: "Of a session, in the metric store. Not collected on Kubernetes yet", ko: "세션. 지표 저장소에 있음. Kubernetes 에서는 아직 수집하지 않음"}
+      - id: session_log
+        state: planned
+        kind: dangling
+        of: [Session]
+        label: {en: "Session log", ko: "세션 로그"}
+        note: {en: "Of a session, in the log store. The output of the containers", ko: "세션. 로그 저장소에 있음. 컨테이너의 출력"}
+      - id: usage_bucket
+        type: ProjectUsageBucket
+        state: exists
+        kind: dangling
+        of: [ResourceGroup]
+        with: [DomainUsageBucket, UserUsageBucket]
+        label: {en: "Usage bucket", ko: "기간별 사용량"}
+        note: {en: "Of a resource group. Per domain, project and user", ko: "자원 그룹. 도메인, 프로젝트, 사용자별"}
+      - id: transition_history
+        type: TransitionHistory
+        state: exists
+        kind: dangling
+        of: ["*"]
+        label: {en: "Transition history", ko: "상태 변경 기록"}
+        note: {en: "Of any entity with a state. When it changed and why", ko: "상태가 있는 모든 엔티티. 언제 왜 바뀌었는가"}
+      - id: agent_metric
+        type: AgentMetricResult
+        state: partial
+        kind: dangling
+        of: [Agent]
+        label: {en: "Node metric", ko: "노드 지표"}
+        note: {en: "Of an agent, in the metric store. Not collected on Kubernetes yet", ko: "agent. 지표 저장소에 있음. Kubernetes 에서는 아직 수집하지 않음"}
+      - id: agent_log
+        state: planned
+        kind: dangling
+        of: [Agent]
+        label: {en: "Node log", ko: "노드 로그"}
+        note: {en: "Of an agent, in the log store. Only a superadmin or a monitor may read it", ko: "agent. 로그 저장소에 있음. superadmin 과 monitor 만 조회"}
+  - id: observe
+    group: record
+    label: {en: "Metrics and logs", ko: "지표와 로그"}
+    note: {en: "Read from outside", ko: "외부 저장소에서 조회"}
+    col: 1
+    row: 2
+    span: 2
+    boxes:
+      - id: metric_chart
+        type: MetricChart
+        state: exists
+        kind: field
+        of: [User]
+        label: {en: "Metric chart", ko: "지표 차트"}
+        note: {en: "A field of the user", ko: "사용자의 field"}
+      - id: metric_preset
+        type: MetricPreset
+        state: exists
+        label: {en: "Metric preset", ko: "지표 프리셋"}
+        note: {en: "A stored PromQL query", ko: "저장한 PromQL"}
+      - id: metric_category
+        type: MetricPresetCategory
+        state: exists
+        label: {en: "Metric preset category", ko: "지표 프리셋 분류"}
+      - id: data_source
+        type: DataSource
+        state: exists
+        external: true
+        label: {en: "Data source", ko: "지표와 로그 저장소"}
+      - id: data_source_agent
+        type: DataSourceAgent
+        state: exists
+        external: true
+        kind: relation
+        owner: data_source
+        label: {en: "Data source of an agent", ko: "agent 의 저장소"}
+        note: {en: "Where an agent sends a signal", ko: "agent 가 지표나 로그를 보내는 곳"}
+  - id: records
+    group: record
+    label: {en: "Records", ko: "기록"}
+    note: {en: "What went wrong", ko: "무슨 문제가 있었는가"}
+    col: 3
+    row: 2
+    uses: [keeping]
+    boxes:
+      - id: error_log
+        type: ErrorLog
+        state: exists
+        kind: field
+        of: [User]
+        label: {en: "Error log", ko: "에러 기록"}
+        note: {en: "A field of the user", ko: "사용자의 field"}
+  - id: keeping
+    group: record
+    label: {en: "Rules of the records", ko: "기록의 규칙"}
+    note: {en: "How long and how open", ko: "얼마나 두고 얼마나 보이는가"}
+    col: 4
+    row: 2
+    span: 2
+    boxes:
+      - id: retention_policy
+        type: RetentionPolicy
+        state: exists
+        label: {en: "Retention policy", ko: "보관 기간"}
+      - id: ip_masking
+        type: ClientIPMaskingPolicy
+        state: exists
+        label: {en: "Client IP masking", ko: "클라이언트 IP 마스킹"}
+  - id: notify
+    group: record
+    label: {en: "Notification", ko: "알림"}
+    note: {en: "Who is told", ko: "누구에게 알리는가"}
+    col: 1
+    row: 3
+    boxes:
+      - id: notification_rule
+        type: NotificationRule
+        state: exists
+        label: {en: "Notification rule", ko: "알림 규칙"}
+        refs: [{field: channelId, to: notification_channel}]
+      - id: notification_delivery
+        type: NotificationDelivery
+        state: exists
+        kind: field
+        owner: notification_rule
+        label: {en: "Delivery", ko: "전달 기록"}
+      - id: notification_channel
+        type: NotificationChannel
+        state: exists
+        label: {en: "Notification channel", ko: "알림 채널"}
+  - id: app_config
+    group: record
+    label: {en: "App config", ko: "앱 설정"}
+    note: {en: "Settings merged over the scopes", ko: "범위마다 합쳐 쓰는 화면 설정"}
+    col: 2
+    row: 3
+    span: 2
+    boxes:
+      - id: config_fragment
+        type: AppConfigFragment
+        state: exists
+        label: {en: "App config fragment", ko: "앱 설정 값"}
+        note: {en: "Per public, domain, project or user scope", ko: "전체, 도메인, 프로젝트, 사용자별"}
+        refs: [{field: definitionId, to: config_definition}]
+      - id: config_allow
+        type: AppConfigAllowListItem
+        state: exists
+        label: {en: "App config allow list", ko: "앱 설정 허용 목록"}
+        note: {en: "Which scope may store a value", ko: "값을 저장할 수 있는 범위"}
+        refs: [{field: definitionId, to: config_definition}]
+      - id: config_definition
+        type: AppConfigDefinition
+        state: exists
+        label: {en: "App config definition", ko: "앱 설정 이름"}
+  - id: labels
+    group: record
+    label: {en: "Label", ko: "label"}
+    note: {en: "On any entity", ko: "모든 엔티티에 붙임"}
+    col: 4
+    row: 3
+    span: 2
+    boxes:
+      - id: entity_label
+        type: EntityLabel
+        state: exists
+        kind: field
+        of: ["*"]
+        label: {en: "Label", ko: "label"}
+        note: {en: "A key and a value on any entity", ko: "모든 엔티티에 붙이는 이름과 값"}

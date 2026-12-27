@@ -1,0 +1,286 @@
+# What depends on more stands higher, and no line goes up. `go generate ./tools/figure`
+# draws it. The fields to use are in tools/figure/data.go.
+title: {en: "The four groups of the entities", ko: "엔티티의 네 묶음"}
+start:
+  label: {en: "User", ko: "사용자"}
+  to:
+    - {panel: catalog, label: {en: "from a recipe", ko: "레시피로 시작"}}
+    - {panel: work, label: {en: "directly", ko: "직접 시작"}}
+frames: [[catalog, work]]
+panels:
+  - id: catalog
+    group: catalog
+    label: {en: "Catalog", ko: "카탈로그"}
+    note: {en: "Fills in what a workload needs, so that it is easy to make", ko: "작업을 쉽게 만들도록 필요한 값을 채움"}
+    col: 1
+    row: 1
+    span: 2
+    uses: [organization, resource]
+    boxes:
+      - id: recipe
+        type: DeploymentRevisionPreset
+        state: partial
+        with: [ModelCard]
+        label: {en: "Recipe", ko: "레시피"}
+        note: {en: "The deployment preset today. The model card is to join it", ko: "지금의 배포 프리셋. 모델 카드를 통합 예정"}
+      - id: session_template
+        type: SessionTemplate
+        state: exists
+        label: {en: "Session template", ko: "세션 템플릿"}
+      - id: parts
+        type: ResourcePreset
+        state: exists
+        with: [RuntimeVariant]
+        label: {en: "Resource preset, runtime variant", ko: "자원 프리셋, 실행 엔진"}
+        note: {en: "A part of the settings", ko: "설정의 일부"}
+      - id: defaults
+        type: SessionProfile
+        state: exists
+        with: [StorageProfile]
+        label: {en: "Defaults", ko: "기본값"}
+        note: {en: "What a request leaves out. Given to a project, a user or a resource group", ko: "요청에서 생략한 값. 프로젝트, 사용자, 자원 그룹에 지정"}
+  - id: work
+    group: work
+    label: {en: "Workloads", ko: "작업"}
+    note: {en: "Belongs to a project and takes up resources", ko: "프로젝트에 속하고 자원을 차지"}
+    col: 3
+    row: 1
+    span: 3
+    across: 2
+    uses: [catalog, organization, resource, outside]
+    boxes:
+      - id: deployment_group
+        type: DeploymentGroup
+        state: planned
+        label: {en: Deployment group, ko: 배포 그룹}
+        note: {en: Several deployments started in order. Only the worker part exists, ko: 여러 배포를 순서대로 실행. worker 구현만 있음}
+      - id: model_deployment
+        type: ModelDeployment
+        state: exists
+        label: {en: Model deployment, ko: 모델 배포}
+        note: {en: Serves a model. Owns one deployment with the same id, ko: 모델을 서빙. 같은 id 의 배포 하나를 소유}
+      - id: deployment
+        type: Deployment
+        state: partial
+        label: {en: Deployment, ko: 배포}
+        note: {en: A long-running service that starts sessions. The route to it is planned, ko: 세션을 띄우는 장기 실행 서비스. 접속 경로는 예정}
+        refs: [{field: projectId, to: project}, {field: resourceGroupId, to: resource_group}]
+      - id: session
+        type: Session
+        state: exists
+        label: {en: Session, ko: 세션}
+        makes: {en: Pods and Jobs, ko: "Pod, Job"}
+        note: {en: "What runs. The volumes and the ingress have to be connected to the cluster of its resource group", ko: "실행 단위. 볼륨과 ingress 는 자원 그룹의 클러스터에 연결돼 있어야 함"}
+        refs: [{field: project, to: project}, {field: resourceGroup, to: resource_group}]
+      - id: vfolder
+        type: VFolder
+        state: exists
+        label: {en: VFolder, ko: vfolder}
+        makes: {en: a directory on the volume, ko: 볼륨의 디렉터리}
+        refs: [{field: projectId, to: project}, {field: storageVolumeId, to: storage_volume}]
+      - id: network
+        type: Network
+        state: exists
+        label: {en: Network, ko: 네트워크}
+        makes: {en: a Service and a NetworkPolicy, ko: "Service, NetworkPolicy"}
+        note: {en: Between sessions, ko: 세션 사이 통신}
+        refs: [{field: projectId, to: project}]
+  - id: organization
+    group: organization
+    label: {en: "Organization", ko: "조직"}
+    note: {en: "Who may use how much", ko: "누가 얼마나 쓸 수 있는가"}
+    col: 1
+    row: 2
+    span: 2
+    rows: 2
+    boxes:
+      - id: role
+        type: Role
+        state: exists
+        label: {en: "Role", ko: "역할"}
+        note: {en: "What a user may do in one domain, project or user", ko: "도메인, 프로젝트, 사용자 하나 안에서 할 수 있는 동작"}
+      - id: domain
+        type: Domain
+        state: exists
+        label: {en: "Domain", ko: "도메인"}
+        note: {en: "Contains many projects and many users", ko: "여러 프로젝트와 여러 사용자를 포함"}
+        owns: [role]
+      - id: project
+        type: Project
+        state: exists
+        in: domain
+        label: {en: "Project", ko: "프로젝트"}
+        note: {en: "Owns the workloads", ko: "작업을 소유"}
+        owns: [role]
+        refs: [{field: domainId, to: domain}, {field: resourcePolicyId, to: resource_policy}]
+      - id: user
+        type: User
+        state: exists
+        in: domain
+        label: {en: "User", ko: "사용자"}
+        owns: [role]
+        refs: [{field: domainId, to: domain}, {field: projects, to: project, member: true, label: {en: "members, many to many", ko: "멤버, 다대다"}}]
+      - id: resource_policy
+        type: ResourcePolicy
+        state: exists
+        with: [StoragePolicy]
+        label: {en: "Resource and storage policy", ko: "자원 정책, 스토리지 정책"}
+      - id: egress_policy
+        state: planned
+        label: {en: Egress policy, ko: egress 정책}
+        note: {en: "Where the sessions may connect to outside, as far as the cluster supports it", ko: "세션의 외부 접속 범위. 클러스터가 지원하는 수준까지"}
+  - id: link
+    group: link
+    label: {en: "Link", ko: "연결"}
+    note: {en: "Gives resources to an organization", ko: "자원을 조직에 제공"}
+    col: 3
+    row: 2
+    span: 1
+    uses: [organization, resource]
+    boxes:
+      - id: access
+        type: DomainResourceGroup
+        state: exists
+        kind: relation
+        label: {en: "Access", ko: "허용"}
+        note: {en: "Which resource groups, images and ingress groups a domain or a project may use", ko: "도메인과 프로젝트가 쓸 수 있는 자원 그룹, 이미지, ingress group"}
+  - id: resource
+    group: resource
+    label: {en: "Resources", ko: "자원"}
+    note: {en: "Registered by an administrator and shared among the workloads", ko: "관리자가 등록하고 나눠서 작업에 제공"}
+    col: 4
+    row: 2
+    span: 2
+    uses: [outside]
+    boxes:
+      - id: resource_group
+        type: ResourceGroup
+        state: exists
+        label: {en: "Resource group", ko: "자원 그룹"}
+        note: {en: "Nodes of one cluster", ko: "클러스터 하나의 노드를 묶음"}
+        refs: [{field: executionEnvironmentId, to: cluster}]
+      - id: storage_group
+        type: StorageGroup
+        state: exists
+        label: {en: "Storage group", ko: "스토리지 그룹"}
+        note: {en: "Volumes", ko: "볼륨을 묶음"}
+      - id: ingress_group
+        state: planned
+        label: {en: Ingress group, ko: ingress group}
+        note: {en: "Ingresses of one purpose, at most one per cluster", ko: "같은 용도의 ingress 를 묶음. 클러스터마다 하나까지"}
+  - id: outside
+    group: resource
+    label: {en: "External", ko: "외부"}
+    note: {en: "Exists outside and is registered", ko: "외부에 있고 등록해서 사용"}
+    col: 4
+    row: 3
+    span: 2
+    across: 2
+    uses: [connection]
+    boxes:
+      - id: cluster
+        type: ExecutionEnvironment
+        state: exists
+        external: true
+        with: [Agent]
+        label: {en: "Cluster and agent", ko: "클러스터, agent"}
+      - id: storage_volume
+        type: StorageVolume
+        state: partial
+        external: true
+        label: {en: "Storage volume", ko: "스토리지 볼륨"}
+        note: {en: "Its clusters are not recorded", ko: "연결된 클러스터를 기록하지 않음"}
+      - id: ingress
+        state: planned
+        external: true
+        label: {en: Ingress, ko: ingress}
+        note: {en: Where the app requests from outside enter a cluster. Replaces the App Proxy, ko: 외부의 앱 요청이 클러스터로 들어오는 지점. App Proxy 를 대체}
+        refs: [{to: ingress_group, member: true}]
+      - id: image
+        type: Image
+        state: exists
+        external: true
+        with: [ContainerRegistry, ContainerRegistryNamespace]
+        label: {en: "Image and registry", ko: "이미지, 레지스트리"}
+  - id: connection
+    group: credential
+    label: {en: "Credentials", ko: "외부 접속 정보"}
+    note: {en: "What the service uses to connect to a system outside", ko: "서비스가 외부 시스템에 접속할 때 사용"}
+    col: 3
+    row: 3
+    boxes:
+      - id: credential
+        type: Credential
+        state: exists
+        label: {en: "Credential", ko: "credential"}
+        note: {en: "Used by clusters, container registries and artifact storages", ko: "클러스터, 컨테이너 레지스트리, artifact 저장소 등이 사용"}
+  - id: traces
+    group: record
+    label: {en: "Dangling fields", ko: "dangling field"}
+    note: {en: "Kept after the entity is purged. Whoever may read the entity may read them", ko: "엔티티가 삭제돼도 남는 데이터. 그 엔티티를 조회할 수 있으면 함께 조회"}
+    col: 1
+    row: 4
+    span: 5
+    across: 4
+    boxes:
+      - id: audit_log
+        type: AuditLog
+        state: exists
+        kind: dangling
+        of: ["*"]
+        label: {en: "Audit log", ko: "감사 로그"}
+        note: {en: "Of any entity. Who did what", ko: "모든 엔티티. 누가 무엇을 했는가"}
+      - id: session_metric
+        type: SessionMetricResult
+        state: partial
+        kind: dangling
+        of: [Session]
+        label: {en: "Session metric", ko: "세션 지표"}
+        note: {en: "Of a session, in the metric store. Not collected on Kubernetes yet", ko: "세션. 지표 저장소에 있음. Kubernetes 에서는 아직 수집하지 않음"}
+      - id: session_log
+        state: planned
+        kind: dangling
+        of: [Session]
+        label: {en: "Session log", ko: "세션 로그"}
+        note: {en: "Of a session, in the log store. The output of the containers", ko: "세션. 로그 저장소에 있음. 컨테이너의 출력"}
+      - id: usage_bucket
+        type: ProjectUsageBucket
+        state: exists
+        kind: dangling
+        of: [ResourceGroup]
+        with: [DomainUsageBucket, UserUsageBucket]
+        label: {en: "Usage bucket", ko: "기간별 사용량"}
+        note: {en: "Of a resource group. Per domain, project and user", ko: "자원 그룹. 도메인, 프로젝트, 사용자별"}
+      - id: transition_history
+        type: TransitionHistory
+        state: exists
+        kind: dangling
+        of: ["*"]
+        label: {en: "Transition history", ko: "상태 변경 기록"}
+        note: {en: "Of any entity with a state. When it changed and why", ko: "상태가 있는 모든 엔티티. 언제 왜 바뀌었는가"}
+      - id: agent_metric
+        type: AgentMetricResult
+        state: partial
+        kind: dangling
+        of: [Agent]
+        label: {en: "Node metric", ko: "노드 지표"}
+        note: {en: "Of an agent, in the metric store. Not collected on Kubernetes yet", ko: "agent. 지표 저장소에 있음. Kubernetes 에서는 아직 수집하지 않음"}
+      - id: agent_log
+        state: planned
+        kind: dangling
+        of: [Agent]
+        label: {en: "Node log", ko: "노드 로그"}
+        note: {en: "Of an agent, in the log store. Only a superadmin or a monitor may read it", ko: "agent. 로그 저장소에 있음. superadmin 과 monitor 만 조회"}
+exceptions:
+  - {type: Project, field: sessionProfile, why: {en: "The profile a project, a user or a resource group is given", ko: "프로젝트, 사용자, 자원 그룹에 지정한 기본값"}}
+  - {type: Project, field: storageProfile, why: {en: "The profile a project, a user or a resource group is given", ko: "프로젝트, 사용자, 자원 그룹에 지정한 기본값"}}
+  - {type: User, field: sessionProfile, why: {en: "The profile a project, a user or a resource group is given", ko: "프로젝트, 사용자, 자원 그룹에 지정한 기본값"}}
+  - {type: User, field: storageProfile, why: {en: "The profile a project, a user or a resource group is given", ko: "프로젝트, 사용자, 자원 그룹에 지정한 기본값"}}
+  - {type: ResourceGroup, field: sessionProfile, why: {en: "The profile a project, a user or a resource group is given", ko: "프로젝트, 사용자, 자원 그룹에 지정한 기본값"}}
+  - {type: Credential, field: registry, why: {en: "The relation is in its own table, and the credential reads it", ko: "별도 테이블에 있는 연결을 credential 에서 조회"}}
+  - {type: IdleChecker, field: metricPreset, why: {en: "The query that decides the utilization", ko: "이용률을 판단하는 쿼리"}}
+  - {type: DeploymentAutoScalingRule, field: metricPresetId, why: {en: "The query that decides the number of replicas", ko: "복제본 수를 판단하는 쿼리"}}
+  - {type: SessionProfileMount, field: vfolder, why: {en: "A mount names the vfolder", ko: "마운트할 vfolder 를 가리킴"}}
+  - {type: SessionTemplateVFolderMount, field: vfolder, why: {en: "A mount names the vfolder", ko: "마운트할 vfolder 를 가리킴"}}
+  - {type: ModelCard, field: vfolder, why: {en: "To be settled with the recipe", ko: "레시피로 통합할 때 정리"}}
+  - {type: VFolderAutoMount, field: vfolder, why: {en: "A mount names a vfolder of its owner", ko: "마운트할 vfolder 를 가리킴"}}

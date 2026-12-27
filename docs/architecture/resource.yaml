@@ -1,0 +1,242 @@
+# What depends on more stands higher, and no line goes up. `go generate ./tools/figure`
+# draws it. The fields to use are in tools/figure/data.go.
+title: {en: "Resources and access", ko: "자원과 허용"}
+panels:
+  - id: access
+    group: link
+    label: {en: "Access and share", ko: "허용과 배분"}
+    note: {en: "Joins an organization to a resource", ko: "조직과 자원을 연결"}
+    col: 1
+    row: 1
+    span: 5
+    across: 4
+    uses: [compute, network, images]
+    boxes:
+      - id: resource_group_access
+        type: DomainResourceGroup
+        state: exists
+        kind: relation
+        with: [ProjectResourceGroup, UserResourceGroup]
+        label: {en: "Resource group access", ko: "자원 그룹 허용"}
+        note: {en: "Per domain, project or user", ko: "도메인, 프로젝트, 사용자별"}
+      - id: fair_share
+        type: ProjectFairShare
+        state: exists
+        kind: field
+        of: [ResourceGroup]
+        with: [DomainFairShare, UserFairShare]
+        label: {en: "Fair share", ko: "fair share"}
+        note: {en: "Weight per domain, project and user in a resource group", ko: "자원 그룹 안의 도메인, 프로젝트, 사용자별 비중"}
+      - id: registry_access
+        type: ProjectContainerRegistry
+        state: exists
+        kind: relation
+        with: [DomainContainerRegistry]
+        label: {en: "Image access", ko: "이미지 허용"}
+        note: {en: "Per domain or project", ko: "도메인, 프로젝트별"}
+      - id: ingress_access
+        state: planned
+        kind: relation
+        label: {en: Ingress access, ko: ingress 허용}
+        note: {en: Per domain or project, ko: "도메인, 프로젝트별"}
+      - id: group_assignment
+        type: DomainResourceGroupAssignment
+        state: exists
+        kind: relation
+        with: [ProjectResourceGroupAssignment, UserResourceGroupAssignment, DomainStorageGroupAssignment, ProjectStorageGroupAssignment, UserStorageGroupAssignment]
+        label: {en: "Policy and defaults per group", ko: "그룹별 정책과 기본값"}
+        note: {en: "In a resource or storage group. Gives no access", ko: "자원 그룹, 스토리지 그룹마다 지정. 허용은 주지 않음"}
+      - id: idle_checker_binding
+        type: IdleCheckerBinding
+        state: exists
+        kind: relation
+        label: {en: "Idle checker binding", ko: "idle checker 지정"}
+        note: {en: "To a domain, project, user or resource group", ko: "도메인, 프로젝트, 사용자, 자원 그룹에 지정"}
+  - id: compute
+    group: resource
+    label: {en: "Compute", ko: "연산"}
+    note: {en: "Where it runs", ko: "어디서 실행하는가"}
+    col: 1
+    row: 2
+    span: 2
+    uses: [storage, connection]
+    boxes:
+      - id: resource_group
+        type: ResourceGroup
+        state: exists
+        label: {en: "Resource group", ko: "자원 그룹"}
+        refs: [{field: schedulingProfileId, to: scheduling_profile}, {field: executionEnvironmentId, to: cluster}]
+      - id: group_volume
+        type: ResourceGroupStorageVolume
+        state: partial
+        kind: relation
+        owner: resource_group
+        label: {en: "Volumes of the group", ko: "그룹의 볼륨 목록"}
+        note: {en: "A relation. Sessions and vfolders do not read it yet", ko: "연결. 세션과 vfolder 가 아직 읽지 않음"}
+        refs: [{field: storageVolumeId, to: storage_volume}]
+      - id: scheduling_profile
+        type: SchedulingProfile
+        state: exists
+        label: {en: "Scheduling profile", ko: "스케줄링 프로필"}
+        note: {en: "Order, agent choice and preemption", ko: "순서, agent 선택, 선점"}
+      - id: resource_slot_type
+        type: ResourceSlotType
+        state: exists
+        label: {en: "Resource slot type", ko: "자원 종류"}
+      - id: agent
+        type: Agent
+        state: exists
+        external: true
+        label: {en: "Agent", ko: "agent"}
+        refs: [{field: resourceGroupId, to: resource_group, member: true}]
+      - id: agent_resource
+        type: AgentResource
+        state: exists
+        kind: field
+        owner: agent
+        external: true
+        label: {en: "Resource of the agent", ko: "agent 의 자원"}
+        note: {en: "Capacity and occupied amount", ko: "용량과 점유량"}
+      - id: cluster
+        type: ExecutionEnvironment
+        state: exists
+        external: true
+        label: {en: "Cluster", ko: "클러스터"}
+  - id: network
+    group: resource
+    label: {en: "Network", ko: "네트워크"}
+    note: {en: "What it connects to", ko: "어디와 통신하는가"}
+    col: 3
+    row: 2
+    boxes:
+      - id: ingress_group
+        state: planned
+        label: {en: Ingress group, ko: ingress group}
+        note: {en: "Ingresses of one purpose, at most one per cluster", ko: "같은 용도의 ingress 를 묶음. 클러스터마다 하나까지"}
+      - id: ingress
+        state: planned
+        external: true
+        label: {en: Ingress, ko: ingress}
+        note: {en: Where the app requests from outside enter a cluster. Replaces the App Proxy, ko: 외부의 앱 요청이 클러스터로 들어오는 지점. App Proxy 를 대체}
+        refs: [{to: ingress_group, member: true}]
+  - id: images
+    group: resource
+    label: {en: "Image", ko: "이미지"}
+    note: {en: "What it runs", ko: "무엇으로 실행하는가"}
+    col: 4
+    row: 2
+    uses: [connection]
+    boxes:
+      - id: image
+        type: Image
+        state: exists
+        external: true
+        label: {en: "Image", ko: "이미지"}
+        refs: [{field: namespaceId, to: registry_namespace}]
+      - id: image_alias
+        type: ImageAlias
+        state: exists
+        kind: field
+        owner: image
+        external: true
+        label: {en: "Image alias", ko: "이미지 별칭"}
+      - id: registry_namespace
+        type: ContainerRegistryNamespace
+        state: exists
+        external: true
+        label: {en: "Registry namespace", ko: "레지스트리 namespace"}
+        refs: [{field: registryId, to: container_registry}]
+      - id: namespace_scan
+        type: ContainerRegistryNamespaceScan
+        state: exists
+        kind: field
+        owner: registry_namespace
+        external: true
+        label: {en: "Registry scan", ko: "레지스트리 스캔"}
+      - id: container_registry
+        type: ContainerRegistry
+        state: exists
+        external: true
+        with: [CredentialContainerRegistry]
+        label: {en: "Container registry", ko: "컨테이너 레지스트리"}
+  - id: artifacts
+    group: resource
+    label: {en: "Artifact", ko: "artifact"}
+    note: {en: "What is brought in from outside", ko: "외부에서 들여온 모델, 패키지, 이미지"}
+    col: 5
+    row: 2
+    uses: [connection]
+    boxes:
+      - id: artifact
+        type: Artifact
+        state: exists
+        external: true
+        label: {en: "Artifact", ko: "artifact"}
+        refs: [{field: registryId, to: artifact_registry}]
+      - id: artifact_revision
+        type: ArtifactRevision
+        state: exists
+        kind: field
+        owner: artifact
+        external: true
+        label: {en: "Artifact revision", ko: "artifact 리비전"}
+        refs: [{field: storageNamespaceId, to: storage_namespace}]
+      - id: artifact_registry
+        type: ArtifactRegistry
+        state: exists
+        external: true
+        with: [ArtifactRegistryScan]
+        label: {en: "Artifact registry", ko: "artifact 레지스트리"}
+      - id: storage_namespace
+        type: StorageNamespace
+        state: exists
+        external: true
+        label: {en: "Storage namespace", ko: "저장소 namespace"}
+        refs: [{field: artifactStorageId, to: artifact_storage}]
+      - id: artifact_storage
+        type: ArtifactStorage
+        state: exists
+        external: true
+        label: {en: "Artifact storage", ko: "artifact 저장소"}
+  - id: storage
+    group: resource
+    label: {en: "Storage", ko: "스토리지"}
+    note: {en: "Where the data is", ko: "데이터를 어디에 두는가"}
+    col: 1
+    row: 3
+    boxes:
+      - id: storage_group
+        type: StorageGroup
+        state: exists
+        label: {en: "Storage group", ko: "스토리지 그룹"}
+      - id: storage_volume
+        type: StorageVolume
+        state: partial
+        external: true
+        label: {en: "Storage volume", ko: "스토리지 볼륨"}
+        note: {en: "Its clusters are not recorded", ko: "연결된 클러스터를 기록하지 않음"}
+        refs: [{field: storageGroupId, to: storage_group, member: true}, {field: storageBackendId, to: storage_backend}]
+      - id: storage_backend
+        type: StorageBackend
+        state: exists
+        external: true
+        label: {en: "Storage backend", ko: "스토리지 장비"}
+        refs: [{field: storageBackendTypeId, to: storage_backend_type}]
+      - id: storage_backend_type
+        type: StorageBackendType
+        state: exists
+        external: true
+        label: {en: "Storage backend type", ko: "스토리지 장비 종류"}
+  - id: connection
+    group: credential
+    label: {en: "Credentials", ko: "외부 접속 정보"}
+    note: {en: "What the service uses to connect to a system outside", ko: "서비스가 외부 시스템에 접속할 때 사용"}
+    col: 2
+    row: 3
+    span: 4
+    boxes:
+      - id: credential
+        type: Credential
+        state: exists
+        label: {en: "Credential", ko: "credential"}
+        note: {en: "Used by clusters, container registries and artifact storages", ko: "클러스터, 컨테이너 레지스트리, artifact 저장소 등이 사용"}
