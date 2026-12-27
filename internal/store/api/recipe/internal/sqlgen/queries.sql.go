@@ -652,6 +652,60 @@ func (q *Queries) LockRecipeVFolders(ctx context.Context, db DBTX, ids []uuid.UU
 	return items, nil
 }
 
+const lockRestoreProject = `-- name: LockRestoreProject :many
+
+SELECT p.id FROM projects p JOIN recipes r ON r.project_id = p.id WHERE r.id = $1 FOR SHARE OF p
+`
+
+// A restore holds the row of the scope before that of the recipe, as a create does, so that
+// the soft delete of the scope waits for it, or it reads the state the soft delete wrote. The
+// lock is shared, so restores do not wait for each other on a scope. A bulk restore takes the
+// scopes in the order of its recipes: one that deadlocks with a bulk write of the scopes runs
+// again from its start.
+func (q *Queries) LockRestoreProject(ctx context.Context, db DBTX, id recipe.RecipeID) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, lockRestoreProject, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRestoreUser = `-- name: LockRestoreUser :many
+SELECT u.id FROM users u JOIN recipes r ON r.user_id = u.id WHERE r.id = $1 FOR SHARE OF u
+`
+
+func (q *Queries) LockRestoreUser(ctx context.Context, db DBTX, id recipe.RecipeID) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, lockRestoreUser, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recipeConfigurationRevisions = `-- name: RecipeConfigurationRevisions :many
 SELECT c.id, v.id AS revision_id, v.recipe_id
 FROM recipe_configurations c

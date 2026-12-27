@@ -133,10 +133,23 @@ func (l lifetimeSpec) statement(ctx context.Context, tx pgx.Tx) (bool, error) {
 		return found, err
 	}
 	if l.op == errcode.Restore {
+		if err := l.lockScope(ctx, tx); err != nil {
+			return false, err
+		}
 		_, found, err := db.Optional(l.s.q.RestoreRecipe(ctx, tx, l.id))
 		return found, err
 	}
 	return false, errcode.NewEntity(recipe.Type(), l.op, errcode.Conflict).WithMsg("a recipe is purged at once, with no request")
+}
+
+// lockScope holds the row of the project or the user of the recipe to the end of the
+// transaction. The statement after it reads the state of that row as committed.
+func (l lifetimeSpec) lockScope(ctx context.Context, tx pgx.Tx) error {
+	if _, err := l.s.q.LockRestoreProject(ctx, tx, l.id); err != nil {
+		return err
+	}
+	_, err := l.s.q.LockRestoreUser(ctx, tx, l.id)
+	return err
 }
 
 // unchanged reads the recipe that the statement did not change: Missing when it does not

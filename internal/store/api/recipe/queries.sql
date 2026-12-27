@@ -155,6 +155,18 @@ UPDATE recipes SET state = 'deleted', deleted_at = now(), updated_at = now()
 WHERE id = @id AND state = 'ready'
 RETURNING id;
 
+-- A restore holds the row of the scope before that of the recipe, as a create does, so that
+-- the soft delete of the scope waits for it, or it reads the state the soft delete wrote. The
+-- lock is shared, so restores do not wait for each other on a scope. A bulk restore takes the
+-- scopes in the order of its recipes: one that deadlocks with a bulk write of the scopes runs
+-- again from its start.
+
+-- name: LockRestoreProject :many
+SELECT p.id FROM projects p JOIN recipes r ON r.project_id = p.id WHERE r.id = @id FOR SHARE OF p;
+
+-- name: LockRestoreUser :many
+SELECT u.id FROM users u JOIN recipes r ON r.user_id = u.id WHERE r.id = @id FOR SHARE OF u;
+
 -- name: RestoreRecipe :one
 -- A recipe of a project or a user is restored while that one is ready.
 UPDATE recipes SET state = 'ready', deleted_at = NULL, updated_at = now()
