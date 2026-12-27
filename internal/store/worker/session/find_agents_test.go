@@ -84,14 +84,6 @@ func TestFindAgentsReadsTheRuntimeObjectsOnce(t *testing.T) {
 	}
 }
 
-// lose sets the runtime object of the agent to lost.
-func (p *parity) lose(agent uuid.UUID) {
-	p.e.T.Helper()
-	p.e.Tx(func(tx pgx.Tx) {
-		p.e.Exec(tx, `UPDATE runtime_objects SET observed_state = 'lost' WHERE target_type = 'agent' AND target_id = @p1`, pgx.NamedArgs{"p1": agent})
-	})
-}
-
 // FindAgents returns the alive agents only, a designated one first and the others by id.
 func TestFindAgentsReturnsTheAliveAgentsDesignatedFirst(t *testing.T) {
 	p := newParity(t)
