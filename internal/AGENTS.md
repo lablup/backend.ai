@@ -76,7 +76,7 @@ A test file is outside them, except in `store/api/{pipeline,search,standard}`, w
 - `api/storageproxy/gen`, `api/rest/<tag>/gen`, `api/graphql/gen`, `store/**/internal/sqlgen` and `store/common/schema` are generated. Do not edit them. How the SQL ones are generated is in `store/common/sql/AGENTS.md`. How the API code is generated and registered is in `api/AGENTS.md`.
 - `api/frametest` is the test entity of the API frame. Do not import it outside test files.
 - Packages of different entities under `domain/` do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/AGENTS.md`.
-  - The shared packages are exempt: `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`, `entityext`, `resourceopts`, `metricsendpoint`, `export`, `metric`.
+  - The shared packages are exempt: `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`, `entityext`, `resourceopts`, `metricsendpoint`, `export`, `metric`, `gpufit`.
 
 ## Package guides
 

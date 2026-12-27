@@ -606,6 +606,13 @@ sql:
         out: internal/store/common/runtimeobject/internal/sqlgen
 
   - <<: *store
+    queries: internal/store/common/devicecount/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/devicecount/internal/sqlgen
+
+  - <<: *store
     queries: internal/store/worker/historyimport/queries.sql
     gen:
       go:
