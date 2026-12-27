@@ -102,6 +102,7 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 
 `operations` 의 `permissions` 는 모든 요청에서 검사하는 `<엔티티 타입>:<비트 이름>` 이다. 비트 이름은 `read`, `update`, `create`, `soft_delete`, `hard_delete` 다.
 resolver 와 REST handler 가 호출하는 store 메서드의 `Requirement()` 를 코드에서 읽는다. 입력에 따라 달라지는 `References()` 는 넣지 않는다.
+행의 권한을 함께 판정하는 store 동작(`ReadNested`, `ReadNestedSessions`, `ReadReadable`)은 확정하지 않습니다.
 `candidate` 는 실제 요청으로 확인한 값이 아니다. 권한을 정할 수 없으면 `unknown` 과 이유를 낸다.
 
 ### 작업

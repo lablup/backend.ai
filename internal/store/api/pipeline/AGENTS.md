@@ -123,7 +123,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 
 - The reads that open a transaction with `readTx` or `streamTx` (`ReadStream`) open none under it, and the body gets a `checktx.Tx` whose statements fail with `checktx.Err()`.
 - `Read` and `ReadStream` make no gate decision under it (a `ScopeRequirement` grants its scopes).
-- The gate of `ReadBulk`, `ReadNested`, `ReadScopeEach`, `ReadReadable` and `ReadUnder` is decided in the body, so it fails with `checktx.Err()` at its first statement.
+- The gate of `ReadBulk`, `ReadNested`, `ReadNestedSessions`, `ReadScopeEach`, `ReadReadable` and `ReadUnder` is decided in the body, so it fails with `checktx.Err()` at its first statement.
 - A write (`writeTx`) fails with `checktx.Err()` before its body.
 - The search frame calls `checktx.Reached(ctx)` when it has built a statement (`Mark.Reached`), so a caller tells a request that reached the search statement from one whose body ran a statement of its own first.
 - Only a test calls `checktx.With`; forbidigo rejects it elsewhere.
