@@ -43,9 +43,10 @@
 //     of the model is asked. The replica sessions ask for the model of their revision.
 //     The write locks the device model FOR KEY SHARE, a new group those of its components in
 //     the order of their ids, so that a merge or a purge waits for it.
-//   - A deployment and a revision settled from a recipe (deployment.CreateInput.Started) keep
-//     its revision, run configuration and changed fields. The request needs the READ of the
-//     recipe and holds its row, so that a deleted one is a conflict and a purged one not found.
+//   - A deployment, a model deployment and a revision settled from a recipe (the Started of the
+//     input) keep its revision, run configuration and changed fields, a model revision and the
+//     deployment revision made from it alike. The request needs the READ of the recipe and holds
+//     its row, so that a deleted one is a conflict and a purged one not found.
 //   - route_port is the port the route opens, one of the active revisions (the current and the
 //     target one). A create or update that names another one, or opens a deployment whose
 //     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is
@@ -81,10 +82,6 @@
 //     AddRevision writes one, both numbered under the lock of the deployment.
 //     ActivateModelRevision is ActivateRevision of the deployment revision of the model revision;
 //     one whose deployment revision was removed is a conflict.
-//   - A create or a new revision of a model deployment settled from a recipe
-//     (recipeapi.WithModelRecipes) asks the READ of the recipe too, holds its row and refuses a
-//     deleted one, and the model revision keeps the revision, the configuration and the changed
-//     fields.
 //   - UpdateModel, PartialBulkUpdateModel, TerminateModel and PartialBulkTerminateModel change
 //     the deployment the model deployment owns, with the permissions of the model deployment.
 //   - PurgeModel deletes a terminated deployment with its model deployment, its session groups

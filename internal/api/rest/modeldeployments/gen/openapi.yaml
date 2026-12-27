@@ -1739,19 +1739,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the project, the image, a folder or an agent, or with `recipe` the read permission of the recipe.
+          description: The caller lacks the permission on the project, the image, a folder, an agent or the recipe.
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such image or folder.
+          description: No such image, folder or recipe.
         "409":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The project or the resource group does not take new deployments, or the runtime variant or the revision preset changed while the request was read.
+          description: The project or the resource group does not take new deployments, the recipe is deleted, or the runtime variant or the revision preset changed while the request was read.
         "503":
           content:
             application/problem+json:
@@ -1958,19 +1958,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the model deployment, the image or a folder, or with `recipe` the read permission of the recipe.
+          description: The caller lacks the permission on the model deployment, the image, a folder or the recipe.
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such model deployment.
+          description: No such model deployment or recipe.
         "409":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The termination of the deployment is requested, or the runtime variant or the revision preset changed while the request was read.
+          description: The termination of the deployment is requested, the recipe is deleted, or the runtime variant or the revision preset changed while the request was read.
         "503":
           content:
             application/problem+json:

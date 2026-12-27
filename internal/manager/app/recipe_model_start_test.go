@@ -12,6 +12,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/recipe"
+	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
@@ -33,7 +35,7 @@ func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](user)}, Grants: []seed.Grant{
 		{On: model, Perm: rbac.PermissionCreate}, {On: model, Perm: rbac.PermissionRead},
 		{On: model, Perm: rbac.PermissionUpdate}, {On: model, Perm: rbac.PermissionSoftDelete},
-		{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead},
+		{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead}, {On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
 	}})
 	var variant, folder uuid.UUID
 	w.Scan(t, &variant, `INSERT INTO runtime_variants (name, default_model_definition) VALUES ('rv', @d) RETURNING id`, pgx.NamedArgs{
@@ -119,6 +121,95 @@ func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
 		revision: revision.String(), configuration: e.configurationID(plain, "second"), tags: "recipe", replicas: 1,
 		changed: []string{"inputs.model"},
 	}, of(id, 3))
+
+	// The deployment revision made from a model revision keeps the recipe too, and the
+	// deployment API reads it.
+	got = post("user", "/v2/model-deployments/"+rest+"/revisions/search", map[string]any{})
+	wantStatus(t, "revisions", got, http.StatusOK)
+	served := e.base + app.APIPrefix + "/v2/deployment-revisions/" + got.body["items"].([]any)[0].(map[string]any)["deployment_revision_id"].(string)
+	read := func() map[string]any {
+		r := as(t, "user").do(http.MethodGet, served, "")
+		wantStatus(t, "deployment revision", r, http.StatusOK)
+		require.Equal(t, []any{"inputs.model"}, r.body["recipe_changed_fields"])
+		return r.body
+	}
+	body := read()
+	require.Equal(t, plain, body["recipe_id"])
+	require.Equal(t, revision.String(), body["recipe_revision_id"])
+	require.Equal(t, e.configurationID(plain, "first"), body["recipe_configuration_id"])
+
+	// A refused add, and one whose recipe cannot be read, are recorded once as an add without a
+	// recipe is.
+	records := func() (of, all int) {
+		require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE action_name = 'add_model_revision'
+			AND entity_type = 'model_deployment' AND entity_id = $1), count(*) FROM audit_logs WHERE status <> 'success'`, id).Scan(&of, &all))
+		return of, all
+	}
+	revoke := func(on entity.Type, p rbac.Permission) func() {
+		w.Exec(t, `DELETE FROM permissions WHERE entity_type = @e AND permission = @p`,
+			pgx.NamedArgs{"e": string(on), "p": int16(p)})
+		return func() {
+			seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](user)},
+				Grants: []seed.Grant{{On: on, Perm: p}}})
+		}
+	}
+	recorded := func(name string, status int, body map[string]any) {
+		of, all := records()
+		r := post("user", "/v2/model-deployments/"+id+"/revisions", body)
+		require.Equal(t, status, r.status, "%s: %v", name, r.body)
+		ofAfter, allAfter := records()
+		require.Equal(t, []int{of + 1, all + 1}, []int{ofAfter, allAfter}, name)
+	}
+	restore := revoke(model, rbac.PermissionUpdate)
+	recorded("no update without recipe", http.StatusForbidden, map[string]any{
+		"runtime_variant_id": variant, "image_id": w.Image, "model_mount_config": map[string]any{"vfolder_id": folder},
+	})
+	recorded("no update", http.StatusForbidden, map[string]any{"recipe": using(plain)})
+	restore()
+	recorded("no such recipe", http.StatusForbidden, map[string]any{"recipe": map[string]any{"recipe_id": uuid.Must(uuid.NewV7())}})
+	recorded("no such revision", http.StatusNotFound, map[string]any{"recipe": map[string]any{"recipe_id": plain, "revision_id": uuid.Must(uuid.NewV7())}})
+	restore = revoke(recipe.Type(), rbac.PermissionRead)
+	recorded("no recipe read", http.StatusForbidden, map[string]any{"recipe": using(plain)})
+	body = read()
+	require.Nil(t, body["recipe_id"])
+	require.Nil(t, body["recipe_revision_id"])
+	require.Nil(t, body["recipe_configuration_id"])
+	restore()
+
+	// A create is recorded as one without a recipe is, refused or its recipe unreadable.
+	createRecorded := func(name string, recipeID any) {
+		count := func() (of, all int) {
+			require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE action_name = 'create_model_deployment'),
+				count(*) FROM audit_logs WHERE status <> 'success'`).Scan(&of, &all))
+			return of, all
+		}
+		of, all := count()
+		body := map[string]any{"project_id": w.Project, "name": "denied", "recipe": map[string]any{"recipe_id": recipeID}}
+		r := post("user", "/v2/model-deployments", body)
+		require.Equal(t, http.StatusForbidden, r.status, "%s: %v", name, r.body)
+		ofAfter, allAfter := count()
+		require.Equal(t, []int{of + 1, all + 1}, []int{ofAfter, allAfter}, name)
+	}
+	createRecorded("no such recipe", uuid.Must(uuid.NewV7()))
+	restore = revoke(recipe.Type(), rbac.PermissionRead)
+	createRecorded("no recipe read", plain)
+	restore()
+	restore = revoke(model, rbac.PermissionCreate)
+	createRecorded("no create", plain)
+	restore()
+
+	// Recipe inputs that cannot be read are told as an input of the model deployment.
+	broken := map[string]any{"recipeId": plain, "inputs": 5}
+	wrong := post("user", "/admin/gql", map[string]any{
+		"query":     `mutation ($input: CreateModelDeploymentInput!) { createModelDeployment(input: $input) { entityId } }`,
+		"variables": map[string]any{"input": map[string]any{"projectId": w.Project, "name": "broken", "recipe": broken}},
+	})
+	require.Contains(t, text(wrong.body), "model-deployment_create_bad-request")
+	wrong = post("user", "/admin/gql", map[string]any{
+		"query":     `mutation ($id: UUID!, $input: AddModelRevisionInput!) { addModelRevision(modelDeploymentId: $id, input: $input) { fieldId } }`,
+		"variables": map[string]any{"id": id, "input": map[string]any{"recipe": broken}},
+	})
+	require.Contains(t, text(wrong.body), "model-deployment_update_bad-request")
 
 	// A revision takes a combination of the resource group of its deployment only.
 	gpu := made("gpu", "model_deployment", map[string]any{"initialRevision": map[string]any{
@@ -211,4 +302,21 @@ func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
 	w.Exec(t, `UPDATE recipes SET state = 'deleted', deleted_at = now() WHERE id = @id`, pgx.NamedArgs{"id": plain})
 	create("deleted", http.StatusConflict, map[string]any{"recipe": using(plain)}, "deleted")
 	add("add deleted", id, http.StatusConflict, map[string]any{"recipe": using(plain)}, "deleted")
+
+	// The purge of the recipe empties the model revision and the deployment revision alike.
+	stamped := func() (modelRows, deploymentRows int) {
+		require.NoError(t, pool.QueryRow(t.Context(), `SELECT
+			(SELECT count(*) FROM model_revisions WHERE model_deployment_id = $1
+				AND (recipe_revision_id IS NOT NULL OR recipe_configuration_id IS NOT NULL)),
+			(SELECT count(*) FROM deployment_revisions WHERE deployment_id = $1
+				AND (recipe_revision_id IS NOT NULL OR recipe_configuration_id IS NOT NULL))`, rest).Scan(&modelRows, &deploymentRows))
+		return modelRows, deploymentRows
+	}
+	models, deployments := stamped()
+	require.Equal(t, []int{1, 1}, []int{models, deployments})
+	purged := post("admin", "/v2/recipes/"+plain+"/purge", map[string]any{})
+	wantStatus(t, "purge", purged, http.StatusOK)
+	models, deployments = stamped()
+	require.Equal(t, []int{0, 0}, []int{models, deployments})
+	require.Nil(t, read()["recipe_id"])
 }
