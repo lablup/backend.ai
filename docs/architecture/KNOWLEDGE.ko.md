@@ -1,22 +1,3 @@
----
-name: v2-architecture
-type: reference
-description: v2 엔티티의 묶음과 의존 방향, field 와 dangling field, 세션의 실행 흐름, 변경할 때 확인할 문서와 검사
-scope: docs/architecture
-keywords: [architecture, entity group, field, dangling field, relation, catalog, recipe, ingress, egress, session flow]
-sources:
-  - docs/architecture/overview.yaml
-  - tools/figure
-  - proposals/BEP-1097-v2-metrics.md
-  - proposals/BEP-1099-v2-kubernetes-runtime.md
-  - proposals/BEP-1102-v2-permission-model.md
-  - proposals/BEP-1103-v2-logs.md
-generated:
-  by: claude-code/opus-5.6
-  at: 2026-12-27
-status: draft
----
-
 # v2 구조 가이드
 
 v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 순서로 처리되는지 그림으로 보여 줍니다. 구조를 변경하거나 리뷰할 때 어디를 보고 확인하는지도 정합니다.

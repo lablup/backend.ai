@@ -6,6 +6,9 @@ scope: docs/architecture
 keywords: [architecture, entity group, field, dangling field, relation, catalog, recipe, ingress, egress, session flow]
 sources:
   - docs/architecture/overview.yaml
+  - docs/architecture/organization.yaml
+  - docs/architecture/record.yaml
+  - docs/architecture/session.yaml
   - tools/figure
   - proposals/BEP-1097-v2-metrics.md
   - proposals/BEP-1099-v2-kubernetes-runtime.md
