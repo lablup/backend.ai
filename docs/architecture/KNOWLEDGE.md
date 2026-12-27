@@ -148,7 +148,7 @@ Agree in a BEP before a PR breaks one of these.
 |---|---|
 | A session, a vfolder, a network and a deployment belong to a project. An image belongs to a registry namespace | "Refers to" in the figures, `api/graphql/` |
 | A session and a deployment belong to a resource group and do not refer to a cluster. A vfolder refers to a storage volume | "Refers to" in the figures, `api/graphql/` |
-| A resource group has at most one cluster, and one cluster is divided into many resource groups | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `migrations/0094_resource_group_clusters.sql` |
+| A resource group has at most one cluster, and one cluster is divided into many resource groups. A pair of a cluster and a label value belongs to one resource group only | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `migrations/0094_resource_group_clusters.sql` |
 | A resource limit or a default does not give access to a resource group. Only the relation to the resource group does | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.md) |
 | The manager api sends no request to a cluster. Only the manager worker does | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 

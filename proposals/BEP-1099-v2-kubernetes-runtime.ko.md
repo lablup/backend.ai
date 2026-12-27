@@ -10,7 +10,7 @@ Manager worker 의 Machine 이 같은 runtime interface 로 Kubernetes 클러스
 | Kubernetes runtime 구현 | runtime 구현은 `internal/runtime/fake` 만 있음 | Kubernetes 클러스터에서 세션 하나가 `running` 을 거쳐 `terminated` 로 전이 | BAI-2195 |
 | Kubernetes 의 vfolder mount | Kubernetes 에서 vfolder 를 붙이는 구현이 없음(`internal/runtime/`) | 커널 Pod 에 vfolder 가 mount 권한대로 붙음 | BAI-2195 |
 | Kubernetes 클러스터 요구와 권한 | Manager worker 가 클러스터에 요청할 권한 목록이 없음(BEP-1089 는 cluster gateway 전제) | 요구를 갖춘 1.37 클러스터에 chart 를 설치한 후 Manager worker 의 모든 kube API 요청과 watch 가 성공 | BAI-2195 |
-| 클러스터를 여러 자원 그룹으로 나눔 | 자원 그룹에 클러스터와 노드 label 값이 없음(`internal/store/worker/agent/environment.go`) | 클러스터 하나의 노드가 label 값에 따라 여러 자원 그룹의 agent 가 됨 | BAI-2781 |
+| 클러스터를 여러 자원 그룹으로 나눔 | 자원 그룹이 클러스터와 label 값을 저장하고(`migrations/0094_resource_group_clusters.sql`) worker 가 그 값의 자원 그룹에 agent 를 등록함(`internal/store/worker/agent/environment.go`) | 클러스터 하나의 노드가 label 값에 따라 여러 자원 그룹의 agent 가 됨 | BAI-2781 |
 
 ## 목표가 아닌 것
 
@@ -28,7 +28,7 @@ Manager worker 의 Machine 이 같은 runtime interface 로 Kubernetes 클러스
 
 | 대상 | 규칙 |
 |---|---|
-| 자원 그룹 | 클러스터 하나에 속하고 그 노드 label 값을 순서 있게 하나 이상 고름. 클러스터 하나를 여러 자원 그룹으로 나눔 |
+| 자원 그룹 | 클러스터를 하나까지만 가짐(없을 수 있음). 클러스터가 있으면 그 노드 label 값을 순서 있게 하나 이상 고름. 클러스터 하나를 여러 자원 그룹으로 나눔 |
 | label key 와 값 | key 는 클러스터마다 하나인 실행 환경의 등록 데이터(비우면 runtime 의 기본값). 클러스터와 값의 짝은 자원 그룹 하나만 가짐 |
 | 노드 | 자원 그룹 하나에만 속함. 어느 자원 그룹도 고르지 않은 값의 노드는 agent 로 만들지 않음 |
 | 값이 바뀐 노드 | 지금 자원 그룹의 값이 아니면 새 세션을 배정하지 않고 남은 자원에서 뺌. 실행 중인 세션은 종료하지 않음 |
