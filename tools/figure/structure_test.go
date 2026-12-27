@@ -128,6 +128,7 @@ func TestStructureOfTheRepository(t *testing.T) {
 		}
 	}
 	checkOperations(t, root, s)
+	checkPermissions(t, s)
 }
 
 // checkOperations checks that each operation of the schemas is once in the output, and that the
