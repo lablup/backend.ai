@@ -89,12 +89,15 @@ type linker struct {
 	// struct in place of its store.
 	wrappers []types.Type
 	cache    map[string]check
+	// strict is set while the call of a wrapper is read: a References() that cannot be read
+	// leaves the operation unknown.
+	strict bool
 }
 
 // addPermissions reads the Go code of the repository and fills the permissions of the
 // operations.
 func addPermissions(root string, ops []operation) error {
-	l, err := newLinker(root)
+	l, err := newLinker(&packages.Config{Dir: root}, repositoryPackages())
 	if err != nil {
 		return err
 	}
@@ -109,14 +112,15 @@ func addPermissions(root string, ops []operation) error {
 	return nil
 }
 
-func newLinker(root string) (*linker, error) {
-	cfg := &packages.Config{
-		Mode: packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedTypes |
-			packages.NeedSyntax | packages.NeedTypesInfo,
-		Dir: root,
-	}
-	pkgs, err := packages.Load(cfg, "./internal/domain/...", "./internal/store/api/...", "./internal/api/...",
-		"./internal/service/...", "./internal/manager/app/...")
+// repositoryPackages are the packages the operations are read from.
+func repositoryPackages() []string {
+	return []string{"./internal/domain/...", "./internal/store/api/...", "./internal/api/...", "./internal/service/...", "./internal/manager/app/..."}
+}
+
+func newLinker(cfg *packages.Config, patterns []string) (*linker, error) {
+	cfg.Mode = packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedTypes |
+		packages.NeedSyntax | packages.NeedTypesInfo
+	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
 		return nil, fmt.Errorf("load the Go packages: %w", err)
 	}
@@ -344,7 +348,10 @@ func (l *linker) storeCheck(recv types.Type, fn *types.Func) (check, bool) {
 		}
 		target = recv
 	}
-	key := types.TypeString(target, nil) + "." + fn.Name()
+	outer := l.strict
+	defer func() { l.strict = outer }()
+	l.strict = outer || slices.ContainsFunc(l.wrappers, func(w types.Type) bool { return types.Identical(w, namedOf(target)) })
+	key := fmt.Sprintf("%s.%s %t", types.TypeString(target, nil), fn.Name(), l.strict)
 	if c, ok := l.cache[key]; ok {
 		return c, true
 	}
@@ -415,7 +422,7 @@ func (l *linker) entryCheck(f *frame, name string, args []*value) (check, bool) 
 	case "Write", "Read", "ReadStream", "WriteBulk", "ReadBulk", "ReadScopeEach":
 		c = l.requirementCheck(f, args[2])
 		c.filter = name == "ReadBulk" || name == "ReadScopeEach"
-	case "ReadNested", "ReadReadable":
+	case "ReadNested", "ReadNestedSessions", "ReadReadable":
 		c = unknownCheck(reasonRows)
 		c.filter = true
 	case "Join", "Leave":
@@ -449,7 +456,11 @@ func (l *linker) requirementCheck(f *frame, w *value) check {
 	if c.reason != "" {
 		return c
 	}
-	for _, ref := range l.fixedReferences(f, w) {
+	refs, read := l.fixedReferences(f, w)
+	if !read && l.strict {
+		return unknownCheck(reasonStatic)
+	}
+	for _, ref := range refs {
 		got := l.ofRequirement(f, w, ref)
 		if got.reason != "" {
 			return got
@@ -461,26 +472,50 @@ func (l *linker) requirementCheck(f *frame, w *value) check {
 	return c
 }
 
-// fixedReferences are the References of a body that is one return of a slice literal. A
-// reference that depends on the input is left out.
-func (l *linker) fixedReferences(f *frame, w *value) []*value {
+// fixedReferences are the References every request has: those of a body that is one return of
+// a slice literal. It reports false when that cannot be told: the body is read only when it is
+// one return of a slice literal or nil, or ifs that each return one before a last return. The
+// references behind such an if depend on the input and are left out.
+func (l *linker) fixedReferences(f *frame, w *value) ([]*value, bool) {
 	m, ok := l.method(w, "References", nil)
 	if !ok {
-		return nil
+		return nil, true
 	}
 	g, ok := l.bind(m, nil, f.depth+1)
-	if !ok || len(g.decl.Body.List) != 1 {
-		return nil
+	if !ok || len(g.decl.Body.List) == 0 {
+		return nil, false
 	}
-	ret, ok := g.decl.Body.List[0].(*ast.ReturnStmt)
+	last := len(g.decl.Body.List) - 1
+	for _, stmt := range g.decl.Body.List[:last] {
+		s, ok := stmt.(*ast.IfStmt)
+		if !ok || s.Else != nil || len(s.Body.List) != 1 {
+			return nil, false
+		}
+		if _, ok := l.returnedSlice(g, s.Body.List[0]); !ok {
+			return nil, false
+		}
+	}
+	items, ok := l.returnedSlice(g, g.decl.Body.List[last])
+	if last > 0 {
+		items = nil
+	}
+	return items, ok
+}
+
+// returnedSlice are the items of a statement that returns nil or a slice literal.
+func (l *linker) returnedSlice(f *frame, stmt ast.Stmt) ([]*value, bool) {
+	ret, ok := stmt.(*ast.ReturnStmt)
 	if !ok || len(ret.Results) != 1 {
-		return nil
+		return nil, false
+	}
+	if f.pkg.TypesInfo.Types[ret.Results[0]].IsNil() {
+		return nil, true
 	}
 	lit, ok := ret.Results[0].(*ast.CompositeLit)
 	if !ok {
-		return nil
+		return nil, false
 	}
-	return l.literal(g, lit).items
+	return l.literal(f, lit).items, true
 }
 
 // ofRequirement is the check of a rbac requirement of w.

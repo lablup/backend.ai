@@ -2089,8 +2089,8 @@ func (q *Queries) KernelSlots(ctx context.Context, db DBTX, kernelIds []uuid.UUI
 const kernelSpecs = `-- name: KernelSpecs :many
 SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_hostname, k.uid, k.main_gid, k.supplementary_gids,
     g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.cuda_devices,
-    COALESCE((SELECT r.device_memory FROM agent_resources r JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
-        WHERE r.agent_id = k.agent_id AND t.slot_name = 'cuda.mem'), 0)::bigint AS cuda_device_memory,
+    COALESCE((SELECT min(d.memory) FROM agent_devices d
+        WHERE d.agent_id = k.agent_id AND d.gone_at IS NULL), 0)::bigint AS cuda_device_memory,
     COALESCE(k.device_memory, 0)::bigint AS device_memory, (k.device_model_id IS NOT NULL)::bool AS has_device_model,
     ARRAY(SELECT m.driver FROM device_model_names m WHERE m.device_model_id = k.device_model_id
         ORDER BY m.driver, m.model_name)::text[] AS model_drivers,

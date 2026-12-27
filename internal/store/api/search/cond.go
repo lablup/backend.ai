@@ -16,6 +16,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -38,6 +40,7 @@ const (
 	condArrayAny
 	condArrayAll
 	condArrayOverlap
+	condReadableSession
 )
 
 // Cond is a condition tree over the columns of the Spec table. The zero value is no
@@ -271,6 +274,16 @@ func ArrayContains(c schema.Col[[]string], vs []string) Cond {
 	return Cond{kind: condArrayAll, table: c.Table(), col: c.Name(), val: slices.Clone(vs)}
 }
 
+// ReadableSession matches the rows whose column is the id of a session the user holds READ on,
+// by the rule of the permission graph (rbacstore.ReadableSQL). A zero user is an invalid
+// condition. A user that reads every session (rbacstore.Gate.Unrestricted) takes no condition.
+func ReadableSession(c schema.Col[entity.SessionID], user entity.UserID) Cond {
+	if user == (entity.UserID{}) {
+		return invalidCond("ReadableSession without a user")
+	}
+	return Cond{kind: condReadableSession, table: c.Table(), col: c.Name(), val: user}
+}
+
 // NotOrNull matches the rows where where does not hold and the rows whose column is NULL.
 // A column that may be NULL needs it for a not operator: NULL is not any value, and Not alone
 // leaves its rows out.
@@ -460,7 +473,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 	}
 	switch c.kind {
 	case condEq, condIn, condIsNull, condMatch, condTime, condContains,
-		condInt, condNumeric, condArrayAny, condArrayAll, condArrayOverlap:
+		condInt, condNumeric, condArrayAny, condArrayAll, condArrayOverlap, condReadableSession:
 		if c.table != sc.table {
 			return "", foreignColumn(c.table, c.col, sc.table)
 		}
@@ -488,6 +501,13 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return sc.ref(c.col) + " @> " + b.arg(c.val), nil
 	case condArrayOverlap:
 		return sc.ref(c.col) + " && " + b.arg(c.val), nil
+	case condReadableSession:
+		return rbacstore.ReadableSQL(rbacstore.ReadableRefs{
+			ID:   sc.ref(c.col),
+			Type: b.arg(string(entity.SessionKind{}.Type())),
+			User: b.arg(c.val),
+			Bit:  b.arg(int16(rbac.PermissionRead)),
+		}), nil
 	case condMatch:
 		return matchSQL(b, sc.ref(c.col), c.str), nil
 	case condTime:

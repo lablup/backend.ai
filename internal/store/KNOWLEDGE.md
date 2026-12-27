@@ -160,6 +160,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - Every session order field is served by an index on `sessions` (`TestSearchOrdersAreServedByAnIndex`). The `sessionId` of a kernel list filter applies to the kernels of the parent session.
 - A kernel of a session create has `cluster_idx` from 1 in its role and the hostname `<role><cluster_idx>`, as in the `expand_kernel_groups_rule` of main. A mount with no destination is mounted at `/home/work/<vfolder name>`.
 - The GPU slot of a session is `cuda.mem` alone. `kernel_groups.cuda_devices` is the number of whole devices each kernel asks for (its `cuda.mem` allocation has `requested` 0, and `ReserveAllocations` settles `reserved` as `cuda_devices` times the `device_memory` of the kernel). The placement of the worker goes through the agents of `FindAgents` in order with `devicecount` and `gpufit`, and records the device model and memory of each kernel on `kernels` for the first that meets them. It reads the devices again after it locks the agent. The candidates of the placement leave out, by the same rule, a session no agent has a GPU for; one scan reads at most 16 pages (a page is the candidate limit) and the next goes on from there. It reads from the pool with no snapshot: a candidate wrongly chosen waits in the placement, which checks again under the lock. The compute schedule of the API (`session.Placement`) reads the same devices and holds with `devicecount` and decides with `gpufit`, so it answers the agent and the device model the placement would choose. For a request that does not fit, the GPU reductions of the slots and of the device models come from one `gpufit.Measure` of a node, which places the kernels in the order of the placement. `ReserveAllocations` also sets `requested` to the settled quantity, and the limit queries (`UserExceeds`, `ProjectExceeds`, `DomainExceeds`) run after the placement is recorded and count a whole-device kernel as `cuda_devices` times the device memory of the kernel; the pending limit at create does not count whole devices. `scheduling_profiles.cuda_share_unit_memory` is the memory of one `cuda.shares`.
+- A session create locks the requested device models `FOR KEY SHARE` in the order of their ids before it inserts the kernel groups. A merge locks its two in that order, so they do not deadlock.
 - The kernel list of a session reads the kernels a rerun ended too, and keeps only the current kernels when the query has no condition on `state` (`SelectKernels`).
 - `BulkGetKernels` and `BulkGetKernelGroups` read kernels and kernel groups by id. They find the owner session inside the transaction with `rbac.BulkFieldOwners` and `FieldOwners` and gate on the READ of that session. An id of another user's session and an id that does not exist are the same failure. The `Kernel` and `KernelGroup` node loaders and the REST `GetKernel` use them.
 
@@ -195,6 +196,7 @@ func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
 func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
+func ReadNestedSessions[I ID, T any](ctx context.Context, env Env, r NestedSessionReader[I, T]) (query.Partial[I, T], error)
 func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
 func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error)
 func ReadReadable[T any](ctx context.Context, env Env, op rbac.BulkOp, r ReadableReader[T]) (T, error)
@@ -221,12 +223,18 @@ type Writer[T any] interface {
 | `SuperadminRequirement` | The role superadmin. Does not read the permission graph |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
 | `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list (`ReadUnder` is this for one parent and rejects a scope that names no parent or several as InvalidInput) and the others are read |
-| `NestedRequirement` | Each parent, each end |
+| `NestedRequirement` | Each parent, each end. `ReadNestedSessions` decides the ends (sessions) by a condition of the statement, not by their ids |
 | `rbac.BulkOp` of `ReadReadable` | The entities the caller may read in a top-level search with no parent scope. A superadmin and a monitor read every entity (`Gate.Unrestricted`); any other caller reads the ids of `Candidates` that `Gate.Bulk` allows. No readable entity is an empty result, not a refusal. `Candidates` must be a bounded set (the gate decides every one): for a large table list the ids page by page and narrow them with the filter of the search |
 
 - `Referencer.References()` adds requirements decided after the main one (the READ of the image a session refers to, the superadmin gate of a field the input sets). One rejection rejects the call. A read before the login is `pipeline.ReadPublic` (no actor, no gate, the public scope only), and its rows are read through `PublicSearch`, which fixes the public singleton as the scope. Its route is listed in the `openPaths()` of the slot of the entity by method and full path with the `/api` prefix, and `newHandler` serves it without authentication (`middleware.Open(...).Except(Authenticate)`); an encoded path is authenticated. A rejected field owner is audited as a refusal, and an any-of write is audited with the shape of the option that passed. Usage is in `store/api/pipeline/AGENTS.md`.
 - A read of a catalog open to everyone (a metric preset, the names of the data sources and the like) is `pipeline.ReadSignedIn` or `ReadSignedInBulk`: an actor passes, with no permission graph and no audit entry. A standard operation (get, bulk get, search) goes through `standard.SignedInGet`, `SignedInBulkGet` or `SignedInSearch`. Only a catalog with no owner, no scope and no permission type uses them.
 - `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.
+
+## The condition of the readable sessions
+
+- A list statement that filters sessions by the READ of the caller takes `search.ReadableSession` (`rbacstore.ReadableSQL`). A caller that reads every session (`Gate.Unrestricted`) takes no condition.
+- The permission rule is in two places, `SelectGrantedBits` and `ReadableSQL` (`store/api/rbac/readable.go`), because an sqlc query cannot be a condition of the search frame. Change both together: `TestReaderOwned` compares them on every case.
+- `ReadableSQL` does not decide an owned deployment as its model deployment, so a deployment does not use it.
 
 ## An owned deployment is decided as its model deployment
 

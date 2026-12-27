@@ -160,6 +160,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - session 목록의 모든 정렬 field 는 `sessions` 의 index 가 처리한다(`TestSearchOrdersAreServedByAnIndex`). kernel 목록 필터의 `sessionId` 는 부모 session 의 kernel 에 적용한다.
 - session create 의 kernel 은 `cluster_idx` 를 role 안에서 1 부터 매기고 hostname 은 `<role><cluster_idx>` 이다(main 의 `expand_kernel_groups_rule` 과 같다). 이름 없는 mount 의 도착 경로는 `/home/work/<vfolder 이름>` 이다.
 - session 의 GPU slot 은 `cuda.mem` 하나다. `kernel_groups.cuda_devices` 는 kernel 하나가 받을 전체 장치 수이고(그 kernel 의 `cuda.mem` allocation 은 `requested` 가 0 이며 `ReserveAllocations` 가 `reserved` 를 `cuda_devices` × kernel 의 `device_memory` 로 확정한다), worker 의 배치는 `FindAgents` 가 준 agent 를 순서대로 `devicecount` 와 `gpufit` 으로 보고 첫 agent 와 kernel 마다의 장치 종류, 메모리를 `kernels` 에 기록한다. 장치는 agent 를 잠근 뒤 다시 읽어 판정한다. 배치 후보 조회는 같은 판정으로 GPU 를 받을 agent 가 없는 session 을 빼고, 한 번에 16 page(page 는 후보 한도)까지 읽은 뒤 다음 조회에서 이어 읽는다. 이 조회는 snapshot 없이 pool 로 읽는다. 잘못 고른 후보는 잠금 뒤 다시 판정하는 배치에서 대기한다. 배치 계산 API(`session.Placement`)는 같은 장치와 점유를 `devicecount` 로 읽어 `gpufit` 으로 판정하므로 배치가 고를 agent 와 장치 종류로 응답한다. 들어갈 수 없는 요청의 slot 과 장치 종류별 GPU 부족량은 노드 하나의 `gpufit.Measure` 한 번에서 함께 나온다. 이 측정은 kernel 을 배치와 같은 순서로 놓는다. `ReserveAllocations` 는 `requested` 도 정산량으로 변경하고, 한도 조회(`UserExceeds`, `ProjectExceeds`, `DomainExceeds`)는 배치를 기록한 뒤 실행해 장치 단위 kernel 을 `cuda_devices` × kernel 의 장치 메모리로 센다. 생성 때의 pending 한도는 장치 단위를 세지 않는다. `scheduling_profiles.cuda_share_unit_memory` 는 `cuda.shares` 하나의 메모리다.
+- session 생성은 kernel group 을 넣기 전에 요청한 장치 종류를 id 순서로 `FOR KEY SHARE` 잠근다. merge 가 두 종류를 id 순서로 잠그므로 교착하지 않는다.
 - session 의 kernel 목록은 rerun 으로 끝난 kernel 까지 읽고, `state` 조건이 없으면 현재 kernel 만 남긴다(`SelectKernels`).
 - kernel 과 kernel group 은 `BulkGetKernels`, `BulkGetKernelGroups` 가 id 로 읽는다. `rbac.BulkFieldOwners` 와 `FieldOwners` 로 소유 session 을 transaction 안에서 찾아 그 session 의 READ 로 gate 한다. 다른 사용자의 session 에 속한 id 와 없는 id 는 같은 실패다. `Kernel`, `KernelGroup` node 로더와 REST `GetKernel` 이 이것을 쓴다.
 
@@ -195,6 +196,7 @@ func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
 func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
+func ReadNestedSessions[I ID, T any](ctx context.Context, env Env, r NestedSessionReader[I, T]) (query.Partial[I, T], error)
 func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
 func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error)
 func ReadReadable[T any](ctx context.Context, env Env, op rbac.BulkOp, r ReadableReader[T]) (T, error)
@@ -221,17 +223,23 @@ type Writer[T any] interface {
 | `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |
 | `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
 | `ScopeEachRequirement` | 부모마다 따로 scope 로, 하위 종류의 READ 로 판정. 거부된 부모의 목록은 비고 나머지는 읽음(`ReadUnder` 는 부모 하나의 경우이고 부모가 없거나 둘 이상인 scope 는 InvalidInput) |
-| `NestedRequirement` | 부모마다, 끝마다 |
+| `NestedRequirement` | 부모마다, 끝마다. `ReadNestedSessions` 는 끝(session)을 id 로 판정하지 않고 statement 의 조건으로 판정 |
 | `ReadReadable` 의 `rbac.BulkOp` | 부모 scope 가 없는 최상위 검색에서 호출자가 READ 를 가진 entity. superadmin 과 monitor 는 `Gate.Unrestricted` 로 전체를 읽고, 그 밖의 호출자는 `Candidates` 중 `Gate.Bulk` 가 허용한 id 만 읽는다. 읽을 수 있는 entity 가 없으면 거부가 아니라 빈 결과이다. `Candidates` 는 크기가 제한된 집합이어야 한다(gate 가 모두 판정한다). 큰 table 은 id 를 page 로 나눠 읽고 검색의 필터로 좁힌다 |
 
 - `Referencer.References()` 는 주 요구 다음에 판정할 요구를 추가한다(세션이 참조하는 image 의 READ, 입력이 정한 field 의 superadmin). 하나라도 거부되면 호출이 거부된다. 로그인 전 읽기는 `pipeline.ReadPublic`(actor 도 gate 도 없이 public scope 만 읽음)이고, row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다. 그 경로는 method 와 `/api` 를 붙인 전체 경로로 entity 의 slot 의 `openPaths()` 에 적고 `newHandler` 가 인증 없이 연다(`middleware.Open(...).Except(Authenticate)`). 인코딩된 경로는 인증한다. field 소유자 거부는 감사에 거부로 남고, any-of 쓰기는 통과한 선택지의 모양으로 남는다. 사용법은 `store/api/pipeline/AGENTS.md`.
 - 누구에게나 공개하는 목록(metric preset, data source 이름 등)의 읽기는 `pipeline.ReadSignedIn`, `ReadSignedInBulk` 입니다. actor 가 있으면 통과하고 권한 그래프와 audit entry 가 없습니다. 표준 동작(get, bulk get, 검색)은 `standard.SignedInGet`, `SignedInBulkGet`, `SignedInSearch` 를 거칩니다. 소유자, scope, 권한 타입이 없는 목록에만 씁니다.
 - `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.
 
+## 읽을 수 있는 session 의 조건
+
+- 목록 statement 가 session 을 요청자의 READ 로 거를 때는 `search.ReadableSession` 조건(`rbacstore.ReadableSQL`)을 씁니다. 모든 session 을 읽는 사용자(`Gate.Unrestricted`)는 조건이 없습니다.
+- 권한 규칙은 `SelectGrantedBits` 와 `ReadableSQL`(`store/api/rbac/readable.go`) 두 곳에 있습니다. sqlc query 는 검색 틀의 조건에 넣을 수 없어서이며 둘은 함께 수정합니다. `TestReaderOwned` 가 모든 case 에서 두 결과를 대조합니다.
+- `ReadableSQL` 은 model deployment 소유 deployment 의 치환을 하지 않으므로 deployment 에는 쓰지 않습니다.
+
 ## 소유된 deployment 는 model deployment 로 판단한다
 
 - `model_deployments` row 가 있는 `deployment` key 는 같은 id 의 `model_deployment` 로 판단합니다(BEP-1104). node, 권한 타입, share cap 모두 model deployment 의 것입니다.
-- 규칙은 `SelectGrantedBits`(`store/api/rbac/queries.sql`) 한 곳에 있고 operation 에는 없습니다. deployment 나 그 field 를 판단하는 모든 경로(단건, bulk, field owner, relation)가 변경 없이 따르며, 그 query 에 primary key 조회 하나가 늘 뿐 query 수는 늘지 않습니다. 다른 entity 의 store 가 이 규칙을 따르는지의 검사는 `store/api/rbac/owned_deployment_test.go` 에 있습니다. store 테스트는 다른 entity 의 store 를 import 하지 않습니다. history 검색은 거부한 target 도 없는 target 과 같이 `InvalidInput` 으로 답하며 검사는 이를 기대합니다.
+- 규칙은 `SelectGrantedBits`(`store/api/rbac/queries.sql`)에 있고 operation 에는 없습니다. deployment 나 그 field 를 판단하는 모든 경로(단건, bulk, field owner, relation)가 변경 없이 따르며, 그 query 에 primary key 조회 하나가 늘 뿐 query 수는 늘지 않습니다. 다른 entity 의 store 가 이 규칙을 따르는지의 검사는 `store/api/rbac/owned_deployment_test.go` 에 있습니다. store 테스트는 다른 entity 의 store 를 import 하지 않습니다. history 검색은 거부한 target 도 없는 target 과 같이 `InvalidInput` 으로 답하며 검사는 이를 기대합니다.
 - 이관하지 않은 model deployment(소유자가 없고 모델 칸이 있는 revision 을 가진 deployment)는 `store/common/modelmigration` 이 transaction 하나에서 이관합니다. deployment 를 잠그고 model deployment, model revision, `managed_by`, 그래프 node(`graph.Writer.Mirror`), 모든 entity share 의 대상을 `model_deployment` 로 옮깁니다(share id 유지, `graph.Writer.MoveShares`). 잠금 순서는 deployment, share row 이며 `deployment` 를 대상으로 한 share 생성은 deployment 를 `FOR SHARE` 로 잠급니다. worker job 과 deployment API 의 쓰기(모델을 지정한 revision 추가, 활성화, 종료)가 같은 함수를 호출합니다. API 는 이관 전에 `deployment` 의 권한으로 gate 를 통과합니다. 사용자가 만든 역할과 프리셋의 비트는 `0090_model_deployment_permissions.sql` 이 복사합니다. 시험은 `store/api/deployment/model_migration_test.go`, `store/api/entityshare/model_migration_test.go` 와 `store/common/migrate/model_deployment_permissions_test.go` 입니다.
 - deployment 목록은 row 가 없는 scope 로 판단합니다. `deployment` 와 `model_deployment` 의 READ 를 각각 query 하나로 확인하고(`ScopeRequirement`, `ScopeEachRequirement` 의 `Also`), 각 scope 가 가진 비트의 row 를 보여 줍니다. 목록도 단건 조회처럼 소유된 deployment 를 `managed_by` 가 아니라 `model_deployments` row 로 구분합니다.
 - 예외: 전체 table 의 검색과 집계(deployment, revision, replica)는 `deployment` 의 전역 READ 만 확인하고 소유된 deployment 도 반환합니다. superadmin 과 monitor 를 위한 API 입니다.

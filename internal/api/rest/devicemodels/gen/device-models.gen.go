@@ -392,7 +392,7 @@ type UpdateDeviceModelJSONRequestBody = UpdateDeviceModelInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports and the revisions of deployments and model deployments of the source move to the target and the source is purged. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays.
+	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports, the revisions of deployments and model deployments and the waiting deployment group components of the source move to the target and the source is purged. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays.
 	// (POST /v2/device-models/merge)
 	MergeDeviceModels(w http.ResponseWriter, r *http.Request)
 	// PartialBulkPurgeDeviceModel Purge several device models (superadmin only). Each item is answered for separately.
@@ -1124,7 +1124,7 @@ func (response PurgeDeviceModel409ApplicationProblemPlusJSONResponse) VisitPurge
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports and the revisions of deployments and model deployments of the source move to the target and the source is purged. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays.
+	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports, the revisions of deployments and model deployments and the waiting deployment group components of the source move to the target and the source is purged. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays.
 	// (POST /v2/device-models/merge)
 	MergeDeviceModels(ctx context.Context, request MergeDeviceModelsRequestObject) (MergeDeviceModelsResponseObject, error)
 	// PartialBulkPurgeDeviceModel Purge several device models (superadmin only). Each item is answered for separately.

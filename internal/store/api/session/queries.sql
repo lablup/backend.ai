@@ -288,6 +288,9 @@ SELECT count(*)::integer
 FROM agents
 WHERE id = ANY(@ids::uuid[]) AND resource_group_id = @resource_group_id;
 
+-- name: LockDeviceModels :exec
+SELECT id FROM device_models WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
 -- name: CountDeviceModelsOfResourceGroup :one
 -- A device that is gone counts too: a session of its model waits for it.
 SELECT count(DISTINCT d.device_model_id)::integer

@@ -42,4 +42,5 @@
 - A `deployment` key with a `model_deployments` row is decided as `model_deployment` with the same id (`internal/store/KNOWLEDGE.md`). Do not repeat the rule in an operation.
 - The subject type is the type of the entity in `Owned` and `ScopeQuery.Type` in `Governed`.
 - A superadmin holds every bit on an id that has a node and none on one that has not. The role comes from `ActorUser.Role`, not from the users table.
+- `ReadableSQL` (`readable.go`) is the same rule as a condition of a statement that filters rows by the READ (`search.ReadableSession`). Change it with `SelectGrantedBits`; `TestReaderOwned` compares them.
 - Same rules as `PermissionReadOps.owned_permissions` and `governed_permissions` of the Python manager. Field-path rows wait for the field check.

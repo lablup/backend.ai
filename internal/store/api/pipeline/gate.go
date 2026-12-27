@@ -8,7 +8,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // decide runs the gate method of the requirement in the transaction of c.
@@ -376,6 +379,20 @@ func (c *call) denied(ctx context.Context, op rbac.BulkOp, ids []entity.RuntimeI
 		}
 	}
 	return denied, nil
+}
+
+// readableSessions is the condition of the sessions the acting user may read for op: none for
+// a user that passes every decision. Only a READ that is not SelfOnly is a condition.
+func (c *call) readableSessions(ctx context.Context, op rbac.Operation) (search.Cond, error) {
+	all, err := c.env.Gate.Unrestricted(ctx, op)
+	if err != nil || all {
+		return search.Cond{}, err
+	}
+	u, ok := requestctx.ActingUser(ctx)
+	if !ok || op.Permission != rbac.PermissionRead || op.SelfOnly {
+		return search.Cond{}, auditError("the sessions of " + op.ActionName + " are not decided by a condition")
+	}
+	return search.ReadableSession(schema.SessionsID, u.ID), nil
 }
 
 // anyDenied reports whether one of the targets is denied.

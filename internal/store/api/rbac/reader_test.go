@@ -358,7 +358,38 @@ func TestReaderOwned(t *testing.T) {
 				return rbacstore.NewReader().Owned(t.Context(), tx, p, ids)
 			})
 			assertBits(t, got, want)
+			assertReadable(t, pool, readableCase{user: p, ids: ids, owned: got})
 		})
+	}
+}
+
+// readableCase is a user, the ids it was asked about and the bits Owned answered.
+type readableCase struct {
+	user  requestctx.ActorUser
+	ids   []entity.RuntimeID
+	owned bits
+}
+
+// assertReadable requires ReadableSQL to hold on exactly the ids Owned gives the READ of. It does
+// not decide a superadmin, who has no condition, nor a deployment (ReadableSQL).
+func assertReadable(t *testing.T, pool *pgxpool.Pool, c readableCase) {
+	t.Helper()
+	p, ids, owned := c.user, c.ids, c.owned
+	if p.Role == rbac.Superadmin {
+		return
+	}
+	stmt := "SELECT " + rbacstore.ReadableSQL(rbacstore.ReadableRefs{ID: "$1::uuid", Type: "$2", User: "$3", Bit: "$4::smallint"})
+	for _, id := range ids {
+		if id.Type == "deployment" {
+			continue
+		}
+		var readable bool
+		if err := pool.QueryRow(t.Context(), stmt, id.UUID, string(id.Type), p.ID.UUID(), int16(read)).Scan(&readable); err != nil {
+			t.Fatal(err)
+		}
+		if want := owned[id].Covers(read); readable != want {
+			t.Errorf("ReadableSQL of %v = %v, want %v as Owned decides", id, readable, want)
+		}
 	}
 }
 
