@@ -9983,6 +9983,22 @@ type DeploymentRevision implements Node {
   The preset the revision started from.
   """
   revisionPreset: DeploymentRevisionPreset @deprecated(reason: "Use the ModelRevision of the model deployment.")
+  """
+  Added in 27.01.0. The recipe the revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+  """
+  recipe: Recipe
+  """
+  Added in 27.01.0. The revision of the recipe the revision started from, which may no longer be the current one. `null` as `recipe` is.
+  """
+  recipeRevision: RecipeRevision
+  """
+  Added in 27.01.0. The run configuration of `recipeRevision` the revision started from. `null` as `recipe` is.
+  """
+  recipeConfiguration: RecipeConfiguration
+  """
+  Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the revision itself, so the READ of the recipe is not needed.
+  """
+  recipeChangedFields: [String!]!
 }
 
 """
@@ -15151,6 +15167,22 @@ type ModelRevision implements Node {
   The revision preset.
   """
   revisionPreset: DeploymentRevisionPreset
+  """
+  Added in 27.01.0. The recipe the model revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+  """
+  recipe: Recipe
+  """
+  Added in 27.01.0. The revision of the recipe the model revision started from, which may no longer be the current one. `null` as `recipe` is.
+  """
+  recipeRevision: RecipeRevision
+  """
+  Added in 27.01.0. The run configuration of `recipeRevision` the model revision started from. `null` as `recipe` is.
+  """
+  recipeConfiguration: RecipeConfiguration
+  """
+  Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the model revision itself, so the READ of the recipe is not needed.
+  """
+  recipeChangedFields: [String!]!
 }
 
 """
@@ -26411,6 +26443,22 @@ type Session implements Node {
   The labels on the entity.
   """
   entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+  """
+  Added in 27.01.0. The recipe the session started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+  """
+  recipe: Recipe
+  """
+  Added in 27.01.0. The revision of the recipe the session started from, which may no longer be the current one. `null` as `recipe` is.
+  """
+  recipeRevision: RecipeRevision
+  """
+  Added in 27.01.0. The run configuration of `recipeRevision` the session started from. `null` as `recipe` is.
+  """
+  recipeConfiguration: RecipeConfiguration
+  """
+  Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
+  """
+  recipeChangedFields: [String!]!
 }
 
 """

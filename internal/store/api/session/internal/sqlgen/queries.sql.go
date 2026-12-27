@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
 const computeAgentFree = `-- name: ComputeAgentFree :many
@@ -1575,15 +1576,18 @@ func (q *Queries) ListSessionDependencies(ctx context.Context, db DBTX, sessionI
 }
 
 const listSessionDomains = `-- name: ListSessionDomains :many
-SELECT s.id, p.domain_id
+SELECT s.id, p.domain_id, s.recipe_revision_id, s.recipe_configuration_id, s.recipe_changed_fields
 FROM sessions s
 JOIN projects p ON p.id = s.project_id
 WHERE s.id = ANY($1::uuid[])
 `
 
 type ListSessionDomainsRow struct {
-	ID       entity.SessionID
-	DomainID entity.DomainID
+	ID                    entity.SessionID
+	DomainID              entity.DomainID
+	RecipeRevisionID      *recipe.RevisionID
+	RecipeConfigurationID *recipe.ConfigurationID
+	RecipeChangedFields   []string
 }
 
 func (q *Queries) ListSessionDomains(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionDomainsRow, error) {
@@ -1595,7 +1599,13 @@ func (q *Queries) ListSessionDomains(ctx context.Context, db DBTX, sessionIds []
 	items := []ListSessionDomainsRow{}
 	for rows.Next() {
 		var i ListSessionDomainsRow
-		if err := rows.Scan(&i.ID, &i.DomainID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.DomainID,
+			&i.RecipeRevisionID,
+			&i.RecipeConfigurationID,
+			&i.RecipeChangedFields,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

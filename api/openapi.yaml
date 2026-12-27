@@ -12044,6 +12044,26 @@ components:
             $ref: '#/components/schemas/DeploymentRevisionPresetValue'
           type: array
           x-deprecated-reason: Use the ModelRevision of the model deployment.
+        recipe_changed_fields:
+          description: Names of the settings the request changed over the recipe. They are settings of the revision itself, so the READ of the recipe is not needed.
+          items:
+            type: string
+          type: array
+        recipe_configuration_id:
+          description: UUID of the run configuration of that revision the revision started from. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_id:
+          description: UUID of the recipe the revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_revision_id:
+          description: UUID of the revision of the recipe the revision started from, which may no longer be the current one. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
         resource_group_id:
           description: UUID of the resource group.
           format: uuid
@@ -12094,6 +12114,7 @@ components:
         - mounts
         - termination_grace_period
         - created_at
+        - recipe_changed_fields
       type: object
     DeploymentRevisionFilter:
       description: Filter on the fields of a deployment revision. The conditions that are set apply together.
@@ -17761,6 +17782,26 @@ components:
           items:
             $ref: '#/components/schemas/DeploymentRevisionPresetValue'
           type: array
+        recipe_changed_fields:
+          description: Names of the settings the request changed over the recipe. They are settings of the model revision itself, so the READ of the recipe is not needed.
+          items:
+            type: string
+          type: array
+        recipe_configuration_id:
+          description: UUID of the run configuration of that revision the model revision started from. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_id:
+          description: UUID of the recipe the model revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_revision_id:
+          description: UUID of the revision of the recipe the model revision started from, which may no longer be the current one. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
         resource_opts:
           $ref: '#/components/schemas/JSON'
           description: Resource options. The only key is `shmem`.
@@ -17795,6 +17836,7 @@ components:
         - model_mount_config
         - mounts
         - created_at
+        - recipe_changed_fields
       type: object
     ModelRevisionFilter:
       description: Filter on a model revision. The conditions that are set apply together.
@@ -31232,6 +31274,26 @@ components:
           description: UUID of the project.
           format: uuid
           type: string
+        recipe_changed_fields:
+          description: Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
+          items:
+            type: string
+          type: array
+        recipe_configuration_id:
+          description: UUID of the run configuration of that revision the session started from. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_id:
+          description: UUID of the recipe the session started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
+          format: uuid
+          nullable: true
+          type: string
+        recipe_revision_id:
+          description: UUID of the revision of the recipe the session started from, which may no longer be the current one. `null` as `recipe_id` is.
+          format: uuid
+          nullable: true
+          type: string
         replica_id:
           description: UUID of the replica.
           format: uuid
@@ -31307,6 +31369,7 @@ components:
         - project_id
         - resource_group_id
         - main_kernel_group_id
+        - recipe_changed_fields
       type: object
     SessionAggregate:
       description: The answer of the session aggregate.

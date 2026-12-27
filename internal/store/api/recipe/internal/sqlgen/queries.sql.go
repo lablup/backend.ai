@@ -374,6 +374,48 @@ func (q *Queries) ListReferences(ctx context.Context, db DBTX, ids []uuid.UUID) 
 	return items, nil
 }
 
+const listRevisions = `-- name: ListRevisions :many
+SELECT id, recipe_id, number, common_settings, inputs, created_at
+FROM recipe_revisions
+WHERE id = ANY($1::uuid[])
+`
+
+type ListRevisionsRow struct {
+	ID             recipe.RevisionID
+	RecipeID       recipe.RecipeID
+	Number         int32
+	CommonSettings []byte
+	Inputs         []byte
+	CreatedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) ListRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListRevisionsRow, error) {
+	rows, err := db.Query(ctx, listRevisions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRevisionsRow{}
+	for rows.Next() {
+		var i ListRevisionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecipeID,
+			&i.Number,
+			&i.CommonSettings,
+			&i.Inputs,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRecipeCreator = `-- name: LockRecipeCreator :one
 
 SELECT id FROM users WHERE id = $1 FOR KEY SHARE
@@ -504,6 +546,101 @@ func (q *Queries) LockRecipeVFolders(ctx context.Context, db DBTX, ids []uuid.UU
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recipeConfigurationRevisions = `-- name: RecipeConfigurationRevisions :many
+SELECT c.id, v.id AS revision_id, v.recipe_id
+FROM recipe_configurations c
+JOIN recipe_revisions v ON v.id = c.revision_id
+WHERE c.id = ANY($1::uuid[])
+`
+
+type RecipeConfigurationRevisionsRow struct {
+	ID         recipe.ConfigurationID
+	RevisionID recipe.RevisionID
+	RecipeID   recipe.RecipeID
+}
+
+func (q *Queries) RecipeConfigurationRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]RecipeConfigurationRevisionsRow, error) {
+	rows, err := db.Query(ctx, recipeConfigurationRevisions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecipeConfigurationRevisionsRow{}
+	for rows.Next() {
+		var i RecipeConfigurationRevisionsRow
+		if err := rows.Scan(&i.ID, &i.RevisionID, &i.RecipeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recipeDeviceSupportRevisions = `-- name: RecipeDeviceSupportRevisions :many
+SELECT s.id, v.id AS revision_id, v.recipe_id
+FROM recipe_device_supports s
+JOIN recipe_revisions v ON v.id = s.revision_id
+WHERE s.id = ANY($1::uuid[])
+`
+
+type RecipeDeviceSupportRevisionsRow struct {
+	ID         recipe.DeviceSupportID
+	RevisionID recipe.RevisionID
+	RecipeID   recipe.RecipeID
+}
+
+func (q *Queries) RecipeDeviceSupportRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]RecipeDeviceSupportRevisionsRow, error) {
+	rows, err := db.Query(ctx, recipeDeviceSupportRevisions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecipeDeviceSupportRevisionsRow{}
+	for rows.Next() {
+		var i RecipeDeviceSupportRevisionsRow
+		if err := rows.Scan(&i.ID, &i.RevisionID, &i.RecipeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recipeRevisionOwners = `-- name: RecipeRevisionOwners :many
+SELECT id, recipe_id FROM recipe_revisions WHERE id = ANY($1::uuid[])
+`
+
+type RecipeRevisionOwnersRow struct {
+	ID       recipe.RevisionID
+	RecipeID recipe.RecipeID
+}
+
+func (q *Queries) RecipeRevisionOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]RecipeRevisionOwnersRow, error) {
+	rows, err := db.Query(ctx, recipeRevisionOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecipeRevisionOwnersRow{}
+	for rows.Next() {
+		var i RecipeRevisionOwnersRow
+		if err := rows.Scan(&i.ID, &i.RecipeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
