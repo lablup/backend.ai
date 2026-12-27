@@ -61,6 +61,22 @@ func TestBulkAuditTargeterAddsTheLearnedTargets(t *testing.T) {
 	}
 }
 
+func TestBulkAuditTargetsNameEachEntityOnce(t *testing.T) {
+	h := newHarness(t)
+	id := newID()
+	base := testBulk[entity.DomainID, entity.DomainID]{
+		req:     bulkReq(rbac.BulkEntities),
+		items:   []entity.DomainID{id},
+		targets: domainTargets,
+		apply:   func(_ context.Context, _ pgx.Tx, id entity.DomainID) (entity.DomainID, error) { return id, nil },
+	}
+	if _, err := pipeline.WriteBulk(ctxOf(rbac.Superadmin), h.env, learnedBulk{testBulk: base, learned: id}); err != nil {
+		t.Fatal(err)
+	}
+	wantTargets(t, h.rec.entries[0], id.Runtime())
+	wantLogCount(t, h, 1)
+}
+
 func idStrings(ids ...entity.DomainID) []string {
 	out := make([]string, len(ids))
 	for i, id := range ids {

@@ -335,7 +335,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - The filter conversion of the error log uses a function with a type parameter (`valueCond`), not function values, to turn the equality, inequality and membership operators of a column into conditions.
 - An empty `AND`, `OR` or `NOT` list of a filter sets no condition: the conversion and the store both skip it. An empty filter on an integer column (`rank: {}`, `requestStatus: {}`) is `InvalidInput`.
 - An integer input (`rank`, `requestStatus`) is range checked to 32 bits by the API conversion layer (`appconfigapi.Rank`, `errorlogapi.RequestStatus`) before it reaches a store; a value outside is `InvalidInput`.
-- The audit target of a write that creates a field (an error log) is the owner of its requirement. Naming the same owner through `AuditTargets` records it twice.
+- The audit target of a write that creates a field (an error log) is the owner of its requirement. The entry of a successful write, single or bulk item, names each entity once, so naming the same entity through `AuditTargets` adds no record.
 - A fragment create by name with no definition of that name is `InvalidInput` (400), a wrong reference in the body. The lookup is `:many` so that no row does not become `NotFound`.
 - An allow list item create with a definition id that does not exist is `InvalidInput` (400) through the foreign key violation.
 - A fragment create for a definition with no allow list item answers `InvalidInput` with a message.

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -169,6 +170,26 @@ func requestOnly() context.Context {
 }
 
 // The detail of an AuditDetailer is in the description of a success, a refusal and a failure.
+// An AuditTargeter that names the entity of the requirement adds it once.
+func TestWriteAuditTargetsNameEachEntityOnce(t *testing.T) {
+	h := newHarness(t)
+	id, other := newID(), newID()
+	_, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, targetedWriter[string]{
+		testWriter: testWriter[string]{
+			req:  singleReq(id),
+			body: func(context.Context, pgx.Tx) (string, error) { return "", nil },
+		},
+		targets: func(string) []entity.RuntimeID {
+			return []entity.RuntimeID{other.Runtime(), id.Runtime(), other.Runtime()}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTargets(t, h.rec.entries[0], id.Runtime(), other.Runtime())
+	wantLogCount(t, h, 2)
+}
+
 func TestWriteAuditDetail(t *testing.T) {
 	tdb := newTestDB(t)
 	for name, tc := range map[string]struct {
