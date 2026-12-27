@@ -17,6 +17,11 @@ SELECT id, username, email, password, need_password_change, password_changed_at,
 FROM users
 WHERE id = @id;
 
+-- name: ListUsersByID :many
+SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+FROM users
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: LockUser :one
 SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 FROM users
