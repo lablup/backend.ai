@@ -40,7 +40,7 @@ panels:
         state: partial
         with: [RecipeRevision, RecipeConfiguration, RecipeDeviceSupport, RecipeInputItem]
         label: {en: "Recipe", ko: "레시피"}
-        note: {en: "Settings per device. Created, read by id and marked verified per device only", ko: "장치별 설정. 생성, 단건 조회, 장치 검증 표시만 있음"}
+        note: {en: "Settings per device. Create, read, rename, delete, restore, purge, verify. No search yet", ko: "장치별 설정. 생성, 조회, 이름 변경, 삭제, 복원, 영구 삭제, 검증 표시. 검색 없음"}
         tables: [recipes, recipe_revisions, recipe_configurations, recipe_device_supports, recipe_references]
   - id: automatic
     group: catalog
