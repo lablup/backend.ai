@@ -84,6 +84,17 @@ func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report, reg regis
 	if !rec.Applied {
 		return res, nil
 	}
+	var devices *deviceWrite
+	if r.DeviceList != nil {
+		w, err := encodeDevices(id, *r.DeviceList)
+		if err != nil {
+			return res, err
+		}
+		if err := s.lockDeviceModels(ctx, tx, w); err != nil {
+			return res, err
+		}
+		devices = &w
+	}
 	if err := s.applyColumns(ctx, tx, id, r); err != nil {
 		return res, err
 	}
@@ -92,8 +103,8 @@ func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report, reg regis
 			return res, err
 		}
 	}
-	if r.DeviceList != nil {
-		if err := s.applyDevices(ctx, tx, id, *r.DeviceList); err != nil {
+	if devices != nil {
+		if err := s.applyDevices(ctx, tx, *devices); err != nil {
 			return res, err
 		}
 	}

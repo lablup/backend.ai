@@ -175,16 +175,55 @@ FROM agents a
 JOIN execution_environments e ON e.id = a.execution_environment_id
 WHERE e.id = @environment_id AND a.name = e.name || '_' || @node::text;
 
--- name: MissingDeviceModels :many
--- The combinations of the devices that have a model name and no device model, in the order they
--- are locked. An empty generation is none.
-SELECT r.driver::text AS driver, r.model_name::text AS model_name, r.memory::text AS memory,
-    coalesce(max(r.generation), '')::text AS generation
-FROM jsonb_to_recordset(@devices::jsonb) AS r(driver text, model_name text, generation text, memory numeric)
-WHERE r.model_name IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM device_model_names n WHERE n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory)
-GROUP BY r.driver, r.model_name, r.memory
-ORDER BY r.driver, r.model_name, r.memory;
+-- name: ReportDeviceModels :many
+-- What a device report needs of the device models. A row with a model_name is a combination of
+-- the devices that has no device model, in the order they are locked; an empty generation is
+-- none. A row with a device_model_id is a device model that a row the report writes (the rows of
+-- UpdateAgentDevices, MarkGoneAgentDevices and InsertAgentDevices) has before or after it. A
+-- report that changes no device gets no such row.
+WITH written AS (
+    SELECT d.device_model_id AS before, n.device_model_id AS after
+    FROM agent_devices d
+    JOIN jsonb_to_recordset(@devices::jsonb) AS r(device_uuid text, driver text, pool text, device_name text,
+            model_name text, memory numeric, shareable boolean, attributes jsonb)
+        ON d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
+            AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name)
+    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory
+    WHERE d.agent_id = @agent_id::uuid
+        AND (d.device_model_id, d.driver, d.pool, d.device_name, d.memory, d.shareable, d.attributes, d.gone_at)
+            IS DISTINCT FROM (n.device_model_id, r.driver, r.pool, r.device_name, r.memory, r.shareable, r.attributes, NULL::timestamptz)
+    UNION ALL
+    SELECT d.device_model_id, NULL
+    FROM agent_devices d
+    WHERE d.agent_id = @agent_id::uuid AND d.gone_at IS NULL
+        AND NOT EXISTS (
+            SELECT 1 FROM jsonb_to_recordset(@devices::jsonb) AS g(device_uuid text, driver text, pool text, device_name text)
+            WHERE d.device_uuid = g.device_uuid OR (d.device_uuid IS NULL AND g.device_uuid IS NULL
+                AND d.driver = g.driver AND d.pool = g.pool AND d.device_name = g.device_name))
+        AND NOT EXISTS (
+            SELECT 1 FROM jsonb_to_recordset(@unknown_pools::jsonb) AS p(driver text, pool text)
+            WHERE p.driver = d.driver AND p.pool = d.pool)
+    UNION ALL
+    SELECT NULL, n.device_model_id
+    FROM jsonb_to_recordset(@devices::jsonb) AS a(device_uuid text, driver text, pool text, device_name text,
+            model_name text, memory numeric)
+    JOIN device_model_names n ON n.driver = a.driver AND n.model_name = a.model_name AND n.memory = a.memory
+    WHERE NOT EXISTS (
+        SELECT 1 FROM agent_devices d
+        WHERE d.agent_id = @agent_id::uuid AND (d.device_uuid = a.device_uuid OR (d.device_uuid IS NULL AND a.device_uuid IS NULL
+            AND d.driver = a.driver AND d.pool = a.pool AND d.device_name = a.device_name)))
+)
+SELECT m.driver::text AS driver, m.model_name::text AS model_name, m.memory::text AS memory,
+    coalesce(max(m.generation), '')::text AS generation, '00000000-0000-0000-0000-000000000000'::uuid AS device_model_id
+FROM jsonb_to_recordset(@devices::jsonb) AS m(driver text, model_name text, generation text, memory numeric)
+WHERE m.model_name IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM device_model_names x WHERE x.driver = m.driver AND x.model_name = m.model_name AND x.memory = m.memory)
+GROUP BY m.driver, m.model_name, m.memory
+UNION ALL
+SELECT DISTINCT '', '', '', '', v.id::uuid
+FROM written CROSS JOIN LATERAL (VALUES (written.before), (written.after)) AS v(id)
+WHERE v.id IS NOT NULL
+ORDER BY 1, 2, 3;
 
 -- name: LockDeviceModelName :exec
 SELECT pg_advisory_xact_lock(hashtextextended('device_model_name:' || @key::text, 0));
@@ -270,7 +309,7 @@ JOIN agent_devices d ON d.id = kd.agent_device_id
 GROUP BY h.kernel_id
 HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) = 1 AND count(d.device_model_id) = count(*);
 
--- name: LockFillDeviceModels :many
+-- name: LockDeviceModels :many
 -- In the order of their ids, as a merge locks its two.
 SELECT id::uuid AS id FROM device_models WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 
