@@ -32281,6 +32281,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("RecipeScope", ec.unmarshalInputRecipeScope),
 			graphql.NewInputUnmarshaler("RecipeScopeInput", ec.unmarshalInputRecipeScopeInput),
 			graphql.NewInputUnmarshaler("RecipeScopeTypeEnumFilter", ec.unmarshalInputRecipeScopeTypeEnumFilter),
+			graphql.NewInputUnmarshaler("RecipeStartInput", ec.unmarshalInputRecipeStartInput),
 			graphql.NewInputUnmarshaler("RecipeStateEnumFilter", ec.unmarshalInputRecipeStateEnumFilter),
 			graphql.NewInputUnmarshaler("RecipeSuggestionsInput", ec.unmarshalInputRecipeSuggestionsInput),
 			graphql.NewInputUnmarshaler("ReplaceResourceGroupAssignmentsInput", ec.unmarshalInputReplaceResourceGroupAssignmentsInput),
@@ -54498,6 +54499,32 @@ extend type Mutation {
   """
   activateRecipeRevision(id: UUID!, input: ActivateRecipeRevisionInput!): Recipe!
 }
+
+"""
+Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one.
+"""
+input RecipeStartInput {
+  """
+  UUID of the recipe. It must be of the kind of the create and not deleted. The caller needs the read permission of the recipe.
+  """
+  recipeId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the revision of the recipe. The current revision when left out.
+  """
+  revisionId: UUID = null
+  """
+  UUID of the run configuration of the revision.
+  """
+  configurationId: UUID = null
+  """
+  UUID of the device model to request.
+  """
+  deviceModelId: UUID = null
+  """
+  Values of the inputs of the recipe: an object from the name of an input to its value. A ` + "`" + `VFOLDER` + "`" + ` input takes the UUID of a folder.
+  """
+  inputs: JSON = null
+}
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/recipe_suggestion.graphqls", Input: `"""
 Added in 27.01.0. Why a suggestion does not start now: ` + "`" + `RESOURCES` + "`" + ` when the free resources do not hold all the replicas, ` + "`" + `LIMIT` + "`" + ` when what is left of a resource limit does not. A request computes the free resources up to a bound, verified combinations first and then in the order of the suggestions; a combination past the bound is told as waiting for ` + "`" + `RESOURCES` + "`" + `.
@@ -63993,7 +64020,7 @@ input CreateSessionInput {
   """
   interpolation: ServiceArgumentInterpolationInput = null
   """
-  UUID of the resource group. Left out picks one the project and the domain may use.
+  UUID of the resource group. Left out picks one the project and the domain may use, and with ` + "`" + `recipe` + "`" + ` that of the chosen suggestion.
   """
   resourceGroupId: UUID = null
   """
@@ -64028,6 +64055,10 @@ input CreateSessionInput {
   UUID of a session template to fill the left out values from. It is not stored.
   """
   sessionTemplateId: UUID = null
+  """
+  Added in 27.01.0. The recipe to start from. Not with ` + "`" + `sessionTemplateId` + "`" + `.
+  """
+  recipe: RecipeStartInput = null
 }
 
 """

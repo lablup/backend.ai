@@ -8327,7 +8327,7 @@ input CreateSessionInput {
   """
   interpolation: ServiceArgumentInterpolationInput = null
   """
-  UUID of the resource group. Left out picks one the project and the domain may use.
+  UUID of the resource group. Left out picks one the project and the domain may use, and with `recipe` that of the chosen suggestion.
   """
   resourceGroupId: UUID = null
   """
@@ -8362,6 +8362,10 @@ input CreateSessionInput {
   UUID of a session template to fill the left out values from. It is not stored.
   """
   sessionTemplateId: UUID = null
+  """
+  Added in 27.01.0. The recipe to start from. Not with `sessionTemplateId`.
+  """
+  recipe: RecipeStartInput = null
 }
 
 """
@@ -21675,6 +21679,32 @@ input RecipeScopeTypeEnumFilter {
   At least one value.
   """
   notIn: [RecipeScopeType!] = null
+}
+
+"""
+Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one.
+"""
+input RecipeStartInput {
+  """
+  UUID of the recipe. It must be of the kind of the create and not deleted. The caller needs the read permission of the recipe.
+  """
+  recipeId: UUID!
+  """
+  UUID of the revision of the recipe. The current revision when left out.
+  """
+  revisionId: UUID = null
+  """
+  UUID of the run configuration of the revision.
+  """
+  configurationId: UUID = null
+  """
+  UUID of the device model to request.
+  """
+  deviceModelId: UUID = null
+  """
+  Values of the inputs of the recipe: an object from the name of an input to its value. A `VFOLDER` input takes the UUID of a folder.
+  """
+  inputs: JSON = null
 }
 
 """

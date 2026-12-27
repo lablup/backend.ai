@@ -2544,6 +2544,76 @@ func UnmarshalRecipeScopeInput(ctx context.Context, raw any) (RecipeScopeInput, 
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputRecipeStartInput(ctx context.Context, obj any) (RecipeStartInput, error) {
+	var it RecipeStartInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"recipeId", "revisionId", "configurationId", "deviceModelId", "inputs"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "recipeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("recipeId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RecipeID = data
+		case "revisionId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RevisionID = data
+		case "configurationId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("configurationId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ConfigurationID = data
+		case "deviceModelId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deviceModelId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DeviceModelID = data
+		case "inputs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("inputs"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Inputs = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalRecipeStartInput unmarshals raw into the RecipeStartInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalRecipeStartInput(ctx context.Context, raw any) (RecipeStartInput, error) {
+	var out RecipeStartInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "RecipeStartInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputUnsupportedRecipeDeviceInput(ctx context.Context, obj any) (UnsupportedRecipeDeviceInput, error) {
 	var it UnsupportedRecipeDeviceInput
 	if obj == nil {
@@ -3768,6 +3838,14 @@ func (ec *executionContext) marshalORecipeScopeType2ᚖgithubᚗcomᚋlablupᚋb
 		return graphql.Null
 	}
 	return v
+}
+
+func (ec *executionContext) unmarshalORecipeStartInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeStartInput(ctx context.Context, v any) (*RecipeStartInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputRecipeStartInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalORecipeState2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeStateᚄ(ctx context.Context, v any) ([]RecipeState, error) {

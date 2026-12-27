@@ -4951,7 +4951,7 @@ type CreateSessionInput struct {
 	AgentSelectionPolicy *AgentSelectionPolicy `json:"agentSelectionPolicy,omitempty"`
 	// Variable syntax of the service arguments.
 	Interpolation *ServiceArgumentInterpolationInput `json:"interpolation,omitempty"`
-	// UUID of the resource group. Left out picks one the project and the domain may use.
+	// UUID of the resource group. Left out picks one the project and the domain may use, and with `recipe` that of the chosen suggestion.
 	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
 	// UUIDs of agents of the resource group to place the kernels on.
 	AgentIds []uuid.UUID `json:"agentIds,omitempty"`
@@ -4969,6 +4969,8 @@ type CreateSessionInput struct {
 	Batch *SessionBatchInput `json:"batch,omitempty"`
 	// UUID of a session template to fill the left out values from. It is not stored.
 	SessionTemplateID *uuid.UUID `json:"sessionTemplateId,omitempty"`
+	// Added in 27.01.0. The recipe to start from. Not with `sessionTemplateId`.
+	Recipe *RecipeStartInput `json:"recipe,omitempty"`
 }
 
 // Added in 27.01.0. One kernel group of a session to create.
@@ -12637,6 +12639,20 @@ type RecipeScopeTypeEnumFilter struct {
 	NotEquals *RecipeScopeType  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []RecipeScopeType `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one.
+type RecipeStartInput struct {
+	// UUID of the recipe. It must be of the kind of the create and not deleted. The caller needs the read permission of the recipe.
+	RecipeID uuid.UUID `json:"recipeId" validate:"required"`
+	// UUID of the revision of the recipe. The current revision when left out.
+	RevisionID *uuid.UUID `json:"revisionId,omitempty"`
+	// UUID of the run configuration of the revision.
+	ConfigurationID *uuid.UUID `json:"configurationId,omitempty"`
+	// UUID of the device model to request.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// Values of the inputs of the recipe: an object from the name of an input to its value. A `VFOLDER` input takes the UUID of a folder.
+	Inputs any `json:"inputs,omitempty"`
 }
 
 // Added in 27.01.0. Condition on a `RecipeState`. The operators that are set apply together.

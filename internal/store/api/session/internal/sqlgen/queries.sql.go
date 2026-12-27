@@ -326,6 +326,7 @@ INSERT INTO sessions (
     session_group_id, resource_group_id, project_id, user_id, tag, batch_timeout_sec,
     requested_starts_at, state, callback_url, network_type, network_id,
     agent_selection_policy, handler_options, interpolation, use_sudo,
+    recipe_revision_id, recipe_configuration_id, recipe_changed_fields,
     desired_state, state_changed_at, updated_at
 )
 VALUES (
@@ -333,6 +334,7 @@ VALUES (
     $8, $9, $10, $11, $12, $13,
     $14, 'pending', $15, $16, $17,
     $18, $19::jsonb, $20::jsonb, $21,
+    $22, $23, $24::text[],
     'running', now(), now()
 )
 RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
@@ -342,27 +344,30 @@ RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, 
 `
 
 type CreateSessionParams struct {
-	Name                 string
-	SessionType          string
-	Tier                 int32
-	IsPreemptible        bool
-	Priority             int32
-	ClusterMode          string
-	ClusterSize          int32
-	SessionGroupID       *entity.SessionGroupID
-	ResourceGroupID      entity.ResourceGroupID
-	ProjectID            entity.ProjectID
-	UserID               *entity.UserID
-	Tag                  pgtype.Text
-	BatchTimeoutSec      pgtype.Int4
-	RequestedStartsAt    pgtype.Timestamptz
-	CallbackUrl          pgtype.Text
-	NetworkType          pgtype.Text
-	NetworkID            *entity.NetworkID
-	AgentSelectionPolicy string
-	HandlerOptions       []byte
-	Interpolation        []byte
-	UseSudo              bool
+	Name                  string
+	SessionType           string
+	Tier                  int32
+	IsPreemptible         bool
+	Priority              int32
+	ClusterMode           string
+	ClusterSize           int32
+	SessionGroupID        *entity.SessionGroupID
+	ResourceGroupID       entity.ResourceGroupID
+	ProjectID             entity.ProjectID
+	UserID                *entity.UserID
+	Tag                   pgtype.Text
+	BatchTimeoutSec       pgtype.Int4
+	RequestedStartsAt     pgtype.Timestamptz
+	CallbackUrl           pgtype.Text
+	NetworkType           pgtype.Text
+	NetworkID             *entity.NetworkID
+	AgentSelectionPolicy  string
+	HandlerOptions        []byte
+	Interpolation         []byte
+	UseSudo               bool
+	RecipeRevisionID      *recipe.RevisionID
+	RecipeConfigurationID *recipe.ConfigurationID
+	RecipeChangedFields   []string
 }
 
 type CreateSessionRow struct {
@@ -420,6 +425,9 @@ func (q *Queries) CreateSession(ctx context.Context, db DBTX, arg CreateSessionP
 		arg.HandlerOptions,
 		arg.Interpolation,
 		arg.UseSudo,
+		arg.RecipeRevisionID,
+		arg.RecipeConfigurationID,
+		arg.RecipeChangedFields,
 	)
 	var i CreateSessionRow
 	err := row.Scan(
@@ -1823,6 +1831,30 @@ func (q *Queries) LockSession(ctx context.Context, db DBTX, id entity.SessionID)
 		&i.ReplicaID,
 	)
 	return i, err
+}
+
+const lockStartRecipe = `-- name: LockStartRecipe :one
+SELECT r.deleted_at
+FROM recipes r
+JOIN recipe_revisions v ON v.recipe_id = r.id
+JOIN recipe_configurations c ON c.revision_id = v.id
+WHERE r.id = $1 AND v.id = $2 AND c.id = $3
+FOR SHARE OF r
+`
+
+type LockStartRecipeParams struct {
+	ID              recipe.RecipeID
+	RevisionID      recipe.RevisionID
+	ConfigurationID recipe.ConfigurationID
+}
+
+// Holds the recipe a session starts from, so that no delete or purge of it commits before the
+// session, and reads whether it is deleted. No row is a purged recipe.
+func (q *Queries) LockStartRecipe(ctx context.Context, db DBTX, arg LockStartRecipeParams) (pgtype.Timestamptz, error) {
+	row := db.QueryRow(ctx, lockStartRecipe, arg.ID, arg.RevisionID, arg.ConfigurationID)
+	var deleted_at pgtype.Timestamptz
+	err := row.Scan(&deleted_at)
+	return deleted_at, err
 }
 
 const lookupUnfinishedSessionName = `-- name: LookupUnfinishedSessionName :one

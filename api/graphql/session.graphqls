@@ -828,7 +828,7 @@ input CreateSessionInput {
   """
   interpolation: ServiceArgumentInterpolationInput = null
   """
-  UUID of the resource group. Left out picks one the project and the domain may use.
+  UUID of the resource group. Left out picks one the project and the domain may use, and with `recipe` that of the chosen suggestion.
   """
   resourceGroupId: UUID = null
   """
@@ -863,6 +863,10 @@ input CreateSessionInput {
   UUID of a session template to fill the left out values from. It is not stored.
   """
   sessionTemplateId: UUID = null
+  """
+  Added in 27.01.0. The recipe to start from. Not with `sessionTemplateId`.
+  """
+  recipe: RecipeStartInput = null
 }
 
 """
