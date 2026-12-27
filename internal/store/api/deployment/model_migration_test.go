@@ -143,6 +143,11 @@ func TestTheJobMigratesAModelDeploymentOnce(t *testing.T) {
 	group := e.scan(t, `SELECT primary_replica_group_id FROM deployments WHERE id = $1`, m.dep.UUID())
 	e.exec(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
 		VALUES ($1, $2, $3, 'running', now(), 'active')`, m.dep.UUID(), group, m.first.UUID())
+	recipe := e.scan(t, `INSERT INTO recipes (name, kind, scope_type) VALUES ($1, 'model_deployment', 'public') RETURNING id`, "r"+suffix())
+	recipeRevision := e.scan(t, `INSERT INTO recipe_revisions (recipe_id, number) VALUES ($1, 1) RETURNING id`, recipe)
+	configuration := e.scan(t, `INSERT INTO recipe_configurations (revision_id, name, rank, device_condition) VALUES ($1, 'c', 1, 'cpu') RETURNING id`, recipeRevision)
+	e.exec(t, `UPDATE deployment_revisions SET recipe_revision_id = $2, recipe_configuration_id = $3, recipe_changed_fields = '{environ}' WHERE id = $1`,
+		m.first.UUID(), recipeRevision, configuration)
 	served, woke := e.served(t, m.dep), e.wake.n.Load()
 
 	e.runMigrationJob(t)
@@ -169,7 +174,9 @@ func TestTheJobMigratesAModelDeploymentOnce(t *testing.T) {
 			r.runtime_variant_id, r.model_definition_path, r.model_definition_override, r.revision_preset_id)
 		IS NOT DISTINCT FROM ROW(v.revision_number, v.created_at, v.image_id, v.cluster_mode, v.cluster_size, v.resource_opts,
 			v.environ, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission,
-			v.runtime_variant_id, v.model_definition_path, COALESCE(v.model_definition_override, v.model_definition), v.revision_preset_id)`,
+			v.runtime_variant_id, v.model_definition_path, COALESCE(v.model_definition_override, v.model_definition), v.revision_preset_id)
+		AND ROW(r.recipe_revision_id, r.recipe_configuration_id, r.recipe_changed_fields)
+		IS NOT DISTINCT FROM ROW(v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields)`,
 		m.dep.UUID())
 	if same != 3 {
 		t.Fatalf("model revisions with the values of their revision = %d", same)
