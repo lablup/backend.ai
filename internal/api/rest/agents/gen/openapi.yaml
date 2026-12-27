@@ -224,6 +224,95 @@ components:
         - plugin_name
         - value
       type: object
+    AgentDevice:
+      description: One device of the node of an agent, such as a GPU. The reports of the agent write it.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        attributes:
+          $ref: '#/components/schemas/JSON'
+        created_at:
+          description: Time the device was first recorded.
+          format: date-time
+          type: string
+        device_model_id:
+          description: UUID of the device model. null when the driver reports no model name.
+          format: uuid
+          nullable: true
+          type: string
+        device_name:
+          description: Name of the device in its pool.
+          type: string
+        device_uuid:
+          description: UUID the driver gives the device. null when the driver gives none.
+          nullable: true
+          type: string
+        driver:
+          description: Name of the driver that publishes the device.
+          type: string
+        gone_at:
+          description: Time the reports of the agent stopped listing the device. null while they list it.
+          format: date-time
+          nullable: true
+          type: string
+        id:
+          description: UUID of the device of the node.
+          format: uuid
+          type: string
+        memory:
+          $ref: '#/components/schemas/Decimal'
+        pool:
+          description: Name of the resource pool of the device.
+          type: string
+        shareable:
+          description: Whether several kernels can share the device.
+          type: boolean
+        updated_at:
+          description: Time the device was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - agent_id
+        - driver
+        - pool
+        - device_name
+        - memory
+        - shareable
+        - attributes
+        - created_at
+        - updated_at
+      type: object
+    AgentDeviceFilter:
+      description: Filter on the fields of a device of a node. The conditions that are set apply together.
+      properties:
+        device_model_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        device_uuid:
+          $ref: '#/components/schemas/StringFilter'
+        gone:
+          description: true for the gone devices only, false for the others only.
+          type: boolean
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    AgentDevicePage:
+      description: One page of the devices of a node.
+      properties:
+        items:
+          description: The devices of the page.
+          items:
+            $ref: '#/components/schemas/AgentDevice'
+          type: array
+        total_count:
+          description: Number of devices that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
     AgentFilter:
       description: Filter on the fields of an agent. The conditions that are set apply together.
       properties:
@@ -944,6 +1033,8 @@ components:
           default: null
           description: Not equal to this value
       type: object
+    JSON:
+      description: Any JSON value.
     Kernel:
       description: One kernel of a session. A rerun ends the previous kernel and makes a new row.
       properties:
@@ -1339,6 +1430,14 @@ components:
             - scope
           type: object
       description: The scope, filter, the order and the page of the search of agents. The page arguments are those of PageInput.
+    SearchDevicesOfAgentInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AgentDeviceFilter'
+          type: object
+      description: The filter and the page of the search of the devices of the node of the agent. The page arguments are those of PageInput.
     SearchImagesOfAgentInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -2222,6 +2321,50 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: No such entity.
       summary: Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
+      tags:
+        - agents
+  /v2/agents/{agent_id}/devices/search:
+    post:
+      operationId: searchDevicesOfAgent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDevicesOfAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDevicePage'
+          description: A page of the devices of the node, the gone ones included, newest first.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Search the devices of the node of the agent, the gone ones included. The caller needs the read permission of the agent.
       tags:
         - agents
   /v2/agents/{agent_id}/installed-images/search:

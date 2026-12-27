@@ -52,6 +52,9 @@ type Store struct {
 	sessionSpec     *search.Spec
 	sessionSearcher *search.Searcher[entity.SessionID]
 	sessionOrders   search.OrderMap[session.OrderField]
+
+	deviceSpec     *search.Spec
+	deviceSearcher *search.Searcher[agent.NodeDevice]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -104,6 +107,15 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	deviceSpec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.AgentDevices,
+		Entity:    agent.NodeDeviceType(),
+		ID:        schema.AgentDevicesID,
+		CreatedAt: schema.AgentDevicesCreatedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
 	s := &Store{
 		std:         standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, Graph: d.Graph, History: d.History, Wakeup: d.Wakeup},
 		pools:       d.Pools,
@@ -115,6 +127,9 @@ func New(d Deps) (*Store, error) {
 		searcher:    search.New(spec, scanner{}),
 		resSpec:     resSpec,
 		resSearcher: search.New(resSpec, resourceScanner{}),
+
+		deviceSpec:     deviceSpec,
+		deviceSearcher: search.New(deviceSpec, deviceScanner{}),
 
 		sessionSpec:     sessionSpec,
 		sessionSearcher: search.New(sessionSpec, sessionIDScanner{}),

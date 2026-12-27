@@ -107,6 +107,10 @@ type Agent implements Node {
   """
   resources: [AgentResource!]!
   """
+  The devices of the node, the gone ones included, newest first. With no `limit` the page has 10 devices. The caller needs the read permission of the agent.
+  """
+  devices(filter: AgentDeviceFilter = null, limit: Int = null, offset: Int = null): AgentDevicePage!
+  """
   Time the agent was created.
   """
   createdAt: DateTime!
