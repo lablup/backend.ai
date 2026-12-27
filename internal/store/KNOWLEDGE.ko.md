@@ -179,6 +179,9 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 단계 목록은 pipeline 안에 고정합니다.
 - 권한 graph 를 변경한 쓰기는 전역 permission position 을 올립니다. 그래서 다른 사용자의 다음 읽기가 그 변경을 보지 못한 standby 로 가지 않습니다.
 - 읽기 트랜잭션은 gate 와 본문이 같은 snapshot 을 봅니다. 쓰기는 행 lock 과 조건부 update 로 경합을 정합니다.
+- `WriteBulk` 는 item 을 id 순서(`lockOrder`, item 을 출력한 글)로 실행하므로, 같은 item 을 담은 bulk write 두 개는 같은 순서로 잠급니다. 응답과, 모든 item 을 실행한 후 남기는 audit 기록은 요청 순서를 유지합니다.
+  - item 은 요청 순서가 아니라 이 순서에서 앞선 item 이 변경한 것을 봅니다. body 는 요청 안에서의 자기 위치에 기대지 않습니다.
+  - 순서는 item 에만 적용합니다. item 이 자기 row 외에 잠그는 row 와 item 하나 안의 변경은 각자의 순서를 따릅니다.
 
 ```go
 func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
