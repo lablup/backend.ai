@@ -53148,7 +53148,7 @@ type RecipeInputItem {
   """
   options: [String!]!
   """
-  Default value of a ` + "`" + `TEXT` + "`" + `, ` + "`" + `NUMBER` + "`" + `, ` + "`" + `BOOLEAN` + "`" + ` or ` + "`" + `SELECT` + "`" + ` input. The default folder of a ` + "`" + `VFOLDER` + "`" + ` input is left out of the answer, so an input with a default folder reads as one without a default.
+  Default value of a ` + "`" + `TEXT` + "`" + `, ` + "`" + `NUMBER` + "`" + `, ` + "`" + `BOOLEAN` + "`" + ` or ` + "`" + `SELECT` + "`" + ` input. The default of a ` + "`" + `VFOLDER` + "`" + ` input is ` + "`" + `defaultVfolder` + "`" + `.
   """
   default: JSON
   """

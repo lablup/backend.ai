@@ -4,9 +4,11 @@ import (
 	"encoding/json/v2"
 	"maps"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -15,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // A project administrator creates and reads a recipe over REST, with the checks and the
@@ -183,23 +186,124 @@ func TestServerServesARecipeOverREST(t *testing.T) {
 		require.Equal(t, stored(name+" graphql"), stored(name+" rest"), name)
 	}
 
-	// The answer names no image and no folder, which the READ of the recipe does not give.
-	image := id(`WITH r AS (INSERT INTO container_registries (registry_name, url, type) VALUES ('cr', 'https://cr.example.com', 'docker') RETURNING id),
-		n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM r RETURNING id)
-		INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
-		SELECT 'secret-image', 'cr.example.com', 'lib', 'i', 't', n.id, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}'::json FROM n RETURNING id`)
+	// The new length limits of the input are refused alike, at the same field.
+	for name, c := range map[string]struct{ target map[string]any }{
+		"an empty environ":           {map[string]any{"environ": ""}},
+		"an empty mount destination": {map[string]any{"mountDestination": ""}},
+		"a long mount destination":   {map[string]any{"mountDestination": "/" + strings.Repeat("a", 1024)}},
+	} {
+		rest := map[string]any{}
+		for k, v := range c.target {
+			rest[map[string]string{"environ": "environ", "mountDestination": "mount_destination"}[k]] = v
+		}
+		restInput := restBody("limit", map[string]any{}, nil, public)
+		restInput["inputs"] = []any{map[string]any{"name": "a", "type": "text", "target": rest}}
+		gqlInput := gqlBody("limit", map[string]any{}, nil, public)
+		gqlInput["inputs"] = []any{map[string]any{"name": "a", "type": "TEXT", "target": c.target}}
+		got := post("admin", restInput)
+		require.Equal(t, http.StatusBadRequest, got.status, "%s: %v", name, got.body)
+		require.Equal(t, "request_validate_bad-request", got.body["error_code"], name)
+		answer := text(graphql("admin", gqlInput).body)
+		require.Contains(t, answer, `"request_validate_bad-request"`, name)
+		for _, e := range got.body["data"].(map[string]any)["errors"].([]any) {
+			field := e.(map[string]any)["field"].(string)
+			require.Contains(t, answer, strings.ReplaceAll(field, "mount_destination", "mountDestination"), name)
+			require.Contains(t, answer, `"rule":"`+e.(map[string]any)["rule"].(string)+`"`, name)
+		}
+	}
+	gpus := map[string]any{"initialRevision": map[string]any{"resourceSlots": []any{map[string]any{"slotName": "cuda.device", "quantity": "65"}}}}
+	for _, kind := range []string{"deployment", "model_deployment"} {
+		restInput, gqlInput := restBody("gpus", gpus, nil, public), gqlBody("gpus", gpus, nil, public)
+		restInput["kind"], gqlInput["kind"] = kind, strings.ToUpper(kind)
+		got := post("admin", restInput)
+		require.Equal(t, http.StatusBadRequest, got.status, "%s: %v", kind, got.body)
+		answer := text(graphql("admin", gqlInput).body)
+		require.Contains(t, answer, text(got.body["msg"]), kind)
+		require.Contains(t, answer, text(got.body["error_code"]), kind)
+	}
+
+	// The references are those GraphQL answers to the same caller: the id of an image or a
+	// folder only where the caller may read it.
+	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{projectAdmin}, Grants: []seed.Grant{
+		{On: entity.ImageKind{}.Type(), Perm: rbac.PermissionRead},
+	}})
+	namespace := id(`WITH r AS (INSERT INTO container_registries (registry_name, url, type) VALUES ('cr', 'https://cr.example.com', 'docker') RETURNING id)
+		INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM r RETURNING id`)
+	image := func(name string) string {
+		return id(`INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
+			VALUES ($1, 'cr.example.com', 'lib', $1, 't', $2, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}') RETURNING id`, name, namespace)
+	}
+	shared, secret := image("shared-image"), image("secret-image")
+	require.NoError(t, pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, entity.NewID[entity.ImageKind](uuid.MustParse(shared)).Runtime(), []entity.RuntimeID{project.Runtime()})
+	}))
 	folder := id(`INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
 		VALUES ('secret-folder', $1, '/mnt/secret', 'project:x', 'general', false, 'rw', 'ready') RETURNING id`, project.UUID())
 	b := body("referring", inProject)
-	b["common_settings"].(map[string]any)["imageId"] = image
-	b["configurations"].([]any)[1].(map[string]any)["settings"] = map[string]any{"imageId": image}
+	b["common_settings"].(map[string]any)["imageId"] = shared
+	b["configurations"].([]any)[1].(map[string]any)["settings"] = map[string]any{"imageId": secret}
 	b["inputs"] = []any{map[string]any{"name": "data", "type": "vfolder", "default_vfolder_id": folder,
 		"target": map[string]any{"mount_destination": "/home/work/data"}}}
 	referring := post("admin", b)
 	wantStatus(t, "referring", referring, http.StatusCreated)
-	read = get("user", referring.body["id"].(string))
-	wantStatus(t, "read of referring", read, http.StatusOK)
-	for _, hidden := range []string{image, folder, "secret-image", "secret-folder"} {
-		require.NotContains(t, text(read.body), hidden)
+	recipeID := referring.body["id"].(string)
+
+	// references are the images of the common settings and of each configuration and the
+	// default folder, in the REST form.
+	ofREST := func(token string) string {
+		got := get(token, recipeID)
+		wantStatus(t, token, got, http.StatusOK)
+		revision := got.body["current_revision"].(map[string]any)
+		out := []any{revision["images"]}
+		for _, c := range revision["configurations"].([]any) {
+			out = append(out, c.(map[string]any)["images"])
+		}
+		return text(append(out, revision["inputs"].([]any)[0].(map[string]any)["default_vfolder_id"]))
 	}
+	ofGraphQL := func(token string) string {
+		got := as(t, token).do(http.MethodPost, base+app.APIPrefix+"/admin/gql", text(map[string]any{"query": `{ recipe(id: "` + recipeID + `") {
+			currentRevision { images { path deleted image { entityId } } inputs { defaultVfolder { entityId } }
+			configurations { images { path deleted image { entityId } } } } } }`}))
+		wantStatus(t, token, got, http.StatusOK)
+		require.Nil(t, got.body["errors"], text(got.body))
+		revision := got.body["data"].(map[string]any)["recipe"].(map[string]any)["currentRevision"].(map[string]any)
+		entityID := func(node any) any {
+			if node == nil {
+				return nil
+			}
+			return node.(map[string]any)["entityId"]
+		}
+		images := func(list any) []any {
+			out := []any{}
+			for _, v := range list.([]any) {
+				r := v.(map[string]any)
+				out = append(out, map[string]any{"path": r["path"], "deleted": r["deleted"], "image_id": entityID(r["image"])})
+			}
+			return out
+		}
+		out := []any{images(revision["images"])}
+		for _, c := range revision["configurations"].([]any) {
+			out = append(out, images(c.(map[string]any)["images"]))
+		}
+		return text(append(out, entityID(revision["inputs"].([]any)[0].(map[string]any)["defaultVfolder"])))
+	}
+	for _, token := range []string{"admin", "user"} {
+		require.Equal(t, ofGraphQL(token), ofREST(token), token)
+	}
+	for _, readable := range []string{shared, secret, folder} {
+		require.Contains(t, ofREST("admin"), readable)
+	}
+	require.Contains(t, ofREST("user"), shared)
+	for _, hidden := range []string{secret, folder} {
+		require.NotContains(t, text(get("user", recipeID).body), hidden)
+	}
+
+	for _, q := range []string{`DELETE FROM images WHERE id = $1`, `DELETE FROM vfolders WHERE id = $1`} {
+		_, err := pool.Exec(t.Context(), q, map[bool]string{true: secret, false: folder}[strings.Contains(q, "images")])
+		require.NoError(t, err)
+	}
+	for _, token := range []string{"admin", "user"} {
+		require.Equal(t, ofGraphQL(token), ofREST(token), "purged, "+token)
+	}
+	require.Contains(t, ofREST("admin"), `{"deleted":true,"image_id":null,"path":"imageId"}`)
 }

@@ -163,7 +163,7 @@ type BinarySizeInput struct {
 
 // CreateRecipeInput A new recipe and its first revision.
 type CreateRecipeInput struct {
-	// CommonSettings Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named.
+	// CommonSettings Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128.
 	CommonSettings json.RawMessage `json:"common_settings" validate:"required"`
 
 	// Configurations The run configurations, 1 to 20. Their order here is their order in the recipe.
@@ -172,7 +172,7 @@ type CreateRecipeInput struct {
 	// Description Description of the recipe.
 	Description *string `json:"description,omitempty"`
 
-	// Inputs The values that differ from user to user.
+	// Inputs The values that differ from user to user, at most 100.
 	Inputs *[]RecipeInputItemInput `json:"inputs,omitempty" validate:"omitnil,max=100,dive"`
 
 	// Kind What a recipe starts: a session, a deployment or a model deployment.
@@ -184,7 +184,7 @@ type CreateRecipeInput struct {
 	// Scope Scope the recipe belongs to.
 	Scope RecipeScopeInput `json:"scope" validate:"required"`
 
-	// UnsupportedDevices The device models the recipe does not run on.
+	// UnsupportedDevices The device models the recipe does not run on, at most 100.
 	UnsupportedDevices *[]UnsupportedRecipeDeviceInput `json:"unsupported_devices,omitempty" validate:"omitnil,max=100,dive"`
 }
 
@@ -277,6 +277,9 @@ type RecipeConfiguration struct {
 	// Id UUID of the configuration.
 	Id openapi_types.UUID `json:"id"`
 
+	// Images The images the settings of this configuration refer to.
+	Images []RecipeImageReference `json:"images"`
+
 	// Name Name of the configuration.
 	Name string `json:"name"`
 
@@ -313,7 +316,7 @@ type RecipeDeviceCondition struct {
 
 // RecipeDeviceConditionInput The devices a new run configuration is for.
 type RecipeDeviceConditionInput struct {
-	// DeviceModelIds UUIDs of the device models of a `named` condition.
+	// DeviceModelIds UUIDs of the device models of a `named` condition: 1 to 100, each once.
 	DeviceModelIds *[]openapi_types.UUID `json:"device_model_ids,omitempty" validate:"omitnil,min=1,max=100,unique"`
 
 	// MinMemory Least memory of a device of a `generic` condition.
@@ -353,10 +356,25 @@ type RecipeDeviceSupport struct {
 // RecipeDeviceSupportStatus Whether a revision was checked on a device.
 type RecipeDeviceSupportStatus string
 
+// RecipeImageReference An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
+type RecipeImageReference struct {
+	// Deleted Whether the image was purged.
+	Deleted bool `json:"deleted"`
+
+	// ImageId UUID of the image. `null` after the image is purged or when the caller may not read it.
+	ImageId *openapi_types.UUID `json:"image_id"`
+
+	// Path Property of the settings that refers to the image, such as `imageId` or `kernelGroups.<role>.imageId`.
+	Path string `json:"path"`
+}
+
 // RecipeInputItem A value of a recipe that differs from user to user.
 type RecipeInputItem struct {
-	// Default Default value of a `text`, `number`, `boolean` or `select` input. The default folder of a `vfolder` input is left out of the answer, so an input with a default folder reads as one without a default.
+	// Default Default value of a `text`, `number`, `boolean` or `select` input. The default of a `vfolder` input is `default_vfolder_id`.
 	Default *json.RawMessage `json:"default"`
+
+	// DefaultVfolderId UUID of the default folder of a `vfolder` input. `null` for no default, after the folder is purged or when the caller may not read it.
+	DefaultVfolderId *openapi_types.UUID `json:"default_vfolder_id"`
 
 	// Name Name of the input.
 	Name string `json:"name"`
@@ -385,7 +403,7 @@ type RecipeInputItemInput struct {
 	// Name Name of the input, once in the recipe. 1 to 128 characters.
 	Name string `json:"name" validate:"min=1,max=128"`
 
-	// Options Choices of a `select` input, at most 100. Not set for another type.
+	// Options Choices of a `select` input, 1 to 100. Not set for another type.
 	Options *[]string `json:"options,omitempty" validate:"omitnil,max=100"`
 
 	// Required Whether a value must be given.
@@ -412,11 +430,11 @@ type RecipeInputTarget struct {
 
 // RecipeInputTargetInput Where the value of a new input goes: exactly one property is set.
 type RecipeInputTargetInput struct {
-	// Environ Name of an environment variable.
-	Environ *string `json:"environ,omitempty" validate:"required_without_all=MountDestination RuntimeVariantPresetId,excluded_with=MountDestination RuntimeVariantPresetId"`
+	// Environ Name of an environment variable, at least 1 character and at most 256 in a session recipe.
+	Environ *string `json:"environ,omitempty" validate:"required_without_all=MountDestination RuntimeVariantPresetId,excluded_with=MountDestination RuntimeVariantPresetId,omitnil,min=1"`
 
-	// MountDestination Path a folder is mounted at, for a `vfolder` input.
-	MountDestination *string `json:"mount_destination,omitempty" validate:"required_without_all=Environ RuntimeVariantPresetId,excluded_with=Environ RuntimeVariantPresetId"`
+	// MountDestination Path a folder is mounted at, for a `vfolder` input, 1 to 1024 characters.
+	MountDestination *string `json:"mount_destination,omitempty" validate:"required_without_all=Environ RuntimeVariantPresetId,excluded_with=Environ RuntimeVariantPresetId,omitnil,min=1,max=1024"`
 
 	// RuntimeVariantPresetId UUID of the runtime variant preset, for a model deployment recipe whose common settings name a runtime variant.
 	RuntimeVariantPresetId *openapi_types.UUID `json:"runtime_variant_preset_id,omitempty" validate:"required_without_all=Environ MountDestination,excluded_with=Environ MountDestination"`
@@ -444,6 +462,9 @@ type RecipeRevision struct {
 
 	// Id UUID of the revision.
 	Id openapi_types.UUID `json:"id"`
+
+	// Images The images the common settings refer to.
+	Images []RecipeImageReference `json:"images"`
 
 	// Inputs The values that differ from user to user.
 	Inputs []RecipeInputItem `json:"inputs"`
@@ -475,7 +496,7 @@ type UnsupportedRecipeDeviceInput struct {
 	// DeviceModelId UUID of the device model. No configuration names it.
 	DeviceModelId openapi_types.UUID `json:"device_model_id" validate:"required"`
 
-	// Reason Why the device is not supported.
+	// Reason Why the device is not supported. At least 1 character.
 	Reason string `json:"reason" validate:"min=1"`
 }
 

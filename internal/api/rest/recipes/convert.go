@@ -109,9 +109,9 @@ func condition(in gen.RecipeDeviceConditionInput) recipe.DeviceCondition {
 }
 
 // response converts a recipe with its current revision. The settings are without the images
-// they refer to, and an input is without its default folder: the READ of a recipe gives the
-// READ of neither.
-func response(v recipe.Recipe) (gen.Recipe, error) {
+// they refer to; an image or a default folder has its id only when the caller may read it, as
+// the READ of a recipe gives the READ of neither.
+func response(v recipe.Recipe, readable references) (gen.Recipe, error) {
 	out := gen.Recipe{
 		Id: v.ID.UUID(), Name: v.Name, Description: v.Description, Kind: gen.RecipeKind(v.Kind),
 		ScopeType: gen.RecipeScopeType(v.ScopeType), State: gen.RecipeState(v.State),
@@ -119,16 +119,17 @@ func response(v recipe.Recipe) (gen.Recipe, error) {
 		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, DeletedAt: v.DeletedAt,
 	}
 	var err error
-	out.CurrentRevision, err = revisionResponse(v.Revision)
+	out.CurrentRevision, err = revisionResponse(v.Revision, readable)
 	return out, err
 }
 
-func revisionResponse(v recipe.SavedRevision) (gen.RecipeRevision, error) {
+func revisionResponse(v recipe.SavedRevision, readable references) (gen.RecipeRevision, error) {
 	out := gen.RecipeRevision{
 		Id: v.ID.UUID(), RevisionNumber: int(v.Number), CreatedAt: v.CreatedAt,
 		Inputs:         make([]gen.RecipeInputItem, len(v.Inputs)),
 		Configurations: make([]gen.RecipeConfiguration, len(v.Configurations)),
 		DeviceSupports: make([]gen.RecipeDeviceSupport, len(v.Supports)),
+		Images:         readable.imageResponses(v.Common),
 	}
 	common, err := recipeapi.Settings(v.Common)
 	if err != nil {
@@ -136,10 +137,10 @@ func revisionResponse(v recipe.SavedRevision) (gen.RecipeRevision, error) {
 	}
 	out.CommonSettings = json.RawMessage(common)
 	for i, in := range v.Inputs {
-		out.Inputs[i] = inputResponse(in)
+		out.Inputs[i] = inputResponse(in, readable)
 	}
 	for i, c := range v.Configurations {
-		if out.Configurations[i], err = configurationResponse(c); err != nil {
+		if out.Configurations[i], err = configurationResponse(c, readable); err != nil {
 			return out, err
 		}
 	}
@@ -149,11 +150,14 @@ func revisionResponse(v recipe.SavedRevision) (gen.RecipeRevision, error) {
 	return out, nil
 }
 
-func inputResponse(in recipe.Input) gen.RecipeInputItem {
+func inputResponse(in recipe.Input, readable references) gen.RecipeInputItem {
 	out := gen.RecipeInputItem{
 		Name: in.Name, Type: gen.RecipeInputType(in.Type), Required: in.Required,
 		Options: append([]string{}, in.Options...),
 		Target:  gen.RecipeInputTarget{Environ: in.Target.Environ, MountDestination: in.Target.MountDestination},
+	}
+	if id, ok := recipeapi.DefaultFolder(in); ok && readable.folders[id] {
+		out.DefaultVfolderId = &id
 	}
 	if in.Default != nil {
 		v := json.RawMessage(in.Default)
@@ -167,9 +171,9 @@ func inputResponse(in recipe.Input) gen.RecipeInputItem {
 	return out
 }
 
-func configurationResponse(c recipe.SavedConfiguration) (gen.RecipeConfiguration, error) {
+func configurationResponse(c recipe.SavedConfiguration, readable references) (gen.RecipeConfiguration, error) {
 	out := gen.RecipeConfiguration{
-		Id: c.ID.UUID(), Name: c.Name, Order: int(c.Order),
+		Id: c.ID.UUID(), Name: c.Name, Order: int(c.Order), Images: readable.imageResponses(c.Settings),
 		DeviceCondition: gen.RecipeDeviceCondition{
 			Type:           gen.RecipeDeviceConditionType(c.Condition.Type),
 			DeviceModelIds: make([]openapi_types.UUID, len(c.Condition.DeviceModelIDs)),

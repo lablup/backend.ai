@@ -9769,7 +9769,7 @@ components:
         common_settings:
           allOf:
             - $ref: '#/components/schemas/JSON'
-          description: 'Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named.'
+          description: 'Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128.'
         configurations:
           description: The run configurations, 1 to 20. Their order here is their order in the recipe.
           items:
@@ -9781,7 +9781,7 @@ components:
           description: Description of the recipe.
           type: string
         inputs:
-          description: The values that differ from user to user.
+          description: The values that differ from user to user, at most 100.
           items:
             $ref: '#/components/schemas/RecipeInputItemInput'
           maxItems: 100
@@ -9798,7 +9798,7 @@ components:
             - $ref: '#/components/schemas/RecipeScopeInput'
           description: Scope the recipe belongs to.
         unsupported_devices:
-          description: The device models the recipe does not run on.
+          description: The device models the recipe does not run on, at most 100.
           items:
             $ref: '#/components/schemas/UnsupportedRecipeDeviceInput'
           maxItems: 100
@@ -24890,6 +24890,11 @@ components:
           description: UUID of the configuration.
           format: uuid
           type: string
+        images:
+          description: The images the settings of this configuration refer to.
+          items:
+            $ref: '#/components/schemas/RecipeImageReference'
+          type: array
         name:
           description: Name of the configuration.
           type: string
@@ -24906,6 +24911,7 @@ components:
         - order
         - settings
         - device_condition
+        - images
       type: object
     RecipeConfigurationInput:
       description: One run configuration of a new recipe.
@@ -24951,7 +24957,7 @@ components:
       description: The devices a new run configuration is for.
       properties:
         device_model_ids:
-          description: UUIDs of the device models of a `named` condition.
+          description: 'UUIDs of the device models of a `named` condition: 1 to 100, each once.'
           items:
             format: uuid
             type: string
@@ -25019,14 +25025,37 @@ components:
         - verified
         - unsupported
       type: string
+    RecipeImageReference:
+      description: An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
+      properties:
+        deleted:
+          description: Whether the image was purged.
+          type: boolean
+        image_id:
+          description: UUID of the image. `null` after the image is purged or when the caller may not read it.
+          format: uuid
+          nullable: true
+          type: string
+        path:
+          description: Property of the settings that refers to the image, such as `imageId` or `kernelGroups.<role>.imageId`.
+          type: string
+      required:
+        - path
+        - deleted
+      type: object
     RecipeInputItem:
       description: A value of a recipe that differs from user to user.
       properties:
         default:
           allOf:
             - $ref: '#/components/schemas/JSON'
-          description: Default value of a `text`, `number`, `boolean` or `select` input. The default folder of a `vfolder` input is left out of the answer, so an input with a default folder reads as one without a default.
+          description: Default value of a `text`, `number`, `boolean` or `select` input. The default of a `vfolder` input is `default_vfolder_id`.
           nullable: true
+        default_vfolder_id:
+          description: UUID of the default folder of a `vfolder` input. `null` for no default, after the folder is purged or when the caller may not read it.
+          format: uuid
+          nullable: true
+          type: string
         name:
           description: Name of the input.
           type: string
@@ -25066,7 +25095,7 @@ components:
           minLength: 1
           type: string
         options:
-          description: Choices of a `select` input, at most 100. Not set for another type.
+          description: Choices of a `select` input, 1 to 100. Not set for another type.
           items:
             type: string
           maxItems: 100
@@ -25109,10 +25138,13 @@ components:
       minProperties: 1
       properties:
         environ:
-          description: Name of an environment variable.
+          description: Name of an environment variable, at least 1 character and at most 256 in a session recipe.
+          minLength: 1
           type: string
         mount_destination:
-          description: Path a folder is mounted at, for a `vfolder` input.
+          description: Path a folder is mounted at, for a `vfolder` input, 1 to 1024 characters.
+          maxLength: 1024
+          minLength: 1
           type: string
         runtime_variant_preset_id:
           description: UUID of the runtime variant preset, for a model deployment recipe whose common settings name a runtime variant.
@@ -25160,6 +25192,11 @@ components:
           description: UUID of the revision.
           format: uuid
           type: string
+        images:
+          description: The images the common settings refer to.
+          items:
+            $ref: '#/components/schemas/RecipeImageReference'
+          type: array
         inputs:
           description: The values that differ from user to user.
           items:
@@ -25176,6 +25213,7 @@ components:
         - inputs
         - configurations
         - device_supports
+        - images
       type: object
     RecipeScopeInput:
       description: 'The scope of a new recipe: exactly one property is set.'
@@ -35117,7 +35155,7 @@ components:
           format: uuid
           type: string
         reason:
-          description: Why the device is not supported.
+          description: Why the device is not supported. At least 1 character.
           minLength: 1
           type: string
       required:

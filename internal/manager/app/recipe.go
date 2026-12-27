@@ -16,7 +16,9 @@ import (
 // recipeSlot is the slot of the Recipe (REST tag recipes).
 type recipeSlot struct {
 	emptySlot
-	store *recipestore.Store
+	store   *recipestore.Store
+	images  *imageSlot
+	folders *vFolderSlot
 }
 
 func (s *recipeSlot) build(d storeDeps) error {
@@ -33,11 +35,15 @@ func (s *recipeSlot) build(d storeDeps) error {
 		return err
 	}
 	s.store = st
-	return nil
+	if s.images, err = slotOf[*imageSlot](d); err != nil {
+		return err
+	}
+	s.folders, err = slotOf[*vFolderSlot](d)
+	return err
 }
 
 func (s *recipeSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	recipesrest.Mount(mux, baseURL, s.store, v)
+	recipesrest.Mount(mux, baseURL, recipesrest.Ops{Recipes: s.store, Images: s.images.store, VFolders: s.folders.store}, v)
 }
 
 func (s *recipeSlot) connect(r *resolver.Resolver) error {

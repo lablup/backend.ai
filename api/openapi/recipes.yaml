@@ -24,14 +24,14 @@ components:
         common_settings:
           allOf:
           - $ref: '#/components/schemas/JSON'
-          description: 'Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named.'
+          description: 'Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128.'
           x-go-type: json.RawMessage
           x-go-type-import:
             path: encoding/json
           x-oapi-codegen-extra-tags:
             validate: required
         inputs:
-          description: The values that differ from user to user.
+          description: The values that differ from user to user, at most 100.
           type: array
           items:
             $ref: '#/components/schemas/RecipeInputItemInput'
@@ -48,7 +48,7 @@ components:
             validate: min=1,max=20,dive
           minItems: 1
         unsupported_devices:
-          description: The device models the recipe does not run on.
+          description: The device models the recipe does not run on, at most 100.
           type: array
           items:
             $ref: '#/components/schemas/UnsupportedRecipeDeviceInput'
@@ -144,6 +144,11 @@ components:
             path: encoding/json
         device_condition:
           $ref: '#/components/schemas/RecipeDeviceCondition'
+        images:
+          description: The images the settings of this configuration refer to.
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeImageReference'
       type: object
       required:
       - id
@@ -151,6 +156,7 @@ components:
       - order
       - settings
       - device_condition
+      - images
     RecipeConfigurationInput:
       description: One run configuration of a new recipe.
       properties:
@@ -204,7 +210,7 @@ components:
         type:
           $ref: '#/components/schemas/RecipeDeviceConditionType'
         device_model_ids:
-          description: UUIDs of the device models of a `named` condition.
+          description: 'UUIDs of the device models of a `named` condition: 1 to 100, each once.'
           type: array
           items:
             type: string
@@ -272,6 +278,24 @@ components:
       - verified
       - unsupported
       type: string
+    RecipeImageReference:
+      description: An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
+      properties:
+        path:
+          description: Property of the settings that refers to the image, such as `imageId` or `kernelGroups.<role>.imageId`.
+          type: string
+        deleted:
+          description: Whether the image was purged.
+          type: boolean
+        image_id:
+          description: UUID of the image. `null` after the image is purged or when the caller may not read it.
+          type: string
+          format: uuid
+          nullable: true
+      type: object
+      required:
+      - path
+      - deleted
     RecipeInputItem:
       description: A value of a recipe that differs from user to user.
       properties:
@@ -291,13 +315,18 @@ components:
         default:
           allOf:
           - $ref: '#/components/schemas/JSON'
-          description: Default value of a `text`, `number`, `boolean` or `select` input. The default folder of a `vfolder` input is left out of the answer, so an input with a default folder reads as one without a default.
+          description: Default value of a `text`, `number`, `boolean` or `select` input. The default of a `vfolder` input is `default_vfolder_id`.
           x-go-type: json.RawMessage
           x-go-type-import:
             path: encoding/json
           nullable: true
         target:
           $ref: '#/components/schemas/RecipeInputTarget'
+        default_vfolder_id:
+          description: UUID of the default folder of a `vfolder` input. `null` for no default, after the folder is purged or when the caller may not read it.
+          type: string
+          format: uuid
+          nullable: true
       type: object
       required:
       - name
@@ -322,7 +351,7 @@ components:
           type: boolean
           default: false
         options:
-          description: Choices of a `select` input, at most 100. Not set for another type.
+          description: Choices of a `select` input, 1 to 100. Not set for another type.
           type: array
           items:
             type: string
@@ -375,15 +404,18 @@ components:
       maxProperties: 1
       properties:
         environ:
-          description: Name of an environment variable.
+          description: Name of an environment variable, at least 1 character and at most 256 in a session recipe.
           type: string
+          minLength: 1
           x-oapi-codegen-extra-tags:
-            validate: required_without_all=MountDestination RuntimeVariantPresetId,excluded_with=MountDestination RuntimeVariantPresetId
+            validate: required_without_all=MountDestination RuntimeVariantPresetId,excluded_with=MountDestination RuntimeVariantPresetId,omitnil,min=1
         mount_destination:
-          description: Path a folder is mounted at, for a `vfolder` input.
+          description: Path a folder is mounted at, for a `vfolder` input, 1 to 1024 characters.
           type: string
+          minLength: 1
+          maxLength: 1024
           x-oapi-codegen-extra-tags:
-            validate: required_without_all=Environ RuntimeVariantPresetId,excluded_with=Environ RuntimeVariantPresetId
+            validate: required_without_all=Environ RuntimeVariantPresetId,excluded_with=Environ RuntimeVariantPresetId,omitnil,min=1,max=1024
         runtime_variant_preset_id:
           description: UUID of the runtime variant preset, for a model deployment recipe whose common settings name a runtime variant.
           type: string
@@ -442,6 +474,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecipeDeviceSupport'
+        images:
+          description: The images the common settings refer to.
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeImageReference'
       type: object
       required:
       - id
@@ -451,6 +488,7 @@ components:
       - inputs
       - configurations
       - device_supports
+      - images
     RecipeScopeInput:
       description: 'The scope of a new recipe: exactly one property is set.'
       type: object
@@ -497,7 +535,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: required
         reason:
-          description: Why the device is not supported.
+          description: Why the device is not supported. At least 1 character.
           type: string
           minLength: 1
           x-oapi-codegen-extra-tags:
