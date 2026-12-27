@@ -225,36 +225,73 @@ func (r *Runtime) selector(conditions ...string) string {
 
 // shareSelector selects the devices that several claims can share. A memory share is a capacity
 // request, which on any other device takes the whole device.
-func (r *Runtime) shareSelector() string {
-	return r.selector("device.allowMultipleAllocations == true")
+func (r *Runtime) shareSelector(conditions ...string) string {
+	return r.selector(append([]string{"device.allowMultipleAllocations == true"}, conditions...)...)
 }
 
-// wholeSelector selects the devices whose memory is the given bytes, the memory of the device of
-// the agent.
-func (r *Runtime) wholeSelector(bytes int64) string {
+// memoryCondition matches the devices whose memory is the given bytes.
+func (r *Runtime) memoryCondition(bytes int64) string {
 	d, n := r.opts.qualify(r.opts.GPUMemoryCapacity)
-	return r.selector(fmt.Sprintf("%[1]q in device.capacity && %[2]q in device.capacity[%[1]q] && device.capacity[%[1]q][%[2]q].compareTo(quantity(%[3]q)) == 0",
-		d, n, strconv.FormatInt(bytes, 10)))
+	return fmt.Sprintf("%[1]q in device.capacity && %[2]q in device.capacity[%[1]q] && device.capacity[%[1]q][%[2]q].compareTo(quantity(%[3]q)) == 0",
+		d, n, strconv.FormatInt(bytes, 10))
 }
 
-// claim makes the ResourceClaim of the devices of a kernel. A share asks for its memory of a
+// deviceConditions limits a claim to the settled GPU: its memory, and the names GPUDriver reports
+// for its model, or no model name at all. A model without such a name is rejected, not left
+// unlimited. %q writes a string literal CEL reads back as the same string.
+func (r *Runtime) deviceConditions(dev session.KernelDevice) ([]string, error) {
+	d, n := r.opts.qualify(r.opts.GPUModelAttribute)
+	has := fmt.Sprintf("%[1]q in device.attributes && %[2]q in device.attributes[%[1]q]", d, n)
+	if dev.Model == nil {
+		return []string{r.memoryCondition(dev.Memory), "!(" + has + ")"}, nil
+	}
+	var names []string
+	for _, m := range dev.Model.Names {
+		if m.Driver == r.opts.GPUDriver {
+			names = append(names, strconv.Quote(m.Name))
+		}
+	}
+	if len(names) == 0 {
+		return nil, rejected(CodeBadResource, "the device model of the kernel has no model name of the driver "+r.opts.GPUDriver)
+	}
+	return []string{r.memoryCondition(dev.Memory), fmt.Sprintf("%s && device.attributes[%q][%q] in [%s]", has, d, n, strings.Join(names, ", "))}, nil
+}
+
+// claim makes the ResourceClaim of the devices of a kernel. With KernelRequest.Device every
+// request selects only that GPU, and its memory is the memory of a whole device. A share asks for its memory of a
 // device that several claims can share (DRAConsumableCapacity). A request of whole devices asks
 // for devices of the memory of the device of the agent and the whole of that memory, so no other
 // claim shares them, on a device that can be shared too. The memory of the device of the agent
 // is set by the scheduler; without it the claim is rejected, not left to the request policy.
 func (r *Runtime) claim(req session.KernelRequest, p plan) (*resourcev1.ResourceClaim, error) {
+	var settled []string
+	deviceMemory := req.CudaDeviceMemory
+	if req.Device != nil {
+		conditions, err := r.deviceConditions(*req.Device)
+		if err != nil {
+			return nil, err
+		}
+		settled, deviceMemory = conditions, req.Device.Memory
+	}
 	var reqs []resourcev1.DeviceRequest
 	for _, d := range p.devices {
 		exact := &resourcev1.ExactDeviceRequest{
 			DeviceClassName: d.class, AllocationMode: resourcev1.DeviceAllocationModeExactCount, Count: d.count,
 		}
-		memory, selector := d.memory, r.shareSelector()
+		memory, selector := d.memory, r.shareSelector(settled...)
 		if memory == nil {
-			if req.CudaDeviceMemory <= 0 {
+			if deviceMemory <= 0 {
 				return nil, rejected(CodeBadResource, "the request of whole devices of the slot "+d.slot+" has no memory of the device of the agent")
 			}
-			memory = resource.NewQuantity(req.CudaDeviceMemory, resource.BinarySI)
-			selector = r.wholeSelector(req.CudaDeviceMemory)
+			memory = resource.NewQuantity(deviceMemory, resource.BinarySI)
+			conditions := settled
+			if req.Device == nil {
+				conditions = []string{r.memoryCondition(deviceMemory)}
+			}
+			selector = r.selector(conditions...)
+		}
+		if len(selector) > resourcev1.CELSelectorExpressionMaxLength {
+			return nil, rejected(CodeBadResource, "the model names of the device of the slot "+d.slot+" make a selector over the length the cluster takes")
 		}
 		exact.Selectors = []resourcev1.DeviceSelector{{CEL: &resourcev1.CELDeviceSelector{Expression: selector}}}
 		exact.Capacity = &resourcev1.CapacityRequirements{

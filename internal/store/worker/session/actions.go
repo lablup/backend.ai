@@ -170,6 +170,7 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 			ClusterIdx: r.ClusterIdx, LocalRank: r.LocalRank, ClusterHostname: r.ClusterHostname,
 			NetworkID: r.NetworkID, ProjectID: r.ProjectID, DomainID: r.DomainID, OwnerID: r.UserID, ResourceGroupID: r.ResourceGroupID, UseSudo: r.UseSudo, EnvironmentID: r.ExecutionEnvironmentID,
 			NodeLabelKey: r.NodeLabelKey, NodeLabelValues: r.NodeLabelValues,
+			Device: kernelDevice(r),
 		}
 		if r.DeploymentID != uuid.Nil {
 			id := entity.NewID[entity.DeploymentKind](r.DeploymentID)
@@ -201,6 +202,21 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 		out = append(out, req)
 	}
 	return s.addComponentEnviron(ctx, db, out)
+}
+
+// kernelDevice is the GPU the kernel of the row was placed for, nil when it has no device memory.
+func kernelDevice(r sqlgen.KernelSpecsRow) *session.KernelDevice {
+	if r.DeviceMemory == 0 {
+		return nil
+	}
+	d := &session.KernelDevice{Memory: r.DeviceMemory}
+	if r.HasDeviceModel {
+		d.Model = &session.KernelDeviceModel{}
+		for i, name := range r.ModelNames {
+			d.Model.Names = append(d.Model.Names, session.DeviceModelName{Driver: r.ModelDrivers[i], Name: name})
+		}
+	}
+	return d
 }
 
 // TerminateRequests returns the kernels of the sessions whose termination the runtime has not
