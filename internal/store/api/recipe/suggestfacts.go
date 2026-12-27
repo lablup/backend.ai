@@ -1,0 +1,524 @@
+package recipestore
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"math/big"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/gpufit"
+	"github.com/lablup/backend.ai/internal/domain/image"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/recipe"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/recipe/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/devicecount"
+)
+
+// The scopes of a resource policy, as the queries name them.
+const (
+	scopeUser    = "user"
+	scopeProject = "project"
+	scopeDomain  = "domain"
+)
+
+// suggestFacts are what the suggestions are computed from, read with a number of statements
+// that does not grow with the resource groups or the configurations.
+type suggestFacts struct {
+	target suggestTarget
+	// configurations are those of the revision merged over the common settings, by name.
+	configurations map[string]recipe.Effective
+	groups         []*groupFacts
+	slotTypes      []string
+	// images are the images the caller can use: ready and readable, with their architecture.
+	images map[uuid.UUID]string
+	// unreadableInputs are the inputs whose default folder the caller cannot read.
+	unreadableInputs []string
+	profiles         map[entity.SessionProfileID]session.Profile
+	policies         map[entity.ResourcePolicyID]policyFacts
+}
+
+// groupFacts are the facts of one resource group.
+type groupFacts struct {
+	id   entity.ResourceGroupID
+	name string
+	// unit is the memory of one cuda.shares.
+	unit int64
+	// profileIDs are those of a session in the group, the first first.
+	profileIDs []entity.SessionProfileID
+	// free are the agents with their free quantity, empty the same with nothing on them.
+	free, empty []session.PlacementNode
+	devices     []recipe.SuggestionDevice
+	// policies are those that bind a session in the group.
+	policies []boundPolicy
+	// used is the quantity of each slot the sessions of a scope occupy in the group.
+	used map[string]map[string]*big.Rat
+}
+
+// boundPolicy is a resource policy of a scope, of the whole scope or of its assignment to the
+// group.
+type boundPolicy struct {
+	id       entity.ResourcePolicyID
+	scope    string
+	perGroup bool
+}
+
+// policyFacts are the total limits of a policy. A slot with a nil limit is not bounded.
+type policyFacts struct {
+	unlimited bool
+	limits    map[string]*big.Rat
+}
+
+// suggestFacts reads the facts of the revision in the target.
+func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarget, revision recipe.SavedRevision) (suggestFacts, error) {
+	out := suggestFacts{target: target, configurations: map[string]recipe.Effective{}}
+	for _, c := range revision.Configurations {
+		v, err := recipe.EffectiveSettings(revision.Common, c.Settings, revision.Inputs)
+		if err != nil {
+			return out, err
+		}
+		out.configurations[c.Name] = v
+	}
+	owners, err := s.q.GetSuggestionOwners(ctx, tx, sqlgen.GetSuggestionOwnersParams{ProjectID: target.project, UserID: target.user})
+	if err != nil {
+		return out, err
+	}
+	if out.groups, err = s.suggestGroups(ctx, tx, target, owners); err != nil {
+		return out, err
+	}
+	if out.slotTypes, err = s.q.ListSuggestionSlotTypes(ctx, tx); err != nil {
+		return out, err
+	}
+	if err := s.suggestNodes(ctx, tx, out.groups); err != nil {
+		return out, err
+	}
+	if err := s.suggestLimits(ctx, tx, &out, owners); err != nil {
+		return out, err
+	}
+	if err := s.suggestImages(ctx, tx, &out); err != nil {
+		return out, err
+	}
+	out.unreadableInputs, err = s.unreadableInputs(ctx, tx, revision.Inputs)
+	return out, err
+}
+
+// readable are the ids of the given ones the acting user may read.
+func (s *Store) readable(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity.RuntimeID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	d, err := s.gate.Bulk(ctx, tx, op, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range d.Allowed {
+		out[id.UUID] = true
+	}
+	return out, nil
+}
+
+// suggestGroups lists the resource groups the workload may go to that the caller may read,
+// with the profiles and the policies that hold in each.
+func (s *Store) suggestGroups(ctx context.Context, tx pgx.Tx, target suggestTarget, owners sqlgen.GetSuggestionOwnersRow) ([]*groupFacts, error) {
+	params := sqlgen.ListSuggestionGroupsParams{ProjectID: target.project, DomainID: owners.DomainID, UserID: target.user.UUID()}
+	if target.only != nil {
+		params.OnlyGroup = uuid.NullUUID{UUID: target.only.UUID(), Valid: true}
+	}
+	rows, err := s.q.ListSuggestionGroups(ctx, tx, params)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]entity.RuntimeID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID.Runtime()
+	}
+	readable, err := s.readable(ctx, tx, resourcegroup.BulkGetOperation(), ids)
+	if err != nil {
+		return nil, err
+	}
+	var groupIDs []uuid.UUID
+	for _, r := range rows {
+		if readable[r.ID.UUID()] {
+			groupIDs = append(groupIDs, r.ID.UUID())
+		}
+	}
+	assigned, err := s.q.ListSuggestionAssignments(ctx, tx, sqlgen.ListSuggestionAssignmentsParams{
+		ProjectID: target.project, UserID: target.user, DomainID: owners.DomainID, GroupIds: groupIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	type key struct {
+		group entity.ResourceGroupID
+		scope string
+	}
+	assignments := map[key]sqlgen.ListSuggestionAssignmentsRow{}
+	for _, a := range assigned {
+		assignments[key{a.ResourceGroupID, a.Scope}] = a
+	}
+	// The order of the profiles of a session create: the project, the user, the domain, then the
+	// resource group. The profile of the assignment replaces the own one.
+	scopes := []struct {
+		name    string
+		profile *entity.SessionProfileID
+		policy  *entity.ResourcePolicyID
+	}{
+		{scopeProject, owners.ProjectProfileID, owners.ProjectPolicyID},
+		{scopeUser, owners.UserProfileID, &owners.UserPolicyID},
+		{scopeDomain, owners.DomainProfileID, owners.DomainPolicyID},
+	}
+	var out []*groupFacts
+	for _, r := range rows {
+		if !readable[r.ID.UUID()] {
+			continue
+		}
+		g := &groupFacts{id: r.ID, name: r.Name, unit: session.DefaultCudaShareUnitMemory, used: map[string]map[string]*big.Rat{}}
+		if r.CudaShareUnitMemory.Valid {
+			g.unit = r.CudaShareUnitMemory.Int64
+		}
+		for _, sc := range scopes {
+			a := assignments[key{r.ID, sc.name}]
+			switch {
+			case a.SessionProfileID != nil:
+				g.profileIDs = append(g.profileIDs, *a.SessionProfileID)
+			case sc.profile != nil:
+				g.profileIDs = append(g.profileIDs, *sc.profile)
+			}
+			if sc.policy != nil {
+				g.policies = append(g.policies, boundPolicy{id: *sc.policy, scope: sc.name})
+			}
+			if a.ResourcePolicyID != nil {
+				g.policies = append(g.policies, boundPolicy{id: *a.ResourcePolicyID, scope: sc.name, perGroup: true})
+			}
+		}
+		if r.SessionProfileID != nil {
+			g.profileIDs = append(g.profileIDs, *r.SessionProfileID)
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+// suggestNodes reads the agents of the groups, their resources and devices.
+func (s *Store) suggestNodes(ctx context.Context, tx pgx.Tx, groups []*groupFacts) error {
+	groupIDs := make([]uuid.UUID, len(groups))
+	byGroup := map[entity.ResourceGroupID]*groupFacts{}
+	for i, g := range groups {
+		groupIDs[i], byGroup[g.id] = g.id.UUID(), g
+	}
+	agents, err := s.q.ListSuggestionAgents(ctx, tx, groupIDs)
+	if err != nil {
+		return err
+	}
+	ids := make([]uuid.UUID, len(agents))
+	agentIDs := make([]entity.AgentID, len(agents))
+	for i, a := range agents {
+		ids[i], agentIDs[i] = a.ID.UUID(), a.ID
+	}
+	resources, err := s.q.ListSuggestionAgentResources(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	devices, err := devicecount.New().Agents(ctx, tx, agentIDs)
+	if err != nil {
+		return err
+	}
+	var models []uuid.UUID
+	for _, a := range devices {
+		for _, d := range a.Devices {
+			if d.Model != uuid.Nil && !slices.Contains(models, d.Model) {
+				models = append(models, d.Model)
+			}
+		}
+	}
+	rows, err := s.q.ListSuggestionDeviceModels(ctx, tx, models)
+	if err != nil {
+		return err
+	}
+	names := map[uuid.UUID]string{}
+	for _, r := range rows {
+		names[r.ID.UUID()] = r.DisplayName
+	}
+	free, capacity := map[entity.AgentID]session.Quantities{}, map[entity.AgentID]session.Quantities{}
+	for _, a := range agents {
+		free[a.ID], capacity[a.ID] = session.Quantities{}, session.Quantities{}
+	}
+	for _, r := range resources {
+		f, err := number(r.Free)
+		if err != nil {
+			return err
+		}
+		c, err := number(r.Capacity)
+		if err != nil {
+			return err
+		}
+		free[r.AgentID][r.SlotName], capacity[r.AgentID][r.SlotName] = f, c
+	}
+	memory := map[entity.ResourceGroupID]map[uuid.UUID]int64{}
+	for i, a := range agents {
+		g := byGroup[a.ResourceGroupID]
+		node := session.PlacementNode{ID: a.ID.UUID(), Architecture: a.Architecture, Free: free[a.ID]}
+		bare := session.PlacementNode{ID: a.ID.UUID(), Architecture: a.Architecture, Free: capacity[a.ID]}
+		// The devices are in the order of the agent ids, as the agents are.
+		if d := devices[i]; len(d.Devices) > 0 {
+			node.GPU, bare.GPU = newNodeGPU(d, true), newNodeGPU(d, false)
+			if memory[g.id] == nil {
+				memory[g.id] = map[uuid.UUID]int64{}
+			}
+			for _, v := range d.Devices {
+				n := new(big.Int).Quo(v.Memory.Num(), v.Memory.Denom()).Int64()
+				memory[g.id][v.Model] = max(memory[g.id][v.Model], n)
+			}
+		}
+		g.free, g.empty = append(g.free, node), append(g.empty, bare)
+	}
+	for _, g := range groups {
+		for _, id := range slices.SortedFunc(maps.Keys(memory[g.id]), compareUUID) {
+			g.devices = append(g.devices, recipe.SuggestionDevice{
+				ModelID: entity.NewID[devicemodelentity.Kind](id), Name: names[id], Memory: memory[g.id][id],
+			})
+		}
+	}
+	return nil
+}
+
+// suggestLimits reads the session profiles, the policies and the occupied quantities.
+func (s *Store) suggestLimits(ctx context.Context, tx pgx.Tx, out *suggestFacts, owners sqlgen.GetSuggestionOwnersRow) error {
+	var profileIDs, policyIDs []uuid.UUID
+	for _, g := range out.groups {
+		// A deployment revision takes no session profile.
+		if out.target.kind == recipe.KindSession {
+			for _, id := range g.profileIDs {
+				profileIDs = append(profileIDs, id.UUID())
+			}
+		}
+		for _, p := range g.policies {
+			policyIDs = append(policyIDs, p.id.UUID())
+		}
+	}
+	profiles, err := s.q.ListSuggestionProfiles(ctx, tx, profileIDs)
+	if err != nil {
+		return err
+	}
+	slots, err := s.q.ListSuggestionProfileSlots(ctx, tx, profileIDs)
+	if err != nil {
+		return err
+	}
+	out.profiles = map[entity.SessionProfileID]session.Profile{}
+	for _, r := range profiles {
+		p := session.Profile{ImageID: r.KernelImageID}
+		if r.ClusterMode.Valid {
+			p.ClusterMode = new(session.ClusterMode(r.ClusterMode.String))
+		}
+		out.profiles[r.ID] = p
+	}
+	for _, r := range slots {
+		p := out.profiles[r.SessionProfileID]
+		p.Slots = append(p.Slots, session.SlotInput{SlotName: r.SlotName, Quantity: r.Quantity})
+		out.profiles[r.SessionProfileID] = p
+	}
+	limits, err := s.q.ListSuggestionPolicyLimits(ctx, tx, policyIDs)
+	if err != nil {
+		return err
+	}
+	out.policies = map[entity.ResourcePolicyID]policyFacts{}
+	for _, r := range limits {
+		p, ok := out.policies[r.PolicyID]
+		if !ok {
+			p = policyFacts{unlimited: r.DefaultForUnspecified == defaultUnlimited, limits: map[string]*big.Rat{}}
+		}
+		if r.SlotName != "" {
+			p.limits[r.SlotName] = nil
+			if r.Limited {
+				if p.limits[r.SlotName], err = number(r.Quantity); err != nil {
+					return err
+				}
+			}
+		}
+		out.policies[r.PolicyID] = p
+	}
+	return s.suggestOccupied(ctx, tx, out, owners.DomainID)
+}
+
+// defaultUnlimited is the value of default_for_unspecified that leaves a slot with no limit.
+const defaultUnlimited = "UNLIMITED"
+
+func (s *Store) suggestOccupied(ctx context.Context, tx pgx.Tx, out *suggestFacts, domain entity.DomainID) error {
+	states := session.HoldingStates()
+	holding := make([]string, len(states))
+	for i, st := range states {
+		holding[i] = string(st)
+	}
+	rows, err := s.q.ListSuggestionOccupied(ctx, tx, sqlgen.ListSuggestionOccupiedParams{
+		UserID: &out.target.user, ProjectID: out.target.project, DomainID: domain, Holding: holding,
+	})
+	if err != nil {
+		return err
+	}
+	// The quantities of the whole scope are kept under the empty group key.
+	whole := map[string]map[string]*big.Rat{}
+	byGroup := map[entity.ResourceGroupID]*groupFacts{}
+	for _, g := range out.groups {
+		byGroup[g.id] = g
+	}
+	add := func(into map[string]map[string]*big.Rat, scope, slot string, q *big.Rat) {
+		if into[scope] == nil {
+			into[scope] = map[string]*big.Rat{}
+		}
+		sum := new(big.Rat).Set(q)
+		if old := into[scope][slot]; old != nil {
+			sum.Add(sum, old)
+		}
+		into[scope][slot] = sum
+	}
+	for _, r := range rows {
+		q, err := number(r.Quantity)
+		if err != nil {
+			return err
+		}
+		add(whole, r.Scope, r.SlotName, q)
+		if g, ok := byGroup[r.ResourceGroupID]; ok {
+			add(g.used, r.Scope, r.SlotName, q)
+		}
+	}
+	for _, g := range out.groups {
+		for scope, slots := range whole {
+			for slot, q := range slots {
+				add(g.used, wholeScope+scope, slot, q)
+			}
+		}
+	}
+	return nil
+}
+
+// wholeScope marks the used quantities of a scope in every resource group.
+const wholeScope = "whole "
+
+// suggestImages reads which images of the settings and the profiles the caller can use.
+func (s *Store) suggestImages(ctx context.Context, tx pgx.Tx, out *suggestFacts) error {
+	var ids []uuid.UUID
+	add := func(id uuid.UUID) {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	for _, c := range out.configurations {
+		for _, r := range recipe.References(c.Settings, recipe.ReferenceImage) {
+			add(r)
+		}
+	}
+	for _, p := range out.profiles {
+		if p.ImageID != nil {
+			add(p.ImageID.UUID())
+		}
+	}
+	rows, err := s.q.ListSuggestionImages(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	ends := make([]entity.RuntimeID, len(rows))
+	for i, r := range rows {
+		ends[i] = r.ID.Runtime()
+	}
+	readable, err := s.readable(ctx, tx, image.BulkGetOperation(), ends)
+	if err != nil {
+		return err
+	}
+	out.images = map[uuid.UUID]string{}
+	for _, r := range rows {
+		if r.State == imageReady && readable[r.ID.UUID()] {
+			out.images[r.ID.UUID()] = r.Architecture
+		}
+	}
+	return nil
+}
+
+// imageReady is the state of an image a create takes.
+const imageReady = "ready"
+
+// unreadableInputs names the inputs whose default folder the caller cannot read.
+func (s *Store) unreadableInputs(ctx context.Context, tx pgx.Tx, inputs []recipe.Input) ([]string, error) {
+	folders := map[uuid.UUID][]string{}
+	var ends []entity.RuntimeID
+	for _, in := range inputs {
+		if in.DefaultVFolderID == nil {
+			continue
+		}
+		if id, ok := in.DefaultVFolderID.ID(); ok {
+			if folders[id] == nil {
+				ends = append(ends, entity.NewID[entity.VFolderKind](id).Runtime())
+			}
+			folders[id] = append(folders[id], in.Name)
+		}
+	}
+	readable, err := s.readable(ctx, tx, vfolder.BulkGetOperation(), ends)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for id, names := range folders {
+		if !readable[id] {
+			out = append(out, names...)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func compareUUID(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) }
+
+func number(v string) (*big.Rat, error) {
+	q, ok := new(big.Rat).SetString(v)
+	if !ok {
+		return nil, fmt.Errorf("%q is not a decimal number", v)
+	}
+	return q, nil
+}
+
+// nodeGPU places the GPU of kernels on the devices of an agent with the rule of the placement of
+// the worker (domain/gpufit). Only Place is used: a suggestion tells no shortfall.
+type nodeGPU struct{ node gpufit.Node }
+
+func newNodeGPU(a devicecount.Agent, held bool) nodeGPU {
+	devices := make([]gpufit.Device, len(a.Devices))
+	for i, d := range a.Devices {
+		devices[i] = gpufit.Device(d)
+	}
+	var holds []gpufit.Hold
+	if held {
+		for _, h := range a.Holds {
+			holds = append(holds, gpufit.Hold(h))
+		}
+	}
+	return nodeGPU{node: gpufit.NewNode(a.ID, devices, holds)}
+}
+
+func (g nodeGPU) Place(kernels []session.FitKernel, freeMemory *big.Rat) (session.GPUPlaced, bool) {
+	requests := make([]gpufit.Request, len(kernels))
+	for i, k := range kernels {
+		requests[i] = gpufit.Request{Model: k.DeviceModelID, Devices: k.Devices, Memory: new(big.Rat)}
+		if mem := k.Demand[session.SlotCudaMem]; k.Devices == 0 && mem != nil {
+			requests[i].Memory = mem
+		}
+	}
+	placed, ok := gpufit.Place(g.node, requests)
+	if !ok || !placed.Within(freeMemory) {
+		return session.GPUPlaced{}, false
+	}
+	return session.GPUPlaced{Memory: placed.Memory, Left: nodeGPU{node: placed.Left}}, true
+}
+
+func (nodeGPU) Lack(*devicemodelentity.DeviceModelID, []session.FitKernel) session.GPULack {
+	return session.GPULack{}
+}
+
+func (nodeGPU) Models() []*devicemodelentity.DeviceModelID { return nil }

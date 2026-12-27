@@ -135,3 +135,129 @@ UPDATE recipe_device_supports SET status = 'unverified', verified_by = NULL, ver
 
 -- name: TouchRecipe :exec
 UPDATE recipes SET updated_at = now() WHERE id = @id;
+
+-- The reads of the suggestions. Each runs once whatever the number of resource groups and
+-- configurations.
+
+-- name: GetRecipeRevision :one
+-- The recipe with the revision named, in the columns of GetRecipes.
+SELECT r.id, r.name, r.description, r.kind, r.scope_type, r.project_id, r.user_id, r.creator_id, r.state,
+    r.created_at, r.updated_at, r.deleted_at,
+    v.id AS revision_id, v.number, v.common_settings, v.inputs, v.created_at AS revision_created_at
+FROM recipes r
+JOIN recipe_revisions v ON v.recipe_id = r.id
+WHERE r.id = @id AND v.id = @revision_id;
+
+-- name: GetSuggestionDeployment :one
+SELECT d.project_id, d.resource_group_id, d.owner_id, d.desired_replica_count,
+    EXISTS (SELECT 1 FROM model_deployments m WHERE m.id = d.id) AS is_model
+FROM deployments d
+WHERE d.id = @id;
+
+-- name: GetSuggestionOwners :one
+-- The domain of the project, and the own session profile and resource policy of the project, the
+-- user and the domain.
+SELECT p.domain_id, p.session_profile_id AS project_profile_id, p.resource_policy_id AS project_policy_id,
+    u.session_profile_id AS user_profile_id, u.resource_policy_id AS user_policy_id,
+    d.session_profile_id AS domain_profile_id, d.resource_policy_id AS domain_policy_id
+FROM projects p
+JOIN domains d ON d.id = p.domain_id
+JOIN users u ON u.id = @user_id
+WHERE p.id = @project_id;
+
+-- name: ListSuggestionGroups :many
+-- The resource groups a session of the user in the project may be created in, as
+-- ListUsableResourceGroups of the session store. A resource group named by @only_group is that of a
+-- deployment and is taken as it is.
+SELECT rg.id, rg.name, rg.session_profile_id, sp.cuda_share_unit_memory
+FROM resource_groups rg
+LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
+WHERE CASE WHEN sqlc.narg(only_group)::uuid IS NOT NULL THEN rg.id = sqlc.narg(only_group)::uuid
+    ELSE rg.is_active
+        AND EXISTS (SELECT 1 FROM project_resource_group_relations pr
+                    WHERE pr.resource_group_id = rg.id AND pr.project_id = @project_id)
+        AND EXISTS (SELECT 1 FROM domain_resource_group_relations dr
+                    WHERE dr.resource_group_id = rg.id AND dr.domain_id = @domain_id)
+        AND EXISTS (SELECT 1 FROM entity_memberships em
+                    JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = @project_id
+                    JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = @user_id)
+    END
+ORDER BY rg.name, rg.id;
+
+-- name: ListSuggestionAssignments :many
+-- The session profile and the resource policy the resource groups assign to the project, the
+-- user and the domain.
+SELECT 'project'::text AS scope, pa.resource_group_id, pa.session_profile_id, pa.resource_policy_id
+FROM project_resource_group_assignments pa
+WHERE pa.project_id = @project_id AND pa.resource_group_id = ANY(@group_ids::uuid[])
+UNION ALL
+SELECT 'user', ua.resource_group_id, ua.session_profile_id, ua.resource_policy_id
+FROM user_resource_group_assignments ua
+WHERE ua.user_id = @user_id AND ua.resource_group_id = ANY(@group_ids::uuid[])
+UNION ALL
+SELECT 'domain', da.resource_group_id, da.session_profile_id, da.resource_policy_id
+FROM domain_resource_group_assignments da
+WHERE da.domain_id = @domain_id AND da.resource_group_id = ANY(@group_ids::uuid[]);
+
+-- name: ListSuggestionProfiles :many
+SELECT id, kernel_image_id, cluster_mode FROM session_profiles WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListSuggestionProfileSlots :many
+SELECT p.session_profile_id, t.slot_name, p.quantity::text AS quantity
+FROM session_profile_kernel_slots p
+JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
+WHERE p.session_profile_id = ANY(@ids::uuid[])
+ORDER BY p.session_profile_id, t.slot_name;
+
+-- name: ListSuggestionImages :many
+SELECT id, state, architecture FROM images WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListSuggestionAgents :many
+-- The agents a session may be placed on, as ComputeAgents of the session store.
+SELECT a.id, a.resource_group_id, a.architecture
+FROM agents a
+WHERE a.resource_group_id = ANY(@group_ids::uuid[]) AND a.schedulable
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+ORDER BY a.id;
+
+-- name: ListSuggestionAgentResources :many
+SELECT r.agent_id, t.slot_name, r.capacity::text AS capacity,
+    (r.capacity - r.prereserved - r.reserved - r.used)::text AS free
+FROM agent_resources r
+JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
+WHERE r.agent_id = ANY(@agent_ids::uuid[]);
+
+-- name: ListSuggestionDeviceModels :many
+SELECT id, display_name FROM device_models WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListSuggestionSlotTypes :many
+SELECT slot_name FROM resource_slot_types WHERE enabled ORDER BY rank, slot_name;
+
+-- name: ListSuggestionPolicyLimits :many
+-- One row for each total limit of each policy, and one with no slot for a policy with none. A
+-- NULL quantity of the policy is no limit.
+SELECT p.id AS policy_id, p.default_for_unspecified, COALESCE(t.slot_name, '')::text AS slot_name,
+    trim_scale(COALESCE(s.quantity, 0))::text AS quantity, (s.quantity IS NOT NULL)::boolean AS limited
+FROM resource_policies p
+LEFT JOIN resource_policy_slots s ON s.resource_policy_id = p.id AND s.limit_type = 'total'
+LEFT JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
+WHERE p.id = ANY(@ids::uuid[]);
+
+-- name: ListSuggestionOccupied :many
+-- What the sessions of the user, the project and the domain occupy in each resource group, as
+-- the scheduler counts it against a resource policy.
+SELECT x.scope, s.resource_group_id, t.slot_name, trim_scale(sum(a.requested))::text AS quantity
+FROM (
+    SELECT 'user'::text AS scope, se.id FROM sessions se WHERE se.user_id = @user_id
+    UNION ALL
+    SELECT 'project', se.id FROM sessions se WHERE se.project_id = @project_id
+    UNION ALL
+    SELECT 'domain', se.id FROM sessions se JOIN projects p ON p.id = se.project_id WHERE p.domain_id = @domain_id
+) x
+JOIN sessions s ON s.id = x.id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations a ON a.kernel_id = k.id AND a.freed_at IS NULL
+JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+WHERE s.state = ANY(@holding::text[])
+GROUP BY x.scope, s.resource_group_id, t.slot_name;
