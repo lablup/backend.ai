@@ -5,6 +5,7 @@
 //     configurations, the device supports, the references and the permission graph node, owned
 //     and governed by the public scope, the project or the user. A public recipe needs the
 //     global CREATE, another the CREATE in its scope. The project or the user has to be ready.
+//
 //   - The stored settings and inputs hold no entity id: recipe_references holds those. The
 //     images and virtual folders need the READ of the acting user, decided together, so a
 //     missing one and an unreadable one are refused alike. Runtime variants, their presets and
@@ -13,8 +14,15 @@
 //     the recipe. It is what a workload that started from a recipe shows.
 //     BulkGetRevisionsByConfiguration and BulkGetRevisionsByDeviceSupport read the revision of
 //     a row under it the same way.
+//
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     recipeRows. They read any number of recipes with the same number of statements.
+//
+//   - GlobalSearch, ScopedSearch, MySearch and PublicSearch select the ids of a page under the
+//     condition of their scope and read the recipes of the page as BulkGet does, so the count,
+//     the page and the items hold readable recipes only. A scoped search needs the READ in every
+//     project and user; a public one in the public scope. Deleted recipes are left out unless
+//     the filter names the state.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package recipestore
