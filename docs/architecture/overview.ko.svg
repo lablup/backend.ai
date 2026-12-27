@@ -17,7 +17,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <text class="t" x="18" y="105">카탈로그</text>
 <text class="s" x="18" y="122">작업을 쉽게 만들도록 필요한 값을 채움</text>
 <text class="s" x="18" y="139">의존: 조직, 자원</text>
-<g id="preset_and_card"><rect class="box partial" x="16" y="149" width="342" height="50" rx="7"/><text class="t" x="26" y="170">레시피 (일부)</text><text class="s" x="26" y="187">지금의 배포 프리셋. 모델 카드를 통합 예정</text></g>
+<g id="recipe"><rect class="box partial" x="16" y="149" width="342" height="50" rx="7"/><text class="t" x="26" y="170">레시피 (일부)</text><text class="s" x="26" y="187">지금의 배포 프리셋. 모델 카드를 통합 예정</text></g>
 <g id="session_template"><rect class="box exists" x="16" y="215" width="342" height="57" rx="7"/><text class="t" x="26" y="236">세션 템플릿</text><rect class="exists" x="26" y="243" width="109" height="20" rx="0"/><text x="34" y="257">템플릿의 커널 그룹</text></g>
 <g id="parts"><rect class="box exists" x="16" y="288" width="342" height="50" rx="7"/><text class="t" x="26" y="309">자원 프리셋, 실행 엔진</text><text class="s" x="26" y="326">설정의 일부</text></g>
 <g id="defaults"><rect class="box exists" x="16" y="354" width="342" height="50" rx="7"/><text class="t" x="26" y="375">기본값</text><text class="s" x="26" y="392">요청에서 생략한 값. 프로젝트, 사용자, 자원 그룹에 지정</text></g>

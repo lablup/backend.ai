@@ -175,7 +175,7 @@ func TestMergeKeepsOneRecipeDeviceSupport(t *testing.T) {
 			recipe, revision, configuration := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 			r.exec(t, `INSERT INTO recipes (id, name, kind, scope_type) VALUES ($1, $2::text, 'session', 'public')`, recipe, name)
 			r.exec(t, `INSERT INTO recipe_revisions (id, recipe_id, number) VALUES ($1, $2, 1)`, revision, recipe)
-			r.exec(t, `INSERT INTO recipe_configurations (id, revision_id, name, rank, device_condition) VALUES ($1, $2, 'c', 1, 'specified')`, configuration, revision)
+			r.exec(t, `INSERT INTO recipe_configurations (id, revision_id, name, rank, device_condition) VALUES ($1, $2, 'c', 1, 'named')`, configuration, revision)
 			support := func(device devicemodelentity.DeviceModelID, status string) {
 				if status == none {
 					return

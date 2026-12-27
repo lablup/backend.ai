@@ -2,7 +2,7 @@
 -- installation. A recipe has the scope public, project (`project_id`) or user (`user_id`), and
 -- `creator_id` is the user that made it. The settings are JSONB with no id of another entity:
 -- recipe_references holds those, and a row whose reference column is empty names an entity
--- that was deleted. A row of the kind input_vfolder with no vfolder is an input with no default.
+-- that was deleted. A row of the kind vfolder with no vfolder is an input with no default.
 
 -- +goose Up
 
@@ -89,7 +89,7 @@ CREATE TABLE public.recipe_configurations (
     CONSTRAINT fk_recipe_configurations_revision_id_recipe_revisions FOREIGN KEY (revision_id)
         REFERENCES public.recipe_revisions(id) ON DELETE CASCADE,
     CONSTRAINT ck_recipe_configurations_settings_object CHECK (jsonb_typeof(settings) = 'object'),
-    CONSTRAINT ck_recipe_configurations_device_condition CHECK (device_condition IN ('specified', 'generic', 'cpu')),
+    CONSTRAINT ck_recipe_configurations_device_condition CHECK (device_condition IN ('named', 'generic', 'cpu')),
     CONSTRAINT ck_recipe_configurations_min_device_memory
         CHECK ((device_condition = 'generic') = (min_device_memory IS NOT NULL) AND min_device_memory > 0)
 );
@@ -157,12 +157,12 @@ CREATE TABLE public.recipe_references (
     CONSTRAINT fk_recipe_references_vfolder_id_vfolders FOREIGN KEY (vfolder_id)
         REFERENCES public.vfolders(id) ON DELETE SET NULL,
     CONSTRAINT ck_recipe_references_kind
-        CHECK (kind IN ('image', 'runtime_variant', 'runtime_variant_preset', 'input_vfolder')),
+        CHECK (kind IN ('image', 'runtime_variant', 'runtime_variant_preset', 'vfolder')),
     CONSTRAINT ck_recipe_references_target CHECK (
         (image_id IS NULL OR kind = 'image')
         AND (runtime_variant_id IS NULL OR kind = 'runtime_variant')
         AND (runtime_variant_preset_id IS NULL OR kind = 'runtime_variant_preset')
-        AND (vfolder_id IS NULL OR kind = 'input_vfolder'))
+        AND (vfolder_id IS NULL OR kind = 'vfolder'))
 );
 
 CREATE INDEX ix_recipe_references_configuration_id ON public.recipe_references USING btree (configuration_id);

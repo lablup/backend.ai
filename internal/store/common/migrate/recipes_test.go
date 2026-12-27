@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/lablup/backend.ai/internal/domain/recipe"
 )
 
 const recipesStep = "recipes"
@@ -45,7 +47,7 @@ func recipeDB(t *testing.T) *sql.DB {
 	db.SetMaxOpenConns(1)
 	mustExec(t, db, `INSERT INTO public.recipes (id, name, kind, scope_type) VALUES ($1, 'r1', 'session', 'public'), ($2, 'r2', 'session', 'public')`, rcRecipe, rcOther)
 	mustExec(t, db, `INSERT INTO public.recipe_revisions (id, recipe_id, number) VALUES ($1, $2, 1), ($3, $4, 1)`, rcRevision, rcRecipe, rcForeign, rcOther)
-	mustExec(t, db, `INSERT INTO public.recipe_configurations (id, revision_id, name, rank, device_condition) VALUES ($1, $2, 'c1', 1, 'specified')`, rcConfig, rcRevision)
+	mustExec(t, db, `INSERT INTO public.recipe_configurations (id, revision_id, name, rank, device_condition) VALUES ($1, $2, 'c1', 1, 'named')`, rcConfig, rcRevision)
 	mustExec(t, db, `INSERT INTO public.device_models (id, vendor, display_name, memory) VALUES ($1, 'NVIDIA', 'H100', 80)`, rcModel)
 	return db
 }
@@ -111,7 +113,7 @@ func TestADeletedEntityLeavesTheReferenceOfARecipe(t *testing.T) {
 			VALUES ('`+rcVFolder+`', '`+rcProject+`', 'f', 'q', '`+rcProject+`', 'ready', 'general', 'rw', false)`)
 	mustExec(t, db, `INSERT INTO public.recipe_references (revision_id, location, kind, image_id, runtime_variant_id, runtime_variant_preset_id, vfolder_id) VALUES
 		($1, 'image', 'image', $2, NULL, NULL, NULL), ($1, 'variant', 'runtime_variant', NULL, $3, NULL, NULL),
-		($1, 'preset', 'runtime_variant_preset', NULL, NULL, $4, NULL), ($1, 'input', 'input_vfolder', NULL, NULL, NULL, $5)`,
+		($1, 'preset', 'runtime_variant_preset', NULL, NULL, $4, NULL), ($1, 'input', 'vfolder', NULL, NULL, NULL, $5)`,
 		rcRevision, rcImage, rcVariant, rcPreset, rcVFolder)
 	wantRefused(t, execError(t, db, `INSERT INTO public.recipe_references (revision_id, location, kind, image_id) VALUES ($1, 'x', 'runtime_variant', $2)`,
 		rcRevision, rcImage), "ck_recipe_references_target")
@@ -126,13 +128,33 @@ func TestADeletedEntityLeavesTheReferenceOfARecipe(t *testing.T) {
 			t.Fatalf("delete from %s: %v", c.table, err)
 		}
 	}
-	wantText(t, db, "image,input_vfolder,runtime_variant,runtime_variant_preset", `SELECT string_agg(kind, ',' ORDER BY kind)
+	wantText(t, db, "image,runtime_variant,runtime_variant_preset,vfolder", `SELECT string_agg(kind, ',' ORDER BY kind)
 		FROM public.recipe_references WHERE num_nonnulls(image_id, runtime_variant_id, runtime_variant_preset_id, vfolder_id) = 0`)
 	wantText(t, db, "0", `SELECT count(*)::text FROM public.recipe_device_supports`)
 }
 
 // The presets of an existing installation and their roles get the bits of `recipe` that the
 // seed files give a new installation.
+func TestEveryRecipeValueOfTheDomainPassesItsCheck(t *testing.T) {
+	t.Parallel()
+	db := recipeDB(t)
+	for _, kind := range []recipe.Kind{recipe.KindSession, recipe.KindDeployment, recipe.KindModelDeployment} {
+		mustExec(t, db, `INSERT INTO public.recipes (name, kind, scope_type) VALUES ($1::text, $1::text, 'public')`, string(kind))
+	}
+	conditions := []recipe.ConditionType{recipe.ConditionNamed, recipe.ConditionGeneric, recipe.ConditionCPU}
+	for i, condition := range conditions {
+		mustExec(t, db, `INSERT INTO public.recipe_configurations (revision_id, name, rank, device_condition, min_device_memory)
+			VALUES ($1, $2::text, $3, $2::text, CASE WHEN $2::text = $4::text THEN 1 END)`,
+			rcRevision, string(condition), i+10, string(recipe.ConditionGeneric))
+	}
+	for _, kind := range []recipe.ReferenceKind{
+		recipe.ReferenceImage, recipe.ReferenceRuntimeVariant, recipe.ReferenceRuntimeVariantPreset, recipe.ReferenceVFolder,
+	} {
+		mustExec(t, db, `INSERT INTO public.recipe_references (revision_id, location, kind) VALUES ($1, $2::text, $2::text)`,
+			rcRevision, string(kind))
+	}
+}
+
 func TestRecipePermissionsAreThoseOfTheSeedFiles(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, recipesStep)

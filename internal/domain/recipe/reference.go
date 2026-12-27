@@ -50,8 +50,8 @@ type ReferenceKind string
 // The kinds of a reference.
 const (
 	ReferenceImage                ReferenceKind = "image"
-	ReferenceRuntimeVariant       ReferenceKind = "runtime-variant"
-	ReferenceRuntimeVariantPreset ReferenceKind = "runtime-variant-preset"
+	ReferenceRuntimeVariant       ReferenceKind = "runtime_variant"
+	ReferenceRuntimeVariantPreset ReferenceKind = "runtime_variant_preset"
 	ReferenceVFolder              ReferenceKind = "vfolder"
 )
 

@@ -9,7 +9,7 @@ type Kind string
 const (
 	KindSession         Kind = "session"
 	KindDeployment      Kind = "deployment"
-	KindModelDeployment Kind = "model-deployment"
+	KindModelDeployment Kind = "model_deployment"
 )
 
 // Settings is the settings of a recipe: *SessionSettings, *DeploymentSettings or
