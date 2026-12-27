@@ -70,7 +70,7 @@ Run configurations are split only when the settings differ, and the verification
 |---|---|
 | Named | Lists one or more device models (BEP-1105) |
 | Generic | Sets the minimum memory of one device. Not used for a device that another configuration names |
-| CPU | A configuration that requests no GPU. Its status is kept in one support without a device model. A GPU request that does not match the device condition returns 400 |
+| CPU | A configuration that requests no GPU. Its status is kept in one support without a device model. Returns 400 when the settings and the device condition disagree on whether GPUs are requested |
 | Verified, unverified | A user who can edit the recipe marks it verified. Until then it is unverified, and can still be used. Marking does not make a new revision |
 | Unsupported | Recorded once in the revision, without a run configuration. A reason is required. The device is excluded from every configuration of the revision. Returns 400 when a configuration names the same device |
 | Several kernel groups | All kernel groups that request GPUs get the same device model |
@@ -154,7 +154,7 @@ Rejected: refusing the purge of a referenced entity with 409. One earlier revisi
 ## Impact
 
 - API: the three create requests and the add-revision requests get `recipe`.
-- API: with `recipe`, the required inputs of a deployment (resource group, first revision) can be left out.
+- API: `recipe` makes the resource group, the first revision and the model mount of an added revision optional.
 - BEP-1098: a recipe comes right after the request in the order of the session defaults.
 - BEP-1102: the permission type `recipe` is added.
 - BEP-1104: deployment and model revisions get the device model and a reference to the recipe.
