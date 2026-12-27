@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
 const allKernelsCandidates = `-- name: AllKernelsCandidates :many
@@ -565,9 +566,9 @@ func (q *Queries) CreateKernel(ctx context.Context, db DBTX, arg CreateKernelPar
 }
 
 const createKernelGroup = `-- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10::integer[], $11)
+    $8, $9, $10::integer[], $11, $12)
 RETURNING id
 `
 
@@ -583,6 +584,7 @@ type CreateKernelGroupParams struct {
 	BootstrapScript pgtype.Text
 	PreopenPorts    []int32
 	CudaDevices     int32
+	DeviceModelID   *devicemodel.DeviceModelID
 }
 
 func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKernelGroupParams) (uuid.UUID, error) {
@@ -598,6 +600,7 @@ func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKern
 		arg.BootstrapScript,
 		arg.PreopenPorts,
 		arg.CudaDevices,
+		arg.DeviceModelID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)

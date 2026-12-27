@@ -10192,7 +10192,7 @@ components:
         - placement_enforcement
       type: object
     CreateSessionInput:
-      description: Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
+      description: Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `deviceModelId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
       properties:
         agent_ids:
           description: UUIDs of agents of the resource group to place the kernels on.
@@ -10223,6 +10223,10 @@ components:
             format: uuid
             type: string
           type: array
+        device_model_id:
+          description: UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+          format: uuid
+          type: string
         environ:
           description: Environment variables.
           items:
@@ -10313,6 +10317,10 @@ components:
         bootstrap_script:
           description: Bootstrap script. At most 65,536 characters.
           maxLength: 65536
+          type: string
+        device_model_id:
+          description: UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+          format: uuid
           type: string
         environ:
           description: Environment variables.
@@ -15498,6 +15506,11 @@ components:
         cuda_devices:
           description: Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
           type: integer
+        device_model_id:
+          description: UUID of the device model the group requested. `null` requested no particular model. It is the request, not the model a kernel got.
+          format: uuid
+          nullable: true
+          type: string
         id:
           description: UUID of the kernel group.
           format: uuid
@@ -46608,7 +46621,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A device of a node or a kernel refers to the device model.
+          description: A device of a node, a kernel or a kernel group refers to the device model.
       summary: Purge a device model (superadmin only). The row and the model names drivers report for it are removed; the next report of a node with one of the names makes a new device model.
       tags:
         - device-models
@@ -46652,7 +46665,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A kernel waits for the allocation of a GPU of one of the device models.
-      summary: Merge two device models of the same memory (superadmin only). The model names, the node devices and the kernels of the source move to the target and the source is purged.
+      summary: Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels and the kernel group requests of the source move to the target and the source is purged.
       tags:
         - device-models
   /v2/device-models/partial-bulk-purge:

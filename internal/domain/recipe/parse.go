@@ -25,6 +25,7 @@ func inputRules() map[string]inputRule {
 		template = "a recipe does not refer to another template"
 		folder   = "a folder is named only as the default of a recipe input"
 		old      = "it is deprecated; write a model deployment recipe"
+		device   = "the device condition of an execution configuration chooses the device model"
 	)
 	deployment := map[string]string{
 		"projectId": perRun, "resourceGroupId": perRun, "name": perRun, "agentIds": perRun,
@@ -36,16 +37,19 @@ func inputRules() map[string]inputRule {
 			rejected: map[string]string{
 				"projectId": perRun, "userId": perRun, "name": perRun, "resourceGroupId": perRun,
 				"agentIds": perRun, "dependencies": perRun, "networkId": perRun, "sessionGroupId": perRun,
-				"callbackUrl": outward, "sessionTemplateId": template,
+				"callbackUrl": outward, "sessionTemplateId": template, "deviceModelId": device,
 			},
 			children: map[string]string{
 				"kernelGroups": "CreateSessionKernelGroupInput", "mounts": "KernelGroupVFolderMountInput",
 				"batch": "SessionBatchInput",
 			},
 		},
-		"CreateSessionKernelGroupInput": {children: map[string]string{"mounts": "KernelGroupVFolderMountInput"}},
-		"KernelGroupVFolderMountInput":  mountByID,
-		"SessionBatchInput":             {rejected: map[string]string{"startsAt": perRun}},
+		"CreateSessionKernelGroupInput": {
+			rejected: map[string]string{"deviceModelId": device},
+			children: map[string]string{"mounts": "KernelGroupVFolderMountInput"},
+		},
+		"KernelGroupVFolderMountInput": mountByID,
+		"SessionBatchInput":            {rejected: map[string]string{"startsAt": perRun}},
 		"CreateDeploymentInput": {
 			rejected: deployment,
 			children: map[string]string{"initialRevision": "InitialDeploymentRevisionInput"},

@@ -81,6 +81,23 @@ func TestCreateInputPassesTheTierAndTheUser(t *testing.T) {
 	}
 }
 
+func TestCreateInputPassesTheDeviceModels(t *testing.T) {
+	project, top, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	in, err := createInput(gen.CreateSessionInput{
+		ProjectId: project, DeviceModelId: &top,
+		KernelGroups: &[]gen.CreateSessionKernelGroupInput{{Role: "main", DeviceModelId: &group}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := in.KernelGroup.DeviceModelID; got == nil || got.UUID() != top {
+		t.Errorf("top level device model = %v, want %v", got, top)
+	}
+	if got := in.KernelGroups[0].DeviceModelID; got == nil || got.UUID() != group {
+		t.Errorf("group device model = %v, want %v", got, group)
+	}
+}
+
 func TestCreateInputRejectsValuesOutsideTheEnums(t *testing.T) {
 	project := uuid.Must(uuid.NewV7())
 	mode, policy, kind := gen.ClusterMode("x"), gen.AgentSelectionPolicy("x"), gen.SessionType("x")

@@ -13,6 +13,19 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
+// DeviceModel is the resolver for the deviceModel field.
+func (r *kernelGroupResolver) DeviceModel(ctx context.Context, obj *gen.KernelGroup) (*gen.DeviceModel, error) {
+	if obj.DeviceModelID == nil {
+		return nil, nil
+	}
+	n, err := r.loadersOf(ctx).nodes[deviceModelTypeName].Load(ctx, nodeKey{First: *obj.DeviceModelID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.DeviceModel)
+	return v, nil
+}
+
 // Session is the resolver for the session field.
 func (r *kernelGroupResolver) Session(ctx context.Context, obj *gen.KernelGroup) (*gen.Session, error) {
 	return r.sessionOf(ctx, obj.SessionID)

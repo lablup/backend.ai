@@ -83,9 +83,9 @@ RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, 
     project_id, user_id, resource_group_id, session_group_id, replica_id;
 
 -- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
 VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
-    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices)
+    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices, sqlc.narg(device_model_id))
 RETURNING id;
 
 -- name: CreateKernelGroupEnviron :exec
@@ -288,13 +288,20 @@ SELECT count(*)::integer
 FROM agents
 WHERE id = ANY(@ids::uuid[]) AND resource_group_id = @resource_group_id;
 
+-- name: CountDeviceModelsOfResourceGroup :one
+-- A device that is gone counts too: a session of its model waits for it.
+SELECT count(DISTINCT d.device_model_id)::integer
+FROM agent_devices d
+JOIN agents a ON a.id = d.agent_id
+WHERE a.resource_group_id = @resource_group_id AND d.device_model_id = ANY(@ids::uuid[]);
+
 -- name: LookupUnfinishedSessionName :one
 SELECT id
 FROM sessions
 WHERE user_id = @user_id AND name = @name AND state NOT IN ('terminated', 'cancelled');
 
 -- name: ListKernelGroups :many
-SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, created_at
+SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id, created_at
 FROM kernel_groups
 WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, (role = 'main') DESC, role;

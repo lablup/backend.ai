@@ -35,6 +35,10 @@ func kernelGroupNode(g session.KernelGroup) *gen.KernelGroup {
 		CudaDevices:     int(g.CudaDevices),
 		CreatedAt:       g.CreatedAt,
 	}
+	if g.DeviceModelID != nil {
+		id := g.DeviceModelID.UUID()
+		out.DeviceModelID = &id
+	}
 	for i, p := range g.PreopenPorts {
 		out.PreopenPorts[i] = int(p)
 	}

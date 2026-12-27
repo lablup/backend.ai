@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
 const computeAgentDevices = `-- name: ComputeAgentDevices :many
@@ -143,6 +144,26 @@ func (q *Queries) CountAgentsOfResourceGroup(ctx context.Context, db DBTX, arg C
 	return column_1, err
 }
 
+const countDeviceModelsOfResourceGroup = `-- name: CountDeviceModelsOfResourceGroup :one
+SELECT count(DISTINCT d.device_model_id)::integer
+FROM agent_devices d
+JOIN agents a ON a.id = d.agent_id
+WHERE a.resource_group_id = $1 AND d.device_model_id = ANY($2::uuid[])
+`
+
+type CountDeviceModelsOfResourceGroupParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	Ids             []uuid.UUID
+}
+
+// A device that is gone counts too: a session of its model waits for it.
+func (q *Queries) CountDeviceModelsOfResourceGroup(ctx context.Context, db DBTX, arg CountDeviceModelsOfResourceGroupParams) (int32, error) {
+	row := db.QueryRow(ctx, countDeviceModelsOfResourceGroup, arg.ResourceGroupID, arg.Ids)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countExistingSessions = `-- name: CountExistingSessions :one
 SELECT count(*)::integer
 FROM sessions
@@ -220,9 +241,9 @@ func (q *Queries) CreateKernel(ctx context.Context, db DBTX, arg CreateKernelPar
 }
 
 const createKernelGroup = `-- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10::integer[], $11)
+    $8, $9, $10::integer[], $11, $12)
 RETURNING id
 `
 
@@ -238,6 +259,7 @@ type CreateKernelGroupParams struct {
 	BootstrapScript pgtype.Text
 	PreopenPorts    []int32
 	CudaDevices     int32
+	DeviceModelID   *devicemodel.DeviceModelID
 }
 
 func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKernelGroupParams) (uuid.UUID, error) {
@@ -253,6 +275,7 @@ func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKern
 		arg.BootstrapScript,
 		arg.PreopenPorts,
 		arg.CudaDevices,
+		arg.DeviceModelID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1060,7 +1083,7 @@ func (q *Queries) ListKernelGroupOwners(ctx context.Context, db DBTX, ids []uuid
 }
 
 const listKernelGroups = `-- name: ListKernelGroups :many
-SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, created_at
+SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id, created_at
 FROM kernel_groups
 WHERE session_id = ANY($1::uuid[])
 ORDER BY session_id, (role = 'main') DESC, role
@@ -1079,6 +1102,7 @@ type ListKernelGroupsRow struct {
 	BootstrapScript pgtype.Text
 	PreopenPorts    []int32
 	CudaDevices     int32
+	DeviceModelID   *devicemodel.DeviceModelID
 	CreatedAt       pgtype.Timestamptz
 }
 
@@ -1104,6 +1128,7 @@ func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionIds []uu
 			&i.BootstrapScript,
 			&i.PreopenPorts,
 			&i.CudaDevices,
+			&i.DeviceModelID,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
