@@ -32758,11 +32758,11 @@ extend type Mutation {
   """
   createMyMetricChart(input: CreateMyMetricChartInput!): MetricChart!
   """
-  Added in 27.01.0. Update a metric chart. The caller needs the update permission on the user.
+  Added in 27.01.0. Update a metric chart. The caller is the user of the chart or a superadmin.
   """
   updateMetricChart(id: UUID!, input: UpdateMetricChartInput!): MetricChart!
   """
-  Added in 27.01.0. Delete a metric chart. The caller needs the update permission on the user.
+  Added in 27.01.0. Delete a metric chart. The caller is the user of the chart or a superadmin.
   """
   purgeMetricChart(id: UUID!): MetricChart!
   """
@@ -34473,11 +34473,11 @@ extend type Query {
 
 extend type Query {
   """
-  Added in 27.01.0. Get a metric chart by its UUID. The caller needs the read permission on the user of the chart.
+  Added in 27.01.0. Get a metric chart by its UUID. The caller is the user of the chart or a superadmin.
   """
   metricChart(id: UUID!): MetricChart
   """
-  Added in 27.01.0. Search the metric charts of users. The caller needs the read permission on every user named. With no `limit` the page has 10 rows.
+  Added in 27.01.0. Search the metric charts of users. A caller other than a superadmin names itself only. With no `limit` the page has 10 rows.
   """
   scopedMetricCharts(scope: MetricChartScope!, filter: ScopedMetricChartFilter = null, orderBy: [MetricChartOrderBy!] = null, limit: Int = null, offset: Int = null): MetricChartPage!
   """

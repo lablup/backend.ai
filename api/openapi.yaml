@@ -49984,6 +49984,7 @@ paths:
         - metric-charts
   /v2/metric-charts/{metric_chart_id}:
     get:
+      description: The caller is the user of the chart or a superadmin.
       operationId: getMetricChart
       parameters:
         - in: path
@@ -50015,6 +50016,7 @@ paths:
       tags:
         - metric-charts
     patch:
+      description: The caller is the user of the chart or a superadmin.
       operationId: updateMetricChart
       parameters:
         - in: path
@@ -50065,6 +50067,7 @@ paths:
         - metric-charts
   /v2/metric-charts/{metric_chart_id}/purge:
     post:
+      description: The caller is the user of the chart or a superadmin.
       operationId: purgeMetricChart
       parameters:
         - in: path
@@ -50166,6 +50169,7 @@ paths:
         - metric-charts
   /v2/metric-charts/partial-bulk-purge:
     post:
+      description: A chart of another user fails, unless the caller is a superadmin.
       operationId: partialBulkPurgeMetricChart
       requestBody:
         content:
@@ -50191,6 +50195,7 @@ paths:
         - metric-charts
   /v2/metric-charts/scoped/search:
     post:
+      description: A caller other than a superadmin names itself only.
       operationId: scopedSearchMetricCharts
       requestBody:
         content:
