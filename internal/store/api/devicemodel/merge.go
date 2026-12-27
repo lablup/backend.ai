@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/devicemodel/internal/sqlgen"
@@ -16,7 +17,8 @@ import (
 )
 
 // Merge moves the model names, the node devices, the kernels, the kernel group requests and the
-// recipe device supports of SourceID to TargetID, purges SourceID and returns TargetID. It needs
+// recipe device supports of SourceID to TargetID, purges SourceID and returns TargetID. The
+// audit records name both. It needs
 // the UPDATE of the target and the HARD_DELETE of the source. Device models of different memory
 // are InvalidInput, and a kernel that waits for the allocation of a GPU of either is a Conflict.
 func (s *Store) Merge(ctx context.Context, in devicemodel.MergeInput) (devicemodel.DeviceModel, error) {
@@ -40,6 +42,11 @@ func (w mergeWrite) References() []rbac.Requirement {
 }
 
 func (w mergeWrite) AuditDetail() string { return "merged " + w.in.SourceID.String() }
+
+// AuditTargets adds the source to the target of the requirement.
+func (w mergeWrite) AuditTargets(devicemodel.DeviceModel) []entity.RuntimeID {
+	return []entity.RuntimeID{w.in.SourceID.Runtime()}
+}
 
 func (w mergeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (devicemodel.DeviceModel, error) {
 	var none devicemodel.DeviceModel
