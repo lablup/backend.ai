@@ -4620,7 +4620,7 @@ type CreateRecipeInput struct {
 	Kind RecipeKind `json:"kind"`
 	// Scope the recipe belongs to.
 	Scope *RecipeScopeInput `json:"scope"`
-	// Settings every configuration starts from: fields of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named.
+	// Settings every configuration starts from: fields of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters. In a session recipe: at most 100 kernels in all and 64 GPU devices a kernel, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128.
 	CommonSettings any `json:"commonSettings"`
 	// The values that differ from user to user, at most 100.
 	Inputs []*RecipeInputItemInput `json:"inputs,omitempty" validate:"omitnil,max=100,dive"`
@@ -12355,10 +12355,10 @@ type RecipeInputTarget struct {
 
 // Added in 27.01.0. Where the value of a new input goes: exactly one field is set.
 type RecipeInputTargetInput struct {
-	// Name of an environment variable.
+	// Name of an environment variable, at most 256 characters in a session recipe.
 	Environ *string `json:"environ,omitempty" validate:"required_without_all=MountDestination RuntimeVariantPresetID,excluded_with=MountDestination RuntimeVariantPresetID"`
-	// Path a folder is mounted at, for a `VFOLDER` input.
-	MountDestination *string `json:"mountDestination,omitempty" validate:"required_without_all=Environ RuntimeVariantPresetID,excluded_with=Environ RuntimeVariantPresetID"`
+	// Path a folder is mounted at, for a `VFOLDER` input, at most 1024 characters.
+	MountDestination *string `json:"mountDestination,omitempty" validate:"required_without_all=Environ RuntimeVariantPresetID,excluded_with=Environ RuntimeVariantPresetID,omitnil,max=1024"`
 	// UUID of the runtime variant preset, for a model deployment recipe whose common settings name a runtime variant.
 	RuntimeVariantPresetID *uuid.UUID `json:"runtimeVariantPresetId,omitempty" validate:"required_without_all=Environ MountDestination,excluded_with=Environ MountDestination"`
 }
