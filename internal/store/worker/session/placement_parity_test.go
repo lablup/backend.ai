@@ -383,6 +383,13 @@ func TestFindAgentAndPlacementPickTheSameAgent(t *testing.T) {
 			}
 		})
 	})
+	t.Run("only an agent that is not alive has room", func(t *testing.T) {
+		p := newParity(t)
+		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8")}})
+		p.agent(parityAgent{id: b, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("0")}})
+		p.lose(a)
+		p.same(p.kernels, false, uuid.Nil)
+	})
 	t.Run("the kernel placed before is counted", func(t *testing.T) {
 		p := newParity(t)
 		p.ask(p.kernels[0], p.cpu, "3")
