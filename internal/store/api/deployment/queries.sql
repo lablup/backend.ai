@@ -537,14 +537,6 @@ SELECT r.id
 FROM replicas r
 WHERE r.deployment_id = @deployment_id;
 
--- name: SessionIDsOfDeployment :many
--- The sessions of the replicas of a deployment.
-SELECT s.id
-FROM sessions s
-JOIN replicas r ON r.id = s.replica_id
-WHERE r.deployment_id = @deployment_id
-ORDER BY s.id;
-
 -- name: LinkedAgentPairs :many
 -- The links of the deployments and the agents: a superset of the pairs asked, which the caller narrows.
 SELECT l.deployment_id, l.agent_id

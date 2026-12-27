@@ -3017,35 +3017,6 @@ func (q *Queries) RuntimeVariantExists(ctx context.Context, db DBTX, id entity.R
 	return found, err
 }
 
-const sessionIDsOfDeployment = `-- name: SessionIDsOfDeployment :many
-SELECT s.id
-FROM sessions s
-JOIN replicas r ON r.id = s.replica_id
-WHERE r.deployment_id = $1
-ORDER BY s.id
-`
-
-// The sessions of the replicas of a deployment.
-func (q *Queries) SessionIDsOfDeployment(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, sessionIDsOfDeployment, deploymentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.SessionID{}
-	for rows.Next() {
-		var id entity.SessionID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const setDeploymentGroupAndRevision = `-- name: SetDeploymentGroupAndRevision :exec
 UPDATE deployments
 SET primary_replica_group_id = $1,

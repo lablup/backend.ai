@@ -26,7 +26,7 @@ import (
 // standby when the standby replayed the write positions of the request and records no audit
 // entry.
 func (s *Store) ListSessions(ctx context.Context, id entity.DeploymentID, in session.SearchInput) (query.Result[session.Session], error) {
-	res, err := pipeline.ReadNested(ctx, s.std.Pipeline, sessionListRead{s: s, id: id, in: in})
+	res, err := pipeline.ReadNestedSessions(ctx, s.std.Pipeline, sessionListRead{s: s, id: id, in: in})
 	if err != nil {
 		return query.Result[session.Session]{}, err
 	}
@@ -53,49 +53,21 @@ func (sessionListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r sessionListRead) Parents() []entity.DeploymentID { return []entity.DeploymentID{r.id} }
 
-// Targets are the sessions of the replicas of the deployment; the gate decides the READ of
-// each. It is not called for a user that reads every session.
-func (r sessionListRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.DeploymentID) ([]entity.RuntimeID, error) {
-	ids, err := r.s.q.SessionIDsOfDeployment(ctx, tx, r.id)
-	if err != nil {
-		return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
-	}
-	out := make([]entity.RuntimeID, len(ids))
-	for i, id := range ids {
-		out[i] = id.Runtime()
-	}
-	return out, nil
-}
-
-func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.DeploymentID, readable pipeline.Readable) ([]query.Result[session.Session], error) {
+func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.DeploymentID, readable search.Cond) ([]query.Result[session.Session], error) {
 	order, err := search.Resolve(r.s.sessionSpec, r.s.sessionOrders, r.in.Order)
 	if err != nil {
 		return nil, err
 	}
-	where := sessionFilterCond(r.in.Filter)
-	if readable.All {
-		// The readable ids are the sessions of this deployment; a user that reads every session
-		// has no id list, so the replicas of the deployment bound the statement.
-		replicas, err := r.s.q.ReplicaIDsOfDeployment(ctx, tx, r.id)
-		if err != nil {
-			return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
-		}
-		refs := make([]replicaRef, len(replicas))
-		for i, id := range replicas {
-			refs[i] = replicaRef(id)
-		}
-		where = search.And(where, search.In(schema.Col[replicaRef](schema.SessionsReplicaID), refs))
-	} else {
-		ids := make([]entity.SessionID, 0, len(readable.IDs))
-		for _, rt := range readable.IDs {
-			id, err := entity.As[entity.SessionKind](rt)
-			if err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		where = search.And(where, search.In(schema.SessionsID, ids))
+	replicas, err := r.s.q.ReplicaIDsOfDeployment(ctx, tx, r.id)
+	if err != nil {
+		return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
 	}
+	refs := make([]replicaRef, len(replicas))
+	for i, id := range replicas {
+		refs[i] = replicaRef(id)
+	}
+	// The sessions of the replicas and those the user may read are conditions of the statement.
+	where := search.And(sessionFilterCond(r.in.Filter), search.In(schema.Col[replicaRef](schema.SessionsReplicaID), refs), readable)
 	res, err := r.s.sessionSearcher.Global(ctx, tx, search.Query{
 		Where: where, Order: order, Page: r.in.Page, Columns: sessionColumns(), Skip: r.in.Skip,
 	})
