@@ -162,7 +162,8 @@ func TestRecipeSearchTakesAFixedNumberOfStatements(t *testing.T) {
 		return log.take()
 	}
 	// The project, user and device model nodes are read one statement each, as every search
-	// that selects them reads them today. They are left out of the comparison.
+	// that selects them reads them today. Their statements are left out of the comparison, as
+	// are savepoint and release savepoint, which sqlLog does not keep.
 	ofRecipes := func(statements []string) []string {
 		return slices.DeleteFunc(statements, func(q string) bool {
 			head, _, _ := strings.Cut(q, "\n")
