@@ -144,3 +144,42 @@ func TestBulkKeepsTheRequestOrderOfTheAnswerAndTheEntries(t *testing.T) {
 		wantTargets(t, e, ids[i].Runtime())
 	}
 }
+
+// ownedBulk is a testBulk of field rows.
+type ownedBulk struct {
+	testBulk[entity.DomainID, entity.DomainID]
+	owners map[entity.DomainID]entity.DomainID
+}
+
+func (b ownedBulk) FieldOwners(_ context.Context, _ pgx.Tx, items []entity.DomainID) ([]entity.RuntimeID, error) {
+	out := make([]entity.RuntimeID, len(items))
+	for i, id := range items {
+		out[i] = b.owners[id].Runtime()
+	}
+	return out, nil
+}
+
+// The field rows run in the order of their owners and then of their ids.
+func TestBulkOfFieldRowsRunsInTheOrderOfTheOwners(t *testing.T) {
+	h := newHarness(t)
+	first, second := newID(), newID()
+	a, b, c := newID(), newID(), newID()
+	var ran []entity.DomainID
+	_, err := pipeline.WriteBulk(ctxOf(rbac.Superadmin), h.env, ownedBulk{
+		testBulk: testBulk[entity.DomainID, entity.DomainID]{
+			req:   bulkReq(rbac.BulkFieldOwners),
+			items: []entity.DomainID{a, b, c},
+			apply: func(_ context.Context, _ pgx.Tx, id entity.DomainID) (entity.DomainID, error) {
+				ran = append(ran, id)
+				return id, nil
+			},
+		},
+		owners: map[entity.DomainID]entity.DomainID{a: second, b: first, c: second},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ran, []entity.DomainID{b, a, c}) {
+		t.Fatalf("the bodies ran for %v", ran)
+	}
+}

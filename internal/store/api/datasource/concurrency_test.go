@@ -1,17 +1,21 @@
 package datasourcestore_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 	"github.com/lablup/backend.ai/internal/store/api/datasource/datasourcestoretest"
 )
 
@@ -164,6 +168,72 @@ func TestBulkLinksAtOnceWithAMoveAndInReverseOrder(t *testing.T) {
 		)
 		if err := errors.Join(errs...); err != nil {
 			t.Fatalf("round %d: %v", i, err)
+		}
+	}
+}
+
+// Two bulk requests name different pairs of the same two agents. The test transaction holds the
+// rows of one agent until both requests wait, so the interleaving is the same in every run.
+func TestBulkLinkChangesOfDifferentPairsAtOnce(t *testing.T) {
+	e := datasourcestoretest.New(t, dbtest.New(t), datasourceplugintest.Kinds(t))
+	// Two signals, so an agent can have a link to both data sources.
+	var logs datasourceentity.DataSourceID
+	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO data_sources (name, signal, kind) VALUES ('l', 'log', 'prometheus') RETURNING id`).Scan(&logs); err != nil {
+		t.Fatal(err)
+	}
+	sources := []datasourceentity.DataSourceID{create(t, e, input("m", true)).ID, logs}
+	slices.SortFunc(sources, func(a, b datasourceentity.DataSourceID) int { return strings.Compare(a.String(), b.String()) })
+	agents := []entity.AgentID{e.Agent(t), e.Agent(t)}
+	slices.SortFunc(agents, func(a, b entity.AgentID) int { return strings.Compare(a.String(), b.String()) })
+	pair := func(s, a int) datasource.AgentPair {
+		return datasource.AgentPair{DataSourceID: sources[s], AgentID: agents[a]}
+	}
+	first := []datasource.AgentPair{pair(0, 1), pair(1, 0)}
+	second := []datasource.AgentPair{pair(0, 0), pair(1, 1)}
+
+	for _, step := range []struct {
+		name, held string
+		change     func(context.Context, []datasource.AgentPair) (datasourcestore.AgentLinkResults, error)
+	}{
+		{"link", `SELECT 1 FROM agents WHERE id = $1 FOR UPDATE`, e.Store.PartialBulkLink},
+		{"unlink", `SELECT 1 FROM agent_data_sources WHERE agent_id = $1 FOR UPDATE`, e.Store.PartialBulkUnlink},
+	} {
+		tx, err := e.Pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		if _, err := tx.Exec(t.Context(), step.held, agents[1]); err != nil {
+			t.Fatal(err)
+		}
+		var errs [2]error
+		var wg sync.WaitGroup
+		for i, pairs := range [][]datasource.AgentPair{first, second} {
+			wg.Go(func() {
+				res, err := step.change(e.Admin, pairs)
+				if err == nil && len(res.Failed) > 0 {
+					err = res.Failed[0].Err
+				}
+				errs[i] = err
+			})
+			waitForLockWaits(t, e, i+1)
+		}
+		if err := tx.Commit(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		wg.Wait()
+		if err := errors.Join(errs[:]...); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+	}
+}
+
+// waitForLockWaits returns when n backends of the database wait on a lock.
+func waitForLockWaits(t *testing.T, e *datasourcestoretest.Env, n int) {
+	t.Helper()
+	for e.Count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) < n {
+		if t.Context().Err() != nil {
+			t.Fatal(t.Context().Err())
 		}
 	}
 }

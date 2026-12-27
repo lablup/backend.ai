@@ -179,9 +179,11 @@ The store is split by the server that uses it. A package only the Manager api us
 - The step list is fixed inside pipeline.
 - A write that changed the permission graph raises the global permission position, so the next read of another user does not go to a standby that has not seen the change.
 - In a read transaction the gate and the body see one snapshot. A write settles contention with a row lock and a conditional update.
-- `WriteBulk` runs its items in the order of their ids (`lockOrder`, the printed form of the item), so two bulk writes that name the same items lock them in the same order. The answer and the audit entries, recorded after every item ran, keep the request order.
+- `WriteBulk` runs its items in the order of their ids (`lockOrder`): the printed form of the item, so a struct item orders by its fields in turn. A field row orders by its owner first. Two bulk writes lock the items they share in the same order.
+  - The answer keeps the request order, and the audit entries are recorded in it after every item ran. The time of an entry is when its item ran, so a list by time shows the entries in the order the items ran.
+  - An item type whose body locks what one of its ids names puts that id first (`datasource.AgentPair` has the agent first: a link change locks its agent).
   - An item sees the writes of the items before it in this order, not in request order: a body does not rely on where its item is in the request.
-  - The order covers the items only. A row an item locks beside its own, and the writes inside one item, keep their own order.
+  - The order covers the items and the owner of a field row only. Another row an item locks, and the writes inside one item, keep their own order.
 
 ```go
 func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
