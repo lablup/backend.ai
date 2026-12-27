@@ -1006,7 +1006,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The project or the user is not ready, or the scope has a recipe of the name.
-      summary: Restore a soft deleted recipe. The request sets `state` to `ready`. Needs the update permission of the recipe.
+      summary: Restore a soft deleted recipe. The request sets `state` to `ready`. Needs the soft delete permission of the recipe.
       tags:
       - recipes
   /v2/recipes/partial-bulk-delete:
