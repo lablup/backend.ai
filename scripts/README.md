@@ -4,8 +4,8 @@ An index of the top-level scripts, arranged by **when they run** rather than by 
 they are about. Each row names its **caller**: a person, or the workflow / hook that
 runs it automatically.
 
-`.github/scripts/` holds the scripts that only GitHub Actions and the release
-script call; they are listed in the same tables.
+`.github/scripts/` holds the scripts that GitHub Actions, the release script and
+the release manager call; they are listed in the same tables.
 
 Subdirectories are summarized at the end. For the rules on keeping this index
 current, see `AGENTS.md` in this directory.
@@ -72,7 +72,14 @@ current, see `AGENTS.md` in this directory.
 
 ## Release
 
-`release.sh` is the entry point; everything under it runs automatically.
+`release.sh` is the entry point; the scripts marked `auto: release.sh` run under it.
+
+After the release pull request merges, the release manager runs these with their
+own `gh` login. The commands are in the `/release` skill.
+
+1. For an `X.Y.0rc1`, on a checkout of the merge commit: `create-version-branch.sh <commit>`, then `bump-next-release-on-main.sh <commit>`
+2. For any other release, tag the merge commit and push the tag
+3. For a final release, on `main`: `sync-changelog-to-main.sh <version>`
 
 | Script | What it does | Called by |
 |---|---|---|
@@ -85,10 +92,10 @@ current, see `AGENTS.md` in this directory.
 | `changelog_files.py` | Module, not a command: maps a version to its `CHANGELOG/<version>.md` | auto: imported by `run-towncrier.py`, `extract-release-changelog.py` |
 | `bump_next_release_version.py` | Rewrites or prints `NEXT_RELEASE_VERSION` in `meta.py` | auto: `.github/scripts/bump-next-release-on-main.sh` |
 | `.github/scripts/update-maintained-versions.sh` | Registers a newly cut release line in `.github/maintained-versions.yml` and retires the due ones | auto: `release.sh` |
-| `.github/scripts/create-version-branch.sh` | Tags the `X.Y.0rc1` a release commit made and cuts the `X.Y` branch at that same commit | auto: `create-version-branch.yml` |
-| `.github/scripts/bump-next-release-on-main.sh` | Opens the pull request freezing `main`'s `NEXT_RELEASE_VERSION` references to the `X.Y.0` an `X.Y.0rc1` cut, and advancing `NEXT_RELEASE_VERSION` past that release line (`--next` overrides the target, for example for a year rollover) | auto: `create-version-branch.yml` |
+| `.github/scripts/create-version-branch.sh` | Tags the `X.Y.0rc1` a release commit made and cuts the `X.Y` branch at that same commit | person (`/release`) |
+| `.github/scripts/bump-next-release-on-main.sh` | Opens the pull request freezing `main`'s `NEXT_RELEASE_VERSION` references to the `X.Y.0` an `X.Y.0rc1` cut, and advancing `NEXT_RELEASE_VERSION` past that release line (`--next` overrides the target, for example for a year rollover) | person (`/release`) |
 | `.github/scripts/decide-latest-release.sh` | Prints whether a final release takes the "Latest" mark: no published final release has a higher version | auto: `ci-release.yml` |
-| `.github/scripts/sync-changelog-to-main.sh` | Opens the pull request carrying a final release's `CHANGELOG/X.Y.md` back to `main` | auto: `changelog-sync.yml` |
+| `.github/scripts/sync-changelog-to-main.sh` | Opens the pull request carrying a final release's `CHANGELOG/X.Y.md` back to `main` | person (`/release`) |
 | `extract-release-changelog.py` | Extracts the tagged version's block for the GitHub release body; fails when it exceeds GitHub's 125,000-character limit | auto: `ci.yml` (release job), `check-version-change.yml` (release PRs that change VERSION) |
 | `list-dockerfiles.sh` | Prints the `docker/` dockerfile build matrix (`--service` / `--infra`) as JSON; a new `backend.ai-*` dockerfile must be registered in its allowlist | auto: `sbom.yml`; `docker-images.yml` (via `check-bake-targets.sh`); `osv-scanner.yml` (also scheduled: weekly cron and push to `main`) |
 | `check-bake-targets.sh` | Fails when `docker-bake.hcl`'s default group and the `list-dockerfiles.sh --service` registry drift apart | auto: `docker-images.yml` |
