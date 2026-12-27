@@ -239,11 +239,12 @@ func (r *Runtime) memoryCondition(bytes int64) string {
 // deviceConditions limits a claim to the settled GPU: its memory, and the names GPUDriver reports
 // for its model, or no model name at all (no attribute, or one that is not a string or is empty, as
 // the node report reads it). A model without such a name is rejected, not left unlimited. %q writes a string literal CEL reads back as the same string.
+// The type is checked with `in [string]`: the cost estimate of `== string` is over the limit of the cluster.
 func (r *Runtime) deviceConditions(dev session.KernelDevice) ([]string, error) {
 	d, n := r.opts.qualify(r.opts.GPUModelAttribute)
 	has := fmt.Sprintf("%[1]q in device.attributes && %[2]q in device.attributes[%[1]q]", d, n)
 	if dev.Model == nil {
-		named := fmt.Sprintf(`%[1]s && type(device.attributes[%[2]q][%[3]q]) == string && device.attributes[%[2]q][%[3]q] != ""`, has, d, n)
+		named := fmt.Sprintf(`%[1]s && type(device.attributes[%[2]q][%[3]q]) in [string] && device.attributes[%[2]q][%[3]q] != ""`, has, d, n)
 		return []string{r.memoryCondition(dev.Memory), "!(" + named + ")"}, nil
 	}
 	var names []string
