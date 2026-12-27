@@ -6,6 +6,8 @@ import (
 	"slices"
 
 	"github.com/google/uuid"
+
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
 // Quantities is a quantity for each slot key. The key is the one the caller reads the quantities
@@ -13,8 +15,9 @@ import (
 type Quantities map[string]*big.Rat
 
 // Placement is the rule that picks the node a request fits on. The compute schedule of the API
-// answers with it. For a request with no GPU it is the rule of FindAgents of the worker, which
-// placement_parity_test of the worker store checks.
+// answers with it. It is the rule of the placement of the worker: FindAgents for the slots
+// apart from the GPU, which placement_parity_test of the worker store checks, and domain/gpufit
+// for the GPU, behind NodeGPU.
 type Placement struct {
 	Nodes []PlacementNode
 }
@@ -27,8 +30,33 @@ type PlacementNode struct {
 	Designated bool
 	// Free is capacity less the prereserved, reserved and used quantity of each slot.
 	Free Quantities
-	// Devices is what the agent observes of its GPUs, nil for an agent that reports none.
-	Devices *PlacementDevices
+	// GPU is the GPU of the agent, nil for an agent with no device.
+	GPU NodeGPU
+}
+
+// NodeGPU is the GPU of a node. The store implements it with domain/gpufit, which the placement
+// of the worker uses too.
+type NodeGPU interface {
+	// Place places the GPU of the kernels on the node: false when the devices or the free
+	// cuda.mem do not meet them.
+	Place(kernels []FitKernel, freeMemory *big.Rat) (GPUPlaced, bool)
+	// Devices are the devices the shortfall of the kernels is measured against, nil when the
+	// node has none the kernels can take.
+	Devices(kernels []FitKernel) *PlacementDevices
+	// Models are the device models of the node, nil among them for devices with no model name.
+	Models() []*devicemodelentity.DeviceModelID
+	// Short is the number of devices of the model the node is short of for the kernels.
+	Short(model *devicemodelentity.DeviceModelID, kernels []FitKernel) int32
+}
+
+// GPUPlaced is where the GPU of the kernels of one request went.
+type GPUPlaced struct {
+	// Models are the device models of the kernels, nil for a kernel of no model.
+	Models []*devicemodelentity.DeviceModelID
+	// Memory is the cuda.mem they take.
+	Memory *big.Rat
+	// Left is the GPU of the node with what they take.
+	Left NodeGPU
 }
 
 // PlacementDevices are the devices of an agent behind the slot cuda.mem.
@@ -45,6 +73,8 @@ type PlacementDevices struct {
 // PlacementRequest is what to place on one node: the summed quantity of the kernels and the
 // architectures they need.
 type PlacementRequest struct {
+	// Kernels are the kernels of the request, read for their GPU.
+	Kernels       []FitKernel
 	Demand        Quantities
 	Architectures []string
 	// OnlyDesignated leaves out the agents that are not designated: a strict policy of a session
@@ -84,14 +114,100 @@ func (p Placement) Eligible(req PlacementRequest) []PlacementNode {
 	return out
 }
 
-// Pick returns the first eligible node whose free quantity covers the demand.
-func (p Placement) Pick(req PlacementRequest) (PlacementNode, bool) {
+func (req PlacementRequest) asksGPU() bool {
+	return slices.ContainsFunc(req.Kernels, FitKernel.asksGPU)
+}
+
+// Picked is the node a request goes on and where its GPU went.
+type Picked struct {
+	PlacementNode
+	Placed GPUPlaced
+}
+
+// Pick returns the first eligible node whose free quantity covers the demand and whose GPU
+// takes the GPU of the kernels.
+func (p Placement) Pick(req PlacementRequest) (Picked, bool) {
 	for _, n := range p.Eligible(req) {
-		if len(n.Shortfall(req)) == 0 {
-			return n, true
+		if placed, ok := n.fits(req); ok {
+			return Picked{PlacementNode: n, Placed: placed}, true
 		}
 	}
-	return PlacementNode{}, false
+	return Picked{}, false
+}
+
+// fits is the rule of one node. The cuda.mem of a GPU request follows the devices chosen, so it
+// is checked with them.
+func (n PlacementNode) fits(req PlacementRequest) (GPUPlaced, bool) {
+	gpu := req.asksGPU()
+	for slot, want := range req.Demand {
+		if (!gpu || slot != SlotCudaMem) && want.Cmp(n.free(slot)) > 0 {
+			return GPUPlaced{}, false
+		}
+	}
+	if !gpu {
+		return GPUPlaced{}, true
+	}
+	if n.GPU == nil {
+		return GPUPlaced{}, false
+	}
+	return n.GPU.Place(req.Kernels, n.free(SlotCudaMem))
+}
+
+// DeviceShortage returns, for each device model the kernels may take, how many devices the
+// eligible node that is the least short of it is short of. A model no kernel is short of is left
+// out. The models are those the kernels ask for, and those of the eligible nodes when a kernel
+// asks for none, in the order they are first seen.
+func (p Placement) DeviceShortage(req PlacementRequest) []DeviceShortage {
+	var models []*devicemodelentity.DeviceModelID
+	add := func(m *devicemodelentity.DeviceModelID) {
+		if !slices.ContainsFunc(models, func(o *devicemodelentity.DeviceModelID) bool { return sameModel(m, o) }) {
+			models = append(models, m)
+		}
+	}
+	nodes := p.Eligible(req)
+	var whole int32
+	var shares int32
+	for _, k := range req.Kernels {
+		if !k.asksGPU() {
+			continue
+		}
+		whole += k.Devices
+		if k.share() != nil {
+			shares++
+		}
+		if k.DeviceModelID != nil {
+			add(k.DeviceModelID)
+			continue
+		}
+		for _, n := range nodes {
+			if n.GPU != nil {
+				for _, m := range n.GPU.Models() {
+					add(m)
+				}
+			}
+		}
+	}
+	var out []DeviceShortage
+	for _, m := range models {
+		least := int32(-1)
+		for _, n := range nodes {
+			short := whole + shares
+			if n.GPU != nil {
+				short = n.GPU.Short(m, req.Kernels)
+			}
+			if least < 0 || short < least {
+				least = short
+			}
+		}
+		if least > 0 {
+			out = append(out, DeviceShortage{DeviceModelID: m, Devices: least})
+		}
+	}
+	return out
+}
+
+func sameModel(a, b *devicemodelentity.DeviceModelID) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 // Shortfall returns, for the eligible node with the least total shortage, how much of each slot
@@ -99,11 +215,17 @@ func (p Placement) Pick(req PlacementRequest) (PlacementNode, bool) {
 // shortfall against the best fitting node. The node is the one with the least shortage of the
 // slots, which is a count of devices apart from them: the shortage of devices decides between
 // nodes with the same shortage of the slots. It is empty when a node covers the demand or no node is
-// eligible.
+// eligible. A GPU request measures against the nodes with a device it can take, when one has.
 func (p Placement) Shortfall(req PlacementRequest) Quantities {
 	var best Quantities
 	var bestTotal, bestDevices *big.Rat
-	for _, n := range p.Eligible(req) {
+	nodes := p.Eligible(req)
+	if req.asksGPU() {
+		if with := slices.DeleteFunc(slices.Clone(nodes), func(n PlacementNode) bool { return n.devices(req) == nil }); len(with) > 0 {
+			nodes = with
+		}
+	}
+	for _, n := range nodes {
 		short := n.Shortfall(req)
 		total := new(big.Rat)
 		for slot, q := range short {
@@ -127,13 +249,14 @@ func (p Placement) Shortfall(req PlacementRequest) Quantities {
 // ShortCudaDevices). A node without devices has none to give.
 func (n PlacementNode) Shortfall(req PlacementRequest) Quantities {
 	out := Quantities{}
-	for slot, want := range n.demand(req) {
+	devices := n.devices(req)
+	for slot, want := range demand(req, devices) {
 		short := new(big.Rat).Sub(want, n.free(slot))
 		if short.Sign() > 0 {
 			out[slot] = short
 		}
 	}
-	if d := n.Devices; d != nil && req.Share != nil {
+	if d := devices; d != nil && req.Share != nil {
 		over := new(big.Rat).Sub(req.Share, d.Memory)
 		if d.Shareable == 0 {
 			over = new(big.Rat).Set(req.Share)
@@ -144,8 +267,8 @@ func (n PlacementNode) Shortfall(req PlacementRequest) Quantities {
 	}
 	if req.Devices > 0 {
 		have := int32(0)
-		if n.Devices != nil {
-			have = n.Devices.Free
+		if devices != nil {
+			have = devices.Free
 		}
 		if have < req.Devices {
 			out[ShortCudaDevices] = big.NewRat(int64(req.Devices-have), 1)
@@ -154,17 +277,24 @@ func (n PlacementNode) Shortfall(req PlacementRequest) Quantities {
 	return out
 }
 
-// demand is the quantity the request takes of each slot of the node: whole devices add the
-// memory of the devices to cuda.mem.
-func (n PlacementNode) demand(req PlacementRequest) Quantities {
-	if req.Devices == 0 || n.Devices == nil {
+func (n PlacementNode) devices(req PlacementRequest) *PlacementDevices {
+	if n.GPU == nil {
+		return nil
+	}
+	return n.GPU.Devices(req.Kernels)
+}
+
+// demand is the quantity the request takes of each slot of a node with the devices: whole devices
+// add the memory of the devices to cuda.mem.
+func demand(req PlacementRequest, devices *PlacementDevices) Quantities {
+	if req.Devices == 0 || devices == nil {
 		return req.Demand
 	}
 	out := make(Quantities, len(req.Demand)+1)
 	for slot, q := range req.Demand {
 		out[slot] = q
 	}
-	taken := new(big.Rat).Mul(n.Devices.Memory, big.NewRat(int64(req.Devices), 1))
+	taken := new(big.Rat).Mul(devices.Memory, big.NewRat(int64(req.Devices), 1))
 	out[SlotCudaMem] = taken.Add(taken, ratOr(req.Demand[SlotCudaMem]))
 	return out
 }
@@ -177,9 +307,9 @@ func (n PlacementNode) free(slot string) *big.Rat {
 }
 
 // Reserve takes the request off the free quantity of the node with the id, so the next pick sees
-// what is left: the demand of the node, and the devices the request holds. It changes the
-// quantities of the node of the placement only.
-func (p *Placement) Reserve(id uuid.UUID, req PlacementRequest) {
+// what is left: the demand, with the cuda.mem and the devices the placement chose. It changes the
+// node of the placement only.
+func (p *Placement) Reserve(id uuid.UUID, req PlacementRequest, placed GPUPlaced) {
 	for i, n := range p.Nodes {
 		if n.ID != id {
 			continue
@@ -188,13 +318,16 @@ func (p *Placement) Reserve(id uuid.UUID, req PlacementRequest) {
 		for slot, q := range n.Free {
 			free[slot] = q
 		}
-		for slot, want := range n.demand(req) {
-			free[slot] = new(big.Rat).Sub(n.free(slot), want)
+		for slot, want := range req.Demand {
+			if !req.asksGPU() || slot != SlotCudaMem {
+				free[slot] = new(big.Rat).Sub(n.free(slot), want)
+			}
+		}
+		if placed.Memory != nil {
+			free[SlotCudaMem] = new(big.Rat).Sub(n.free(SlotCudaMem), placed.Memory)
+			p.Nodes[i].GPU = placed.Left
 		}
 		p.Nodes[i].Free = free
-		if n.Devices != nil {
-			p.Nodes[i].Devices = &PlacementDevices{Memory: n.Devices.Memory, Shareable: n.Devices.Shareable, Free: max(0, n.Devices.Free-req.Devices)}
-		}
 	}
 }
 

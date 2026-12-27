@@ -37,6 +37,8 @@ type Placed struct {
 	Index int
 	// Choices are in the order of the requests.
 	Choices []Choice
+	// Memory is the cuda.mem the choices take.
+	Memory *big.Rat
 	// Left is the node with what the choices take, for the next kernels.
 	Left Node
 }
@@ -88,7 +90,79 @@ func Place(n Node, reqs []Request) (Placed, bool) {
 		choices[i] = Choice{Model: left.Groups[best].Model, Memory: left.Groups[best].Memory}
 		left.Groups[best] = left.Groups[best].take(reqs[i])
 	}
-	return Placed{Choices: choices, Left: left}, true
+	return Placed{Choices: choices, Left: left, Memory: takenMemory(reqs, choices)}, true
+}
+
+// Within reports whether the free cuda.mem of the node covers what the choices take. It is not
+// looked at when they take none.
+func (p Placed) Within(free *big.Rat) bool {
+	return p.Memory.Sign() == 0 || p.Memory.Cmp(free) <= 0
+}
+
+// takenMemory is the cuda.mem the requests take of the chosen groups.
+func takenMemory(reqs []Request, choices []Choice) *big.Rat {
+	out := new(big.Rat)
+	for i, r := range reqs {
+		switch {
+		case r.Devices > 0:
+			out.Add(out, devicesMemory(r.Devices, choices[i].Memory))
+		case r.Memory != nil:
+			out.Add(out, r.Memory)
+		}
+	}
+	return out
+}
+
+// Short returns how many devices of the model the node is short of for the requests: the whole
+// devices no group has free, and one device for each memory share no device holds. A nil model
+// counts the devices with no model name. The requests that choose another model are left out.
+// The larger request takes first.
+func Short(n Node, model *devicemodel.DeviceModelID, reqs []Request) int32 {
+	of := Node{ID: n.ID}
+	for _, g := range n.Groups {
+		if (model == nil) == (g.Model == nil) && (model == nil || *g.Model == *model) {
+			of.Groups = append(of.Groups, g)
+		}
+	}
+	var asked []Request
+	for _, r := range reqs {
+		if r.asksGPU() && (r.Model == nil || model != nil && *r.Model == *model) {
+			r.Model = nil
+			asked = append(asked, r)
+		}
+	}
+	slices.SortStableFunc(asked, func(a, b Request) int { return cmp.Or(cmp.Compare(b.Devices, a.Devices), compareShare(b, a)) })
+	var short int32
+	for _, r := range asked {
+		best := -1
+		for j, g := range of.Groups {
+			if g.meets(r) && (best < 0 || compareGroups(g, of.Groups[best]) < 0) {
+				best = j
+			}
+		}
+		if best >= 0 {
+			of.Groups[best] = of.Groups[best].take(r)
+			continue
+		}
+		if r.Devices == 0 {
+			short++
+			continue
+		}
+		// The group with the most free devices gives what it has, so the next request does not
+		// count them again.
+		for j, g := range of.Groups {
+			if best < 0 || g.Free() > of.Groups[best].Free() {
+				best = j
+			}
+		}
+		var free int32
+		if best >= 0 && of.Groups[best].Free() > 0 {
+			free = of.Groups[best].Free()
+			of.Groups[best] = of.Groups[best].take(Request{Devices: free})
+		}
+		short += r.Devices - free
+	}
+	return short
 }
 
 // compareShare orders two memory shares; whole-device requests are equal here.

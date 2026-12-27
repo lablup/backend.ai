@@ -379,8 +379,8 @@ ORDER BY id;
 
 -- name: ComputeAgents :many
 -- The agents of the resource group a session may be placed on: schedulable, with an alive
--- runtime object and no node label value the group does not select. The rule that picks among them is session.Placement: that of
--- FindAgents of the worker for a request with no GPU, with a GPU rule that differs from the worker's.
+-- runtime object and no node label value the group does not select. The rule that picks among them is session.Placement, which
+-- follows the placement of the worker.
 SELECT a.id, a.architecture
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
@@ -394,13 +394,6 @@ SELECT r.agent_id, t.slot_name, (r.capacity - r.prereserved - r.reserved - r.use
 FROM agent_resources r
 JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
 WHERE r.agent_id = ANY(@agent_ids::uuid[]);
-
--- name: ComputeAgentDevices :many
--- The devices of the agents that report them: the number, the memory of one device, the number
--- that several claims can share and the number that no kernel holds.
-SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, COALESCE(r.device_shareable, 0)::integer AS shareable_devices, agent_free_cuda_devices(r.agent_id) AS free_devices
-FROM agent_resources r
-WHERE r.agent_id = ANY(@agent_ids::uuid[]) AND r.device_count IS NOT NULL;
 
 -- name: RecordUserDirectories :many
 -- The user directories of the user in the `.local` vfolders of projects the session mounts: a missing one is made creating, whatever the state of the vfolder. It returns the rows it made.

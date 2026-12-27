@@ -14,48 +14,6 @@ import (
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
-const computeAgentDevices = `-- name: ComputeAgentDevices :many
-SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, COALESCE(r.device_shareable, 0)::integer AS shareable_devices, agent_free_cuda_devices(r.agent_id) AS free_devices
-FROM agent_resources r
-WHERE r.agent_id = ANY($1::uuid[]) AND r.device_count IS NOT NULL
-`
-
-type ComputeAgentDevicesRow struct {
-	AgentID          entity.AgentID
-	DeviceCount      pgtype.Int4
-	DeviceMemory     string
-	ShareableDevices int32
-	FreeDevices      int32
-}
-
-// The devices of the agents that report them: the number, the memory of one device, the number
-// that several claims can share and the number that no kernel holds.
-func (q *Queries) ComputeAgentDevices(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]ComputeAgentDevicesRow, error) {
-	rows, err := db.Query(ctx, computeAgentDevices, agentIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ComputeAgentDevicesRow{}
-	for rows.Next() {
-		var i ComputeAgentDevicesRow
-		if err := rows.Scan(
-			&i.AgentID,
-			&i.DeviceCount,
-			&i.DeviceMemory,
-			&i.ShareableDevices,
-			&i.FreeDevices,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const computeAgentFree = `-- name: ComputeAgentFree :many
 SELECT r.agent_id, t.slot_name, (r.capacity - r.prereserved - r.reserved - r.used)::text AS free
 FROM agent_resources r
@@ -105,8 +63,8 @@ type ComputeAgentsRow struct {
 }
 
 // The agents of the resource group a session may be placed on: schedulable, with an alive
-// runtime object and no node label value the group does not select. The rule that picks among them is session.Placement: that of
-// FindAgents of the worker for a request with no GPU, with a GPU rule that differs from the worker's.
+// runtime object and no node label value the group does not select. The rule that picks among them is session.Placement, which
+// follows the placement of the worker.
 func (q *Queries) ComputeAgents(ctx context.Context, db DBTX, resourceGroupID entity.ResourceGroupID) ([]ComputeAgentsRow, error) {
 	rows, err := db.Query(ctx, computeAgents, resourceGroupID)
 	if err != nil {

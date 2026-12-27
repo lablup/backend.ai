@@ -2,11 +2,13 @@ package session
 
 import (
 	"fmt"
+	"math/big"
 	"slices"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -15,6 +17,9 @@ import (
 type ComputeKernel struct {
 	ImageID   *entity.ImageID
 	Resources []SlotInput
+	// DeviceModelID is the device model the kernel asks for; nil asks for no particular one. It
+	// is given with a GPU request only.
+	DeviceModelID *devicemodelentity.DeviceModelID
 }
 
 // ComputeInput is the input of a schedule computation: where a session would be created and
@@ -52,6 +57,19 @@ type KernelFit struct {
 	// RequiredReduction is, when the kernel does not fit, how much of each slot to take off to
 	// fit the node closest to fitting; empty when no slot is short.
 	RequiredReduction []SlotInput
+	// DeviceModelID is the device model chosen for a kernel that fits: nil for one that asks for
+	// no GPU or whose devices have no model name.
+	DeviceModelID *devicemodelentity.DeviceModelID
+	// RequiredDeviceReduction is, when a GPU request does not fit, how many devices to take off
+	// per device model; empty when no model is short.
+	RequiredDeviceReduction []DeviceShortage
+}
+
+// DeviceShortage is the number of devices of a model a request is short of. A nil model is the
+// devices with no model name.
+type DeviceShortage struct {
+	DeviceModelID *devicemodelentity.DeviceModelID
+	Devices       int32
 }
 
 // FitKernel is a kernel to place: the quantity of each slot, keyed by the slot name, the
@@ -60,16 +78,28 @@ type FitKernel struct {
 	Demand       Quantities
 	Architecture string
 	Devices      int32
+	// DeviceModelID is the device model the kernel asks for, nil for none.
+	DeviceModelID *devicemodelentity.DeviceModelID
 }
+
+// share is the cuda.mem of a kernel that asks for a memory share, nil for one that does not.
+func (k FitKernel) share() *big.Rat {
+	if mem := k.Demand[SlotCudaMem]; k.Devices == 0 && mem != nil && mem.Sign() > 0 {
+		return mem
+	}
+	return nil
+}
+
+func (k FitKernel) asksGPU() bool { return k.Devices > 0 || k.share() != nil }
 
 // request is the request of the kernels placed on one node together.
 func request(kernels []FitKernel, archs []string, onlyDesignated bool) PlacementRequest {
 	all := make([]Quantities, len(kernels))
-	req := PlacementRequest{Architectures: archs, OnlyDesignated: onlyDesignated}
+	req := PlacementRequest{Kernels: kernels, Architectures: archs, OnlyDesignated: onlyDesignated}
 	for i, k := range kernels {
 		all[i] = k.Demand
 		req.Devices += k.Devices
-		if mem := k.Demand[SlotCudaMem]; k.Devices == 0 && mem != nil && mem.Sign() > 0 && (req.Share == nil || mem.Cmp(req.Share) > 0) {
+		if mem := k.share(); mem != nil && (req.Share == nil || mem.Cmp(req.Share) > 0) {
 			req.Share = mem
 		}
 	}
@@ -97,7 +127,7 @@ func Fit(p Placement, mode ClusterMode, onlyDesignated bool, kernels []FitKernel
 		}
 		res := make([]FitOutcome, len(kernels))
 		for i := range res {
-			res[i] = out
+			res[i] = out.of(i)
 		}
 		return res, nil
 	}
@@ -109,9 +139,9 @@ func Fit(p Placement, mode ClusterMode, onlyDesignated bool, kernels []FitKernel
 			return nil, err
 		}
 		if out.Success {
-			p.Reserve(out.Node, req)
+			p.Reserve(out.Node, req, out.gpu)
 		}
-		res[i] = out
+		res[i] = out.of(0)
 	}
 	return res, nil
 }
@@ -120,8 +150,20 @@ func Fit(p Placement, mode ClusterMode, onlyDesignated bool, kernels []FitKernel
 type FitOutcome struct {
 	Success   bool
 	Shortfall Quantities
+	// DeviceModelID is the device model chosen for the kernel, nil for none.
+	DeviceModelID *devicemodelentity.DeviceModelID
+	DeviceShort   []DeviceShortage
 	// Node is the node the request fits on.
 	Node uuid.UUID
+	gpu  GPUPlaced
+}
+
+// of is the outcome of the i-th kernel of the request.
+func (o FitOutcome) of(i int) FitOutcome {
+	if i < len(o.gpu.Models) {
+		o.DeviceModelID = o.gpu.Models[i]
+	}
+	return o
 }
 
 func fitOne(p Placement, req PlacementRequest) (FitOutcome, error) {
@@ -130,7 +172,7 @@ func fitOne(p Placement, req PlacementRequest) (FitOutcome, error) {
 			WithMsg("no agent of the resource group can take the request: none is schedulable, alive, designated and of the architecture")
 	}
 	if n, ok := p.Pick(req); ok {
-		return FitOutcome{Success: true, Node: n.ID}, nil
+		return FitOutcome{Success: true, Node: n.ID, gpu: n.Placed}, nil
 	}
-	return FitOutcome{Shortfall: p.Shortfall(req)}, nil
+	return FitOutcome{Shortfall: p.Shortfall(req), DeviceShort: p.DeviceShortage(req)}, nil
 }

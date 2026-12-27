@@ -729,6 +729,7 @@ type ComplexityRoot struct {
 	}
 
 	ComputeScheduleKernelResult struct {
+		DeviceModelID         func(childComplexity int) int
 		ReasonHint            func(childComplexity int) int
 		RequestedArchitecture func(childComplexity int) int
 		RequestedSlots        func(childComplexity int) int
@@ -1194,6 +1195,11 @@ type ComplexityRoot struct {
 	DeviceModelPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	DeviceModelReduction struct {
+		Count         func(childComplexity int) int
+		DeviceModelID func(childComplexity int) int
 	}
 
 	Domain struct {
@@ -4947,7 +4953,8 @@ type ComplexityRoot struct {
 	}
 
 	UnschedulableReasonHint struct {
-		RequiredReduction func(childComplexity int) int
+		RequiredDeviceReduction func(childComplexity int) int
+		RequiredReduction       func(childComplexity int) int
 	}
 
 	UpdateAgentResourceGroupPayload struct {
@@ -7666,6 +7673,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ClientIPMaskingPolicyPage.TotalCount(childComplexity), true
 
+	case "ComputeScheduleKernelResult.deviceModelId":
+		if e.ComplexityRoot.ComputeScheduleKernelResult.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ComputeScheduleKernelResult.DeviceModelID(childComplexity), true
 	case "ComputeScheduleKernelResult.reasonHint":
 		if e.ComplexityRoot.ComputeScheduleKernelResult.ReasonHint == nil {
 			break
@@ -9633,6 +9646,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeviceModelPage.TotalCount(childComplexity), true
+
+	case "DeviceModelReduction.count":
+		if e.ComplexityRoot.DeviceModelReduction.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelReduction.Count(childComplexity), true
+	case "DeviceModelReduction.deviceModelId":
+		if e.ComplexityRoot.DeviceModelReduction.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelReduction.DeviceModelID(childComplexity), true
 
 	case "Domain.containerRegistries":
 		if e.ComplexityRoot.Domain.ContainerRegistries == nil {
@@ -29184,6 +29210,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UnlinkedUserResourceGroup.UserID(childComplexity), true
 
+	case "UnschedulableReasonHint.requiredDeviceReduction":
+		if e.ComplexityRoot.UnschedulableReasonHint.RequiredDeviceReduction == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnschedulableReasonHint.RequiredDeviceReduction(childComplexity), true
 	case "UnschedulableReasonHint.requiredReduction":
 		if e.ComplexityRoot.UnschedulableReasonHint.RequiredReduction == nil {
 			break
@@ -53361,7 +53393,7 @@ type DeviceModelCount {
   """
   total: Int!
   """
-  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel that records neither a chosen group nor a device counts none.
   """
   free: Int!
 }
@@ -62005,6 +62037,10 @@ input ComputeScheduleKernelResourceInput {
   """
   imageId: UUID = null
   """
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+  """
+  deviceModelId: UUID = null
+  """
   Requested resource slots.
   """
   resources: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
@@ -62048,6 +62084,24 @@ type UnschedulableReasonHint {
   Slots to subtract to fit the best fitting node. The entry ` + "`" + `cuda_devices` + "`" + ` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
   """
   requiredReduction: [ResourceSlotQuantity!]
+  """
+  Devices to subtract per device model for a GPU request to fit, counted on the node that is the least short of the model. A request of no model lists every model of the nodes that may take it; a memory share that no device holds counts as one device. ` + "`" + `null` + "`" + ` when no model is short.
+  """
+  requiredDeviceReduction: [DeviceModelReduction!]
+}
+
+"""
+Added in 27.01.0. The devices of one device model to subtract from a GPU request.
+"""
+type DeviceModelReduction {
+  """
+  UUID of the device model. ` + "`" + `null` + "`" + ` for the devices with no model name.
+  """
+  deviceModelId: UUID
+  """
+  Number of devices.
+  """
+  count: Int!
 }
 
 """
@@ -62084,6 +62138,10 @@ type ComputeScheduleKernelResult {
   What to change so the kernel would fit. ` + "`" + `null` + "`" + ` when ` + "`" + `success` + "`" + ` is ` + "`" + `true` + "`" + `.
   """
   reasonHint: UnschedulableReasonHint
+  """
+  UUID of the device model the placement would choose. ` + "`" + `null` + "`" + ` when ` + "`" + `success` + "`" + ` is ` + "`" + `false` + "`" + `, when the kernel asks for no GPU and when its devices have no model name.
+  """
+  deviceModelId: UUID
 }
 
 """
@@ -68679,6 +68737,8 @@ func (ec *executionContext) childFields_ComputeScheduleKernelResult(ctx context.
 		return ec.fieldContext_ComputeScheduleKernelResult_success(ctx, field)
 	case "reasonHint":
 		return ec.fieldContext_ComputeScheduleKernelResult_reasonHint(ctx, field)
+	case "deviceModelId":
+		return ec.fieldContext_ComputeScheduleKernelResult_deviceModelId(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ComputeScheduleKernelResult", field.Name)
 }
@@ -69603,6 +69663,16 @@ func (ec *executionContext) childFields_DeviceModelPage(ctx context.Context, fie
 		return ec.fieldContext_DeviceModelPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeviceModelPage", field.Name)
+}
+
+func (ec *executionContext) childFields_DeviceModelReduction(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "deviceModelId":
+		return ec.fieldContext_DeviceModelReduction_deviceModelId(ctx, field)
+	case "count":
+		return ec.fieldContext_DeviceModelReduction_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeviceModelReduction", field.Name)
 }
 
 func (ec *executionContext) childFields_Domain(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -75557,6 +75627,8 @@ func (ec *executionContext) childFields_UnschedulableReasonHint(ctx context.Cont
 	switch field.Name {
 	case "requiredReduction":
 		return ec.fieldContext_UnschedulableReasonHint_requiredReduction(ctx, field)
+	case "requiredDeviceReduction":
+		return ec.fieldContext_UnschedulableReasonHint_requiredDeviceReduction(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UnschedulableReasonHint", field.Name)
 }

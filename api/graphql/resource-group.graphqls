@@ -45,7 +45,7 @@ type DeviceModelCount {
   """
   total: Int!
   """
-  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel that records neither a chosen group nor a device counts none.
   """
   free: Int!
 }

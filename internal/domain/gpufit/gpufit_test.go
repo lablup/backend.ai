@@ -210,3 +210,23 @@ func TestSumAddsTheNodesInAFixedOrder(t *testing.T) {
 		t.Errorf("counts = %+v", got)
 	}
 }
+
+func TestShortCountsTheDevicesTheModelLacks(t *testing.T) {
+	n := node([]gpufit.Hold{{Devices: 2, Memory: gib(160), Model: h100().UUID(), DeviceMemory: gib(80)}},
+		shareable(devices(0, 4, h100(), 80)), devices(4, 1, a100(), 40))
+	for name, tc := range map[string]struct {
+		model *devicemodel.DeviceModelID
+		reqs  []gpufit.Request
+		want  int32
+	}{
+		"whole devices over the free ones":       {h100(), []gpufit.Request{of(h100(), whole(4))}, 2},
+		"two kernels do not count one twice":     {h100(), []gpufit.Request{whole(2), whole(2)}, 2},
+		"a request of another model is left out": {a100(), []gpufit.Request{of(h100(), whole(4))}, 0},
+		"a share no device holds":                {h100(), []gpufit.Request{share(81)}, 1},
+		"a model the node does not have":         {nil, []gpufit.Request{whole(3)}, 3},
+	} {
+		if got := gpufit.Short(n, tc.model, tc.reqs); got != tc.want {
+			t.Errorf("%s: Short() = %d, want %d", name, got, tc.want)
+		}
+	}
+}

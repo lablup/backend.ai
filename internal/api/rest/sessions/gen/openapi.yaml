@@ -186,6 +186,10 @@ components:
     ComputeScheduleKernelResourceInput:
       description: The resource request of one kernel of a schedule computation.
       properties:
+        device_model_id:
+          description: UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+          format: uuid
+          type: string
         image_id:
           description: UUID of the image. Left out when a default of the resource group supplies it.
           format: uuid
@@ -201,6 +205,10 @@ components:
     ComputeScheduleKernelResult:
       description: The outcome for one kernel of a schedule computation.
       properties:
+        device_model_id:
+          description: UUID of the device model the placement would choose. Left out when `success` is false, when the kernel asks for no GPU and when its devices have no model name.
+          format: uuid
+          type: string
         reason_hint:
           allOf:
             - $ref: '#/components/schemas/UnschedulableReasonHint'
@@ -528,6 +536,20 @@ components:
           description: Not equal to this value
           x-oapi-codegen-extra-tags:
             validate: omitnil,decimal
+      type: object
+    DeviceModelReduction:
+      description: The devices of one device model to subtract from a GPU request.
+      properties:
+        count:
+          description: Number of devices.
+          type: integer
+        device_model_id:
+          description: UUID of the device model. null for the devices with no model name.
+          format: uuid
+          nullable: true
+          type: string
+      required:
+        - count
       type: object
     EntityLabelFilter:
       description: Filter on the fields of a label. The conditions that are set apply together.
@@ -2495,6 +2517,11 @@ components:
     UnschedulableReasonHint:
       description: What to change so a kernel that does not fit would fit.
       properties:
+        required_device_reduction:
+          description: Devices to subtract per device model for a GPU request to fit, counted on the node that is the least short of the model. A request of no model lists every model of the nodes that may take it; a memory share that no device holds counts as one device. Left out when no model is short.
+          items:
+            $ref: '#/components/schemas/DeviceModelReduction'
+          type: array
         required_reduction:
           description: Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
           items:

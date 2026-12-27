@@ -557,7 +557,9 @@ RETURNING k.id;
 -- name: FindAgents :many
 -- The agents of the resource group whose free quantity covers the requested quantity of the
 -- kernels, a designated agent first, at most max_agents of them (all with NULL), each with its
--- free cuda.mem. A strict policy takes only the designated agents. The GPU devices and the
+-- free cuda.mem. placed_kernel_ids and placed_agent_ids are kernels placed on agents and not
+-- reserved yet, whose quantities count as taken; a placement reserves each kernel and gives none.
+-- A strict policy takes only the designated agents. The GPU devices and the
 -- cuda.mem of whole devices are not looked at: the placement picks among these by the devices of
 -- each (domain/gpufit).
 SELECT a.id,
@@ -593,7 +595,11 @@ WHERE a.resource_group_id = @resource_group_id AND a.schedulable
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
-        WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
+        WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0)
+            - COALESCE((SELECT sum(al.requested)
+                FROM (SELECT unnest(@placed_kernel_ids::uuid[]) AS kernel_id, unnest(@placed_agent_ids::uuid[]) AS agent_id) p
+                JOIN resource_allocations al ON al.kernel_id = p.kernel_id AND al.freed_at IS NULL AND al.resource_slot_type_id = d.resource_slot_type_id
+                WHERE p.agent_id = a.id), 0) < d.demand
     )
 ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = @session_id AND d.agent_id = a.id) DESC, a.id
 LIMIT sqlc.narg(max_agents)::integer;

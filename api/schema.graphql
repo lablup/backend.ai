@@ -5994,6 +5994,10 @@ input ComputeScheduleKernelResourceInput {
   """
   imageId: UUID = null
   """
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+  """
+  deviceModelId: UUID = null
+  """
   Requested resource slots.
   """
   resources: [ResourceSlotQuantityInput!] = null
@@ -6019,6 +6023,10 @@ type ComputeScheduleKernelResult {
   What to change so the kernel would fit. `null` when `success` is `true`.
   """
   reasonHint: UnschedulableReasonHint
+  """
+  UUID of the device model the placement would choose. `null` when `success` is `false`, when the kernel asks for no GPU and when its devices have no model name.
+  """
+  deviceModelId: UUID
 }
 
 """
@@ -10338,7 +10346,7 @@ type DeviceModelCount {
   """
   total: Int!
   """
-  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel that records neither a chosen group nor a device counts none.
   """
   free: Int!
 }
@@ -10374,6 +10382,20 @@ type DeviceModelPage {
   Number of device models that match the filter, not only those of the page.
   """
   totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The devices of one device model to subtract from a GPU request.
+"""
+type DeviceModelReduction {
+  """
+  UUID of the device model. `null` for the devices with no model name.
+  """
+  deviceModelId: UUID
+  """
+  Number of devices.
+  """
+  count: Int!
 }
 
 """
@@ -28952,6 +28974,10 @@ type UnschedulableReasonHint {
   Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
   """
   requiredReduction: [ResourceSlotQuantity!]
+  """
+  Devices to subtract per device model for a GPU request to fit, counted on the node that is the least short of the model. A request of no model lists every model of the nodes that may take it; a memory share that no device holds counts as one device. `null` when no model is short.
+  """
+  requiredDeviceReduction: [DeviceModelReduction!]
 }
 
 """

@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -304,6 +305,7 @@ func (r *queryResolver) ComputeSchedule(ctx context.Context, input gen.ComputeSc
 			id := entity.NewID[entity.ImageKind](*k.ImageID)
 			in.Kernels[i].ImageID = &id
 		}
+		in.Kernels[i].DeviceModelID = idPtr[devicemodelentity.Kind](k.DeviceModelID)
 		for _, rs := range k.Resources {
 			in.Kernels[i].Resources = append(in.Kernels[i].Resources, session.SlotInput{SlotName: rs.SlotName, Quantity: string(rs.Quantity)})
 		}
@@ -314,11 +316,15 @@ func (r *queryResolver) ComputeSchedule(ctx context.Context, input gen.ComputeSc
 	}
 	out := &gen.ComputeSchedulePayload{Results: make([]*gen.ComputeScheduleKernelResult, len(fits))}
 	for i, f := range fits {
-		res := &gen.ComputeScheduleKernelResult{RequestedSlots: slotQuantityNodes(f.Resources), RequestedArchitecture: f.Architecture, Success: f.Success}
+		res := &gen.ComputeScheduleKernelResult{RequestedSlots: slotQuantityNodes(f.Resources), RequestedArchitecture: f.Architecture, Success: f.Success, DeviceModelID: uuidPtr(f.DeviceModelID)}
 		if !f.Success {
 			res.ReasonHint = &gen.UnschedulableReasonHint{}
 			if len(f.RequiredReduction) > 0 {
 				res.ReasonHint.RequiredReduction = slotQuantityNodes(f.RequiredReduction)
+			}
+			for _, d := range f.RequiredDeviceReduction {
+				res.ReasonHint.RequiredDeviceReduction = append(res.ReasonHint.RequiredDeviceReduction,
+					&gen.DeviceModelReduction{DeviceModelID: uuidPtr(d.DeviceModelID), Count: int(d.Devices)})
 			}
 		}
 		out.Results[i] = res

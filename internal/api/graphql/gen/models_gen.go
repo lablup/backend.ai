@@ -3679,6 +3679,8 @@ type ComputeScheduleInput struct {
 type ComputeScheduleKernelResourceInput struct {
 	// UUID of the image. Left out when a default of the resource group supplies it.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots.
 	Resources []*ResourceSlotQuantityInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 }
@@ -3693,6 +3695,8 @@ type ComputeScheduleKernelResult struct {
 	Success bool `json:"success"`
 	// What to change so the kernel would fit. `null` when `success` is `true`.
 	ReasonHint *UnschedulableReasonHint `json:"reasonHint,omitempty"`
+	// UUID of the device model the placement would choose. `null` when `success` is `false`, when the kernel asks for no GPU and when its devices have no model name.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 }
 
 // Added in 27.01.0. Result of a schedule computation.
@@ -6095,7 +6099,7 @@ type DeviceModelCount struct {
 	Memory scalar.Decimal `json:"memory"`
 	// Number of devices.
 	Total int `json:"total"`
-	// Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+	// Number of devices that can be placed on now: not held by a kernel. An agent with a kernel that records neither a chosen group nor a device counts none.
 	Free int `json:"free"`
 }
 
@@ -6120,6 +6124,14 @@ type DeviceModelPage struct {
 	Items []*DeviceModel `json:"items"`
 	// Number of device models that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. The devices of one device model to subtract from a GPU request.
+type DeviceModelReduction struct {
+	// UUID of the device model. `null` for the devices with no model name.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// Number of devices.
+	Count int `json:"count"`
 }
 
 // Added in 27.01.0. A domain, the top-level unit that groups projects and users.
@@ -17071,6 +17083,8 @@ type UnlinkedUserResourceGroup struct {
 type UnschedulableReasonHint struct {
 	// Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
 	RequiredReduction []*ResourceSlotQuantity `json:"requiredReduction,omitempty"`
+	// Devices to subtract per device model for a GPU request to fit, counted on the node that is the least short of the model. A request of no model lists every model of the nodes that may take it; a memory share that no device holds counts as one device. `null` when no model is short.
+	RequiredDeviceReduction []*DeviceModelReduction `json:"requiredDeviceReduction,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating an agent. A field left out stays as it is.
