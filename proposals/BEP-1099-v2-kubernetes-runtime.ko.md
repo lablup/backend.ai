@@ -10,6 +10,7 @@ Manager worker 의 Machine 이 같은 runtime interface 로 Kubernetes 클러스
 | Kubernetes runtime 구현 | runtime 구현은 `internal/runtime/fake` 만 있음 | Kubernetes 클러스터에서 세션 하나가 `running` 을 거쳐 `terminated` 로 전이 | BAI-2195 |
 | Kubernetes 의 vfolder mount | Kubernetes 에서 vfolder 를 붙이는 구현이 없음(`internal/runtime/`) | 커널 Pod 에 vfolder 가 mount 권한대로 붙음 | BAI-2195 |
 | Kubernetes 클러스터 요구와 권한 | Manager worker 가 클러스터에 요청할 권한 목록이 없음(BEP-1089 는 cluster gateway 전제) | 요구를 갖춘 1.37 클러스터에 chart 를 설치한 후 Manager worker 의 모든 kube API 요청과 watch 가 성공 | BAI-2195 |
+| 클러스터를 여러 자원 그룹으로 나눔 | 자원 그룹에 클러스터와 노드 label 값이 없음(`internal/store/worker/agent/environment.go`) | 클러스터 하나의 노드가 label 값에 따라 여러 자원 그룹의 agent 가 됨 | BAI-2781 |
 
 ## 목표가 아닌 것
 
@@ -22,6 +23,22 @@ Manager worker 의 Machine 이 같은 runtime interface 로 Kubernetes 클러스
 - Kubernetes 의 이미지 commit, 분할 GPU: BEP-1084, BEP-1091 의 후속입니다.
 
 ## 설계
+
+자원 그룹과 Kubernetes 클러스터의 관계는 아래와 같습니다.
+
+| 대상 | 규칙 |
+|---|---|
+| 자원 그룹 | 클러스터 하나에 속하고 그 노드 label 값을 순서 있게 하나 이상 고름. 클러스터 하나를 여러 자원 그룹으로 나눔 |
+| label key 와 값 | key 는 클러스터마다 하나인 실행 환경의 등록 데이터(비우면 runtime 의 기본값). 클러스터와 값의 짝은 자원 그룹 하나만 가짐 |
+| 노드 | 자원 그룹 하나에만 속함. 어느 자원 그룹도 고르지 않은 값의 노드는 agent 로 만들지 않음 |
+| 값이 바뀐 노드 | 지금 자원 그룹의 값이 아니면 새 세션을 배정하지 않고 남은 자원에서 뺌. 실행 중인 세션은 종료하지 않음 |
+| 값이 바뀐 노드의 이동 | 사용하는 세션이 없어진 후 그 값을 고른 자원 그룹으로 옮김. 고른 그룹이 없으면 원래 그룹에 남고 새 세션을 받지 않음 |
+| agent 의 자원 그룹 변경 | Kubernetes agent 는 label 로만 정하므로 API 요청을 거부. agent 를 비운 후 옮기는 요청은 다루지 않음 |
+| `fake` 실행 환경 | 노드 label 이 없어 label 값 없이 자원 그룹 하나에만 속함 |
+
+agent 가 있는 자원 그룹은 클러스터를 정하거나 변경하거나 비울 수 없고, 자원 그룹이 고른 클러스터는 삭제하거나 label key 를 변경할 수 없습니다.
+
+기각한 대안: 자원 그룹 하나에 여러 클러스터. 남은 자원의 합계가 한 세션이 사용할 수 있는 양과 다르고, vfolder 가 모든 클러스터에 있어야 합니다.
 
 ### 구성 요소와 호출 방향
 
@@ -42,7 +59,7 @@ Manager api 는 사용자, 컴포넌트, Envoy(ext_authz)의 요청을 받고 �
 |---|---|
 | Manager worker → kube-apiserver | 요청과 watch. 원격, NAT 클러스터는 설치가 준비한 경로(기성 proxy, VPN) |
 | 자격 증명 | 클러스터마다 ServiceAccount 의 만료 있는 token 또는 exec plugin(IAM). BEP-1065 로 암호화해 DB 에 두고 관리자가 교체, RoleBinding 삭제로 해지. 만료 전에 경고하고 만료되면 그 환경의 reconciler 가 멈춤. `pods/exec` 로 모든 커널에서 root 로 명령을 실행할 수 있는 권한 |
-| 실행 환경의 Kubernetes 필드 | 주소, CA, namespace, 노드 pool label, data gid 와 GPU, Pod 설정은 실행 환경의 등록 데이터입니다. GPU 설정은 DRA driver, DeviceClass, 장치 memory capacity 이름, 장치 속성이고, Pod 설정은 entrypoint 이미지, kernel ServiceAccount, PVC 이름 접두어, cluster domain, PodGroup 끄기입니다. 비워 둔 값은 runtime Options 의 기본값을 사용하고, API 는 kube API 가 거부할 값(DNS subdomain 이 아닌 이름, C identifier 가 아닌 장치 이름, PVC 이름이 subdomain 이 되지 않는 접두어)을 runtime 과 같은 규칙으로 먼저 거부합니다. 설정이 바뀌면 worker 가 그 환경의 runtime 을 다시 만듭니다. 길이는 kube API 의 한도를 따릅니다(driver 이름 63자, 장치 이름의 domain 63자와 identifier 32자, 속성 값 64자). entrypoint 이미지의 pull Secret 은 runtime 이 만들지 않고, kernel 이미지에 pull Secret 이 붙는 경우 kernel ServiceAccount 의 Secret 은 합쳐지지 않습니다. 그래서 entrypoint 이미지는 공개 이미지이거나 노드 자격증명으로 받을 수 있어야 하고, 아니면 kernel 이미지와 같은 registry 에 있어야 합니다. PVC 이름 접두어를 변경하면 이미 있는 PVC 이름과 어긋나므로 PVC 이름을 함께 변경해야 합니다. 재시도 간격, 동시 요청 수, 주기 같은 프로세스 튜닝 값은 등록 데이터가 아니라 Options 기본값입니다. api 와 store 는 등록 데이터로 저장하고 반환할 뿐 해석하지 않고, Machine 은 읽지 않습니다. Kubernetes 클라이언트를 만드는 곳은 runtime(`internal/runtime/kubernetes`)과 그 조립 코드(`worker/kubernetesenv`, worker 조립)입니다. store 는 registry 접근 값(host, 사용자 이름, 비밀번호)을 Kubernetes 형식 없이 반환하며, pull Secret 의 `.dockerconfigjson` 은 runtime 이 조립합니다. `k8s.io` 와 `sigs.k8s.io` 는 `internal/runtime/kubernetes` 안에서만 import 하고, 테스트 파일은 예외입니다 |
+| 실행 환경의 Kubernetes 필드 | 주소, CA, namespace, 노드 label key, data gid 와 GPU, Pod 설정은 실행 환경의 등록 데이터입니다. GPU 설정은 DRA driver, DeviceClass, 장치 memory capacity 이름, 장치 속성이고, Pod 설정은 entrypoint 이미지, kernel ServiceAccount, PVC 이름 접두어, cluster domain, PodGroup 끄기입니다. 비워 둔 값은 runtime Options 의 기본값을 사용하고, API 는 kube API 가 거부할 값(DNS subdomain 이 아닌 이름, C identifier 가 아닌 장치 이름, PVC 이름이 subdomain 이 되지 않는 접두어)을 runtime 과 같은 규칙으로 먼저 거부합니다. 설정이 바뀌면 worker 가 그 환경의 runtime 을 다시 만듭니다. 길이는 kube API 의 한도를 따릅니다(driver 이름 63자, 장치 이름의 domain 63자와 identifier 32자, 속성 값 64자). entrypoint 이미지의 pull Secret 은 runtime 이 만들지 않고, kernel 이미지에 pull Secret 이 붙는 경우 kernel ServiceAccount 의 Secret 은 합쳐지지 않습니다. 그래서 entrypoint 이미지는 공개 이미지이거나 노드 자격증명으로 받을 수 있어야 하고, 아니면 kernel 이미지와 같은 registry 에 있어야 합니다. PVC 이름 접두어를 변경하면 이미 있는 PVC 이름과 어긋나므로 PVC 이름을 함께 변경해야 합니다. 재시도 간격, 동시 요청 수, 주기 같은 프로세스 튜닝 값은 등록 데이터가 아니라 Options 기본값입니다. api 와 store 는 등록 데이터로 저장하고 반환할 뿐 해석하지 않고, Machine 은 읽지 않습니다. Kubernetes 클라이언트를 만드는 곳은 runtime(`internal/runtime/kubernetes`)과 그 조립 코드(`worker/kubernetesenv`, worker 조립)입니다. store 는 registry 접근 값(host, 사용자 이름, 비밀번호)을 Kubernetes 형식 없이 반환하며, pull Secret 의 `.dockerconfigjson` 은 runtime 이 조립합니다. `k8s.io` 와 `sigs.k8s.io` 는 `internal/runtime/kubernetes` 안에서만 import 하고, 테스트 파일은 예외입니다 |
 | watch 담당 | 그 클러스터의 환경 lease 를 가진 Manager worker(BEP-1087). 관측 쓰기는 watch 와 `Observe` 모두 lease 의 `term` 과 resourceVersion 을 조건으로 함. lease 가 옮겨가면 목록 조회로 다시 맞춤. 클러스터 하나는 Manager worker 하나가 맡음 |
 | 커널 로그 | api 가 요청 row 를 기록하면 Manager worker 가 `pods/log` 로 가져와 크기 상한 안에서 DB 에 저장하고, client 는 조회로 결과를 받음. 보관 기간 후 삭제(BEP-1086) |
 | 클러스터 → Manager | Backend.AI 구성 요소가 여는 연결은 없음. Envoy 의 ext_authz, access log 와 metrics remote write 는 Manager 로 나감(BEP-1092, BEP-1097) |
@@ -94,7 +111,7 @@ api 가 세션과 커널 row 를 기록하면 session Machine 의 `create_kernel
 |---|---|
 | 이름, 세션 | Pod 이름은 커널 id, Job 의 Pod 는 `hostname` 이 커널 id. 관리 label 에 세션 id, 커널 id, 커널 그룹 역할. 지표 범위 label 에 domain, project, user(세션 소유자), 자원 그룹 id 와, replica 세션의 deployment id. 지표 범위 label 은 spec hash 에 들어가지 않음. `restartPolicy: Never` |
 | 이미지, 아키텍처 | container image, `kubernetes.io/arch` nodeSelector. kernel spec 에 registry 자격 증명의 참조를 추가하고, registry 마다 pull Secret 을 `PrepareKernel` 이 만들고 별도 label 로 둠. Manager worker 의 watch routine 이 주기(`PullSecretSyncPeriod`)마다 자격 증명이 없어진 registry 의 pull Secret 을 삭제하고, 바뀐 자격 증명으로 교체. 자격 증명을 제거하면 pull 중이거나 재배치되는 Pod 는 `ErrImagePull` 이 되고, prepared 커널은 `missing` 사유로 대기 |
-| 노드 | kernel spec 의 `AgentID`(sokovan 이 고른 노드)는 preferred nodeAffinity. 실제 노드는 관측한 Pod 의 agent id `<클러스터 참조>_<노드 이름>` |
+| 노드 | 세션의 자원 그룹이 고른 label 값은 필수 조건이고 같은 값의 taint 를 허용. 값은 Pod 를 생성할 때 읽으며, 바뀌어도 생성 중인 세션의 재요청은 실패하지 않음. kernel spec 의 `AgentID`(sokovan 이 고른 노드)는 preferred nodeAffinity. 실제 노드는 관측한 Pod 의 agent id `<클러스터 참조>_<노드 이름>` |
 | 자원 slot | CPU, 메모리는 requests = limits(shmem 포함). 가속기 slot 은 device class 의 ResourceClaim(BEP-1091) |
 | vfolder mount | kernel spec 에 volume id, volume 안 상대 경로, data gid 를 추가. volume 의 PVC 를 volume 으로 두고 `subPath` 는 상대 경로. 읽기 전용은 `volumeMounts[].readOnly` |
 | 사용자, 그룹 | Pod 는 root 로 시작하고 kernel entrypoint 가 사용자 uid, main gid = data gid 로 권한을 내림(BEP-1090, BEP-1100). `fsGroup` 없음 |
@@ -124,7 +141,7 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 | DRA | `resource.k8s.io/v1` 과 제조사 DRA driver, 없으면 device plugin(BEP-1091) |
 | 앱 접근 | Gateway API CRD 와 Envoy Gateway, Gateway 객체(BEP-1092). ext_authz 의 컴포넌트 토큰은 Manager worker 가 발급해 Secret, SecurityPolicy 에 쓰고 교체 |
 | storage | volume 마다 ReadWriteMany PVC. NFS 는 numeric id |
-| 노드 | 전용 노드 pool 의 taint, 커널 Pod 는 toleration 으로 배치 |
+| 노드 | 커널을 실행하는 노드에 자원 그룹이 고르는 label 값과, 같은 값의 taint |
 | 네트워크 | Manager worker 에서 kube-apiserver 로, Envoy 에서 Manager api(ext_authz)로 연결 가능. 커널 Pod 격리는 NetworkPolicy 를 집행하는 CNI 가 필요 |
 | 지표 | Collector 를 켠 경우 `nodes/metrics` 조회와 pods, nodes 의 watch(BEP-1097) |
 
@@ -148,12 +165,12 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 ## 구현 순서
 
 1. runtime interface: 요청 이름 변경, kernel spec 의 mount, data gid, registry 자격 증명
-2. 클러스터 등록: kube API 주소와 ServiceAccount 자격 증명(BEP-1093), 이 BEP 의 권한을 담은 chart
+2. 클러스터 등록: kube API 주소, 자격 증명(BEP-1093), 권한 chart, 자원 그룹의 label 값
 3. Kubernetes 구현: `PrepareKernel`, Pod, Job, headless Service 조립, 오류 분류
 4. 관측: 환경 lease 를 가진 Manager worker 의 watch, 공통 관측 값, 목록 조회로 다시 맞춤
 5. 앱 접근 확인: Envoy Gateway 에서 Manager 로 가는 ext_authz 와 토큰 header(`Backend` 자원 등)
 6. Kubernetes 에서 세션 실행 확인: vfolder 를 붙인 세션의 생성부터 종료까지
-7. 업그레이드: `deploy/k8s/rbac.yaml` 을 먼저 적용한 후 바이너리와 migration 을 올림
+7. 업그레이드: `rbac.yaml` 적용 후 바이너리, migration. 클러스터 여럿인 자원 그룹은 먼저 나눔(남으면 migration 중단)
 
 ## 참고
 
