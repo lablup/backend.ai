@@ -132,6 +132,8 @@ A pair without a bit is left out. A permission type of a seed that is no box, su
 
 ![Catalog](catalog.svg)
 
+The recipe is planned: its tables exist and it is not in the API. The "Recipe" box of the overview sums up the deployment preset and the model card of today, which stay entities of their own.
+
 ### Organization
 
 ![Organization](organization.svg)

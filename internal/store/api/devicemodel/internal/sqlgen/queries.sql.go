@@ -24,6 +24,30 @@ func (q *Queries) DeleteDeviceModel(ctx context.Context, db DBTX, id devicemodel
 	return result.RowsAffected(), nil
 }
 
+const deleteOverlappingRecipeDeviceSupports = `-- name: DeleteOverlappingRecipeDeviceSupports :exec
+DELETE FROM recipe_device_supports d
+WHERE (d.device_model_id = $1 AND EXISTS (
+        SELECT 1 FROM recipe_device_supports t
+        WHERE t.device_model_id = $2 AND t.revision_id = d.revision_id
+            AND (d.configuration_id IS NULL OR t.configuration_id = d.configuration_id)))
+    OR (d.device_model_id = $2 AND d.configuration_id IS NULL AND EXISTS (
+        SELECT 1 FROM recipe_device_supports s
+        WHERE s.device_model_id = $1 AND s.revision_id = d.revision_id
+            AND s.configuration_id IS NOT NULL))
+`
+
+type DeleteOverlappingRecipeDeviceSupportsParams struct {
+	SourceID *devicemodel.DeviceModelID
+	TargetID *devicemodel.DeviceModelID
+}
+
+// Run before MoveRecipeDeviceSupports. Where the two device models meet, the support of the
+// target stays, and an assignment to a configuration wins over "unsupported" of the revision.
+func (q *Queries) DeleteOverlappingRecipeDeviceSupports(ctx context.Context, db DBTX, arg DeleteOverlappingRecipeDeviceSupportsParams) error {
+	_, err := db.Exec(ctx, deleteOverlappingRecipeDeviceSupports, arg.SourceID, arg.TargetID)
+	return err
+}
+
 const deviceModelInUse = `-- name: DeviceModelInUse :one
 SELECT EXISTS (SELECT 1 FROM agent_devices a WHERE a.device_model_id = $1)
     OR EXISTS (SELECT 1 FROM kernels k WHERE k.device_model_id = $1)
@@ -152,7 +176,6 @@ type MoveRecipeDeviceSupportsParams struct {
 	SourceID *devicemodel.DeviceModelID
 }
 
-// A support of the target in the same place breaks a unique index, which is a Conflict.
 func (q *Queries) MoveRecipeDeviceSupports(ctx context.Context, db DBTX, arg MoveRecipeDeviceSupportsParams) error {
 	_, err := db.Exec(ctx, moveRecipeDeviceSupports, arg.TargetID, arg.SourceID)
 	return err

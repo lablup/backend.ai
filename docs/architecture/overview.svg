@@ -17,7 +17,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <text class="t" x="18" y="105">Catalog</text>
 <text class="s" x="18" y="122">Fills in what a workload needs, so that it is easy to make</text>
 <text class="s" x="18" y="139">Depends on: Organization, Resources</text>
-<g id="recipe"><rect class="box partial" x="16" y="149" width="342" height="67" rx="7"/><text class="t" x="26" y="170">Recipe (partial)</text><text class="s" x="26" y="187">The deployment preset today. The model card is to</text><text class="s" x="26" y="204">join it</text></g>
+<g id="preset_and_card"><rect class="box partial" x="16" y="149" width="342" height="67" rx="7"/><text class="t" x="26" y="170">Recipe (partial)</text><text class="s" x="26" y="187">The deployment preset today. The model card is to</text><text class="s" x="26" y="204">join it</text></g>
 <g id="session_template"><rect class="box exists" x="16" y="232" width="342" height="57" rx="7"/><text class="t" x="26" y="253">Session template</text><rect class="exists" x="26" y="260" width="196" height="20" rx="0"/><text x="34" y="274">Kernel group of the template</text></g>
 <g id="parts"><rect class="box exists" x="16" y="305" width="342" height="50" rx="7"/><text class="t" x="26" y="326">Resource preset, runtime variant</text><text class="s" x="26" y="343">A part of the settings</text></g>
 <g id="defaults"><rect class="box exists" x="16" y="371" width="342" height="67" rx="7"/><text class="t" x="26" y="392">Defaults</text><text class="s" x="26" y="409">What a request leaves out. Given to a project, a</text><text class="s" x="26" y="426">user or a resource group</text></g>

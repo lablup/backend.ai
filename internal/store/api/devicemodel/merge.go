@@ -104,5 +104,8 @@ func (w mergeWrite) move(ctx context.Context, tx pgx.Tx) error {
 	if err := q.MoveKernels(ctx, tx, sqlgen.MoveKernelsParams{SourceID: &from, TargetID: &to}); err != nil {
 		return err
 	}
+	if err := q.DeleteOverlappingRecipeDeviceSupports(ctx, tx, sqlgen.DeleteOverlappingRecipeDeviceSupportsParams{SourceID: &from, TargetID: &to}); err != nil {
+		return err
+	}
 	return q.MoveRecipeDeviceSupports(ctx, tx, sqlgen.MoveRecipeDeviceSupportsParams{SourceID: &from, TargetID: &to})
 }
