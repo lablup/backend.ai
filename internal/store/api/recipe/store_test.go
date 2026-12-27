@@ -39,9 +39,10 @@ type recorder struct{}
 func (recorder) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
 // statements counts the statements that read a recipe table.
-type statements struct{ n int }
+type statements struct{ n, total int }
 
 func (s *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	s.total++
 	if strings.Contains(d.SQL, "FROM recipe") {
 		s.n++
 	}
