@@ -58,8 +58,11 @@ func TestServerVerifiesARecipeDevice(t *testing.T) {
 			"id": id, "input": map[string]any{"configurationId": configuration, "deviceModelId": h100.String()},
 		})
 	}
+	code := func(body map[string]any) any {
+		return body["errors"].([]any)[0].(map[string]any)["extensions"].(map[string]any)["code"]
+	}
 	refused := mark("user", "verifyRecipeDevice")
-	require.Contains(t, refused["errors"].([]any)[0].(map[string]any)["extensions"].(map[string]any)["code"], "forbidden")
+	require.Contains(t, code(refused), "forbidden")
 
 	verified := data(mark("admin", "verifyRecipeDevice"), "verifyRecipeDevice")
 	require.Equal(t, "VERIFIED", verified["status"])
@@ -79,7 +82,52 @@ func TestServerVerifiesARecipeDevice(t *testing.T) {
 	require.Nil(t, removed["verifiedAt"])
 	require.Nil(t, removed["verifiedBy"])
 
-	for action, want := range map[string]int{"verify_recipe": 2, "unverify_recipe": 1} {
+	// The same operations over REST answer the same support and the same errors.
+	rest := func(token, operation string, body map[string]any) reply {
+		b, err := json.Marshal(body)
+		require.NoError(t, err)
+		return as(t, token).do(http.MethodPost, base+app.APIPrefix+"/v2/recipes/"+id+"/"+operation, string(b))
+	}
+	device := map[string]any{"configuration_id": configuration, "device_model_id": h100.String()}
+	denied := rest("user", "verify-device", device)
+	wantStatus(t, "verify by a member", denied, http.StatusForbidden)
+	require.Equal(t, code(refused), denied.body["error_code"])
+	marked := rest("admin", "verify-device", device)
+	wantStatus(t, "verify", marked, http.StatusOK)
+	require.Equal(t, "verified", marked.body["status"])
+	require.Equal(t, verified["fieldId"], marked.body["id"])
+	require.Equal(t, configuration, marked.body["configuration_id"])
+	require.Equal(t, h100.String(), marked.body["device_model_id"])
+	require.Equal(t, admin.String(), marked.body["verified_by_id"])
+	require.NotEmpty(t, marked.body["verified_at"])
+	again := rest("admin", "verify-device", device)
+	require.Equal(t, marked.body, again.body)
+
+	read = data(graphql("user", `query ($id: UUID!) { recipe(id: $id) { currentRevision { revisionNumber
+		fieldId deviceSupports { fieldId status verifiedAt } } } }`, map[string]any{"id": id}), "recipe")["currentRevision"].(map[string]any)
+	require.EqualValues(t, 1, read["revisionNumber"])
+	listed := as(t, "user").do(http.MethodGet, base+app.APIPrefix+"/v2/recipe-revisions/"+read["fieldId"].(string)+"/device-supports", "")
+	wantStatus(t, "list", listed, http.StatusOK)
+	require.Equal(t, []any{marked.body}, listed.body["device_supports"])
+
+	unmarked := rest("admin", "unverify-device", device)
+	wantStatus(t, "unverify", unmarked, http.StatusOK)
+	require.Equal(t, "unverified", unmarked.body["status"])
+	require.Nil(t, unmarked.body["verified_at"])
+	require.Nil(t, unmarked.body["verified_by_id"])
+	require.Equal(t, unmarked.body, rest("admin", "unverify-device", device).body)
+
+	// A device the configuration does not run on is the same error over both APIs.
+	other := map[string]any{"configuration_id": configuration, "device_model_id": uuid.Must(uuid.NewV7()).String()}
+	bad := rest("admin", "verify-device", other)
+	wantStatus(t, "a device model that does not exist", bad, http.StatusBadRequest)
+	viaGraphQL := graphql("admin", `mutation ($id: UUID!, $input: RecipeDeviceInput!) {
+		verifyRecipeDevice(id: $id, input: $input) { fieldId } }`, map[string]any{
+		"id": id, "input": map[string]any{"configurationId": configuration, "deviceModelId": other["device_model_id"]},
+	})
+	require.Equal(t, code(viaGraphQL), bad.body["error_code"])
+
+	for action, want := range map[string]int{"verify_recipe": 7, "unverify_recipe": 3} {
 		var n int
 		require.NoError(t, pool.QueryRow(t.Context(),
 			`SELECT count(*) FROM audit_logs WHERE action_name = $1 AND entity_id = $2`, action, id).Scan(&n))
