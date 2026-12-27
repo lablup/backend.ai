@@ -41,6 +41,10 @@ func jsonFields(typ reflect.Type) map[string]reflect.Type {
 			maps.Copy(out, jsonFields(f.Type))
 			continue
 		}
+		// A recipe rejects a field only a request of Merge writes.
+		if f.Tag.Get("recipe") == "request" {
+			continue
+		}
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		out[name] = f.Type
 	}

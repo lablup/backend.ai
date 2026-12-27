@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
+
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
@@ -49,7 +51,14 @@ type DeviceCondition struct {
 func (d DeviceCondition) Equal(o DeviceCondition) bool {
 	sameMemory := d.MinMemory == o.MinMemory ||
 		(d.MinMemory != nil && o.MinMemory != nil && *d.MinMemory == *o.MinMemory)
-	return d.Type == o.Type && sameMemory && slices.Equal(d.DeviceModelIDs, o.DeviceModelIDs)
+	return d.Type == o.Type && sameMemory && slices.Equal(
+		slices.SortedFunc(slices.Values(d.DeviceModelIDs), compareDeviceModels),
+		slices.SortedFunc(slices.Values(o.DeviceModelIDs), compareDeviceModels))
+}
+
+func compareDeviceModels(a, b devicemodelentity.DeviceModelID) int {
+	x, y := a.UUID(), b.UUID()
+	return bytes.Compare(x[:], y[:])
 }
 
 // Configuration is a run configuration of a revision.
@@ -104,6 +113,11 @@ func (c *checker) configurations(configurations []Configuration, common Settings
 		model, ok := g.Settings.(*ModelDeploymentSettings)
 		c.require(!ok || model.InitialRevision == nil || model.InitialRevision.RuntimeVariantID == nil,
 			"the runtime variant is written in the common settings only")
+		session, ok := common.(*SessionSettings)
+		override, _ := g.Settings.(*SessionSettings)
+		c.require(!ok || session.KernelGroups == nil || override.KernelGroups != nil ||
+			(override.ClusterSize == nil && override.Resources == nil && override.ImageID == nil),
+			"the common settings have kernelGroups: write kernelGroups, not clusterSize, imageId or resources")
 		c.condition(&g.Condition)
 		c.gpuRequest(g, common)
 	}
@@ -114,10 +128,10 @@ func (c *checker) condition(d *DeviceCondition) {
 	case ConditionNamed:
 		c.require(len(d.DeviceModelIDs) > 0, "a named condition names a device model")
 		c.require(d.MinMemory == nil, "a named condition has no minimum memory")
-		slices.SortFunc(d.DeviceModelIDs, func(a, b devicemodelentity.DeviceModelID) int {
-			x, y := a.UUID(), b.UUID()
-			return bytes.Compare(x[:], y[:])
-		})
+		slices.SortFunc(d.DeviceModelIDs, compareDeviceModels)
+		c.require(!slices.ContainsFunc(d.DeviceModelIDs, func(id devicemodelentity.DeviceModelID) bool {
+			return id.UUID() == uuid.Nil
+		}), "a named condition names no empty device model")
 		c.require(len(slices.Compact(slices.Clone(d.DeviceModelIDs))) == len(d.DeviceModelIDs),
 			"a device model is named twice")
 	case ConditionGeneric:
