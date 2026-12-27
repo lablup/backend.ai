@@ -18,7 +18,7 @@ func (r *mutationResolver) CreateRecipe(ctx context.Context, input gen.CreateRec
 	if err != nil {
 		return nil, err
 	}
-	in, err := recipeCreateInput(input)
+	in, err := recipeCreateInput(ctx, input)
 	if err != nil {
 		return nil, err
 	}

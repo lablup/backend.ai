@@ -411,6 +411,12 @@ func TestARowThatDoesNotExistIsNamedByItsItem(t *testing.T) {
 			in.Common = common(t, missing)
 			return in
 		}},
+		// The id of a row of another table is not that of an image.
+		{"common: imageId does not exist", func() recipe.CreateInput {
+			in := e.input(t, "other table")
+			in.Common = common(t, e.h100.UUID())
+			return in
+		}},
 		{"configurations.a100: imageId does not exist", func() recipe.CreateInput {
 			in := e.input(t, "override")
 			in.Configurations[1].Settings = settings(t, `{"imageId":"`+missing.String()+`"}`)

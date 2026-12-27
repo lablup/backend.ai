@@ -21089,7 +21089,7 @@ input RecipeInputItemInput {
   """
   required: Boolean! = false
   """
-  Choices of a `SELECT` input. Not set for another type.
+  Choices of a `SELECT` input, at most 100. Not set for another type.
   """
   options: [String!] = null
   """

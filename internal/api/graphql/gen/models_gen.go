@@ -12333,8 +12333,8 @@ type RecipeInputItemInput struct {
 	Type RecipeInputType `json:"type"`
 	// Whether a value must be given.
 	Required bool `json:"required"`
-	// Choices of a `SELECT` input. Not set for another type.
-	Options []string `json:"options,omitempty"`
+	// Choices of a `SELECT` input, at most 100. Not set for another type.
+	Options []string `json:"options,omitempty" validate:"omitnil,max=100"`
 	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input.
 	Default any `json:"default,omitempty"`
 	// UUID of the default folder of a `VFOLDER` input. The caller needs the read permission of the folder. A public recipe has none.

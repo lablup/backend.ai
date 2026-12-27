@@ -81,3 +81,74 @@ func TestTheDeviceModelsOfAConditionAreReadInOneCall(t *testing.T) {
 		t.Errorf("%d calls with %d ids, want 1 with 3", models.calls, models.ids)
 	}
 }
+
+// createdRecipe is an Ops that keeps the input of a create.
+type createdRecipe struct {
+	recipeapi.Ops
+	in recipe.CreateInput
+}
+
+func (f *createdRecipe) Create(_ context.Context, in recipe.CreateInput) (recipe.Recipe, error) {
+	f.in = in
+	return recipe.Recipe{Revision: recipe.SavedRevision{Common: &recipe.SessionSettings{}}}, nil
+}
+
+func TestARecipeWrittenInTheQueryIsThatOfVariables(t *testing.T) {
+	const (
+		common   = `{resources: [], preopenPorts: [], environ: null}`
+		override = `{preopenPorts: []}`
+		small    = `0.0000001`
+		long     = `0.12345678901234567890123`
+	)
+	mutation := func(variables, common, override, small, long string) string {
+		return `mutation ` + variables + `{ createRecipe(input: {name: "r", kind: SESSION, scope: {public: true},
+			commonSettings: ` + common + `,
+			inputs: [{name: "a", type: NUMBER, default: ` + small + `, target: {environ: "A"}},
+				{name: "b", type: NUMBER, default: ` + long + `, target: {environ: "B"}}],
+			configurations: {name: "cpu", settings: ` + override + `, deviceCondition: {type: CPU}}}) { name } }`
+	}
+	const (
+		asJSON   = `{"resources": [], "preopenPorts": [], "environ": null}`
+		declared = `($c: JSON!, $o: JSON, $s: JSON, $l: JSON) `
+	)
+	written := map[string]struct{ query, variables string }{
+		"in the query":  {query: mutation("", common, override, small, long)},
+		"in variables":  {mutation(declared, "$c", "$o", "$s", "$l"), `{"c":` + asJSON + `,"o":{"preopenPorts":[]},"s":` + small + `,"l":` + long + `}`},
+		"as defaults":   {query: mutation(`($c: JSON! = `+common+`, $o: JSON = `+override+`, $s: JSON = `+small+`, $l: JSON = `+long+`) `, "$c", "$o", "$s", "$l")},
+		"inside a JSON": {mutation(`($p: JSON, $u: JSON) `, `{resources: [], preopenPorts: $p, environ: $u}`, override, small, long), `{"p":[]}`},
+	}
+	for name, c := range written {
+		ops := &createdRecipe{}
+		root := &resolver.Resolver{}
+		root.UseRecipes(ops)
+		h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), nil)
+		variables := c.variables
+		if variables == "" {
+			variables = "{}"
+		}
+		body, err := json.Marshal(map[string]any{"query": c.query, "variables": json.RawMessage(variables)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/gql", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if ops.in.Common == nil || len(ops.in.Inputs) != 2 || len(ops.in.Configurations) != 1 {
+			t.Errorf("%s: %s", name, rec.Body)
+			continue
+		}
+		for _, v := range []struct {
+			settings recipe.Settings
+			want     string
+		}{{ops.in.Common, `{"resources":[],"preopenPorts":[]}`}, {ops.in.Configurations[0].Settings, `{"preopenPorts":[]}`}} {
+			got, err := recipe.Marshal(v.settings)
+			if err != nil || string(got) != v.want {
+				t.Errorf("%s: settings = %s, %v, want %s", name, got, err, v.want)
+			}
+		}
+		if a, b := string(ops.in.Inputs[0].Default), string(ops.in.Inputs[1].Default); a != small || b != long {
+			t.Errorf("%s: defaults = %s, %s", name, a, b)
+		}
+	}
+}

@@ -347,9 +347,9 @@ input RecipeInputItemInput {
   """
   required: Boolean! = false
   """
-  Choices of a `SELECT` input. Not set for another type.
+  Choices of a `SELECT` input, at most 100. Not set for another type.
   """
-  options: [String!] = null
+  options: [String!] = null @goTag(key: "validate", value: "omitnil,max=100")
   """
   Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input.
   """

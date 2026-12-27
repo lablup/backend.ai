@@ -166,62 +166,69 @@ func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx) error {
 	for _, u := range c.in.Unsupported {
 		models = append(models, u.DeviceModelID.UUID())
 	}
-	q, found := c.s.q, foundRows{}
+	q, found := c.s.q, foundRows{references: map[recipe.ReferenceKind]map[uuid.UUID]struct{}{}}
 	if v := ids[recipe.ReferenceRuntimeVariant]; len(v) > 0 {
 		rows, err := q.LockRecipeRuntimeVariants(ctx, tx, v)
 		if err != nil {
 			return err
 		}
-		addFound(found, rows)
+		found.references[recipe.ReferenceRuntimeVariant] = idSet(rows)
 	}
 	if v := ids[recipe.ReferenceRuntimeVariantPreset]; len(v) > 0 {
 		rows, err := q.LockRecipeRuntimeVariantPresets(ctx, tx, v)
 		if err != nil {
 			return err
 		}
-		addFound(found, rows)
+		found.references[recipe.ReferenceRuntimeVariantPreset] = idSet(rows)
 	}
 	if v := ids[recipe.ReferenceImage]; len(v) > 0 {
 		rows, err := q.LockRecipeImages(ctx, tx, v)
 		if err != nil {
 			return err
 		}
-		addFound(found, rows)
+		found.references[recipe.ReferenceImage] = idSet(rows)
 	}
 	if v := ids[recipe.ReferenceVFolder]; len(v) > 0 {
 		rows, err := q.LockRecipeVFolders(ctx, tx, v)
 		if err != nil {
 			return err
 		}
-		addFound(found, rows)
+		found.references[recipe.ReferenceVFolder] = idSet(rows)
 	}
 	if len(models) > 0 {
 		rows, err := q.LockRecipeDeviceModels(ctx, tx, models)
 		if err != nil {
 			return err
 		}
-		addFound(found, rows)
+		found.models = idSet(rows)
 	}
 	return c.missing(found)
 }
 
-// foundRows are the ids of the rows lockReferred locked.
-type foundRows map[uuid.UUID]struct{}
+// foundRows are the ids of the rows lockReferred locked, apart for each table: the rows of
+// two tables may have one id.
+type foundRows struct {
+	references map[recipe.ReferenceKind]map[uuid.UUID]struct{}
+	models     map[uuid.UUID]struct{}
+}
 
-func addFound[I interface{ UUID() uuid.UUID }](found foundRows, ids []I) {
+func idSet[I interface{ UUID() uuid.UUID }](ids []I) map[uuid.UUID]struct{} {
+	out := make(map[uuid.UUID]struct{}, len(ids))
 	for _, id := range ids {
-		found[id.UUID()] = struct{}{}
+		out[id.UUID()] = struct{}{}
 	}
+	return out
 }
 
 // missing names the first item of the revision whose row was not found.
 func (c createSpec) missing(found foundRows) error {
 	absent := func(id uuid.UUID) bool {
-		_, ok := found[id]
+		_, ok := found.models[id]
 		return !ok
 	}
 	for _, r := range c.content.references {
-		if id, _ := r.Reference.ID(); absent(id) {
+		id, _ := r.Reference.ID()
+		if _, ok := found.references[r.Kind][id]; !ok {
 			return invalid(c.item(r) + " does not exist")
 		}
 	}
