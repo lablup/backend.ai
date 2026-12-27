@@ -4,8 +4,8 @@ An index of the top-level scripts, arranged by **when they run** rather than by 
 they are about. Each row names its **caller**: a person, or the workflow / hook that
 runs it automatically.
 
-`.github/scripts/` holds the scripts that only GitHub Actions and the release
-script call; they are listed in the same tables.
+`.github/scripts/` holds the scripts that GitHub Actions, the release script and
+the release manager call; they are listed in the same tables.
 
 Subdirectories are summarized at the end. For the rules on keeping this index
 current, see `AGENTS.md` in this directory.
@@ -49,19 +49,18 @@ current, see `AGENTS.md` in this directory.
 | Script | What it does | Called by |
 |---|---|---|
 | `validate-changelog-fragments.py` | Checks the names, types, front matter and epic file pairs in `changes/` | auto: `ci.yml` (`check-build-and-lint`) |
-| `check-multiple-alembic-heads.py` | Fails the build when the migration graph has more than one head | auto: `ci.yml`, `.github/scripts/merge-alembic-heads.sh` |
+| `check-multiple-alembic-heads.py` | Fails the build when the migration graph has more than one head | auto: `ci.yml` |
 | `check-alembic-revision.py` | Rejects a migration whose `upgrade()` / `downgrade()` is empty | auto: `ci.yml` |
 | `knowledge/check.py` | Validates `KNOWLEDGE.md` frontmatter, paths, and body links | auto: `knowledge-check.yml`; person |
 | `knowledge/check_bilingual.py` | Validates `.md` and `.ko.md` pairs and rejects Korean added to a `.md` file | auto: `knowledge-check.yml`; person |
 | `knowledge/check_words.py` | Finds the words the glossary rejects in added document lines or given files | auto: `knowledge-check.yml`, `pre-push.sh`; person |
 | `knowledge/check_bep_length.py` | Checks the length limits of BEP-1080 and later BEPs: lines, list items, design subsections | auto: `knowledge-check.yml`; person |
 | `get-platform-suffix.py` | Prints the `<os>-<arch>` suffix used in artifact names | auto: `ci.yml`, `build-test.yml` |
-| `.github/scripts/decide-backport-targets.sh` | Reads `.github/maintained-versions.yml` and the `Backport:` trailer to decide the target branches. On a push to `main` it finds the merged pull request of the pushed commit first | auto: `backport.yml` |
+| `.github/scripts/decide-backport-targets.sh` | Reads `.github/maintained-versions.yml` and the `Backport:` trailer to decide the target branches. On a push to `main` it finds the merged pull request of the pushed commit first | auto: the backport workflow on `main` |
 | `.github/scripts/check-backport-migration.sh` | Warns when a pull request both carries a `Backport:` trailer and changes the database schema, since both migrations then have to be idempotent | auto: `backport-migration-check.yml` |
 | `.github/scripts/check-migration-edits.sh` | Reports the already-merged alembic migrations a pull request rewrites, deletes or renames, and the new manager migrations without a `# Part of:` comment; `allow:migration-edit` records an intended edit, not a missing comment | auto: `migration-edit-check.yml` |
 | `.github/scripts/check-new-alembic-migration.sh` | Fails when a pull request to `main` adds a manager alembic migration; `allow:alembic-migration` lets a bug fix through | auto: `alembic-freeze-check.yml` |
 | `.github/scripts/check-component-test-location.sh` | Fails when a pull request to `main` adds a `tests/component/<component>/` test for a manager component that has `tests/scenario/bai_scenario/manager/<component>/` | auto: `test-location-check.yml` |
-| `.github/scripts/merge-alembic-heads.sh` | Opens a `skip:changelog` pull request adding an empty merge migration when the manager's alembic graph on `main` has more than one head | auto: `alembic-merge-heads.yml` |
 | `.github/scripts/plan-ci-targets.py` | Writes the targets for typecheck and each test suite as spec files from the changed files and the `ruff analyze graph` import graph, assigns the `unit` and `component` files to shards by their run time in `test-durations.json`, and prints the `--shard` values that hold a target | auto: `ci.yml`, `test-record.yml` |
 | `.github/scripts/list-typecheck-files.sh` | Prints the existing `.py` and `.pyi` files of `typecheck.txt`, without the duplicates | auto: `ci-typecheck.yml` |
 | `.github/scripts/run-pytest-shard.py` | Runs the files of one shard list (`unit.<k>.txt` or `component.<k>.txt`) with pytest in parallel processes, one per file or per batch, and writes the failed tests to a summary and `::error` annotations | auto: `ci-pytest.yml`; person |
@@ -69,12 +68,16 @@ current, see `AGENTS.md` in this directory.
 | `.github/scripts/decide-cache-save.sh` | Prints whether a push saves the CI caches: the tip of `main` or of a maintained version branch | auto: `ci-lint.yml`, `ci-test.yml`, `ci-test-scenario.yml` |
 | `.github/scripts/prune-ref-caches.sh` | Deletes the cache entries under a ref that a newer save of the same key prefix superseded | auto: `.github/actions/pants-caches`, `mypy-cache.yml`, `test-record.yml` |
 | `.github/scripts/delete-ref-caches.sh` | Deletes every cache entry under a ref, such as a closed pull request's | auto: `cleanup-pr-caches.yml` |
-| `update-default-seccomp.sh` | Refreshes `default-seccomp.json` from the upstream moby profile | auto: `update-seccomp-profile.yml` (monthly); person |
 | `check-docs-label.sh` | Skips a Read the Docs PR preview build unless the PR carries `area:docs`. **Currently unreferenced**: `.readthedocs.yaml` does the same check inline | none |
 
 ## Release
 
-`release.sh` is the entry point; everything under it runs automatically.
+`release.sh` is the entry point; the scripts marked `auto: release.sh` run under it.
+
+After the release pull request merges, the release manager tags the merge commit
+and pushes the tag, then runs `sync-changelog-to-main.sh <version>` on `main` for
+a final release, with their own `gh` login. The commands are in the `/release`
+skill.
 
 | Script | What it does | Called by |
 |---|---|---|
@@ -87,10 +90,10 @@ current, see `AGENTS.md` in this directory.
 | `changelog_files.py` | Module, not a command: maps a version to its `CHANGELOG/<version>.md` | auto: imported by `run-towncrier.py`, `extract-release-changelog.py` |
 | `bump_next_release_version.py` | Rewrites or prints `NEXT_RELEASE_VERSION` in `meta.py` | auto: `.github/scripts/bump-next-release-on-main.sh` |
 | `.github/scripts/update-maintained-versions.sh` | Registers a newly cut release line in `.github/maintained-versions.yml` and retires the due ones | auto: `release.sh` |
-| `.github/scripts/create-version-branch.sh` | Tags the `X.Y.0rc1` a release commit made and cuts the `X.Y` branch at that same commit | auto: `create-version-branch.yml` |
-| `.github/scripts/bump-next-release-on-main.sh` | Opens the pull request freezing `main`'s `NEXT_RELEASE_VERSION` references to the `X.Y.0` an `X.Y.0rc1` cut, and advancing `NEXT_RELEASE_VERSION` past that release line (`--next` overrides the target, for example for a year rollover) | auto: `create-version-branch.yml` |
+| `.github/scripts/create-version-branch.sh` | Tags the `X.Y.0rc1` a release commit made and cuts the `X.Y` branch at that same commit | person, on `main` |
+| `.github/scripts/bump-next-release-on-main.sh` | Opens the pull request freezing `main`'s `NEXT_RELEASE_VERSION` references to the `X.Y.0` an `X.Y.0rc1` cut, and advancing `NEXT_RELEASE_VERSION` past that release line (`--next` overrides the target, for example for a year rollover) | person, on `main` |
 | `.github/scripts/decide-latest-release.sh` | Prints whether a final release takes the "Latest" mark: no published final release has a higher version | auto: `ci-release.yml` |
-| `.github/scripts/sync-changelog-to-main.sh` | Opens the pull request carrying a final release's `CHANGELOG/X.Y.md` back to `main` | auto: `changelog-sync.yml` |
+| `.github/scripts/sync-changelog-to-main.sh` | Opens the pull request carrying a final release's `CHANGELOG/X.Y.md` back to `main` | person (`/release`) |
 | `extract-release-changelog.py` | Extracts the tagged version's block for the GitHub release body; fails when it exceeds GitHub's 125,000-character limit | auto: `ci.yml` (release job), `check-version-change.yml` (release PRs that change VERSION) |
 | `list-dockerfiles.sh` | Prints the `docker/` dockerfile build matrix (`--service` / `--infra`) as JSON; a new `backend.ai-*` dockerfile must be registered in its allowlist | auto: `sbom.yml`; `docker-images.yml` (via `check-bake-targets.sh`); `osv-scanner.yml` (also scheduled: weekly cron and push to `main`) |
 | `check-bake-targets.sh` | Fails when `docker-bake.hcl`'s default group and the `list-dockerfiles.sh --service` registry drift apart | auto: `docker-images.yml` |

@@ -811,9 +811,7 @@ What the script does, in the order that matters:
   :doc:`/dev/version-management-and-upgrades`.
 
 * ``NEXT_RELEASE_VERSION`` is not advanced here.  When an ``X.Y.0rc1`` cuts
-  ``X.Y``, ``create-version-branch.yml`` opens a PR advancing it on ``main`` to
-  ``X.(Y+1).0``.  For a year rollover, set the ``NEXT_DEV_VERSION`` repository
-  variable (e.g. ``27.1.0``) before the rc1 merges, and clear it afterwards.
+  ``X.Y``, it is advanced after the merge, as in `Making a new release branch`_.
 
 Then, by hand:
 
@@ -830,7 +828,17 @@ Then, by hand:
   publishes the release**: it triggers ``ci.yml``'s ``make-final-release``, which
   builds the wheels and SCIEs and uploads them to the GitHub Release and PyPI.
   Later rc tags are published the same way; the ``X.Y.0rc1`` that cuts a line is
-  the one exception -- a workflow tags it, as in `Making a new release branch`_.
+  the one exception -- a script tags it, as in `Making a new release branch`_.
+
+* After a final release, bring its ``CHANGELOG/X.Y.md`` back to ``main``.  The
+  script opens the pull request, or prints why there is nothing to carry over:
+
+  .. code-block:: console
+
+      $ git switch main && git pull --ff-only
+      $ git fetch --tags origin
+      $ .github/scripts/sync-changelog-to-main.sh <version> --dry-run
+      $ .github/scripts/sync-changelog-to-main.sh <version>
 
 * When making a new major release, snapshot of prior release's final DB migration history
   should be dumped. This will later help to fill out missing gaps of DB revisions when
@@ -860,17 +868,9 @@ its first rc are one action.**
   ``NEXT_RELEASE_VERSION``, the regenerated schema dumps, ``CHANGELOG/X.Y.md``,
   and the registry entry for ``X.Y``.
 
-* Nothing is tagged or branched by hand.  On the merge, the
-  ``create-version-branch.yml`` workflow reads the ``release: X.Y.0rc1`` subject
-  of the merge commit and creates the tag ``X.Y.0rc1`` **and** the branch ``X.Y``
-  at that same commit in one push.  The branch therefore starts with zero commits
-  of its own, and ``X.Y.0rc1`` is a common ancestor of both branches -- never
-  tagged again from the branch.  A tag or branch that is already there is never
-  moved: the workflow fails instead, and cutting the line again means deleting
-  them first.
-
-* Nothing else is done to ``main``.  It keeps developing the next version, and
-  the release script has already pointed ``NEXT_RELEASE_VERSION`` at it.
+* The ``X.Y.0rc1`` is released on ``main``.  The steps after its merge, which
+  create the tag and the branch ``X.Y`` and advance ``NEXT_RELEASE_VERSION``,
+  are in the documentation of ``main``.
 
 From the cut onwards the two branches follow different rules:
 
@@ -939,19 +939,25 @@ Required status checks:
      - A news fragment exists (``release:`` pull requests are exempt)
    * - ``GraphQL Inspector``
      - ``update-api-schema.yml``
-     - The additive-only schema rule.  This is the check run the
+     - The additive-only schema rule, comparing the supergraph generated from the
+       pull request with the one committed at its merge base.  This is the check run the
        ``graphql-hive/graphql-inspector`` action publishes, which carries the
        verdict -- not the ``graphql-inspector`` job that hosts it.  Its escape
        hatch is the action's built-in ``approved-breaking-change`` label, which
        has to be created on the repository the first time a breaking change is
        approved.
 
+``update-api-schema.yml`` also has a ``check-api-schema`` job, which is not a
+required check.  It fails when the committed API docs under ``docs/manager/``
+differ from the ones generated from the pull request.  Its error message holds
+the command that downloads the generated files; commit them to the pull request.
+
 .. note::
 
    ``update-api-schema.yml`` only runs on pull requests touching
-   ``src/ai/backend/manager/models/**``, ``src/ai/backend/manager/api/**`` or
-   ``VERSION``, and skips ``backport/`` branches: the release compares the API
-   docs with the previous tag instead.
+   ``src/ai/backend/manager/models/**``, ``src/ai/backend/manager/api/**``,
+   ``VERSION`` or the workflow file, and skips ``backport/`` branches: the
+   release compares the API docs with the previous tag instead.
    A required check that never reports leaves the pull request
    pending forever, so ``GraphQL Inspector`` can be marked required only once it
    reports on every pull request -- the way ``ci.yml`` does it with its
