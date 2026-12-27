@@ -1012,13 +1012,14 @@ func (q *Queries) ListSuggestionProfileSlots(ctx context.Context, db DBTX, ids [
 }
 
 const listSuggestionProfiles = `-- name: ListSuggestionProfiles :many
-SELECT id, kernel_image_id, cluster_mode FROM session_profiles WHERE id = ANY($1::uuid[])
+SELECT id, kernel_image_id, cluster_mode, kernel_shared_memory FROM session_profiles WHERE id = ANY($1::uuid[])
 `
 
 type ListSuggestionProfilesRow struct {
-	ID            entity.SessionProfileID
-	KernelImageID *entity.ImageID
-	ClusterMode   pgtype.Text
+	ID                 entity.SessionProfileID
+	KernelImageID      *entity.ImageID
+	ClusterMode        pgtype.Text
+	KernelSharedMemory pgtype.Int8
 }
 
 func (q *Queries) ListSuggestionProfiles(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionProfilesRow, error) {
@@ -1030,7 +1031,12 @@ func (q *Queries) ListSuggestionProfiles(ctx context.Context, db DBTX, ids []uui
 	items := []ListSuggestionProfilesRow{}
 	for rows.Next() {
 		var i ListSuggestionProfilesRow
-		if err := rows.Scan(&i.ID, &i.KernelImageID, &i.ClusterMode); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.KernelImageID,
+			&i.ClusterMode,
+			&i.KernelSharedMemory,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

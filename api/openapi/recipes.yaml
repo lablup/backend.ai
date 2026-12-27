@@ -906,7 +906,7 @@ components:
           type: string
           format: uuid
         suggestions:
-          description: 'The combinations that can start: verified first, then those that start now, then the order of the configurations and the names of the resource group and the device model.'
+          description: 'The combinations that can start: verified first, then those that start now, then the order of the configurations, the default resource group, the resource group name and the device model name.'
           type: array
           items:
             $ref: '#/components/schemas/RecipeSuggestion'
@@ -1228,7 +1228,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The recipe is deleted.
-      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them.
+      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them, or where its shared memory is not smaller than its memory. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
       tags:
       - recipes
   /v2/recipes/{recipe_id}:

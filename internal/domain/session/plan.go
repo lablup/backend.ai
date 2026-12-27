@@ -213,8 +213,8 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 		} else {
 			pg.StartupCommand = first(profiles, func(pr Profile) *string { return pr.StartupCommand })
 		}
-		if err := checkShmem(pg); err != nil {
-			return Plan{}, err
+		if !ShmemFits(pg.Shmem, pg.Resources) {
+			return Plan{}, invalid(op, "the shared memory is not smaller than the memory of kernel group "+pg.Role)
 		}
 		p.Groups = append(p.Groups, pg)
 	}
@@ -321,19 +321,20 @@ func chooseAccount(profiles []Profile) (uid, gid *int32) {
 	return nil, first(profiles, func(pr Profile) *int32 { return pr.MainGID })
 }
 
-// checkShmem rejects a shared memory that is not smaller than the memory of the group.
-func checkShmem(g PlannedGroup) error {
-	if g.Shmem == nil {
-		return nil
+// ShmemFits reports whether the shared memory, nil for none, is smaller than the memory of the
+// slots. A create refuses one that is not.
+func ShmemFits(shmem *int64, slots []SlotInput) bool {
+	if shmem == nil {
+		return true
 	}
-	for _, r := range g.Resources {
+	for _, r := range slots {
 		if r.SlotName != "mem" {
 			continue
 		}
 		mem, ok := new(big.Rat).SetString(r.Quantity)
-		if ok && big.NewRat(*g.Shmem, 1).Cmp(mem) >= 0 {
-			return invalid(errcode.Create, "the shared memory is not smaller than the memory of kernel group "+g.Role)
+		if ok && big.NewRat(*shmem, 1).Cmp(mem) >= 0 {
+			return false
 		}
 	}
-	return nil
+	return true
 }

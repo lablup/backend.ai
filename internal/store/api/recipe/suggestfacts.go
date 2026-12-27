@@ -42,8 +42,8 @@ type suggestFacts struct {
 	// slotTypes are the enabled slots, requiredSlots those of them a session has to ask for.
 	slotTypes     []string
 	requiredSlots []string
-	// maxPlacements is Options.MaxPlacements.
-	maxPlacements int32
+	// placements is what is left of Options.MaxPlacements for the request.
+	placements *int64
 	// images are the images the caller can use: ready and readable, with their architecture.
 	images map[uuid.UUID]string
 	// unreadableInputs are the inputs whose default folder the caller cannot read.
@@ -62,7 +62,8 @@ type groupFacts struct {
 	unit int64
 	// profileIDs are those of a session in the group, the first first.
 	profileIDs []entity.SessionProfileID
-	// free are the agents with their free quantity, empty the same with nothing on them.
+	// free are the placeable agents with their free quantity, empty every agent with nothing on
+	// it.
 	free, empty []session.PlacementNode
 	devices     []recipe.SuggestionDevice
 	// allowed are the session types of the group.
@@ -93,7 +94,7 @@ type policyFacts struct {
 
 // suggestFacts reads the facts of the revision in the target.
 func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarget, revision recipe.SavedRevision) (suggestFacts, error) {
-	out := suggestFacts{target: target, configurations: map[string]recipe.Effective{}, maxPlacements: s.maxPlacements}
+	out := suggestFacts{target: target, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements)}
 	for _, c := range revision.Configurations {
 		v, err := recipe.EffectiveSettings(revision.Common, c.Settings, revision.Inputs)
 		if err != nil {
@@ -315,8 +316,10 @@ func (s *Store) suggestNodes(ctx context.Context, tx pgx.Tx, groups []*groupFact
 				memory[g.id][v.Model] = max(memory[g.id][v.Model], n)
 			}
 		}
+		// A request is over a node when no node of the group holds it, powered or not.
+		g.empty = append(g.empty, bare)
 		if a.Placeable {
-			g.free, g.empty = append(g.free, node), append(g.empty, bare)
+			g.free = append(g.free, node)
 		}
 	}
 	for _, g := range groups {
@@ -351,6 +354,9 @@ func (s *Store) suggestLimits(ctx context.Context, tx pgx.Tx, out *suggestFacts,
 	out.profiles = map[entity.SessionProfileID]session.Profile{}
 	for _, r := range profiles {
 		p := session.Profile{ImageID: r.KernelImageID}
+		if r.KernelSharedMemory.Valid {
+			p.Shmem = &r.KernelSharedMemory.Int64
+		}
 		if r.ClusterMode.Valid {
 			p.ClusterMode = new(session.ClusterMode(r.ClusterMode.String))
 		}

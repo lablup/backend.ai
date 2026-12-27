@@ -949,7 +949,7 @@ type RecipeSuggestionResult struct {
 	// RevisionId UUID of the revision the suggestions are of.
 	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
 
-	// Suggestions The combinations that can start: verified first, then those that start now, then the order of the configurations and the names of the resource group and the device model.
+	// Suggestions The combinations that can start: verified first, then those that start now, then the order of the configurations, the default resource group, the resource group name and the device model name.
 	Suggestions []RecipeSuggestion `json:"suggestions"`
 }
 
@@ -1187,7 +1187,7 @@ type ServerInterface interface {
 	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/search)
 	AdminSearchRecipes(w http.ResponseWriter, r *http.Request)
-	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them.
+	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them, or where its shared memory is not smaller than its memory. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
 	// (POST /v2/recipes/suggestions)
 	RecipeSuggestions(w http.ResponseWriter, r *http.Request)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
@@ -2326,7 +2326,7 @@ type StrictServerInterface interface {
 	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/search)
 	AdminSearchRecipes(ctx context.Context, request AdminSearchRecipesRequestObject) (AdminSearchRecipesResponseObject, error)
-	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them.
+	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them, or where its shared memory is not smaller than its memory. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
 	// (POST /v2/recipes/suggestions)
 	RecipeSuggestions(ctx context.Context, request RecipeSuggestionsRequestObject) (RecipeSuggestionsResponseObject, error)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.

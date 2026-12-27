@@ -200,7 +200,7 @@ FROM domain_resource_group_assignments da
 WHERE da.domain_id = @domain_id AND da.resource_group_id = ANY(@group_ids::uuid[]);
 
 -- name: ListSuggestionProfiles :many
-SELECT id, kernel_image_id, cluster_mode FROM session_profiles WHERE id = ANY(@ids::uuid[]);
+SELECT id, kernel_image_id, cluster_mode, kernel_shared_memory FROM session_profiles WHERE id = ANY(@ids::uuid[]);
 
 -- name: ListSuggestionProfileSlots :many
 SELECT p.session_profile_id, t.slot_name, p.quantity::text AS quantity

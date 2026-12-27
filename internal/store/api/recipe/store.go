@@ -20,14 +20,14 @@ import (
 )
 
 // DefaultMaxPlacements is the placement bound of a store whose Options give none.
-const DefaultMaxPlacements = 1000
+const DefaultMaxPlacements = 100_000
 
 // Options are the tunable values of the store.
 type Options struct {
-	// MaxPlacements is the number of kernels a suggestion places at most to tell whether a
-	// combination starts now; a larger workload is told as waiting. Zero means
-	// DefaultMaxPlacements.
-	MaxPlacements int32
+	// MaxPlacements bounds the work of one request to tell which combinations start now: the
+	// sum over the combinations of the kernels placed times the nodes of the group. A
+	// combination past it is told as waiting. Zero means DefaultMaxPlacements.
+	MaxPlacements int64
 }
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -56,7 +56,7 @@ type Store struct {
 	orders   search.OrderMap[recipe.OrderField]
 	filters  search.FilterSpec[recipe.Filter]
 	// maxPlacements is Options.MaxPlacements.
-	maxPlacements int32
+	maxPlacements int64
 }
 
 // New returns the Store. It builds the sqlc queries.

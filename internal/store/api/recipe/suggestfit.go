@@ -10,6 +10,7 @@ import (
 
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -30,6 +31,8 @@ type workload struct {
 type kernelGroup struct {
 	image *uuid.UUID
 	slots []session.SlotInput
+	// shmem is nil for that of no setting and no profile.
+	shmem *int64
 	count int32
 }
 
@@ -81,6 +84,12 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 			break
 		}
 	}
+	var shmem *int64
+	for _, id := range g.profileIDs {
+		if shmem = f.profiles[id].Shmem; shmem != nil {
+			break
+		}
+	}
 	switch s := settings.(type) {
 	case *recipe.SessionSettings:
 		var image *uuid.UUID
@@ -98,7 +107,12 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 		}
 		out.mode = modeOf(s.ClusterMode, out.mode)
 		add := func(v recipe.GroupValues, count int32) {
-			group := kernelGroup{image: imageOf(v.ImageID), slots: slotsOf(v.Resources), count: count}
+			group := kernelGroup{image: imageOf(v.ImageID), slots: slotsOf(v.Resources), shmem: shmem, count: count}
+			if v.Shmem != nil {
+				if n, err := resourceopts.ParseSize(v.Shmem.Expr); err == nil {
+					group.shmem = &n
+				}
+			}
 			if group.image == nil {
 				group.image = image
 			}
@@ -116,12 +130,12 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 	case *recipe.DeploymentSettings:
 		written = s.ReplicaCount
 		if r := s.InitialRevision; r != nil {
-			out.revision(r.RevisionValues, slots)
+			out.revision(r.RevisionValues, kernelGroup{slots: slots, shmem: shmem})
 		}
 	case *recipe.ModelDeploymentSettings:
 		written = s.ReplicaCount
 		if r := s.InitialRevision; r != nil {
-			out.revision(r.RevisionValues, slots)
+			out.revision(r.RevisionValues, kernelGroup{slots: slots, shmem: shmem})
 		}
 	}
 	switch {
@@ -133,13 +147,17 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 	return out
 }
 
-// revision takes the values of the initial revision. A replica session of the worker fills only
-// the slots from the session profiles: not the image, and the cluster mode is that of the revision.
-func (w *workload) revision(r recipe.RevisionValues, profile []session.SlotInput) {
+// revision takes the values of the initial revision. Of what a suggestion computes with, a
+// replica session of the worker takes the slots and the shared memory from the session profiles:
+// not the image, and the cluster mode is that of the revision.
+func (w *workload) revision(r recipe.RevisionValues, profile kernelGroup) {
 	w.mode = modeOf(r.ClusterMode, w.mode)
-	group := kernelGroup{image: imageOf(r.ImageID), slots: slotsOf(r.ResourceSlots), count: valueOr(r.ClusterSize, 1)}
+	group := kernelGroup{image: imageOf(r.ImageID), slots: slotsOf(r.ResourceSlots), shmem: profile.shmem, count: valueOr(r.ClusterSize, 1)}
 	if len(group.slots) == 0 {
-		group.slots = profile
+		group.slots = profile.slots
+	}
+	if n, err := resourceopts.Shmem(r.ResourceOpts); err == nil && n != nil {
+		group.shmem = n
 	}
 	w.groups = []kernelGroup{group}
 }
@@ -163,32 +181,33 @@ type fitQuery struct {
 	place bool
 }
 
-// startable reports whether a create takes the slots of each kernel group: it asks for some, for
-// enabled ones only and for each required one. A create fails on the others whatever the free
-// quantities are.
-func (f suggestFacts) startable(w workload, unit int64) (bool, error) {
+// startable reports whether a create takes the request of each kernel group: it asks for slots,
+// for the GPU in one way, for enabled ones only and for each required one, and its shared memory
+// is smaller than its memory. A create fails on the others whatever the free quantities are.
+func (f suggestFacts) startable(w workload, unit int64) bool {
 	for _, group := range w.groups {
 		if len(group.slots) == 0 {
-			return false, nil
+			return false
 		}
 		gpu, err := session.ConvertGPUSlots(group.slots, unit)
-		if err != nil {
-			return false, err
+		// A profile may ask for the memory and the devices of a GPU at once.
+		if err != nil || !session.ShmemFits(group.shmem, gpu.Slots) {
+			return false
 		}
 		named := make(map[string]bool, len(gpu.Slots))
 		for _, s := range gpu.Slots {
 			if !slices.Contains(f.slotTypes, s.SlotName) {
-				return false, nil
+				return false
 			}
 			named[s.SlotName] = true
 		}
 		for _, required := range f.requiredSlots {
 			if !named[required] {
-				return false, nil
+				return false
 			}
 		}
 	}
-	return true, nil
+	return true
 }
 
 // overSize reports whether a session cannot hold the kernels: more than a session has at most, or
@@ -258,12 +277,23 @@ func (f suggestFacts) fit(q fitQuery) (recipe.Fit, error) {
 	switch {
 	case !fitsOneNode(g.empty, w.mode, distinct, kernels):
 		out.Placement = recipe.PlacementOverNode
-	// A placement is tried for each kernel, so past the bound the workload is told as waiting.
-	case int64(w.replicas)*int64(len(kernels)) <= int64(f.maxPlacements) &&
+	case f.spend(int64(w.replicas)*int64(len(kernels)), len(g.free)) &&
 		session.FitsReplicas(session.Placement{Nodes: g.free}, w.mode, w.replicas, kernels):
 		out.Placement = recipe.PlacementNow
 	}
 	return out, nil
+}
+
+// spend takes the placement of the kernels on the nodes off what the request has left. Each
+// kernel looks at every node, so past the bound a combination is told as waiting.
+func (f suggestFacts) spend(kernels int64, nodes int) bool {
+	cost := int64(max(nodes, 1))
+	// The division keeps the product from overflowing.
+	if kernels > *f.placements/cost {
+		return false
+	}
+	*f.placements -= kernels * cost
+	return true
 }
 
 // fitsOneNode reports whether what has to be on one node fits an empty one: all the kernels of a
@@ -401,11 +431,8 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 	w := f.workload(settings, g)
 	usable := f.imagesUsable(w)
 	// So does an unusable image.
-	if usable {
-		startable, err := f.startable(w, g.unit)
-		if err != nil || !startable {
-			return !startable, err
-		}
+	if usable && !f.startable(w, g.unit) {
+		return true, nil
 	}
 	devices := g.devices
 	if c.Condition.Type == recipe.ConditionCPU {

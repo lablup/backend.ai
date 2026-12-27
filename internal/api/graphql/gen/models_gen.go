@@ -12592,7 +12592,7 @@ type RecipeSuggestion struct {
 type RecipeSuggestionResult struct {
 	// Revision the suggestions are of.
 	Revision *RecipeRevision `json:"revision,omitempty"`
-	// The combinations that can start: verified first, then those that start now, then the order of the configurations and the names of the resource group and the device model.
+	// The combinations that can start: verified first, then those that start now, then the order of the configurations, the default resource group, the resource group name and the device model name.
 	Suggestions []*RecipeSuggestion `json:"suggestions"`
 	// The combinations that cannot start.
 	Exclusions []*RecipeExclusion `json:"exclusions"`

@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
+	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 )
 
 // public is a public recipe of the kind with one configuration on the H100.
@@ -332,4 +333,96 @@ func TestSuggestRefusesWhatTheCreateRefuses(t *testing.T) {
 	_, err = e.store.Suggest(e.member, recipe.SuggestInput{RecipeID: session.ID, ProjectID: &e.project})
 	require.ErrorIs(t, err, errcode.InvalidInput)
 	require.ErrorContains(t, err, "the project is not ready")
+}
+
+// mixed is a group with an online agent, which the change shapes, and an offline one as it was.
+func (e *env) mixed(t *testing.T, change string) {
+	t.Helper()
+	h := e.group(t, "h", e.h100, nil)
+	agent := e.scan(t, `INSERT INTO agents (name, resource_group_id, version, architecture) VALUES ('off', $1, '1', 'x86_64') RETURNING id`, h)
+	e.exec(t, `INSERT INTO agent_devices (agent_id, device_model_id, driver, pool, device_name, memory, shareable)
+		SELECT $1, device_model_id, driver, pool, uuid_generate_v7()::text, memory, shareable FROM agent_devices`, agent)
+	e.exec(t, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity)
+		SELECT $1, resource_slot_type_id, capacity FROM agent_resources`, agent)
+	e.exec(t, change, e.scan(t, `SELECT id FROM agents WHERE name = 'agent-h'`))
+}
+
+func TestSuggestComparesANodeWithEveryNodeOfTheGroup(t *testing.T) {
+	// The H100 of an agent becomes an A100 of the same size.
+	otherModel := `UPDATE agent_devices SET device_model_id = (SELECT id FROM device_models WHERE display_name = 'A100') WHERE agent_id = $1`
+	noGPU := `WITH d AS (DELETE FROM agent_devices WHERE agent_id = $1) DELETE FROM agent_resources r USING resource_slot_types t
+		WHERE r.agent_id = $1 AND t.id = r.resource_slot_type_id AND t.slot_name = 'cuda.mem'`
+	small := `UPDATE agent_resources r SET capacity = 2 FROM resource_slot_types t
+		WHERE r.agent_id = $1 AND t.id = r.resource_slot_type_id AND t.slot_name = 'cpu'`
+	cpus := `{"slotName":"cpu","quantity":"32"},{"slotName":"mem","quantity":"1073741824"},{"slotName":"cuda.device","quantity":"1"}`
+	cases := map[string]struct {
+		online, resources string
+	}{
+		"the node of the device is offline": {online: otherModel, resources: slots("1")},
+		"the GPU node is offline":           {online: noGPU, resources: slots("1")},
+		"the large node is offline":         {online: small, resources: cpus},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.launcher(t)
+			// A device names its model and memory together.
+			e.exec(t, `UPDATE device_models SET memory = $2 WHERE id = $1`, e.a100.UUID(), int64(80)<<30)
+			e.mixed(t, c.online)
+			got := e.suggest(t, e.session(t, c.resources))
+			require.Equal(t, []recipe.WaitType{recipe.WaitResources}, waits(t, got))
+		})
+	}
+	t.Run("over every node", func(t *testing.T) {
+		e := newEnv(t)
+		e.launcher(t)
+		e.mixed(t, small)
+		got := e.suggest(t, e.session(t, slots("3")))
+		require.Equal(t, []recipe.ExclusionType{recipe.ExcludedOverNode}, reasons(t, got))
+	})
+}
+
+func TestSuggestBoundsThePlacementsOfARequest(t *testing.T) {
+	e := newEnvWith(t, recipestore.Options{MaxPlacements: 2})
+	e.launcher(t)
+	for _, name := range []string{"a", "b", "c"} {
+		e.group(t, name, e.h100, nil)
+	}
+	got := e.suggest(t, e.session(t, slots("1")))
+	require.Len(t, got.Suggested, 3)
+	var now int
+	for _, s := range got.Suggested {
+		if len(s.Waits) == 0 {
+			now++
+		}
+	}
+	require.Equal(t, 2, now, "each combination places one kernel on one node")
+}
+
+func TestSuggestLeavesOutWhatOneProfileMakesUnstartable(t *testing.T) {
+	cases := map[string]string{
+		"both ways to ask for a GPU": `INSERT INTO session_profile_kernel_slots (session_profile_id, resource_slot_type_id, quantity)
+			SELECT $1, id, 1 FROM resource_slot_types WHERE slot_name IN ('cuda.mem', 'cuda.device')`,
+		"a shared memory over the memory": `UPDATE session_profiles SET kernel_shared_memory = 2147483648 WHERE id = $1`,
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.launcher(t)
+			bad, good := e.group(t, "bad", e.h100, nil), e.group(t, "good", e.h100, nil)
+			e.profile(t, bad, 1)
+			e.profile(t, good, 1)
+			// An installation may still have the slot type cuda.device.
+			e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cuda.device', 'count') ON CONFLICT DO NOTHING`)
+			e.exec(t, change, e.scan(t, `SELECT session_profile_id FROM resource_groups WHERE id = $1`, bad))
+			// The recipe takes its resources from the profile of the group.
+			made := e.cpuOnly(t, recipe.KindSession, `{"imageId":"`+e.image.String()+`"}`)
+			if name == "a shared memory over the memory" {
+				made = e.session(t, slots("1"))
+			}
+			got := e.suggest(t, made)
+			require.Equal(t, []string{"h100 " + good.String()}, suggested(got))
+			require.Empty(t, got.Excluded)
+		})
+	}
 }

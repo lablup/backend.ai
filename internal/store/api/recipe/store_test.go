@@ -78,6 +78,11 @@ func actor(id entity.UserID, role rbac.SystemRole) context.Context {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, recipestore.Options{})
+}
+
+func newEnvWith(t *testing.T, options recipestore.Options) *env {
+	t.Helper()
 	e := &env{statements: &statements{}}
 	config := dbtest.New(t).Config()
 	config.ConnConfig.Tracer = e.statements
@@ -92,6 +97,7 @@ func newEnv(t *testing.T) *env {
 	e.store, err = recipestore.New(recipestore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
 		Audit: recorder{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Options: options,
 	})
 	require.NoError(t, err)
 
