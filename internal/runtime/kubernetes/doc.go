@@ -40,7 +40,10 @@
 //     memory of the device of the agent (a selector) and with that whole capacity requested, or one
 //     device that can be shared (`allowMultipleAllocations`) with a capacity request of the memory of
 //     the slot, which Options.GPUMemoryCapacity names; whole devices without
-//     KernelRequest.CudaDeviceMemory are rejected), a PodGroup named by the session id for a session of several kernels (gang minCount =
+//     KernelRequest.CudaDeviceMemory are rejected. With KernelRequest.Device, both kinds of request
+//     select only a device of its memory whose model name (Options.GPUModelAttribute) is one the
+//     GPUDriver reports for its model, or a device with no model name; its memory replaces
+//     CudaDeviceMemory, and a model with no name of the driver is rejected), a PodGroup named by the session id for a session of several kernels (gang minCount =
 //     the kernel count), and last the environ Secret `env-<kernel id>`, which holds the environ
 //     and the bootstrap script, is immutable, and records the objects the kernel needs. The environ
 //     key `bootstrap.sh` is the key of the bootstrap script and is Rejected. PrepareKernel can be
@@ -98,4 +101,9 @@
 // device stays out); a node without such devices reports no GPU slot. The selectors of the claims
 // hold the driver and the attributes of Options.GPUDeviceAttributes too, so Options.GPUDriver must
 // be the driver of the devices of the DeviceClass.
+//
+// The report also lists each of those devices of any memory, with the UUID, model name and
+// generation of the attributes of the Options and every attribute as published. Only the newest
+// generation of a pool is listed, and a pool with fewer or more slices of that generation than its
+// resourceSliceCount is reported as unknown instead.
 package kubernetes

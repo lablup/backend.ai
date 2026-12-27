@@ -147,7 +147,7 @@ func checkOperations(t *testing.T, root string, s structure) {
 		}
 	}
 	for _, u := range s.Unclassified {
-		if u.Source != "table" {
+		if u.Source == apiGraphQL || u.Source == apiREST {
 			listed[[2]string{u.Source, u.Name}]++
 		}
 	}

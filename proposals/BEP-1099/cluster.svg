@@ -38,7 +38,7 @@
 <rect class="ext" x="40" y="336" width="680" height="70" rx="10"/>
 <text class="t" x="54" y="358">must exist before install</text>
 <text class="m" x="54" y="378">Gateway API CRD, Envoy Gateway, Gateway, DRA driver (or device plugin)</text>
-<text class="m" x="54" y="396">RWX PVC per volume (NFS: numeric ids), node pool taint, PSS baseline ns</text>
+<text class="m" x="54" y="396">RWX PVC per volume (NFS: numeric ids), resource group label taint, PSS baseline ns</text>
 <rect class="ext" x="490" y="200" width="230" height="70" rx="10"/>
 <text class="t" x="504" y="222">features to enable</text>
 <text class="m" x="504" y="242">PodGroup API(beta)</text>

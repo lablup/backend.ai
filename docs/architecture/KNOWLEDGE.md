@@ -121,6 +121,9 @@ The figures have every entity and field of the API. The parts of an entity that 
 An operation is linked to an entity and an action by its name, and one outside the naming rules is written in `api/operations.yaml`. An operation in neither is listed in `unclassified`.
 An aggregate is a `search`, and enable and disable are an `update`.
 
+Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit for `superadmin` and READ for `monitor`.
+A pair without a bit is left out. A permission type of a seed that is no box, such as `scope_admin`, is listed in `unclassified`.
+
 ### Workloads
 
 ![Workloads](work.svg)
@@ -155,7 +158,7 @@ Agree in a BEP before a PR breaks one of these.
 |---|---|
 | A session, a vfolder, a network and a deployment belong to a project. An image belongs to a registry namespace | "Refers to" in the figures, `api/graphql/` |
 | A session and a deployment belong to a resource group and do not refer to a cluster. A vfolder refers to a storage volume | "Refers to" in the figures, `api/graphql/` |
-| A resource group has at most one cluster, and one cluster is divided into many resource groups | `migrations/0094_resource_group_clusters.sql` |
+| A resource group has at most one cluster, and one cluster is divided into many resource groups. A pair of a cluster and a label value belongs to one resource group only | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `migrations/0094_resource_group_clusters.sql`, `internal/store/common/groupcluster` |
 | A resource limit or a default does not give access to a resource group. Only the relation to the resource group does | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.md) |
 | The manager api sends no request to a cluster. Only the manager worker does | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 | The GPU and Pod settings of a cluster, the device attribute names included, are on its execution environment | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |

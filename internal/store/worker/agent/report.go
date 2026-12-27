@@ -88,6 +88,11 @@ func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report, reg regis
 			return res, err
 		}
 	}
+	if r.DeviceList != nil {
+		if err := s.applyDevices(ctx, tx, id, *r.DeviceList); err != nil {
+			return res, err
+		}
+	}
 	if r.Images != nil {
 		if err := s.applyImages(ctx, tx, id, imagesSeen{at: r.ObservedAt, list: *r.Images}); err != nil {
 			return res, err

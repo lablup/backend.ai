@@ -72,7 +72,6 @@ The user is a superadmin: a plain user cannot create a session (`image_create_fo
 |---|---|---|
 | `.github/scripts/check-removed-files.sh` | Fails when a file matching one of the given name patterns is in the repository | auto: `ci.yml` |
 | `.github/scripts/check-build-tag.sh` | Fails when a Go file of the given packages is in the default build, that is, lacks the build tag | auto: `ci.yml` |
-| `.github/scripts/open-go-generate-pr.sh` | Opens a `skip:changelog` pull request with the files `go generate ./...` changed on a push to `v2` | auto: `ci.yml` |
 | `.github/scripts/cancel-superseded-runs.sh` | Cancels the workflow runs that a newer push to the same branch superseded | auto: `cancel-superseded.yml` |
 | `.github/scripts/delete-ref-caches.sh` | Deletes every cache entry under a ref, such as a closed pull request's | auto: `cleanup-pr-caches.yml` |
 | `.github/scripts/age-go-cache.sh` | Sets the modification time of the files of a Go build cache two hours back, so `go run ./tools/gocache prune` can tell the entries a run did not use | auto: `actions/go-setup`, used by `ci.yml`, `test.yml`, `vuln.yml`, `release.yml`, `nvd-cve-watch.yml` |

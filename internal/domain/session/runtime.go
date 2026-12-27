@@ -58,6 +58,25 @@ type KernelMount struct {
 	Permission  string
 }
 
+// KernelDevice is the GPU the placement settled for a kernel: the memory in bytes of one device
+// and its device model.
+type KernelDevice struct {
+	Memory int64
+	// Model is nil for a device with no model name.
+	Model *KernelDeviceModel
+}
+
+// KernelDeviceModel holds the names drivers report for a device model.
+type KernelDeviceModel struct {
+	Names []DeviceModelName
+}
+
+// DeviceModelName is the model name a driver reports for its devices.
+type DeviceModelName struct {
+	Driver string
+	Name   string
+}
+
 // KernelRequest is the spec of a kernel the runtime prepares (`PrepareKernel`) and creates
 // (`CreateKernel`). Name is the id of the kernel, so a repeated request names the same kernel.
 // RegistryID is the container registry of the image, whose credential the runtime pulls with.
@@ -82,6 +101,9 @@ type KernelRequest struct {
 	// CudaDeviceMemory is the memory in bytes of one device of the agent, which the claim of whole
 	// devices requests of each device. 0 when the agent reports none.
 	CudaDeviceMemory int64
+	// Device is the GPU the claim of the kernel is limited to, nil when none is settled. Its
+	// memory takes the place of CudaDeviceMemory.
+	Device           *KernelDevice
 	Shmem            *int64
 	Environ          map[string]string
 	Mounts           []KernelMount

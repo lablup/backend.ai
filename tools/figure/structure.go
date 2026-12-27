@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
@@ -121,6 +122,11 @@ func runStructure(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	presets, err := app.ReadRolePresetSeeds(filepath.Join(*root, rolePresetSeeds))
+	if err != nil {
+		return err
+	}
+	addRoles(&s, presets)
 	head, err := exec.CommandContext(context.Background(), "git", "-C", *root, "rev-parse", "HEAD").Output()
 	if err != nil {
 		return fmt.Errorf("read the commit: %w", err)
@@ -235,10 +241,15 @@ func buildStructure(src sources) (structure, error) {
 	}
 	s.Operations = ops.operations
 	s.Unclassified = append(s.Unclassified, ops.rest...)
-	slices.SortFunc(s.Unclassified, func(a, b unclassified) int {
+	sortUnclassified(s.Unclassified)
+	return s, nil
+}
+
+// sortUnclassified orders by source, then name.
+func sortUnclassified(list []unclassified) {
+	slices.SortFunc(list, func(a, b unclassified) int {
 		return cmp.Or(strings.Compare(a.Source, b.Source), strings.Compare(a.Name, b.Name))
 	})
-	return s, nil
 }
 
 // relations are the foreign keys between the tables of the entities. A key between two tables

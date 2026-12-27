@@ -12,11 +12,11 @@
 //
 //	go run ./tools/figure structure [--root <dir>] [--dir <dir of the data files>]
 //
-// prints the entities, the relations between them and the operations of the APIs as JSON: the
-// groups and the names from the data files, the tables and the foreign keys from the migrations,
-// without a database, and the operations from `api/schema.graphql` and `api/openapi.yaml`. An
-// operation is classified by its name, or by `api/operations.yaml` in the directory of the data
-// files.
+// prints the entities, the relations between them, the operations of the APIs and the permissions
+// of the default roles as JSON: the groups and the names from the data files, the tables and the
+// foreign keys from the migrations, the roles from the role preset seeds, without a database, and
+// the operations from `api/schema.graphql` and `api/openapi.yaml`. An operation is classified by
+// its name, or by `api/operations.yaml` in the directory of the data files.
 package main
 
 import (

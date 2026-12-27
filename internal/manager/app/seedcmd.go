@@ -100,7 +100,7 @@ func runSeed(ctx context.Context, args []string, p seedProcess) int {
 		_, _ = fmt.Fprintf(stderr, "seed: invalid options: %v\n", err)
 		return 2
 	}
-	presets, err := readRolePresetSeeds(filepath.Join(dir, rolePresetSeedKind))
+	presets, err := ReadRolePresetSeeds(filepath.Join(dir, rolePresetSeedKind))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
 		return 1
@@ -220,7 +220,7 @@ type rolePresetSeedEntry struct {
 }
 
 // readRolePresetSeeds reads the files of dir in the order of their names.
-func readRolePresetSeeds(dir string) ([]rolepreset.CreateInput, error) {
+func ReadRolePresetSeeds(dir string) ([]rolepreset.CreateInput, error) {
 	names, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
 	if err != nil {
 		return nil, err
