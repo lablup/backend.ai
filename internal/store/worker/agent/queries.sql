@@ -197,20 +197,43 @@ RETURNING id;
 INSERT INTO device_model_names (driver, model_name, memory, device_model_id)
 VALUES (@driver, @model_name, (sqlc.arg(memory)::text)::numeric, @device_model_id);
 
--- name: UpdateAgentDevices :exec
+-- name: UpdateAgentDevices :many
 -- A device is found by its UUID, and one without a UUID by its location. Only a row that differs
--- is written.
+-- is written. It returns the devices that got another device model.
+WITH updated AS (
 UPDATE agent_devices d
 SET device_model_id = n.device_model_id, driver = r.driver, pool = r.pool, device_name = r.device_name,
     memory = r.memory, shareable = r.shareable, attributes = r.attributes, gone_at = NULL, updated_at = now()
 FROM jsonb_to_recordset(@devices::jsonb) AS r(device_uuid text, driver text, pool text, device_name text,
         model_name text, memory numeric, shareable boolean, attributes jsonb)
-    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory
-WHERE d.agent_id = @agent_id
+    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory,
+    agent_devices before
+WHERE d.agent_id = @agent_id AND before.id = d.id
     AND (d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
         AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name))
     AND (d.device_model_id, d.driver, d.pool, d.device_name, d.memory, d.shareable, d.attributes, d.gone_at)
-        IS DISTINCT FROM (n.device_model_id, r.driver, r.pool, r.device_name, r.memory, r.shareable, r.attributes, NULL::timestamptz);
+        IS DISTINCT FROM (n.device_model_id, r.driver, r.pool, r.device_name, r.memory, r.shareable, r.attributes, NULL::timestamptz)
+RETURNING d.id, d.device_model_id IS NOT NULL AND d.device_model_id IS DISTINCT FROM before.device_model_id AS named
+)
+SELECT id FROM updated WHERE named;
+
+-- name: FillRunningKernelDeviceModels :exec
+-- Fills the empty device model of the unended kernels of the agent that got one of the devices,
+-- when all their devices have one model and memory. The update of the devices locked that model.
+WITH got AS (
+    SELECT kd.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
+    FROM kernel_devices kd
+    JOIN agent_devices d ON d.id = kd.agent_device_id
+    WHERE kd.kernel_id IN (SELECT h.kernel_id FROM kernel_devices h WHERE h.agent_device_id = ANY(@device_ids::uuid[]))
+    GROUP BY kd.kernel_id
+    HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) = 1
+        AND count(d.device_model_id) = count(*)
+)
+UPDATE kernels k
+SET device_model_id = got.device_model_id, device_memory = got.memory, updated_at = now()
+FROM got
+WHERE k.id = got.kernel_id AND k.agent_id = @agent_id AND k.device_model_id IS NULL
+    AND k.state NOT IN ('terminated', 'cancelled');
 
 -- name: MarkGoneAgentDevices :exec
 UPDATE agent_devices d

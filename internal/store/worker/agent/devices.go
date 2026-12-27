@@ -76,6 +76,7 @@ func optional(s string) *string {
 
 // applyDevices writes the devices that differ from the stored ones: it updates them, marks the
 // stored devices the list lacks as gone, except those of an unknown pool, and adds the new ones.
+// A device that gets a device model fills the empty one of the unended kernels that got it.
 func (s *Store) applyDevices(ctx context.Context, tx pgx.Tx, id entity.AgentID, list agent.DeviceList) error {
 	devices, err := json.Marshal(deviceRows(list.Devices))
 	if err != nil {
@@ -92,8 +93,14 @@ func (s *Store) applyDevices(ctx context.Context, tx pgx.Tx, id entity.AgentID, 
 	if err := s.ensureDeviceModels(ctx, tx, devices); err != nil {
 		return err
 	}
-	if err := s.q.UpdateAgentDevices(ctx, tx, sqlgen.UpdateAgentDevicesParams{AgentID: id, Devices: devices}); err != nil {
+	named, err := s.q.UpdateAgentDevices(ctx, tx, sqlgen.UpdateAgentDevicesParams{AgentID: id, Devices: devices})
+	if err != nil {
 		return db.TranslateError(err, agent.Type(), errcode.Update)
+	}
+	if len(named) > 0 {
+		if err := s.q.FillRunningKernelDeviceModels(ctx, tx, sqlgen.FillRunningKernelDeviceModelsParams{AgentID: &id, DeviceIds: named}); err != nil {
+			return db.TranslateError(err, agent.Type(), errcode.Update)
+		}
 	}
 	if err := s.q.MarkGoneAgentDevices(ctx, tx, sqlgen.MarkGoneAgentDevicesParams{AgentID: id, Devices: devices, UnknownPools: pools}); err != nil {
 		return db.TranslateError(err, agent.Type(), errcode.Update)

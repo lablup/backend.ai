@@ -41,8 +41,8 @@ func deviceRows(kernel uuid.UUID, r session.KernelReport) []deviceRow {
 }
 
 // recordDevices records the devices of the kernels that have none, or only ones of another agent,
-// when the agent of the kernel holds every one of them, and then fills the empty device model and
-// device memory of those kernels.
+// when the agent of the kernel holds every one of them, and then sets the device model and device
+// memory of those kernels to those of the devices.
 func (s *Store) recordDevices(ctx context.Context, tx pgx.Tx, rows []deviceRow) error {
 	if len(rows) == 0 {
 		return nil
@@ -57,6 +57,9 @@ func (s *Store) recordDevices(ctx context.Context, tx pgx.Tx, rows []deviceRow) 
 	}
 	if len(recorded) == 0 {
 		return nil
+	}
+	if err := s.q.LockKernelDeviceModels(ctx, tx, recorded); err != nil {
+		return fmt.Errorf("lock the device models of the kernels: %w", err)
 	}
 	if err := s.q.FillKernelDeviceModels(ctx, tx, recorded); err != nil {
 		return fmt.Errorf("fill the device models of the kernels: %w", err)

@@ -188,6 +188,35 @@ func (q *Queries) EnvironmentNodeName(ctx context.Context, db DBTX, arg Environm
 	return i, err
 }
 
+const fillRunningKernelDeviceModels = `-- name: FillRunningKernelDeviceModels :exec
+WITH got AS (
+    SELECT kd.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
+    FROM kernel_devices kd
+    JOIN agent_devices d ON d.id = kd.agent_device_id
+    WHERE kd.kernel_id IN (SELECT h.kernel_id FROM kernel_devices h WHERE h.agent_device_id = ANY($2::uuid[]))
+    GROUP BY kd.kernel_id
+    HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) = 1
+        AND count(d.device_model_id) = count(*)
+)
+UPDATE kernels k
+SET device_model_id = got.device_model_id, device_memory = got.memory, updated_at = now()
+FROM got
+WHERE k.id = got.kernel_id AND k.agent_id = $1 AND k.device_model_id IS NULL
+    AND k.state NOT IN ('terminated', 'cancelled')
+`
+
+type FillRunningKernelDeviceModelsParams struct {
+	AgentID   *entity.AgentID
+	DeviceIds []uuid.UUID
+}
+
+// Fills the empty device model of the unended kernels of the agent that got one of the devices,
+// when all their devices have one model and memory. The update of the devices locked that model.
+func (q *Queries) FillRunningKernelDeviceModels(ctx context.Context, db DBTX, arg FillRunningKernelDeviceModelsParams) error {
+	_, err := db.Exec(ctx, fillRunningKernelDeviceModels, arg.AgentID, arg.DeviceIds)
+	return err
+}
+
 const findImageIDs = `-- name: FindImageIDs :many
 SELECT id, name, architecture
 FROM images
@@ -768,18 +797,23 @@ func (q *Queries) UnknownSlotNames(ctx context.Context, db DBTX, names []string)
 	return items, nil
 }
 
-const updateAgentDevices = `-- name: UpdateAgentDevices :exec
+const updateAgentDevices = `-- name: UpdateAgentDevices :many
+WITH updated AS (
 UPDATE agent_devices d
 SET device_model_id = n.device_model_id, driver = r.driver, pool = r.pool, device_name = r.device_name,
     memory = r.memory, shareable = r.shareable, attributes = r.attributes, gone_at = NULL, updated_at = now()
 FROM jsonb_to_recordset($2::jsonb) AS r(device_uuid text, driver text, pool text, device_name text,
         model_name text, memory numeric, shareable boolean, attributes jsonb)
-    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory
-WHERE d.agent_id = $1
+    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory,
+    agent_devices before
+WHERE d.agent_id = $1 AND before.id = d.id
     AND (d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
         AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name))
     AND (d.device_model_id, d.driver, d.pool, d.device_name, d.memory, d.shareable, d.attributes, d.gone_at)
         IS DISTINCT FROM (n.device_model_id, r.driver, r.pool, r.device_name, r.memory, r.shareable, r.attributes, NULL::timestamptz)
+RETURNING d.id, d.device_model_id IS NOT NULL AND d.device_model_id IS DISTINCT FROM before.device_model_id AS named
+)
+SELECT id FROM updated WHERE named
 `
 
 type UpdateAgentDevicesParams struct {
@@ -788,10 +822,25 @@ type UpdateAgentDevicesParams struct {
 }
 
 // A device is found by its UUID, and one without a UUID by its location. Only a row that differs
-// is written.
-func (q *Queries) UpdateAgentDevices(ctx context.Context, db DBTX, arg UpdateAgentDevicesParams) error {
-	_, err := db.Exec(ctx, updateAgentDevices, arg.AgentID, arg.Devices)
-	return err
+// is written. It returns the devices that got another device model.
+func (q *Queries) UpdateAgentDevices(ctx context.Context, db DBTX, arg UpdateAgentDevicesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, updateAgentDevices, arg.AgentID, arg.Devices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateAgentFromReport = `-- name: UpdateAgentFromReport :exec
