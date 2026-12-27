@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -161,15 +160,7 @@ func TestRecipeSearchTakesAFixedNumberOfStatements(t *testing.T) {
 		require.Contains(t, w.Body.String(), `"totalCount":6`)
 		return log.take()
 	}
-	// The project, user and device model nodes are read one statement each, as every search
-	// that selects them reads them today. Their statements are left out of the comparison, as
-	// are savepoint and release savepoint, which sqlLog does not keep.
-	ofRecipes := func(statements []string) []string {
-		return slices.DeleteFunc(statements, func(q string) bool {
-			head, _, _ := strings.Cut(q, "\n")
-			return head == "-- name: GetProject :one" || head == "-- name: GetUser :one" || head == "-- name: GetDeviceModel :one"
-		})
-	}
-	two, six := ofRecipes(read(2)), ofRecipes(read(6))
+	// sqlLog does not keep savepoint and release savepoint.
+	two, six := read(2), read(6)
 	require.Len(t, six, len(two), strings.Join(six, "\n"))
 }
