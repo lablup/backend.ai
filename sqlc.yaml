@@ -656,6 +656,8 @@ sql:
   - {<<: *store, queries: internal/store/api/datasource/queries.sql, gen: {go: {<<: *go, out: internal/store/api/datasource/internal/sqlgen}}}
   # deploymentrevisionpreset
   - {<<: *store, queries: internal/store/api/deploymentrevisionpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/deploymentrevisionpreset/internal/sqlgen}}}
+  # devicemodel
+  - {<<: *store, queries: internal/store/api/devicemodel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/devicemodel/internal/sqlgen}}}
   # domainfairshare
   - {<<: *store, queries: internal/store/api/fairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/fairshare/internal/sqlgen}}}
   # domainusagebucket
