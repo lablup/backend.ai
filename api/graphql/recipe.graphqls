@@ -110,7 +110,7 @@ type RecipeInputItem {
   """
   options: [String!]!
   """
-  Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input. The default folder of a `VFOLDER` input is left out of the answer, so an input with a default folder reads as one without a default.
+  Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input. The default of a `VFOLDER` input is `defaultVfolder`.
   """
   default: JSON
   """
@@ -135,6 +135,10 @@ type RecipeDeviceCondition {
   The device models of a `NAMED` condition. Empty after all of them are purged, and for another type.
   """
   deviceModels: [DeviceModel!]!
+  """
+  UUIDs of the device models of a `NAMED` condition. Empty after all of them are purged, and for another type.
+  """
+  deviceModelIds: [UUID!]!
   """
   Least memory of a device of a `GENERIC` condition.
   """

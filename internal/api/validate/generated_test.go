@@ -69,6 +69,7 @@ import (
 	projectfairsharesgen "github.com/lablup/backend.ai/internal/api/rest/projectfairshares/gen"
 	projectsgen "github.com/lablup/backend.ai/internal/api/rest/projects/gen"
 	projectusagebucketsgen "github.com/lablup/backend.ai/internal/api/rest/projectusagebuckets/gen"
+	recipesgen "github.com/lablup/backend.ai/internal/api/rest/recipes/gen"
 	resourceallocationsgen "github.com/lablup/backend.ai/internal/api/rest/resourceallocations/gen"
 	resourcegroupsgen "github.com/lablup/backend.ai/internal/api/rest/resourcegroups/gen"
 	resourcepoliciesgen "github.com/lablup/backend.ai/internal/api/rest/resourcepolicies/gen"
@@ -157,6 +158,7 @@ func restServers() map[string]reflect.Type {
 		"projectfairshares":               reflect.TypeFor[projectfairsharesgen.StrictServerInterface](),
 		"projects":                        reflect.TypeFor[projectsgen.StrictServerInterface](),
 		"projectusagebuckets":             reflect.TypeFor[projectusagebucketsgen.StrictServerInterface](),
+		"recipes":                         reflect.TypeFor[recipesgen.StrictServerInterface](),
 		"resourceallocations":             reflect.TypeFor[resourceallocationsgen.StrictServerInterface](),
 		"resourcegroups":                  reflect.TypeFor[resourcegroupsgen.StrictServerInterface](),
 		"resourcepolicies":                reflect.TypeFor[resourcepoliciesgen.StrictServerInterface](),

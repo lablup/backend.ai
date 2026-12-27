@@ -12303,6 +12303,8 @@ type RecipeDeviceCondition struct {
 	Type RecipeDeviceConditionType `json:"type"`
 	// The device models of a `NAMED` condition. Empty after all of them are purged, and for another type.
 	DeviceModels []*DeviceModel `json:"deviceModels"`
+	// UUIDs of the device models of a `NAMED` condition. Empty after all of them are purged, and for another type.
+	DeviceModelIds []uuid.UUID `json:"deviceModelIds"`
 	// Least memory of a device of a `GENERIC` condition.
 	MinMemory *BinarySizeInfo `json:"minMemory,omitempty"`
 }
@@ -12362,7 +12364,7 @@ type RecipeInputItem struct {
 	Required bool `json:"required"`
 	// Choices of a `SELECT` input. Empty for another type.
 	Options []string `json:"options"`
-	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input. The default folder of a `VFOLDER` input is left out of the answer, so an input with a default folder reads as one without a default.
+	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input. The default of a `VFOLDER` input is `defaultVfolder`.
 	Default any `json:"default,omitempty"`
 	// Where the value goes.
 	Target *RecipeInputTarget `json:"target"`

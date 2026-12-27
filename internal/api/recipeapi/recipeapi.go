@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 )
@@ -97,4 +98,68 @@ func Settings(s recipe.Settings) (jsontext.Value, error) {
 		return nil, err
 	}
 	return recipe.Marshal(shown)
+}
+
+// ImageReference is an image the settings refer to. ImageID is nil for a purged image.
+type ImageReference struct {
+	Path    string
+	ImageID *uuid.UUID
+}
+
+// ImageReferences lists the images the settings refer to. An answer gives the id of one only
+// to a caller that may read the image.
+func ImageReferences(s recipe.Settings) []ImageReference {
+	_, references := recipe.Split(s)
+	out := []ImageReference{}
+	for _, r := range references {
+		if r.Kind != recipe.ReferenceImage {
+			continue
+		}
+		v := ImageReference{Path: r.Path}
+		if id, ok := r.Reference.ID(); ok {
+			v.ImageID = &id
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// DefaultFolder is the default folder of an input; false for an input with no default folder,
+// which is also the form of a purged one.
+func DefaultFolder(in recipe.Input) (uuid.UUID, bool) {
+	if in.DefaultVFolderID == nil {
+		return uuid.UUID{}, false
+	}
+	return in.DefaultVFolderID.ID()
+}
+
+// InputError is the error of an input of a create that cannot be converted.
+func InputError(msg string) error {
+	return errcode.NewEntity(recipe.Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg)
+}
+
+// SetScope sets the scope type of in, whose project and user ids are set. public is the
+// public field of the input, the scope when neither id is set.
+func SetScope(in *recipe.CreateInput, public *bool) error {
+	switch {
+	case in.ProjectID != nil:
+		in.ScopeType = recipe.ScopeProject
+	case in.UserID != nil:
+		in.ScopeType = recipe.ScopeUser
+	case public != nil && *public:
+		in.ScopeType = recipe.ScopePublic
+	default:
+		return InputError("scope: public is true")
+	}
+	return nil
+}
+
+// CommonSettings reads the common settings of a new recipe.
+func CommonSettings(kind recipe.Kind, raw []byte) (recipe.Settings, error) {
+	return recipe.ParseAt(kind, "common: ", raw)
+}
+
+// ConfigurationSettings reads the settings of the configuration of name of a new recipe.
+func ConfigurationSettings(kind recipe.Kind, name string, raw []byte) (recipe.Settings, error) {
+	return recipe.ParseAt(kind, "configurations."+name+": ", raw)
 }
