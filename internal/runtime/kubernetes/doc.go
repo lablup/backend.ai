@@ -101,4 +101,9 @@
 // device stays out); a node without such devices reports no GPU slot. The selectors of the claims
 // hold the driver and the attributes of Options.GPUDeviceAttributes too, so Options.GPUDriver must
 // be the driver of the devices of the DeviceClass.
+//
+// The report also lists each of those devices of any memory, with the UUID, model name and
+// generation of the attributes of the Options and every attribute as published. Only the newest
+// generation of a pool is listed, and a pool with fewer or more slices of that generation than its
+// resourceSliceCount is reported as unknown instead.
 package kubernetes

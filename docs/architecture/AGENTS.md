@@ -14,7 +14,7 @@
 - Write a `type` in a `planned` box only when a BEP has settled the name. When the schema gets the type, the check fails so that the state is updated.
 - Set `kind` to `field`, `dangling` or `relation` on a box that is no entity, by the table of the kinds in `KNOWLEDGE.md`.
 - A field or a dangling field has either `owner` (a box of the same panel) or `of` (the types it belongs to, `"*"` for every entity). The tool draws its mark in the box of the entity.
-- `go run ./tools/figure structure` prints the boxes, the tables and the foreign keys between them as JSON.
+- `go run ./tools/figure structure` prints the boxes, the tables, the foreign keys between them and the permissions of the default roles as JSON.
 - A box has the table of each of its types (`session_templates` for `SessionTemplate`). Otherwise set `tables` with every table of the box, `[]` for none. The check fails on a table the migrations do not have.
 - Do not write an issue number or a security defect.
 - One figure answers one question. Add a new figure to `KNOWLEDGE.md`, and do not draw what a table can say.

@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
@@ -117,6 +118,11 @@ func runStructure(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	presets, err := app.ReadRolePresetSeeds(filepath.Join(*root, rolePresetSeeds))
+	if err != nil {
+		return err
+	}
+	addRoles(&s, presets)
 	head, err := exec.CommandContext(context.Background(), "git", "-C", *root, "rev-parse", "HEAD").Output()
 	if err != nil {
 		return fmt.Errorf("read the commit: %w", err)

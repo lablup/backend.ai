@@ -53,8 +53,38 @@ type Capacity struct {
 	Devices  *Devices
 }
 
+// Device is one device of a node as a driver publishes it. UUID, Model and Generation are empty
+// when the driver reports none.
+type Device struct {
+	UUID   string
+	Driver string
+	Pool   string
+	Name   string
+	Model  string
+	// Generation is the architecture of the device model.
+	Generation string
+	// Memory is the memory of the device in bytes, a decimal text.
+	Memory    string
+	Shareable bool
+	// Attributes is the JSON object of every attribute of the device.
+	Attributes []byte
+}
+
+// DevicePool names a pool of devices of a driver.
+type DevicePool struct {
+	Driver string
+	Name   string
+}
+
+// DeviceList is the devices a report carries. A device of a pool of UnknownPools is not known:
+// the report neither lists it nor says that it is gone.
+type DeviceList struct {
+	Devices      []Device
+	UnknownPools []DevicePool
+}
+
 // Report is what an agent sends: its name, the time of the observation, the observed columns,
-// the capacity of each slot and the installed images. Nothing in it is an API write.
+// the capacity of each slot, the devices and the installed images. Nothing in it is an API write.
 type Report struct {
 	Name       string
 	ObservedAt time.Time
@@ -74,6 +104,8 @@ type Report struct {
 	// Capacities lists every slot the agent has. A slot absent from it is removed when nothing
 	// is reserved or used on it. Nil leaves the capacities alone.
 	Capacities []Capacity
+	// DeviceList lists the devices of the node. Nil leaves the devices alone.
+	DeviceList *DeviceList
 	Images     *ImageList
 }
 
@@ -103,6 +135,13 @@ func (r Report) Validate() error {
 			}
 			if d.Shareable < 0 || d.Shareable > d.Count {
 				return invalid(fmt.Sprintf("the slot %s reports shareable devices outside 0 and the count of devices", c.SlotName))
+			}
+		}
+	}
+	if r.DeviceList != nil {
+		for _, d := range r.DeviceList.Devices {
+			if d.Driver == "" || d.Pool == "" || d.Name == "" || !positiveDecimal(d.Memory) {
+				return invalid("a device has no driver, pool, name or positive memory")
 			}
 		}
 	}
