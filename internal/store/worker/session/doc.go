@@ -37,7 +37,7 @@
 // a replaced device included, unless the kernel is observed on another agent. The
 // `device_model_id` and `device_memory` of a kernel recorded again are those of its devices, empty
 // when they have several models or memories; a value an ended kernel has stays. A model a device
-// gets later is filled by the node report (`store/worker/agent`). An ended kernel with no record
+// gets later is filled after a node report (`store/worker/agent`). An ended kernel with no record
 // is unknown (`session.KernelDeviceRecord`).
 //
 // The candidates of `create_kernels` leave out a session that mounts a `.local` vfolder of a

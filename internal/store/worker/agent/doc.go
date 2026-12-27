@@ -24,9 +24,11 @@
 //     pool; it uses its row again when it comes back. A driver, model name and memory seen for the
 //     first time make a device model with its graph node in the public scope, once even when two
 //     reports see it at the same time (an advisory lock for each). The names and the generation of
-//     an existing device model are not changed. A device that gets a device model fills the empty
-//     one of the unended kernels of the agent that got it, when all their devices have one model
-//     and memory.
+//     an existing device model are not changed.
+//   - After a report with a device list commits, a second transaction fills the empty device
+//     model of the unended kernels that got a device of the agent, when all their devices have one
+//     model and memory. It locks the device models and then the kernels, and skips a locked
+//     kernel. A failure is logged; the report stays stored and the next one fills.
 //   - PurgeGoneDevices deletes the devices gone for longer than a time that no kernel record
 //     refers to (`routines/agentdevicepurge` calls it).
 //   - PendingImagePurges reads the pending rows of `agent_image_purges`, and FinishImagePurge

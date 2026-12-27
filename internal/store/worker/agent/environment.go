@@ -42,6 +42,9 @@ func (s *Store) ReportFromEnvironment(ctx context.Context, w agent.EnvironmentWr
 		res, err = s.reportFromEnvironment(ctx, tx, w, r)
 		return err
 	})
+	if err == nil {
+		s.fillAfterReport(ctx, r, res)
+	}
 	return res, err
 }
 

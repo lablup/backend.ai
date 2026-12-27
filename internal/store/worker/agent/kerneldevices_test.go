@@ -54,14 +54,55 @@ func TestADeviceModelThatADeviceGetsLaterFillsTheKernelsThatGotIt(t *testing.T) 
 	f.send(t, now.Add(time.Minute), devices(named...))
 	want(t, []string{f.kernelModel(t, running), f.kernelModel(t, mixed), f.kernelModel(t, ended)}, "H100", "-", "-")
 
-	// A report that changes no device model writes no kernel, not even an empty one it could fill.
-	if _, err := f.pool.Exec(t.Context(), `UPDATE kernels SET device_model_id = NULL WHERE id = $1`, running); err != nil {
-		t.Fatal(err)
-	}
-	versions := `SELECT concat_ws(' ', id, xmin, xmax) FROM kernels ORDER BY id`
+	// A report with no kernel to fill writes no kernel.
+	versions := `SELECT concat_ws(' ', id, xmin) FROM kernels ORDER BY id`
 	before := f.strings(t, versions)
 	f.send(t, now.Add(2*time.Minute), devices(named...))
 	named[0].Shareable = true
 	f.send(t, now.Add(3*time.Minute), devices(named...))
 	want(t, f.strings(t, versions), before...)
+}
+
+// The observation of a kernel commits after the report that named its device, so neither saw the
+// other.
+func TestAKernelRecordedWhileAReportNamesItsDeviceIsFilledByTheNextReport(t *testing.T) {
+	f := newEnvironment(t)
+	now := time.Now()
+	f.send(t, now, devices(gpu("gpu-0", "a", "", 80*gib)))
+	kernel := f.got(t, "running")
+	observation, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = observation.Rollback(t.Context()) }()
+	if _, err := observation.Exec(t.Context(), `INSERT INTO kernel_devices (kernel_id, agent_device_id, memory)
+		SELECT $1, id, memory FROM agent_devices`, kernel); err != nil {
+		t.Fatal(err)
+	}
+	f.send(t, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	if err := observation.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.send(t, now.Add(2*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	want(t, []string{f.kernelModel(t, kernel)}, "H100")
+}
+
+// A running kernel observed on another agent keeps the agent id of the earlier one.
+func TestAKernelThatHoldsTheIDOfAnotherAgentIsFilled(t *testing.T) {
+	f := newEnvironment(t)
+	now := time.Now()
+	f.send(t, now, devices(gpu("gpu-0", "a", "", 80*gib)))
+	kernel := f.got(t, "running", "gpu-0")
+	err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `UPDATE kernels SET agent_id = gen_random_uuid() WHERE id = $1`, kernel)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.send(t, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	want(t, []string{f.kernelModel(t, kernel)}, "H100")
 }
