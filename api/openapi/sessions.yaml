@@ -236,7 +236,7 @@ components:
             type: string
           type: array
         device_model_id:
-          description: UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+          description: UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
           format: uuid
           type: string
         environ:
@@ -351,7 +351,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,max=65536
         device_model_id:
-          description: UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+          description: UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
           format: uuid
           type: string
         environ:

@@ -27,6 +27,7 @@ func (q *Queries) DeleteDeviceModel(ctx context.Context, db DBTX, id devicemodel
 const deviceModelInUse = `-- name: DeviceModelInUse :one
 SELECT EXISTS (SELECT 1 FROM agent_devices a WHERE a.device_model_id = $1)
     OR EXISTS (SELECT 1 FROM kernels k WHERE k.device_model_id = $1)
+    OR EXISTS (SELECT 1 FROM kernel_groups g WHERE g.device_model_id = $1)
 `
 
 func (q *Queries) DeviceModelInUse(ctx context.Context, db DBTX, id *devicemodel.DeviceModelID) (pgtype.Bool, error) {
@@ -126,6 +127,20 @@ type MoveDeviceModelNamesParams struct {
 
 func (q *Queries) MoveDeviceModelNames(ctx context.Context, db DBTX, arg MoveDeviceModelNamesParams) error {
 	_, err := db.Exec(ctx, moveDeviceModelNames, arg.TargetID, arg.SourceID)
+	return err
+}
+
+const moveKernelGroups = `-- name: MoveKernelGroups :exec
+UPDATE kernel_groups SET device_model_id = $1 WHERE device_model_id = $2
+`
+
+type MoveKernelGroupsParams struct {
+	TargetID *devicemodel.DeviceModelID
+	SourceID *devicemodel.DeviceModelID
+}
+
+func (q *Queries) MoveKernelGroups(ctx context.Context, db DBTX, arg MoveKernelGroupsParams) error {
+	_, err := db.Exec(ctx, moveKernelGroups, arg.TargetID, arg.SourceID)
 	return err
 }
 

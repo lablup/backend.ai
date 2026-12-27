@@ -8046,7 +8046,7 @@ input CreateSessionInput {
   """
   imageId: UUID = null
   """
-  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
   """
   deviceModelId: UUID = null
   """
@@ -8160,7 +8160,7 @@ input CreateSessionKernelGroupInput {
   """
   imageId: UUID = null
   """
-  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
   """
   deviceModelId: UUID = null
   """
@@ -32644,7 +32644,7 @@ extend type Mutation {
   """
   updateDeviceModel(id: UUID!, input: UpdateDeviceModelInput!): DeviceModel!
   """
-  Added in 27.01.0. Purge a device model (superadmin only). The row and the model names drivers report for it are removed inside the request, and the answer is its value just before. A device of a node or a kernel that refers to it answers a conflict. The next report of a node with one of the names makes a new device model.
+  Added in 27.01.0. Purge a device model (superadmin only). The row and the model names drivers report for it are removed inside the request, and the answer is its value just before. A device of a node, a kernel or a kernel group that refers to it answers a conflict. The next report of a node with one of the names makes a new device model.
   """
   purgeDeviceModel(id: UUID!): DeviceModel!
   """
@@ -32656,7 +32656,7 @@ extend type Mutation {
   """
   partialBulkPurgeDeviceModel(input: PartialBulkPurgeDeviceModelInput!): PartialBulkDeviceModelPayload!
   """
-  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices and the kernels of the source move to the target, the source is purged and the answer is the target. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
+  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels and the kernel group requests of the source move to the target, the source is purged and the answer is the target. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
   """
   mergeDeviceModels(input: MergeDeviceModelsInput!): DeviceModel!
 }

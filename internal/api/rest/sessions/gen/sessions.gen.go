@@ -637,7 +637,7 @@ type CreateSessionInput struct {
 	// Dependencies UUIDs of the sessions this session waits for.
 	Dependencies *[]openapi_types.UUID `json:"dependencies,omitempty"`
 
-	// DeviceModelId UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+	// DeviceModelId UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
 	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
 
 	// Environ Environment variables.
@@ -706,7 +706,7 @@ type CreateSessionKernelGroupInput struct {
 	// BootstrapScript Bootstrap script. At most 65,536 characters.
 	BootstrapScript *string `json:"bootstrap_script,omitempty" validate:"omitnil,max=65536"`
 
-	// DeviceModelId UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+	// DeviceModelId UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
 	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
 
 	// Environ Environment variables.
