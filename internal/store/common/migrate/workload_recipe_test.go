@@ -19,17 +19,18 @@ func workloadTables() []string {
 func workloadRecipeDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := openBefore(t, workloadRecipeStep)
-	// One connection, as session_replication_role is a setting of a connection. mustUpThrough
-	// does not wait for a second one: goose runs the lock and every migration on the one it takes.
-	db.SetMaxOpenConns(1)
 	mustExec(t, db, `INSERT INTO public.recipes (id, name, kind, scope_type) VALUES ($1, 'r1', 'session', 'public'), ($2, 'r2', 'session', 'public')`, rcRecipe, rcOther)
 	mustExec(t, db, `INSERT INTO public.recipe_revisions (id, recipe_id, number) VALUES ($1, $2, 1), ($3, $4, 1)`, rcRevision, rcRecipe, rcForeign, rcOther)
 	mustExec(t, db, `INSERT INTO public.recipe_configurations (id, revision_id, name, rank, device_condition) VALUES ($1, $2, 'c1', 1, 'named')`, rcConfig, rcRevision)
+	// One connection while the foreign keys are off: session_replication_role is a setting of a
+	// connection.
+	db.SetMaxOpenConns(1)
 	withoutForeignKeys(t, db,
 		`INSERT INTO public.sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
 			VALUES ('s1', 'interactive', 1, 1, gen_random_uuid(), gen_random_uuid(), 'running', 'strict', '{}', 'running', now(), now())`,
 		`INSERT INTO public.deployment_revisions (deployment_id, revision_number) VALUES (gen_random_uuid(), 1)`,
 		`INSERT INTO public.model_revisions (model_deployment_id, revision_number) VALUES (gen_random_uuid(), 1)`)
+	db.SetMaxOpenConns(0)
 	return db
 }
 
