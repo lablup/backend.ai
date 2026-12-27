@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/migrations"
+	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
 func TestParseDir(t *testing.T) {
@@ -40,11 +41,11 @@ DROP TABLE IF EXISTS public.old CASCADE;
 CREATE TABLE other.skipped (id int);
 `)},
 	}
-	got, err := parseDir(fsys)
+	got, err := migration.ParseTables(fsys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := tables{"members": {"id": "uuid", "name": "varchar", "email": "text", "years": "int4"}}
+	want := migration.Tables{"members": {"id": "uuid", "name": "varchar", "email": "text", "years": "int4"}}
 	if !slices.Equal(slices.Sorted(maps.Keys(got)), []string{"members"}) {
 		t.Fatalf("tables = %v, want only members", slices.Sorted(maps.Keys(got)))
 	}
@@ -55,20 +56,20 @@ CREATE TABLE other.skipped (id int);
 
 func TestParseDirSyntaxError(t *testing.T) {
 	fsys := fstest.MapFS{"0001_a.sql": {Data: []byte("-- +goose Up\nCREATE TABLE public.t (id int;\n")}}
-	if _, err := parseDir(fsys); err == nil || !strings.Contains(err.Error(), "0001_a.sql") {
+	if _, err := migration.ParseTables(fsys); err == nil || !strings.Contains(err.Error(), "0001_a.sql") {
 		t.Fatalf("err = %v, want a syntax error naming the file", err)
 	}
 }
 
 func TestParseDirAlterUnknownTable(t *testing.T) {
 	fsys := fstest.MapFS{"0001_a.sql": {Data: []byte("-- +goose Up\nALTER TABLE public.nope ADD COLUMN x int;\n")}}
-	if _, err := parseDir(fsys); err == nil {
+	if _, err := migration.ParseTables(fsys); err == nil {
 		t.Fatal("parseDir succeeded, want an error")
 	}
 }
 
 func TestRender(t *testing.T) {
-	src, err := render("schema", tables{"api_keys": {"id": "uuid", "user_id": "uuid"}}, typedColumns{
+	src, err := render("schema", migration.Tables{"api_keys": {"id": "uuid", "user_id": "uuid"}}, typedColumns{
 		"api_keys.user_id": {Import: "example.com/entity", Type: "UserID"},
 	})
 	if err != nil {
@@ -90,7 +91,7 @@ func TestRender(t *testing.T) {
 // TestRenderTypeInEntitySubpackage checks a type from internal/domain/entity/<entity>: the
 // package is named by the last element of its import path.
 func TestRenderTypeInEntitySubpackage(t *testing.T) {
-	src, err := render("schema", tables{"widgets": {"id": "uuid"}, "parts": {"id": "uuid", "widget_id": "uuid"}}, typedColumns{
+	src, err := render("schema", migration.Tables{"widgets": {"id": "uuid"}, "parts": {"id": "uuid", "widget_id": "uuid"}}, typedColumns{
 		"widgets.id":      {Import: "example.com/entity/widget", Type: "WidgetID"},
 		"parts.widget_id": {Import: "example.com/entity/widget", Type: "WidgetID"},
 	})
@@ -109,7 +110,7 @@ func TestRenderTypeInEntitySubpackage(t *testing.T) {
 }
 
 func TestRenderCollision(t *testing.T) {
-	_, err := render("schema", tables{"a": {"b_c": "text"}, "a_b": {"c": "text"}}, nil)
+	_, err := render("schema", migration.Tables{"a": {"b_c": "text"}, "a_b": {"c": "text"}}, nil)
 	if err == nil {
 		t.Fatal("render succeeded, want a collision error")
 	}
@@ -120,7 +121,7 @@ func TestRenderCollision(t *testing.T) {
 func TestMatchesDatabase(t *testing.T) {
 	pool := dbtest.New(t)
 
-	got, err := parseDir(migrations.Files)
+	got, err := migration.ParseTables(migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

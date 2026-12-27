@@ -92,6 +92,8 @@ field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../prop
 
 API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 마운트처럼 API 에서 따로 식별하지 않는 엔티티의 일부는 그리지 않습니다. 같은 영역의 field 는 속한 엔티티의 아래에 들여서 그리고, 다른 영역이나 그림에 있는 field 는 엔티티 상자 안에 작은 상자로 표시합니다. 모든 엔티티에 있는 field(label, 감사 로그, 상태 변경 기록)는 상자마다 표시하지 않습니다.
 
+`go run ./tools/figure structure` 는 이 상자를 table, 그 사이의 외래 키와 함께 JSON 으로 출력한다.
+
 ### 작업
 
 ![작업](work.ko.svg)

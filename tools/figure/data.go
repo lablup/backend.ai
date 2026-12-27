@@ -181,6 +181,9 @@ type box struct {
 	// Makes is what the entity makes outside. Deleting the entity deletes it too.
 	Makes text  `yaml:"makes"`
 	Refs  []ref `yaml:"refs"`
+	// Tables are the tables of the entity, when they are not the one of each of its types.
+	// An empty list says that the database has none. The drawing does not read it.
+	Tables []string `yaml:"tables"`
 }
 
 // ref is a relation the type holds: its Field points to the box To. A planned box has no Field.

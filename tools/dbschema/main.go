@@ -17,6 +17,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+
+	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
 func main() {
@@ -38,7 +40,7 @@ func run(args []string) error {
 	if *dir == "" {
 		return fmt.Errorf("-migrations is required")
 	}
-	tables, err := parseDir(os.DirFS(*dir))
+	tables, err := migration.ParseTables(os.DirFS(*dir))
 	if err != nil {
 		return err
 	}
