@@ -21,7 +21,7 @@
 |---|---|
 | `Writer`, `BulkWriter` | `Write`, `WriteBulk` |
 | `Reader` | `Read` |
-| `BulkReader`, `NestedReader` | `ReadBulk`, `ReadNested` |
+| `BulkReader`, `NestedReader`, `NestedSessionReader` | `ReadBulk`, `ReadNested`, `ReadNestedSessions` |
 | `ScopeEachReader` | `ReadScopeEach`, `ReadUnder` |
 | `ReadableReader` | `ReadReadable` |
 | `StreamReader` (the CSV export) | `ReadStream` |
@@ -51,7 +51,7 @@
 | `Write` | caller → guard → position → tx (primary, READ COMMITTED) → audit (savepoint, change mark) → gate → body |
 | `Read` | caller → guard → tx (read target, REPEATABLE READ READ ONLY) → gate → body |
 | `WriteBulk` | caller → guard → position → tx → gate of every item → audit and body of each allowed item |
-| `ReadBulk`, `ReadNested` | caller → guard → tx (read target) → gate → body |
+| `ReadBulk`, `ReadNested`, `ReadNestedSessions` | caller → guard → tx (read target) → gate → body |
 | `ReadSignedIn`, `ReadSignedInBulk` | caller → guard (READ only; no item and an item twice are `InvalidInput` for the bulk) → tx (read target) → body (the bulk reads each item in its own savepoint). No gate and no audit entry: the read of a catalog with no permission |
 | `ReadUnder` | `ReadScopeEach` of one parent, the list field under a parent: an empty page when the gate rejects the parent. It names exactly one parent and runs no References |
 | `ReadReadable` | caller → tx (read target) → `Gate.Unrestricted`, else `Gate.Bulk` over the `Candidates` → body with the readable ids. No parent and no audit entry; no readable id is an empty answer |
@@ -91,7 +91,7 @@
 - After the commit, a request that changed the state a reconciler reads calls `Notify` of the wake-up (`../common/wakeup/AGENTS.md`). `standard` does it, not `pipeline`.
 - `standard.Purge` notifies when it changed `desired_state`; a repeated request does not. `PartialBulkPurge` notifies once when a succeeded item changed `desired_state`.
 - `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool.
-- A read (`Read`, `ReadBulk`, `ReadNested`, `ReadScopeEach`, `ReadReadable`) declares its `db.ReadTarget` with `ReadTarget()` (`ReadPrimary` is the zero value).
+- A read (`Read`, `ReadBulk`, `ReadNested`, `ReadNestedSessions`, `ReadScopeEach`, `ReadReadable`) declares its `db.ReadTarget` with `ReadTarget()` (`ReadPrimary` is the zero value).
 - It runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`.
 - The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/common/db/AGENTS.md`, "Read targets").
 - A create, update and purge request of an entity store is a `row` spec (`common/row/AGENTS.md`) run inside the body of a `Writer`; the body does not write graph rows or history itself. `store/api/domain` is built this way.

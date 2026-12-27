@@ -25,7 +25,7 @@ import (
 // may not read is left out before the page is cut. It reads from the standby when the standby
 // replayed the write positions of the request and records no audit entry.
 func (s *Store) ListSessions(ctx context.Context, id entity.ImageID, in session.SearchInput) (query.Result[session.Session], error) {
-	res, err := pipeline.ReadNested(ctx, s.std.Pipeline, sessionListRead{s: s, id: id, in: in})
+	res, err := pipeline.ReadNestedSessions(ctx, s.std.Pipeline, sessionListRead{s: s, id: id, in: in})
 	if err != nil {
 		return query.Result[session.Session]{}, err
 	}
@@ -52,39 +52,13 @@ func (sessionListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r sessionListRead) Parents() []entity.ImageID { return []entity.ImageID{r.id} }
 
-// Targets are the sessions of the image; the gate decides the READ of each. It is not called for
-// a user that reads every session.
-func (r sessionListRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.ImageID) ([]entity.RuntimeID, error) {
-	ids, err := r.s.sessionIDsOf(ctx, tx, r.id)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]entity.RuntimeID, len(ids))
-	for i, id := range ids {
-		out[i] = id.Runtime()
-	}
-	return out, nil
-}
-
-func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ImageID, readable pipeline.Readable) ([]query.Result[session.Session], error) {
+func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ImageID, readable search.Cond) ([]query.Result[session.Session], error) {
 	order, err := search.Resolve(r.s.sessionSpec, r.s.sessionOrders, r.in.Order)
 	if err != nil {
 		return nil, err
 	}
-	// The sessions of the image are a condition of the statement. A user that does not read every
-	// session also has the sessions it may read.
-	where := search.And(sessionFilterCond(r.in.Filter), search.Exists(schema.KernelGroupsSessionID, search.Eq(schema.KernelGroupsImageID, r.id)))
-	if !readable.All {
-		ids := make([]entity.SessionID, 0, len(readable.IDs))
-		for _, rt := range readable.IDs {
-			id, err := entity.As[entity.SessionKind](rt)
-			if err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		where = search.And(where, search.In(schema.SessionsID, ids))
-	}
+	// The sessions of the image and those the user may read are conditions of the statement.
+	where := search.And(sessionFilterCond(r.in.Filter), search.Exists(schema.KernelGroupsSessionID, search.Eq(schema.KernelGroupsImageID, r.id)), readable)
 	res, err := r.s.sessionSearcher.Global(ctx, tx, search.Query{
 		Where: where, Order: order, Page: r.in.Page, Columns: sessionColumns(), Skip: r.in.Skip,
 	})
@@ -92,15 +66,6 @@ func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ImageID
 		return nil, err
 	}
 	return []query.Result[session.Session]{res}, nil
-}
-
-// sessionIDsOf reads the ids of the sessions that have a kernel group of the image.
-func (s *Store) sessionIDsOf(ctx context.Context, tx pgx.Tx, id entity.ImageID) ([]entity.SessionID, error) {
-	ids, err := s.q.ListImageSessionIDs(ctx, tx, &id)
-	if err != nil {
-		return nil, db.TranslateError(err, image.EntityType(), errcode.Search)
-	}
-	return ids, nil
 }
 
 // sessionScanner reads the columns of sessionColumns.
