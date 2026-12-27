@@ -56,7 +56,7 @@ func TestSeedCommandNeedsTheDatabase(t *testing.T) {
 // The seed files of the repository pass the checks of a create: each preset has a scope type
 // the API takes, and each permission is a pair of the matrix, in lists the limit allows.
 func TestRolePresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
-	presets, err := readRolePresetSeeds(repoRolePresetSeeds)
+	presets, err := ReadRolePresetSeeds(repoRolePresetSeeds)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestRolePresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 // The role of a user gives the user every operation on a credential, so a user makes the
 // credential of its own scope (createCredential with its user id) and reads it back.
 func TestUserOwnerSeedGivesEveryOperationOnACredential(t *testing.T) {
-	presets, err := readRolePresetSeeds(repoRolePresetSeeds)
+	presets, err := ReadRolePresetSeeds(repoRolePresetSeeds)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestRolePresetSeedFileRejectsAnUnknownKeyAndOperation(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "a.yaml"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := readRolePresetSeeds(dir); err == nil {
+		if _, err := ReadRolePresetSeeds(dir); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}

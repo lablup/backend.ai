@@ -119,6 +119,9 @@ The figures have every entity and field of the API. The parts of an entity that 
 
 `go run ./tools/figure structure` prints these boxes with their tables and the foreign keys between them as JSON.
 
+Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit for `superadmin` and READ for `monitor`.
+A pair without a bit is left out. A permission type of a seed that is no box, such as `scope_admin`, is listed in `unclassified`.
+
 ### Workloads
 
 ![Workloads](work.svg)
