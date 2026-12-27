@@ -1064,11 +1064,13 @@ ORDER BY k.id
 LIMIT @lim;
 
 -- name: ObserveCandidates :many
+-- A kernel observed failed is observed again only while it is terminating, so its end is confirmed.
 SELECT k.id
 FROM kernels k
 WHERE k.is_current AND k.state = @from_state AND NOT (k.id = ANY(@skip::uuid[]))
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text)
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'failed')
+    AND (k.state = 'terminating'
+        OR NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'failed'))
     AND NOT EXISTS (
         SELECT 1
         FROM (
