@@ -49,7 +49,8 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
 - `test-db`, `sql-check` and `test` run `.github/scripts/disable-database-sync.sh` before the tests: their PostgreSQL is thrown away with the job, so it runs with `fsync` and `full_page_writes` off.
   - `synchronous_commit` stays on: the write position tests need the WAL written at commit.
 - `ci.yml` and `test.yml` set `GOFLAGS=-trimpath` so the cache keys do not depend on the checkout path.
-- `generate-diff` runs `go generate ./...` and, on a pull request, fails on a difference with `git diff --exit-code`, which blocks the pull request.
+- `generate-diff` runs `go generate ./...` on a pull request and on a push to `v2`, and fails when a file differs from the commit, a new file included. The failure blocks a pull request.
+  - A push saves the Go build cache after a difference too.
 - `release.yml` runs on a release tag push (the pattern is a placeholder until the transition).
 - A release build puts the version and the commit into the binaries with `go build -overlay` (`.github/scripts/build-release.sh`). A package variable set by `-ldflags -X` is not allowed.
 - `go tool lint run` checks every code rule of the root `AGENTS.md`: it is golangci-lint with the analyzers of the code rules built in as the module plugin `bai` (`tools/lint/AGENTS.md`).
@@ -70,7 +71,6 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - `test-db` runs the same command on a pull request and on a push to `v2`, so a pull request runs the packages its change affects and shows the others as `(cached)`.
   - A package that opens or stats files of the module runs again on a pull request: the checkout's modification times are new on every run.
   - The script rules above hold for `tools/gocache`. It prunes the `GOCACHE` its own `go run` writes to; the entries of that run are newer than the marker and stay.
-- A push to `v2` where `go generate ./...` changes files opens the pull request `go-generate/v2` with `.github/scripts/open-go-generate-pr.sh`.
 - Read the Docs skips the docs build on `v2`: the root `.readthedocs.yaml` exits `183` in `build.commands`, which cancels the build (BAI-1162 restores it).
 - `nvd-cve-watch.yml` runs `go run ./tools/cvewatch find` and `notify`. The script rules above hold for that tool. Its run log is public: `notify` prints only the number of CVEs sent, and its errors do not carry the webhook URL.
 - The other workflows: `pr-prefix.yml`, `auto-author-assign.yml`, `cancel-superseded.yml` (cancels superseded `ci.yml` runs), `cleanup-pr-caches.yml`, `stale-pr.yml`, `devskim.yml`, `osv-scanner.yml`, `nvd-cve-watch.yml`.

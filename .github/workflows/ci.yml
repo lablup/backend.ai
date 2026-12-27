@@ -222,8 +222,7 @@ jobs:
   vuln:
     uses: ./.github/workflows/vuln.yml
 
-  # In `ci-gate` on a pull request. On a push
-  # a difference opens a pull request with the regenerated code.
+  # In `ci-gate` on a pull request.
   generate-diff:
     runs-on: ubuntu-latest
     steps:
@@ -237,23 +236,16 @@ jobs:
         with:
           cache-prefix: generate
       - name: Generate
+        id: generate
         run: go generate ./...
+      # The index is compared, so a new file fails the check too.
       - name: Check that generation changed nothing
-        if: github.event_name == 'pull_request'
-        run: git diff --exit-code
-      - name: Open a pull request with the regenerated code
-        if: github.event_name == 'push'
-        env:
-          # The pull request's checks only run when its branch is pushed by
-          # something other than the workflow's own token.
-          GH_TOKEN: ${{ secrets.OCTODOG }}
-          COMMIT: ${{ github.sha }}
-          BASE: ${{ github.ref_name }}
         run: |
-          gh auth setup-git
-          .github/scripts/open-go-generate-pr.sh "$COMMIT" "$BASE"
+          git add --all
+          git diff --cached --exit-code
+      # A difference does not stop the save.
       - name: Save the Go build cache
-        if: github.event_name == 'push'
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.generate.outcome == 'success' }}
         uses: ./.github/actions/go-build-cache-save
         with:
           path: ${{ steps.go.outputs.build-cache-path }}
