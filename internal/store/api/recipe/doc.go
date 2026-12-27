@@ -57,7 +57,10 @@
 //   - Start settles what a workload of any kind starts with from a recipe (recipe.Settle), from
 //     the suggestions of the revision with the request written over its configurations. It reads
 //     the primary, writes nothing and reads for the owner of the workload. The create of the
-//     workload keeps the revision it settled, and holds the recipe and checks it again.
+//     workload keeps the revision it settled, and holds the recipe and checks it again. A
+//     configuration the request cannot be merged with is left out, and only a named one is
+//     merged. A read that fails is recorded by a write that writes nothing: `denied` for a
+//     refusal, else the failure.
 //
 //   - GlobalSearch, ScopedSearch, MySearch and PublicSearch select the ids of a page under the
 //     condition of their scope and read the recipes of the page as BulkGet does, so the count,

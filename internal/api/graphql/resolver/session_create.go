@@ -79,6 +79,9 @@ func sessionCreateInput(in gen.CreateSessionInput, written writtenValue) (sessio
 		if out.Recipe, err = recipeRequest(*in.Recipe, written.field("recipe")); err != nil {
 			return out, err
 		}
+		if id := in.Recipe.DeviceModelID; id != nil {
+			out.RecipeDeviceModelID = new(entity.NewID[devicemodelentity.Kind](*id))
+		}
 	}
 	out.KernelGroup, err = kernelGroupInput(kernelGroupFields{
 		Resources: in.Resources, Shmem: in.Shmem, Environ: in.Environ, Mounts: in.Mounts,
@@ -108,9 +111,6 @@ func recipeRequest(in gen.RecipeStartInput, written writtenValue) (*recipeentity
 	}
 	if in.ConfigurationID != nil {
 		out.ConfigurationID = new(entity.NewFieldID[recipeentity.ConfigurationKind](*in.ConfigurationID))
-	}
-	if in.DeviceModelID != nil {
-		out.DeviceModelID = new(entity.NewID[devicemodelentity.Kind](*in.DeviceModelID))
 	}
 	if in.Inputs == nil {
 		return out, nil
@@ -152,6 +152,13 @@ func kernelGroupInput(f kernelGroupFields) (session.KernelGroupInput, error) {
 	if f.DeviceModelID != nil {
 		id := entity.NewID[devicemodelentity.Kind](*f.DeviceModelID)
 		out.DeviceModelID = &id
+	}
+	// An empty list is kept apart from one left out: it replaces that of a recipe.
+	if f.Resources != nil {
+		out.Resources = make([]session.SlotInput, 0, len(f.Resources))
+	}
+	if f.Ports != nil {
+		out.PreopenPorts = make([]int32, 0, len(f.Ports))
 	}
 	for _, r := range f.Resources {
 		out.Resources = append(out.Resources, session.SlotInput{SlotName: r.SlotName, Quantity: string(r.Quantity)})

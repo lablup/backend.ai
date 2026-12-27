@@ -53,6 +53,10 @@ type suggestRead struct {
 	target db.ReadTarget
 	// overlay is what the request of a start writes over the configurations.
 	overlay recipe.MergeInput
+	// start is true for the read of a start: a configuration the request cannot be merged with
+	// is left out with its reason, and only the configuration of only, when set, is merged.
+	start bool
+	only  *recipeentity.ConfigurationID
 }
 
 func (r suggestRead) Requirement() rbac.Requirement {
@@ -102,7 +106,7 @@ func (r suggestRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (r
 	if err != nil {
 		return none, err
 	}
-	target.overlay = r.overlay
+	target.overlay, target.start, target.chosen = r.overlay, r.start, r.only
 	facts, err := r.s.suggestFacts(ctx, tx, target, revision)
 	if err != nil {
 		return none, db.TranslateError(err, recipe.Type(), errcode.Read)
@@ -115,7 +119,9 @@ func (r suggestRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (r
 	if err != nil {
 		return none, err
 	}
-	return recipe.SuggestResult{Revision: revision, Suggestions: suggestions}, nil
+	return recipe.SuggestResult{
+		Revision: revision, Suggestions: suggestions, GPUKernels: facts.gpuKernels, Refused: *facts.refused,
+	}, nil
 }
 
 // readRevision reads a revision of the recipe by its id.
@@ -134,8 +140,10 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id recipeentity.Rec
 
 // suggestTarget is where the workload would be made.
 type suggestTarget struct {
-	// overlay is what the request of a start writes over the configurations.
+	// overlay, start and only are those of suggestRead.
 	overlay recipe.MergeInput
+	start   bool
+	chosen  *recipeentity.ConfigurationID
 	kind    recipe.Kind
 	project entity.ProjectID
 	// user is the one whose profiles and limits apply: the caller, or the owner of the

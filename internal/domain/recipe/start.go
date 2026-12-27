@@ -59,9 +59,49 @@ func (in StartInput) Configuration(revision SavedRevision) (*SavedConfiguration,
 	return &revision.Configurations[i], nil
 }
 
-// Settle takes the first suggestion that has what the input names and merges its configuration
-// with the request and the values of the user. It never takes another combination than the
-// named one: with no such suggestion the error tells why.
+// Device returns the device model the request names: that of the input and those written on a
+// request of the settings. Every GPU kernel of a create gets one model, so two are refused.
+func (in StartInput) Device() (*devicemodelentity.DeviceModelID, error) {
+	out := in.DeviceModelID
+	for _, ref := range writtenDevices(in.Written) {
+		id, ok := ref.ID()
+		if !ok {
+			continue
+		}
+		named := entity.NewID[devicemodelentity.Kind](id)
+		if out != nil && *out != named {
+			return nil, startRefusal("the request names two device models")
+		}
+		out = &named
+	}
+	return out, nil
+}
+
+// writtenDevices are the device models written on the requests of the settings.
+func writtenDevices(s Settings) []*Reference {
+	var all []*Reference
+	switch s := s.(type) {
+	case *SessionSettings:
+		all = append(all, s.DeviceModelID)
+		for _, g := range s.KernelGroups {
+			all = append(all, g.DeviceModelID)
+		}
+	case *DeploymentSettings:
+		if r := s.InitialRevision; r != nil {
+			all = append(all, r.DeviceModelID)
+		}
+	case *ModelDeploymentSettings:
+		if r := s.InitialRevision; r != nil {
+			all = append(all, r.DeviceModelID)
+		}
+	}
+	return slices.DeleteFunc(all, func(r *Reference) bool { return r == nil })
+}
+
+// Settle takes the first suggestion that has what the input names and whose device condition the
+// GPU request of the final values fits, and merges its configuration with the request and the
+// values of the user. It never takes another combination than the named one: with no such
+// suggestion the error tells why.
 func Settle(in StartInput, got SuggestResult) (Started, error) {
 	var none Started
 	named, err := in.Configuration(got.Revision)
@@ -77,15 +117,46 @@ func Settle(in StartInput, got SuggestResult) (Started, error) {
 			(in.DeviceModelID == nil || c.DeviceModelID == *in.DeviceModelID) &&
 			(in.ResourceGroupID == nil || c.ResourceGroupID == *in.ResourceGroupID)
 	}
-	i := slices.IndexFunc(got.Suggested, func(s Suggestion) bool { return matches(s.Combination) })
-	if i < 0 {
-		return none, noCombination(got.Excluded, name, matches)
+	var mismatched []Refusal
+	for _, s := range got.Suggested {
+		if !matches(s.Combination) {
+			continue
+		}
+		configuration := got.Revision.Configurations[slices.IndexFunc(got.Revision.Configurations,
+			func(c SavedConfiguration) bool { return c.Name == s.Configuration })]
+		gpu := got.GPUKernels[Combination{ResourceGroupID: s.ResourceGroupID, Configuration: s.Configuration}]
+		if reason := deviceMismatch(configuration.Condition, gpu); reason != "" {
+			mismatched = append(mismatched, Refusal{ResourceGroupID: s.ResourceGroupID, Configuration: s.Configuration, Reason: reason})
+			continue
+		}
+		return in.settle(got.Revision, configuration, s.Combination, gpu)
 	}
-	chosen := got.Suggested[i].Combination
-	configuration := got.Revision.Configurations[slices.IndexFunc(got.Revision.Configurations,
-		func(c SavedConfiguration) bool { return c.Name == chosen.Configuration })]
+	var refused []Refusal
+	for _, r := range slices.Concat(got.Refused, mismatched) {
+		if (name == "" || r.Configuration == name) &&
+			(in.ResourceGroupID == nil || r.ResourceGroupID == *in.ResourceGroupID) {
+			refused = append(refused, r)
+		}
+	}
+	return none, noCombination(got.Excluded, refused, name, matches)
+}
+
+// deviceMismatch is why the GPU kernels do not fit the condition, empty when they do.
+func deviceMismatch(condition DeviceCondition, gpu []bool) string {
+	switch asks := slices.Contains(gpu, true); {
+	case condition.Type == ConditionCPU && asks:
+		return "a CPU configuration requests no GPU"
+	case condition.Type != ConditionCPU && !asks:
+		return "a configuration for a GPU requests one"
+	}
+	return ""
+}
+
+// settle merges the chosen combination. gpu tells which kernel groups get its device model.
+func (in StartInput) settle(revision SavedRevision, configuration SavedConfiguration, chosen Combination, gpu []bool) (Started, error) {
+	var none Started
 	merged, err := Merge(MergeInput{
-		Common: got.Revision.Common, Configuration: configuration.Settings, Inputs: got.Revision.Inputs,
+		Common: revision.Common, Configuration: configuration.Settings, Inputs: revision.Inputs,
 		Values: in.Values, Request: in.Written, RevisionOnly: in.DeploymentID != nil,
 	})
 	if err != nil {
@@ -95,13 +166,11 @@ func Settle(in StartInput, got SuggestResult) (Started, error) {
 		return none, startRefusal("required values are missing: " + strings.Join(merged.Missing, ", "))
 	}
 	if chosen.DeviceModelID.UUID() != uuid.Nil {
-		if !setDevice(merged.Settings, chosen.DeviceModelID) && in.DeviceModelID != nil {
-			return none, startRefusal("deviceModelId needs a request of a GPU")
-		}
+		setDevice(merged.Settings, chosen.DeviceModelID, gpu)
 	}
 	return Started{
 		Recipe: recipeentity.Start{RecipeID: in.RecipeID, Source: recipeentity.Source{
-			RevisionID: &got.Revision.ID, ConfigurationID: &configuration.ID, ChangedFields: merged.Changed,
+			RevisionID: &revision.ID, ConfigurationID: &configuration.ID, ChangedFields: merged.Changed,
 		}},
 		ResourceGroupID: chosen.ResourceGroupID,
 		Settings:        merged.Settings,
@@ -109,9 +178,14 @@ func Settle(in StartInput, got SuggestResult) (Started, error) {
 }
 
 // noCombination is the refusal of a start no suggestion fits, with the reasons of the exclusions
-// that have what the input names. It names no resource group and no image.
-func noCombination(excluded []Exclusion, name string, matches func(Combination) bool) error {
+// and refusals that have what the input names. It names no resource group and no image.
+func noCombination(excluded []Exclusion, refused []Refusal, name string, matches func(Combination) bool) error {
 	var told []string
+	tell := func(text string) {
+		if !slices.Contains(told, text) {
+			told = append(told, text)
+		}
+	}
 	for _, x := range excluded {
 		// A configuration no group has a device for names the configuration only.
 		noDevice := x.ResourceGroupID == (entity.ResourceGroupID{}) && (name == "" || x.Configuration == name)
@@ -123,10 +197,11 @@ func noCombination(excluded []Exclusion, name string, matches func(Combination) 
 			if r.Text != "" {
 				text += " (" + r.Text + ")"
 			}
-			if !slices.Contains(told, text) {
-				told = append(told, text)
-			}
+			tell(text)
 		}
+	}
+	for _, r := range refused {
+		tell(r.Configuration + ": " + r.Reason)
 	}
 	msg := "no combination of the recipe can start"
 	if len(told) > 0 {
@@ -135,40 +210,29 @@ func noCombination(excluded []Exclusion, name string, matches func(Combination) 
 	return startRefusal(msg)
 }
 
-// setDevice puts the device model on each request of a GPU that names none, and reports whether
-// there is one. A request that writes no slot takes them from the session profiles.
-func setDevice(s Settings, id devicemodelentity.DeviceModelID) bool {
-	asks := func(slots []Slot) bool {
-		return len(slots) == 0 || slices.ContainsFunc(slots, func(v Slot) bool {
-			return (v.SlotName == slotCudaMem || v.SlotName == slotCudaShares || v.SlotName == slotCudaDevice) && v.Quantity != "0"
-		})
-	}
-	found := false
-	put := func(device **Reference, slots []Slot) {
-		if !asks(slots) {
-			return
-		}
-		found = true
-		if *device == nil {
+// setDevice puts the device model on each request of a GPU kernel that names none. gpu is as
+// SuggestResult.GPUKernels.
+func setDevice(s Settings, id devicemodelentity.DeviceModelID, gpu []bool) {
+	put := func(device **Reference, i int) {
+		if i < len(gpu) && gpu[i] && *device == nil {
 			*device = new(NewReference(id.UUID()))
 		}
 	}
 	switch s := s.(type) {
 	case *SessionSettings:
 		if len(s.KernelGroups) == 0 {
-			put(&s.DeviceModelID, s.Resources)
+			put(&s.DeviceModelID, 0)
 		}
 		for i := range s.KernelGroups {
-			put(&s.KernelGroups[i].DeviceModelID, s.KernelGroups[i].Resources)
+			put(&s.KernelGroups[i].DeviceModelID, i)
 		}
 	case *DeploymentSettings:
 		if r := s.InitialRevision; r != nil {
-			put(&r.DeviceModelID, r.ResourceSlots)
+			put(&r.DeviceModelID, 0)
 		}
 	case *ModelDeploymentSettings:
 		if r := s.InitialRevision; r != nil {
-			put(&r.DeviceModelID, r.ResourceSlots)
+			put(&r.DeviceModelID, 0)
 		}
 	}
-	return found
 }

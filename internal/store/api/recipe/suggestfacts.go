@@ -36,6 +36,12 @@ const (
 // that does not grow with the resource groups or the configurations.
 type suggestFacts struct {
 	target suggestTarget
+	// unmerged are the configurations of a start that are not merged, by name, with why; empty
+	// for one the request does not name.
+	unmerged map[string]string
+	// gpuKernels and refused are those of recipe.SuggestResult, filled by request.
+	gpuKernels map[recipe.Combination][]bool
+	refused    *[]recipe.Refusal
 	// configurations are those of the revision merged over the common settings, by name.
 	configurations map[string]recipe.Effective
 	groups         []*groupFacts
@@ -99,14 +105,27 @@ type policyFacts struct {
 func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarget, revision recipe.SavedRevision) (suggestFacts, error) {
 	out := suggestFacts{
 		target: target, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements),
-		starts: map[recipe.Combination]func() bool{},
+		starts:   map[recipe.Combination]func() bool{},
+		unmerged: map[string]string{}, gpuKernels: map[recipe.Combination][]bool{}, refused: new([]recipe.Refusal),
 	}
 	overlay := target.overlay
+	overlay.Common, overlay.Inputs = revision.Common, revision.Inputs
+	if err := overlay.CheckRequest(); err != nil {
+		return out, err
+	}
 	for _, c := range revision.Configurations {
-		overlay.Common, overlay.Configuration, overlay.Inputs = revision.Common, c.Settings, revision.Inputs
+		if target.chosen != nil && c.ID != *target.chosen {
+			out.unmerged[c.Name] = ""
+			continue
+		}
+		overlay.Configuration = c.Settings
 		v, err := recipe.EffectiveSettings(overlay)
 		if err != nil {
-			return out, err
+			if !target.start || target.chosen != nil {
+				return out, err
+			}
+			out.unmerged[c.Name] = err.Error()
+			continue
 		}
 		out.configurations[c.Name] = v
 	}

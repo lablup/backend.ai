@@ -113,6 +113,8 @@ type CreateInput struct {
 	// Recipe is the recipe the API settles the input from (recipeapi.WithRecipes) before the
 	// store runs; the store never sees it.
 	Recipe *recipeentity.Request
+	// RecipeDeviceModelID is the device model the recipe of the request names.
+	RecipeDeviceModelID *devicemodelentity.DeviceModelID
 	// Started is the recipe the input was settled from: the session keeps it, and the create
 	// asks the READ of the recipe and holds its row.
 	Started *recipeentity.Start

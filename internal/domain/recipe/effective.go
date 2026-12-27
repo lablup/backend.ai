@@ -16,6 +16,15 @@ type Effective struct {
 	EmptyInputs []string
 }
 
+// CheckRequest checks the values and the request of in, which every configuration shares, and
+// writes the request in one form, in place.
+func (in MergeInput) CheckRequest() error {
+	if _, err := userValues(in.Inputs, in.Values); err != nil {
+		return err
+	}
+	return checkRequest(in.Request)
+}
+
 // EffectiveSettings lays a configuration over the common settings, the request of in over it, and
 // puts the values of the user and the defaults of the inputs in, as Merge does, and tells what
 // keeps the result from a create without failing. A request and values are optional.

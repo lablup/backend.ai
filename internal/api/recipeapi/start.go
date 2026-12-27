@@ -82,31 +82,15 @@ func sessionStart(in session.CreateInput) (recipe.StartInput, error) {
 	}, nil
 }
 
-// requestedDevice is the device model the request names: that of the recipe, of the top level or
-// the one all the kernel groups that name one agree on.
+// requestedDevice is the device model the request names outside its kernel groups: that of the
+// recipe or of the top level. recipe.StartInput.Device adds those of the kernel groups.
 func requestedDevice(in session.CreateInput) (*devicemodelentity.DeviceModelID, error) {
-	named := in.Recipe.DeviceModelID
+	named := in.RecipeDeviceModelID
 	if id := in.KernelGroup.DeviceModelID; id != nil {
 		if named != nil && *named != *id {
 			return nil, sessionapi.InvalidInput(errcode.Create, "the request names two device models")
 		}
 		named = id
-	}
-	var grouped *devicemodelentity.DeviceModelID
-	mixed := false
-	for _, g := range in.KernelGroups {
-		id := g.DeviceModelID
-		if id == nil {
-			continue
-		}
-		if named != nil && *named != *id {
-			return nil, sessionapi.InvalidInput(errcode.Create, "the request names two device models")
-		}
-		mixed = mixed || (grouped != nil && *grouped != *id)
-		grouped = id
-	}
-	if named == nil && !mixed {
-		named = grouped
 	}
 	return named, nil
 }
@@ -165,6 +149,10 @@ func writtenGroup(g session.KernelGroupInput) recipe.GroupValues {
 	}
 	if g.DeviceModelID != nil {
 		out.DeviceModelID = new(recipe.NewReference(g.DeviceModelID.UUID()))
+	}
+	// An empty list replaces that of the recipe.
+	if g.Resources != nil {
+		out.Resources = make([]recipe.Slot, 0, len(g.Resources))
 	}
 	for _, s := range g.Resources {
 		out.Resources = append(out.Resources, recipe.Slot{SlotName: s.SlotName, Quantity: s.Quantity})

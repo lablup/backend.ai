@@ -3,7 +3,10 @@ package recipestore
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -31,8 +34,13 @@ func (s *Store) Start(ctx context.Context, in recipe.StartInput) (recipe.Started
 		return none, errcode.NewEntity(recipe.Type(), errcode.Create, errcode.InvalidInput).
 			WithMsg("the recipe is not of the kind of the request")
 	}
+	device, err := in.Device()
+	if err != nil {
+		return none, err
+	}
+	in.DeviceModelID = device
 	read := suggestRead{
-		s: s, in: in.SuggestInput, recipe: v, user: acting.ID, target: db.ReadPrimary,
+		s: s, in: in.SuggestInput, recipe: v, user: acting.ID, target: db.ReadPrimary, start: true, only: in.ConfigurationID,
 		overlay: recipe.MergeInput{Request: in.Written, Values: in.Values, RevisionOnly: in.DeploymentID != nil},
 	}
 	if o := in.Owner; o != nil && *o != acting.ID {
@@ -40,7 +48,24 @@ func (s *Store) Start(ctx context.Context, in recipe.StartInput) (recipe.Started
 	}
 	got, err := pipeline.Read(ctx, s.std.Pipeline, read)
 	if err != nil {
-		return none, err
+		// A read records nothing, and the create a start stands for records its refusal.
+		return pipeline.Write(ctx, s.std.Pipeline, failedStart{read: read, err: err})
 	}
 	return recipe.Settle(in, got)
+}
+
+// failedStart records a start whose read failed with err, as the create records its own
+// refusal: `denied` when the gate refuses the requirement, else the failure of the read. It
+// writes nothing else.
+type failedStart struct {
+	read suggestRead
+	err  error
+}
+
+func (w failedStart) Requirement() rbac.Requirement { return w.read.Requirement() }
+
+func (w failedStart) References() []rbac.Requirement { return w.read.References() }
+
+func (w failedStart) Write(context.Context, pgx.Tx, pipeline.Granted) (recipe.Started, error) {
+	return recipe.Started{}, w.err
 }
