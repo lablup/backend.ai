@@ -2,6 +2,7 @@ package executionenvironmentsrest
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/api/executionenvironmentapi"
@@ -72,12 +73,15 @@ func TestCreateKeepsTheGPUAndPodSettings(t *testing.T) {
 	attributes := gen.JSON(map[string]any{"type": "gpu"})
 	_, err := (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
 		Name: "local", Kind: "fake",
-		GpuDriver: &driver, EntrypointImage: &image, DisablePodGroups: &off, GpuDeviceAttributes: &attributes,
+		GpuDriver: &driver, GpuModelAttribute: &driver, GpuGenerationAttribute: &driver, GpuUuidAttribute: &driver, EntrypointImage: &image, DisablePodGroups: &off, GpuDeviceAttributes: &attributes,
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := ops.created
+	if !reflect.DeepEqual([]*string{c.GPUModelAttribute, c.GPUGenerationAttribute, c.GPUUUIDAttribute}, []*string{&driver, &driver, &driver}) {
+		t.Fatalf("attribute names = %+v", c.Settings)
+	}
 	if c.GPUDriver == nil || *c.GPUDriver != driver || *c.EntrypointImage != image || !c.DisablePodGroups || c.GPUDeviceAttributes["type"] != "gpu" {
 		t.Fatalf("create input = %+v", c.Settings)
 	}
@@ -92,6 +96,7 @@ func TestCreateKeepsTheGPUAndPodSettings(t *testing.T) {
 func TestUpdateSetsClearsAndLeavesTheSettings(t *testing.T) {
 	in, err := updateInput(gen.UpdateExecutionEnvironmentInput{
 		GpuDriver: patch.Set("gpu.example.com"), ClusterDomain: patch.Null[string](),
+		GpuModelAttribute: patch.Set("model"), GpuUuidAttribute: patch.Null[string](),
 		GpuDeviceAttributes: patch.Set(map[string]any{"type": "gpu"}),
 	})
 	if err != nil {
@@ -99,6 +104,9 @@ func TestUpdateSetsClearsAndLeavesTheSettings(t *testing.T) {
 	}
 	if v, ok := in.GPUDriver.Get(); !ok || v != "gpu.example.com" || !in.ClusterDomain.IsNull() || !in.EntrypointImage.IsOmitted() {
 		t.Fatalf("settings = %+v", in.SettingsUpdate)
+	}
+	if v, ok := in.GPUModelAttribute.Get(); !ok || v != "model" || !in.GPUUUIDAttribute.IsNull() || !in.GPUGenerationAttribute.IsOmitted() {
+		t.Fatalf("attribute names = %+v", in.SettingsUpdate)
 	}
 	if m, ok := in.GPUDeviceAttributes.Get(); !ok || m["type"] != "gpu" {
 		t.Fatalf("device attributes = %+v", in.SettingsUpdate)
@@ -112,9 +120,13 @@ func TestTheResponseHoldsTheSettings(t *testing.T) {
 	driver := "gpu.example.com"
 	out := response(executionenvironment.ExecutionEnvironment{Settings: executionenvironment.Settings{
 		GPUDriver: &driver, GPUDeviceAttributes: map[string]string{"type": "gpu"}, DisablePodGroups: true,
+		GPUModelAttribute: &driver, GPUGenerationAttribute: &driver, GPUUUIDAttribute: &driver,
 	}})
 	if out.GpuDriver == nil || *out.GpuDriver != driver || !out.DisablePodGroups || out.GpuDeviceAttributes == nil || out.EntrypointImage != nil {
 		t.Fatalf("response = %+v", out)
+	}
+	if !reflect.DeepEqual([]*string{out.GpuModelAttribute, out.GpuGenerationAttribute, out.GpuUuidAttribute}, []*string{&driver, &driver, &driver}) {
+		t.Fatalf("response attribute names = %+v", out)
 	}
 }
 

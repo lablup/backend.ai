@@ -112,6 +112,17 @@ func addNode(t *testing.T, pool *pgxpool.Pool, user entity.UserID) {
 // grantSelf gives the user a role of its own scope that holds the permission on the user type.
 func grantSelf(t *testing.T, pool *pgxpool.Pool, user entity.UserID, p rbac.Permission) {
 	t.Helper()
+	grant(t, pool, holding{holder: user, of: user}, p)
+}
+
+// holding is a user and the user whose scope its role is of.
+type holding struct{ holder, of entity.UserID }
+
+// grant gives the holder a role of the scope of the other user that holds the permission on the
+// user type.
+func grant(t *testing.T, pool *pgxpool.Pool, h holding, p rbac.Permission) {
+	t.Helper()
+	holder, user := h.holder, h.of
 	var role uuid.UUID
 	err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
 		"role-"+uuid.Must(uuid.NewV7()).String(), string(user.Runtime().Type), user.UUID()).Scan(&role)
@@ -120,7 +131,7 @@ func grantSelf(t *testing.T, pool *pgxpool.Pool, user entity.UserID, p rbac.Perm
 	}
 	exec(t, pool, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
 		role, string(entity.UserKind{}.Type()), int16(p))
-	exec(t, pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role)
+	exec(t, pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, holder.UUID(), role)
 }
 
 func input(user entity.UserID, name string, rank int) metricchart.CreateInput {
@@ -184,49 +195,103 @@ func TestTheSavedChartsComeBackByRank(t *testing.T) {
 	}
 }
 
-func TestAnotherUserDoesNotReachTheCharts(t *testing.T) {
+// chartReads runs every operation on the chart id of owner and returns its error, or for a bulk
+// operation the error of the failed item.
+func chartReads(ctx context.Context, s *metricchartstore.Store, owner entity.UserID, id metricchart.ID) map[string]error {
+	out := map[string]error{}
+	_, out["get"] = s.Get(ctx, id)
+	res, err := s.BulkGet(ctx, []metricchart.ID{id})
+	if err == nil && len(res.Failed) == 1 && len(res.Successes) == 0 {
+		err = res.Failed[0].Err
+	}
+	out["bulk get"] = err
+	_, out["update"] = s.Update(ctx, id, metricchart.UpdateInput{Name: patch.Set("taken")})
+	_, out["purge"] = s.Purge(ctx, id)
+	purged, err := s.PartialBulkPurge(ctx, []metricchart.ID{id})
+	if err == nil && len(purged.Failed) == 1 && len(purged.Successes) == 0 {
+		err = purged.Failed[0].Err
+	}
+	out["bulk purge"] = err
+	_, out["search"] = s.ScopedSearch(ctx, metricchart.ScopedSearchInput{UserIDs: []entity.UserID{owner}})
+	return out
+}
+
+func TestOnlyTheUserAndASuperadminReachTheCharts(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool, 0)
 	owner := insertUser(t, pool, "mc-gate-owner")
-	other := insertUser(t, pool, "mc-gate-other")
-	for _, u := range []entity.UserID{owner, other} {
-		addNode(t, pool, u)
-		grantSelf(t, pool, u, rbac.PermissionRead)
-		grantSelf(t, pool, u, rbac.PermissionUpdate)
-	}
+	addNode(t, pool, owner)
+	grantSelf(t, pool, owner, rbac.PermissionRead)
+	grantSelf(t, pool, owner, rbac.PermissionUpdate)
 	created, err := s.Create(actorCtx(owner, rbac.User), input(owner, "mine", 0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := actorCtx(other, rbac.User)
 	missing := entity.NewFieldID[metricchart.Kind](uuid.Must(uuid.NewV7()))
-	change := metricchart.UpdateInput{Name: patch.Set("taken")}
 
-	for name, op := range map[string]func(metricchart.ID) error{
-		"get":    func(id metricchart.ID) error { _, err := s.Get(ctx, id); return err },
-		"update": func(id metricchart.ID) error { _, err := s.Update(ctx, id, change); return err },
-		"purge":  func(id metricchart.ID) error { _, err := s.Purge(ctx, id); return err },
+	for name, tc := range map[string]struct {
+		role rbac.SystemRole
+		bits rbac.Permission
+	}{
+		"a member that reads the user":   {rbac.User, rbac.PermissionRead},
+		"an admin that changes the user": {rbac.User, rbac.PermissionUpdate},
+		"a monitor":                      {rbac.Monitor, rbac.PermissionUpdate},
 	} {
-		theirs, none := op(created.ID), op(missing)
-		theirKind, _ := errcode.KindOf(theirs)
-		noneKind, _ := errcode.KindOf(none)
-		if theirKind == "" || theirKind != noneKind {
-			t.Errorf("%s: %v for a chart of another user, %v for a missing id", name, theirs, none)
-		}
-	}
-	res, err := s.PartialBulkPurge(ctx, []metricchart.ID{created.ID})
-	if err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 {
-		t.Errorf("PartialBulkPurge = %+v, %v; want the chart failed", res, err)
-	}
-	if _, err := s.ScopedSearch(ctx, metricchart.ScopedSearchInput{UserIDs: []entity.UserID{owner}}); err == nil {
-		t.Error("ScopedSearch: want a refusal")
-	}
-	if _, err := s.Create(ctx, input(owner, "planted", 0)); err == nil {
-		t.Error("Create: want a refusal")
+		t.Run(name, func(t *testing.T) {
+			other := insertUser(t, pool, "mc-other-"+uuid.Must(uuid.NewV7()).String())
+			addNode(t, pool, other)
+			grantSelf(t, pool, other, rbac.PermissionRead)
+			grant(t, pool, holding{holder: other, of: owner}, rbac.PermissionRead)
+			if tc.bits != rbac.PermissionRead {
+				grant(t, pool, holding{holder: other, of: owner}, tc.bits)
+			}
+			ctx := actorCtx(other, tc.role)
+			theirs, none := chartReads(ctx, s, owner, created.ID), chartReads(ctx, s, owner, missing)
+			for op, err := range theirs {
+				theirKind, _ := errcode.KindOf(err)
+				noneKind, _ := errcode.KindOf(none[op])
+				// The search names the user, not a chart.
+				if theirKind == "" || (op != "search" && theirKind != noneKind) {
+					t.Errorf("%s: %v for a chart of another user, %v for a missing id", op, err, none[op])
+				}
+			}
+			_, err := s.ScopedSearch(ctx, metricchart.ScopedSearchInput{UserIDs: []entity.UserID{other, owner}})
+			if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+				t.Errorf("ScopedSearch of itself and the user = %v, want InvalidInput", err)
+			}
+			if _, err := s.MySearch(ctx, metricchart.SearchInput{}); err != nil {
+				t.Errorf("MySearch = %v", err)
+			}
+		})
 	}
 	mine, err := s.MySearch(actorCtx(owner, rbac.User), metricchart.SearchInput{})
 	if err != nil || len(mine.Items) != 1 || mine.Items[0].Name != "mine" {
 		t.Fatalf("MySearch = %v, %v; want the chart unchanged", names(mine), err)
+	}
+
+	monitor := insertUser(t, pool, "mc-gate-monitor")
+	own, err := s.Create(actorCtx(monitor, rbac.Superadmin), input(monitor, "of the monitor", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(actorCtx(monitor, rbac.Monitor), own.ID); err != nil {
+		t.Errorf("Get of its own chart by a monitor = %v", err)
+	}
+
+	for name, ctx := range map[string]context.Context{
+		"the user":     actorCtx(owner, rbac.User),
+		"a superadmin": actorCtx(monitor, rbac.Superadmin),
+	} {
+		c, err := s.Create(actorCtx(owner, rbac.User), input(owner, name, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for op, err := range chartReads(ctx, s, owner, c.ID) {
+			// The purge deletes the chart, so the bulk purge after it finds none.
+			if err != nil && op != "bulk purge" {
+				t.Errorf("%s: %s = %v", name, op, err)
+			}
+		}
 	}
 }
 

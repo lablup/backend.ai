@@ -168,8 +168,7 @@ func (s *Store) searchQuery(in metricchart.SearchInput) (search.Query, error) {
 }
 
 // ScopedSearch reads the charts of the users of in.UserIDs, by rank unless in orders them. The
-// permission is the READ of each user, or the global read of the charts when it does not pass
-// (rbac.FieldRequirement).
+// acting user names itself only, unless it is a superadmin (rbac.FieldRequirement).
 func (s *Store) ScopedSearch(ctx context.Context, in metricchart.ScopedSearchInput) (query.Result[metricchart.Chart], error) {
 	if err := in.Validate(); err != nil {
 		return query.Result[metricchart.Chart]{}, err
@@ -193,7 +192,7 @@ type searchRead struct {
 }
 
 func (r searchRead) Requirement() rbac.Requirement {
-	req := rbac.FieldRequirement{Global: metricchart.SearchOperation()}
+	var req rbac.FieldRequirement
 	for _, o := range r.owners {
 		req.Owners = append(req.Owners, rbac.SingleRequirement{Op: metricchart.ScopedSearchOperation(), ID: o.Runtime()})
 	}
@@ -248,8 +247,8 @@ func (s *Store) ownerIn(ctx context.Context, tx pgx.Tx, id metricchart.ID, op er
 	return owners, nil
 }
 
-// Get returns a chart. The gate is the READ of its user, so a chart of a user the acting user
-// cannot read is as if it did not exist.
+// Get returns a chart. The gate passes its user and a superadmin, so a chart of another user is
+// as if it did not exist.
 func (s *Store) Get(ctx context.Context, id metricchart.ID) (metricchart.Chart, error) {
 	return pipeline.Read(ctx, s.env, getRead{s: s, id: id})
 }
@@ -281,8 +280,8 @@ func (s *Store) read(ctx context.Context, tx pgx.Tx, id metricchart.ID) (metricc
 	return chartOf(got), nil
 }
 
-// BulkGet reads each chart of ids. One whose user the acting user cannot read, or that does not
-// exist, is in Failed.
+// BulkGet reads each chart of ids. One of another user, unless the acting user is a superadmin,
+// or that does not exist, is in Failed.
 func (s *Store) BulkGet(ctx context.Context, ids []metricchart.ID) (query.Partial[metricchart.ID, metricchart.Chart], error) {
 	if err := metricchart.ValidateBulkIDs(ids); err != nil {
 		return query.Partial[metricchart.ID, metricchart.Chart]{}, err

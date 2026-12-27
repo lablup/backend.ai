@@ -2,8 +2,8 @@
 // of metric_charts as the layers see it, the checks of its inputs and the operations the gate
 // decides.
 //
-// A metric chart is a field of the user who made it, not an entity: whoever may read the user
-// may read its charts, and whoever may update the user may create, change and delete them. The
+// A metric chart is a field of the user who made it, not an entity: only that user and a
+// superadmin read, change and delete it, and whoever may update the user may create one. The
 // target of a chart is a kind and an optional id that nothing refers to: the chart stays when the
 // target goes, and the READ of the target is checked by the query of the metrics, not here. The
 // query is checked for its syntax only, through the QueryChecker the caller passes

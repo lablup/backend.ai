@@ -80,7 +80,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 }
 
 // Update changes the fields of in. The changed chart is checked as a whole. The gate is the
-// UPDATE of the user of the chart.
+// UPDATE of the user of the chart, by that user or a superadmin.
 func (s *Store) Update(ctx context.Context, id metricchart.ID, in metricchart.UpdateInput) (metricchart.Chart, error) {
 	if err := in.Validate(s.checker); err != nil {
 		return metricchart.Chart{}, err
@@ -123,7 +123,8 @@ func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	return chartOf(got), nil
 }
 
-// Purge deletes a chart and returns it as it was. The gate is the UPDATE of its user.
+// Purge deletes a chart and returns it as it was. The gate is the UPDATE of its user, by that
+// user or a superadmin.
 func (s *Store) Purge(ctx context.Context, id metricchart.ID) (metricchart.Chart, error) {
 	return pipeline.Write(ctx, s.env, purgeWrite{s: s, id: id})
 }
@@ -165,7 +166,7 @@ func (s *Store) purge(ctx context.Context, tx pgx.Tx, id metricchart.ID) (metric
 }
 
 // PartialBulkPurge deletes each chart of ids. A chart that fails is in Failed and does not undo
-// the others. The gate is the UPDATE of the user of each chart.
+// the others. The gate is the UPDATE of the user of each chart, by that user or a superadmin.
 func (s *Store) PartialBulkPurge(ctx context.Context, ids []metricchart.ID) (query.Partial[metricchart.ID, metricchart.Chart], error) {
 	if err := metricchart.ValidateBulkIDs(ids); err != nil {
 		return query.Partial[metricchart.ID, metricchart.Chart]{}, err

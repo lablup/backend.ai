@@ -327,6 +327,75 @@ func (ec *executionContext) fieldContext_ExecutionEnvironment_gpuMemoryCapacity(
 	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "String")
 }
 
+func (ec *executionContext) _ExecutionEnvironment_gpuModelAttribute(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ExecutionEnvironment_gpuModelAttribute(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GpuModelAttribute, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ExecutionEnvironment_gpuModelAttribute(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "String")
+}
+
+func (ec *executionContext) _ExecutionEnvironment_gpuGenerationAttribute(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ExecutionEnvironment_gpuGenerationAttribute(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GpuGenerationAttribute, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ExecutionEnvironment_gpuGenerationAttribute(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "String")
+}
+
+func (ec *executionContext) _ExecutionEnvironment_gpuUuidAttribute(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ExecutionEnvironment_gpuUuidAttribute(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GpuUUIDAttribute, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ExecutionEnvironment_gpuUuidAttribute(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "String")
+}
+
 func (ec *executionContext) _ExecutionEnvironment_gpuDeviceAttributes(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -757,7 +826,7 @@ func (ec *executionContext) unmarshalInputCreateExecutionEnvironmentInput(ctx co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "kind", "apiAddress", "caBundle", "credentialId", "namespace", "dataGid", "nodeLabelKey", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
+	fieldsInOrder := [...]string{"name", "kind", "apiAddress", "caBundle", "credentialId", "namespace", "dataGid", "nodeLabelKey", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuModelAttribute", "gpuGenerationAttribute", "gpuUuidAttribute", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -841,6 +910,27 @@ func (ec *executionContext) unmarshalInputCreateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.GpuMemoryCapacity = data
+		case "gpuModelAttribute":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuModelAttribute"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GpuModelAttribute = data
+		case "gpuGenerationAttribute":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuGenerationAttribute"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GpuGenerationAttribute = data
+		case "gpuUuidAttribute":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuUuidAttribute"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GpuUUIDAttribute = data
 		case "gpuDeviceAttributes":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuDeviceAttributes"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -1058,7 +1148,7 @@ func (ec *executionContext) unmarshalInputUpdateExecutionEnvironmentInput(ctx co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"apiAddress", "caBundle", "credentialId", "namespace", "dataGid", "nodeLabelKey", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
+	fieldsInOrder := [...]string{"apiAddress", "caBundle", "credentialId", "namespace", "dataGid", "nodeLabelKey", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuModelAttribute", "gpuGenerationAttribute", "gpuUuidAttribute", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1128,6 +1218,27 @@ func (ec *executionContext) unmarshalInputUpdateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.GpuMemoryCapacity = graphql.OmittableOf(data)
+		case "gpuModelAttribute":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuModelAttribute"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GpuModelAttribute = graphql.OmittableOf(data)
+		case "gpuGenerationAttribute":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuGenerationAttribute"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GpuGenerationAttribute = graphql.OmittableOf(data)
+		case "gpuUuidAttribute":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuUuidAttribute"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GpuUUIDAttribute = graphql.OmittableOf(data)
 		case "gpuDeviceAttributes":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuDeviceAttributes"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -1282,6 +1393,21 @@ func (ec *executionContext) _ExecutionEnvironment(ctx context.Context, sel ast.S
 			}
 		case "gpuMemoryCapacity":
 			out.Values[i] = ec._ExecutionEnvironment_gpuMemoryCapacity(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "gpuModelAttribute":
+			out.Values[i] = ec._ExecutionEnvironment_gpuModelAttribute(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "gpuGenerationAttribute":
+			out.Values[i] = ec._ExecutionEnvironment_gpuGenerationAttribute(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "gpuUuidAttribute":
+			out.Values[i] = ec._ExecutionEnvironment_gpuUuidAttribute(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

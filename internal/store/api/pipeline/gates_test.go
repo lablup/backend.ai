@@ -189,6 +189,18 @@ func TestAnyOfRequirement(t *testing.T) {
 	})
 }
 
+func TestFieldRequirementWithNoGlobalRead(t *testing.T) {
+	tdb := newTestDB(t)
+	h, id := tdb.harness(t), newID()
+	req := rbac.FieldRequirement{Owners: []rbac.SingleRequirement{singleRead(id)}}
+	_, err := pipeline.Read(ctxOf(rbac.User), h.env, testReader[string]{req: req, body: ok})
+	wantCode(t, err, "domain_read_bad-request")
+	h.grants.owned[id.Runtime()] = rbac.PermissionRead
+	if _, err := pipeline.Read(ctxOf(rbac.User), h.env, testReader[string]{req: req, body: ok}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReferences(t *testing.T) {
 	tdb := newTestDB(t)
 	t.Run("a read passes when the main requirement and every reference pass", func(t *testing.T) {

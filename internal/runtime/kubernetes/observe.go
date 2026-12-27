@@ -37,10 +37,51 @@ func (r *Runtime) kernelReports(ctx context.Context, l *listers, names []string)
 	return out, nil
 }
 
-// kernelReport maps the objects of a kernel to its observed state. The Pod decides when there is
+// kernelReport is the observed state of a kernel and the GPUs its claim got.
+func (r *Runtime) kernelReport(ctx context.Context, l *listers, name string) (session.KernelReport, error) {
+	rep, err := r.stateReport(ctx, l, name)
+	if err != nil {
+		return rep, err
+	}
+	rep.Allocation, err = r.allocation(l, name)
+	return rep, err
+}
+
+// allocation reads the GPUs the claim of the kernel got, nil without a claim or before it is
+// allocated.
+func (r *Runtime) allocation(l *listers, name string) (*session.KernelAllocation, error) {
+	claim, err := l.claims.ResourceClaims(r.cache.ns).Get(claimName(name))
+	if err != nil {
+		if err := ignoreNotFound(err); err != nil {
+			return nil, fmt.Errorf("read the claim of the kernel %s: %w", name, err)
+		}
+		return nil, nil
+	}
+	if claim.Status.Allocation == nil {
+		return nil, nil
+	}
+	out := &session.KernelAllocation{}
+	memoryDomain, memoryName := r.opts.qualify(r.opts.GPUMemoryCapacity)
+	for _, res := range claim.Status.Allocation.Devices.Results {
+		if res.Driver != r.opts.GPUDriver {
+			continue
+		}
+		d := session.AllocatedDevice{Driver: res.Driver, Pool: res.Pool, Name: res.Device}
+		for name, q := range res.ConsumedCapacity {
+			if domain, short := r.opts.qualify(string(name)); domain == memoryDomain && short == memoryName {
+				bytes := q.Value()
+				d.SharedMemory = &bytes
+			}
+		}
+		out.Devices = append(out.Devices, d)
+	}
+	return out, nil
+}
+
+// stateReport maps the objects of a kernel to its observed state. The Pod decides when there is
 // one. Before it, the kernel is prepared when its objects exist and its PVCs are bound, and
 // absent otherwise, with the reason when something is missing.
-func (r *Runtime) kernelReport(ctx context.Context, l *listers, name string) (session.KernelReport, error) {
+func (r *Runtime) stateReport(ctx context.Context, l *listers, name string) (session.KernelReport, error) {
 	rep := session.KernelReport{Name: name, State: session.ObservedAbsent, At: r.opts.Now()}
 	pods, err := l.podsOf(r.cache.ns, name)
 	if err != nil {

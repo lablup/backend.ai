@@ -52,4 +52,34 @@ func TestAResourceSliceKeepsItsPoolAndTheNamesCapacitiesAttributesAndSharingOfIt
 	}
 }
 
+func TestAResourceClaimKeepsOnlyTheDevicesOfItsAllocation(t *testing.T) {
+	got, err := Transform(&resourcev1.ResourceClaim{
+		Spec: resourcev1.ResourceClaimSpec{Devices: resourcev1.DeviceClaim{Requests: []resourcev1.DeviceRequest{{Name: "r"}}}},
+		Status: resourcev1.ResourceClaimStatus{
+			Allocation: &resourcev1.AllocationResult{Devices: resourcev1.DeviceAllocationResult{
+				Results: []resourcev1.DeviceRequestAllocationResult{{
+					Request: "r", Driver: "gpu.nvidia.com", Pool: "node-a", Device: "gpu-0",
+					ConsumedCapacity: map[resourcev1.QualifiedName]resource.Quantity{"memory": resource.MustParse("1Gi")},
+				}},
+				Config: []resourcev1.DeviceAllocationConfiguration{{}},
+			}},
+			ReservedFor: []resourcev1.ResourceClaimConsumerReference{{Name: "p"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := got.(*resourcev1.ResourceClaim)
+	if len(c.Spec.Devices.Requests) != 0 || len(c.Status.ReservedFor) != 0 || len(c.Status.Allocation.Devices.Config) != 0 {
+		t.Errorf("claim = %+v, want the devices of the allocation only", c)
+	}
+	res := c.Status.Allocation.Devices.Results
+	if len(res) != 1 || res[0].Driver != "gpu.nvidia.com" || res[0].Pool != "node-a" || res[0].Device != "gpu-0" || res[0].Request != "" {
+		t.Fatalf("results = %+v, want the driver, pool and device", res)
+	}
+	if q := res[0].ConsumedCapacity["memory"]; q.Value() != 1<<30 {
+		t.Errorf("consumed memory = %d, want 1 GiB", q.Value())
+	}
+}
+
 func quantity(c resourcev1.DeviceCapacity) int64 { return c.Value.Value() }

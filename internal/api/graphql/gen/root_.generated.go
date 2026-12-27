@@ -1414,30 +1414,33 @@ type ComplexityRoot struct {
 	}
 
 	ExecutionEnvironment struct {
-		APIAddress           func(childComplexity int) int
-		CaBundle             func(childComplexity int) int
-		ClusterDomain        func(childComplexity int) int
-		CreatedAt            func(childComplexity int) int
-		Credential           func(childComplexity int) int
-		CredentialID         func(childComplexity int) int
-		DataGid              func(childComplexity int) int
-		DisablePodGroups     func(childComplexity int) int
-		EntityID             func(childComplexity int) int
-		EntrypointImage      func(childComplexity int) int
-		GatewayNamespace     func(childComplexity int) int
-		GpuDeviceAttributes  func(childComplexity int) int
-		GpuDeviceClass       func(childComplexity int) int
-		GpuDriver            func(childComplexity int) int
-		GpuMemoryCapacity    func(childComplexity int) int
-		ID                   func(childComplexity int) int
-		KernelServiceAccount func(childComplexity int) int
-		Kind                 func(childComplexity int) int
-		Name                 func(childComplexity int) int
-		Namespace            func(childComplexity int) int
-		NetworkIsolation     func(childComplexity int) int
-		NodeLabelKey         func(childComplexity int) int
-		UpdatedAt            func(childComplexity int) int
-		VolumePvcPrefix      func(childComplexity int) int
+		APIAddress             func(childComplexity int) int
+		CaBundle               func(childComplexity int) int
+		ClusterDomain          func(childComplexity int) int
+		CreatedAt              func(childComplexity int) int
+		Credential             func(childComplexity int) int
+		CredentialID           func(childComplexity int) int
+		DataGid                func(childComplexity int) int
+		DisablePodGroups       func(childComplexity int) int
+		EntityID               func(childComplexity int) int
+		EntrypointImage        func(childComplexity int) int
+		GatewayNamespace       func(childComplexity int) int
+		GpuDeviceAttributes    func(childComplexity int) int
+		GpuDeviceClass         func(childComplexity int) int
+		GpuDriver              func(childComplexity int) int
+		GpuGenerationAttribute func(childComplexity int) int
+		GpuMemoryCapacity      func(childComplexity int) int
+		GpuModelAttribute      func(childComplexity int) int
+		GpuUUIDAttribute       func(childComplexity int) int
+		ID                     func(childComplexity int) int
+		KernelServiceAccount   func(childComplexity int) int
+		Kind                   func(childComplexity int) int
+		Name                   func(childComplexity int) int
+		Namespace              func(childComplexity int) int
+		NetworkIsolation       func(childComplexity int) int
+		NodeLabelKey           func(childComplexity int) int
+		UpdatedAt              func(childComplexity int) int
+		VolumePvcPrefix        func(childComplexity int) int
 	}
 
 	ExecutionEnvironmentPage struct {
@@ -10450,12 +10453,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.GpuDriver(childComplexity), true
+	case "ExecutionEnvironment.gpuGenerationAttribute":
+		if e.ComplexityRoot.ExecutionEnvironment.GpuGenerationAttribute == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.GpuGenerationAttribute(childComplexity), true
 	case "ExecutionEnvironment.gpuMemoryCapacity":
 		if e.ComplexityRoot.ExecutionEnvironment.GpuMemoryCapacity == nil {
 			break
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.GpuMemoryCapacity(childComplexity), true
+	case "ExecutionEnvironment.gpuModelAttribute":
+		if e.ComplexityRoot.ExecutionEnvironment.GpuModelAttribute == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.GpuModelAttribute(childComplexity), true
+	case "ExecutionEnvironment.gpuUuidAttribute":
+		if e.ComplexityRoot.ExecutionEnvironment.GpuUUIDAttribute == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.GpuUUIDAttribute(childComplexity), true
 	case "ExecutionEnvironment.id":
 		if e.ComplexityRoot.ExecutionEnvironment.ID == nil {
 			break
@@ -42293,6 +42314,18 @@ type ExecutionEnvironment implements Node {
   """
   gpuMemoryCapacity: String
   """
+  Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `productName` + "`" + `.
+  """
+  gpuModelAttribute: String
+  """
+  Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `architecture` + "`" + `.
+  """
+  gpuGenerationAttribute: String
+  """
+  Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `uuid` + "`" + `.
+  """
+  gpuUuidAttribute: String
+  """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
   """
   gpuDeviceAttributes: JSON
@@ -42446,6 +42479,18 @@ input CreateExecutionEnvironmentInput {
   """
   gpuMemoryCapacity: String = null @goTag(key: "validate", value: "omitnil,min=1,max=96")
   """
+  Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `productName` + "`" + `.
+  """
+  gpuModelAttribute: String = null @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `architecture` + "`" + `.
+  """
+  gpuGenerationAttribute: String = null @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `uuid` + "`" + `.
+  """
+  gpuUuidAttribute: String = null @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
   """
   gpuDeviceAttributes: JSON = null
@@ -42519,6 +42564,18 @@ input UpdateExecutionEnvironmentInput {
   Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `memory` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
   gpuMemoryCapacity: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `productName` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  """
+  gpuModelAttribute: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `architecture` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  """
+  gpuGenerationAttribute: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=96")
+  """
+  Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `uuid` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  """
+  gpuUuidAttribute: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=96")
   """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none. ` + "`" + `null` + "`" + ` clears it to the default.
   """
@@ -47073,11 +47130,11 @@ type PartialBulkMetricChartPayload {
 
 extend type Query {
   """
-  Added in 27.01.0. Get a metric chart by its UUID. The caller needs the read permission on the user of the chart.
+  Added in 27.01.0. Get a metric chart by its UUID. The caller is the user of the chart or a superadmin.
   """
   metricChart(id: UUID!): MetricChart
   """
-  Added in 27.01.0. Search the metric charts of users. The caller needs the read permission on every user named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
+  Added in 27.01.0. Search the metric charts of users. A caller other than a superadmin names itself only. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
   """
   scopedMetricCharts(scope: MetricChartScope!, filter: ScopedMetricChartFilter = null, orderBy: [MetricChartOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricChartPage!
   """
@@ -47096,11 +47153,11 @@ extend type Mutation {
   """
   createMyMetricChart(input: CreateMyMetricChartInput!): MetricChart!
   """
-  Added in 27.01.0. Update a metric chart. The caller needs the update permission on the user.
+  Added in 27.01.0. Update a metric chart. The caller is the user of the chart or a superadmin.
   """
   updateMetricChart(id: UUID!, input: UpdateMetricChartInput!): MetricChart!
   """
-  Added in 27.01.0. Delete a metric chart. The caller needs the update permission on the user.
+  Added in 27.01.0. Delete a metric chart. The caller is the user of the chart or a superadmin.
   """
   purgeMetricChart(id: UUID!): MetricChart!
   """
@@ -69079,6 +69136,12 @@ func (ec *executionContext) childFields_ExecutionEnvironment(ctx context.Context
 		return ec.fieldContext_ExecutionEnvironment_gpuDeviceClass(ctx, field)
 	case "gpuMemoryCapacity":
 		return ec.fieldContext_ExecutionEnvironment_gpuMemoryCapacity(ctx, field)
+	case "gpuModelAttribute":
+		return ec.fieldContext_ExecutionEnvironment_gpuModelAttribute(ctx, field)
+	case "gpuGenerationAttribute":
+		return ec.fieldContext_ExecutionEnvironment_gpuGenerationAttribute(ctx, field)
+	case "gpuUuidAttribute":
+		return ec.fieldContext_ExecutionEnvironment_gpuUuidAttribute(ctx, field)
 	case "gpuDeviceAttributes":
 		return ec.fieldContext_ExecutionEnvironment_gpuDeviceAttributes(ctx, field)
 	case "entrypointImage":

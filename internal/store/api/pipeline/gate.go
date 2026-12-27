@@ -191,8 +191,8 @@ func (r refusal) Unwrap() error { return r.error }
 
 // decideField passes when the acting user may read every owner, or else passes the global
 // read of the field rows, so the rows of a purged owner, which has no node left, are read
-// through the global read only. A user that passes neither gets the same InvalidInput
-// whether the owner exists or not.
+// through the global read only. A zero Global is not decided. A user that does not pass gets the
+// same InvalidInput whether the owner exists or not.
 func (c *call) decideField(ctx context.Context, r rbac.FieldRequirement) error {
 	var refused error
 	var refusedOp rbac.Operation
@@ -210,11 +210,13 @@ func (c *call) decideField(ctx context.Context, r rbac.FieldRequirement) error {
 	if refused == nil {
 		return nil
 	}
-	switch gerr := c.env.Gate.Global(ctx, c.tx, r.Global); {
-	case gerr == nil:
-		return nil
-	case !errors.Is(gerr, errcode.Forbidden):
-		return gerr
+	if r.Global != (rbac.GlobalOp{}) {
+		switch gerr := c.env.Gate.Global(ctx, c.tx, r.Global); {
+		case gerr == nil:
+			return nil
+		case !errors.Is(gerr, errcode.Forbidden):
+			return gerr
+		}
 	}
 	a, err := userActor(ctx, refusedOp)
 	if err != nil {

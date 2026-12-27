@@ -189,6 +189,7 @@ func updateInput(b gen.UpdateExecutionEnvironmentInput) (executionenvironment.Up
 func settingsOf(b *gen.CreateExecutionEnvironmentInput) (executionenvironment.Settings, error) {
 	s := executionenvironment.Settings{
 		GPUDriver: b.GpuDriver, GPUDeviceClass: b.GpuDeviceClass, GPUMemoryCapacity: b.GpuMemoryCapacity,
+		GPUModelAttribute: b.GpuModelAttribute, GPUGenerationAttribute: b.GpuGenerationAttribute, GPUUUIDAttribute: b.GpuUuidAttribute,
 		EntrypointImage: b.EntrypointImage, KernelServiceAccount: b.KernelServiceAccount,
 		VolumePVCPrefix: b.VolumePvcPrefix, ClusterDomain: b.ClusterDomain, GatewayNamespace: b.GatewayNamespace,
 	}
@@ -207,6 +208,7 @@ func settingsOf(b *gen.CreateExecutionEnvironmentInput) (executionenvironment.Se
 func settingsUpdate(b gen.UpdateExecutionEnvironmentInput) (executionenvironment.SettingsUpdate, error) {
 	u := executionenvironment.SettingsUpdate{
 		GPUDriver: b.GpuDriver, GPUDeviceClass: b.GpuDeviceClass, GPUMemoryCapacity: b.GpuMemoryCapacity,
+		GPUModelAttribute: b.GpuModelAttribute, GPUGenerationAttribute: b.GpuGenerationAttribute, GPUUUIDAttribute: b.GpuUuidAttribute,
 		EntrypointImage: b.EntrypointImage, KernelServiceAccount: b.KernelServiceAccount,
 		VolumePVCPrefix: b.VolumePvcPrefix, ClusterDomain: b.ClusterDomain, DisablePodGroups: b.DisablePodGroups,
 		NetworkIsolation: b.NetworkIsolation, GatewayNamespace: b.GatewayNamespace,
@@ -266,6 +268,7 @@ func response(v executionenvironment.ExecutionEnvironment) gen.ExecutionEnvironm
 		UpdatedAt:    v.UpdatedAt,
 
 		GpuDriver: v.GPUDriver, GpuDeviceClass: v.GPUDeviceClass, GpuMemoryCapacity: v.GPUMemoryCapacity,
+		GpuModelAttribute: v.GPUModelAttribute, GpuGenerationAttribute: v.GPUGenerationAttribute, GpuUuidAttribute: v.GPUUUIDAttribute,
 		GpuDeviceAttributes: jsonMap(v.GPUDeviceAttributes),
 		EntrypointImage:     v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
 		VolumePvcPrefix: v.VolumePVCPrefix, ClusterDomain: v.ClusterDomain, DisablePodGroups: v.DisablePodGroups,

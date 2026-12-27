@@ -14,6 +14,7 @@
 - Every decision reads in the transaction of the operation, `Global` included.
 - A superadmin passes every method without the reader, as the validators of the Python manager do: an id with no node reaches the operation and comes back as the miss it is.
 - A monitor passes `Single`, `Bulk`, `Unrestricted`, `Scope`, `ScopeEach`, `Membership`, `Relation` and `Global` the same way when `op.Permission` is `PermissionRead`; for any other permission it is decided like the other roles.
+- An `op.SelfOnly` `Single` or `Bulk` rejects every id but the acting user for all roles except superadmin, before the rules above; `Unrestricted` is then true for a superadmin only.
 - A context without an acting user (`requestctx.ActingUser`) is Unauthorized: no actor, the worker, or no role.
 - The gate decides for the user the request runs as, not the requester. A refusal is errcode Forbidden.
 - The other roles are decided by the bits the `PermissionReader` reads, in the transaction of the operation:

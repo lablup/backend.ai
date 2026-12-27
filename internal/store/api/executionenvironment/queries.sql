@@ -1,6 +1,6 @@
 -- name: CreateExecutionEnvironment :one
-INSERT INTO execution_environments (name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key)
-VALUES (@name, @kind, sqlc.narg(api_address), sqlc.narg(ca_bundle), sqlc.narg(credential_id), sqlc.narg(namespace), sqlc.narg(data_gid), sqlc.narg(gpu_driver), sqlc.narg(gpu_device_class), sqlc.narg(gpu_memory_capacity), sqlc.narg(gpu_device_attributes), sqlc.narg(entrypoint_image), sqlc.narg(kernel_service_account), sqlc.narg(volume_pvc_prefix), sqlc.narg(cluster_domain), @disable_pod_groups, @network_isolation, sqlc.narg(gateway_namespace), sqlc.narg(node_label_key))
+INSERT INTO execution_environments (name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute)
+VALUES (@name, @kind, sqlc.narg(api_address), sqlc.narg(ca_bundle), sqlc.narg(credential_id), sqlc.narg(namespace), sqlc.narg(data_gid), sqlc.narg(gpu_driver), sqlc.narg(gpu_device_class), sqlc.narg(gpu_memory_capacity), sqlc.narg(gpu_device_attributes), sqlc.narg(entrypoint_image), sqlc.narg(kernel_service_account), sqlc.narg(volume_pvc_prefix), sqlc.narg(cluster_domain), @disable_pod_groups, @network_isolation, sqlc.narg(gateway_namespace), sqlc.narg(node_label_key), sqlc.narg(gpu_model_attribute), sqlc.narg(gpu_generation_attribute), sqlc.narg(gpu_uuid_attribute))
 RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute;
 
 -- name: GetExecutionEnvironment :one
@@ -45,6 +45,18 @@ SET api_address = COALESCE(sqlc.narg(api_address)::text, api_address),
     gpu_memory_capacity = CASE
         WHEN @clear_gpu_memory_capacity::boolean THEN NULL
         ELSE COALESCE(sqlc.narg(gpu_memory_capacity)::text, gpu_memory_capacity)
+    END,
+    gpu_model_attribute = CASE
+        WHEN @clear_gpu_model_attribute::boolean THEN NULL
+        ELSE COALESCE(sqlc.narg(gpu_model_attribute)::text, gpu_model_attribute)
+    END,
+    gpu_generation_attribute = CASE
+        WHEN @clear_gpu_generation_attribute::boolean THEN NULL
+        ELSE COALESCE(sqlc.narg(gpu_generation_attribute)::text, gpu_generation_attribute)
+    END,
+    gpu_uuid_attribute = CASE
+        WHEN @clear_gpu_uuid_attribute::boolean THEN NULL
+        ELSE COALESCE(sqlc.narg(gpu_uuid_attribute)::text, gpu_uuid_attribute)
     END,
     gpu_device_attributes = CASE
         WHEN @clear_gpu_device_attributes::boolean THEN NULL

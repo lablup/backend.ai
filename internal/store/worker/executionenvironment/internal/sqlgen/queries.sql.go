@@ -16,7 +16,7 @@ import (
 const listRegistrations = `-- name: ListRegistrations :many
 SELECT e.id, e.name, e.kind, e.api_address, e.ca_bundle, e.credential_id, e.namespace,
     ARRAY(SELECT g.id FROM resource_groups g WHERE g.execution_environment_id = e.id AND e.node_label_key IS NULL)::uuid[] AS cluster_group_ids,
-    e.data_gid, e.node_label_key, e.created_at, e.updated_at, e.gpu_driver, e.gpu_device_class, e.gpu_memory_capacity, e.gpu_device_attributes, e.entrypoint_image, e.kernel_service_account, e.volume_pvc_prefix, e.cluster_domain, e.disable_pod_groups, e.network_isolation, e.gateway_namespace,
+    e.data_gid, e.node_label_key, e.created_at, e.updated_at, e.gpu_driver, e.gpu_device_class, e.gpu_memory_capacity, e.gpu_device_attributes, e.entrypoint_image, e.kernel_service_account, e.volume_pvc_prefix, e.cluster_domain, e.disable_pod_groups, e.network_isolation, e.gateway_namespace, e.gpu_model_attribute, e.gpu_generation_attribute, e.gpu_uuid_attribute,
     c.type AS credential_kind, c.settings AS credential_settings, c.secret AS credential_secret,
     c.updated_at AS credential_updated_at
 FROM execution_environments e
@@ -25,33 +25,36 @@ ORDER BY e.id
 `
 
 type ListRegistrationsRow struct {
-	ID                   entity.ExecutionEnvironmentID
-	Name                 string
-	Kind                 string
-	ApiAddress           pgtype.Text
-	CaBundle             pgtype.Text
-	CredentialID         *entity.CredentialID
-	Namespace            pgtype.Text
-	ClusterGroupIds      []uuid.UUID
-	DataGid              pgtype.Int4
-	NodeLabelKey         pgtype.Text
-	CreatedAt            pgtype.Timestamptz
-	UpdatedAt            pgtype.Timestamptz
-	GpuDriver            pgtype.Text
-	GpuDeviceClass       pgtype.Text
-	GpuMemoryCapacity    pgtype.Text
-	GpuDeviceAttributes  []byte
-	EntrypointImage      pgtype.Text
-	KernelServiceAccount pgtype.Text
-	VolumePvcPrefix      pgtype.Text
-	ClusterDomain        pgtype.Text
-	DisablePodGroups     bool
-	NetworkIsolation     bool
-	GatewayNamespace     pgtype.Text
-	CredentialKind       pgtype.Text
-	CredentialSettings   []byte
-	CredentialSecret     pgtype.Text
-	CredentialUpdatedAt  pgtype.Timestamptz
+	ID                     entity.ExecutionEnvironmentID
+	Name                   string
+	Kind                   string
+	ApiAddress             pgtype.Text
+	CaBundle               pgtype.Text
+	CredentialID           *entity.CredentialID
+	Namespace              pgtype.Text
+	ClusterGroupIds        []uuid.UUID
+	DataGid                pgtype.Int4
+	NodeLabelKey           pgtype.Text
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+	GpuDriver              pgtype.Text
+	GpuDeviceClass         pgtype.Text
+	GpuMemoryCapacity      pgtype.Text
+	GpuDeviceAttributes    []byte
+	EntrypointImage        pgtype.Text
+	KernelServiceAccount   pgtype.Text
+	VolumePvcPrefix        pgtype.Text
+	ClusterDomain          pgtype.Text
+	DisablePodGroups       bool
+	NetworkIsolation       bool
+	GatewayNamespace       pgtype.Text
+	GpuModelAttribute      pgtype.Text
+	GpuGenerationAttribute pgtype.Text
+	GpuUuidAttribute       pgtype.Text
+	CredentialKind         pgtype.Text
+	CredentialSettings     []byte
+	CredentialSecret       pgtype.Text
+	CredentialUpdatedAt    pgtype.Timestamptz
 }
 
 // Every execution environment with the material of its credential, for the worker that builds
@@ -91,6 +94,9 @@ func (q *Queries) ListRegistrations(ctx context.Context, db DBTX) ([]ListRegistr
 			&i.DisablePodGroups,
 			&i.NetworkIsolation,
 			&i.GatewayNamespace,
+			&i.GpuModelAttribute,
+			&i.GpuGenerationAttribute,
+			&i.GpuUuidAttribute,
 			&i.CredentialKind,
 			&i.CredentialSettings,
 			&i.CredentialSecret,
