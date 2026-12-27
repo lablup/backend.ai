@@ -38,14 +38,14 @@ Record each GPU of a node and group the GPUs by device model, so that a user can
 
 The DRA driver publishes the devices of a node and their attributes as a `ResourceSlice`, and the worker adds a device list to the node report from what it already watches. A device whose driver publishes no model name is recorded without a model, and a request that chose a model is not placed on it.
 
-| Reported value | Name in the NVIDIA driver | When missing |
+| Reported value | Name in the NVIDIA driver | Rule |
 |---|---|---|
-| Identity | driver, pool, device name | Always present |
-| Model name | `productName` | Recorded without a model |
-| Generation | `architecture` | Empty |
-| Memory | capacity `memory` | The device is not recorded, as today |
-| UUID | `uuid` | Empty |
-| Shareable | `allowMultipleAllocations` | Not shareable |
+| UUID | `uuid` | Identifies the device. Without one, the position does |
+| Position | driver, pool, device name | After a replacement another device gets the same name. Only a complete newest generation of a pool is read |
+| Model name | `productName` | Without one, recorded without a model |
+| Generation | `architecture` | Empty when missing |
+| Memory | capacity `memory` | A device without it, or outside the condition of `GPUDeviceAttributes`, is not recorded, as today |
+| Shareable | `allowMultipleAllocations` | Not shareable when missing |
 | Other attributes | Every attribute the driver publishes | Stored as published |
 
 The settings `GPUModelAttribute`, `GPUGenerationAttribute` and `GPUUUIDAttribute` of the execution environment change the attribute names; an empty one uses the NVIDIA name.
@@ -58,24 +58,26 @@ Rejected: using the Node labels of GPU Feature Discovery. A label holds one mode
 
 ![The data of the device information](BEP-1105/data.svg)
 
-A device model is a new entity in the resource group of entities (`resource`). A device of a node is a field of the agent, and a device a kernel got is a field of the session. A model name reported for the first time makes one device model, and an administrator renames a model or merges models that are the same device.
+A device model is a new entity in the resource group of entities (`resource`). A device of a node is a field of the agent, and a device a kernel got is a field of the session. A model name and memory reported together for the first time make one device model, and an administrator renames a model or merges models that are the same device.
 
 | Data | Values | Rule |
 |---|---|---|
-| Device model (`device_models`) | Vendor, display name, generation, memory | A purge is 409 while a device or a request uses it |
-| Model name (`device_model_names`) | driver, model name in the driver, device model | One per driver and name. A merge moves it to the model that stays |
-| Device of a node (`agent_devices`) | agent, device model, identity, UUID, memory, shareable, raw attributes, time seen, time missing | One per agent, driver, pool and name |
-| Device a kernel got (`kernel_devices`) | kernel, device of the node, device model, UUID, memory received | Records the allocation. Kept after the kernel ends and deleted with the session. A purge of the agent only clears the reference to the device |
+| Device model (`device_models`) | Vendor, display name, generation, memory | A purge is 409 while a request, a kernel or a device of a node refers to it |
+| Model name (`device_model_names`) | driver, model name in the driver, memory, device model | One per driver, name and memory. A MIG device has the name of its GPU and another memory, so it is another model |
+| Device of a node (`agent_devices`) | agent, device model, UUID, position, memory, shareable, raw attributes, time missing | One per agent and UUID, or per agent and position without a UUID |
+| Device a kernel got (`kernel_devices`) | kernel, device of the node, memory received | Kept after the kernel ends and deleted with the session |
 | Request (`kernel_groups`) | The chosen device model | Empty means any model |
-| Placement (`kernels`) | The decided device model | Decided at placement for a kernel that asks for a GPU. Empty when placed on a device without a model |
+| Placement (`kernels`) | The decided device model and the memory of one device | Decided at placement for a kernel that asks for a GPU. Only the model empty means devices without a model; the memory empty too means an older kernel not filled yet |
 
 | Item | Rule |
 |---|---|
 | Update | Only the devices that differ from the last report are written |
-| Missing device | The time is recorded and the device leaves the placement. A running kernel is not ended. The time is cleared when the same name returns |
-| Merge | Only between models of the same memory. The references of requests, placements and devices move together |
-| Count and free count | Not stored. Computed from the devices and the placements |
-| Existing columns | `device_count`, `device_memory` and `device_shareable` of `agent_resources` are dropped after the placement reads the new data |
+| Replaced device | When another UUID is reported at a position, the old device stays as a missing one and the new one is recorded |
+| Missing device | The time is recorded and the device leaves the placement. A running kernel is not ended. The time is cleared when the same UUID returns. The row is deleted 7 days after it went missing when no record of a kernel refers to it |
+| Merge | Only between models of the same memory. 409 while a kernel waits for its allocation. The references of requests, placements and devices move together |
+| Allocation | The worker watches the allocation of the ResourceClaim and records it with the state of the kernel. A kernel that ended before is shown as unknown. The memory received of a device that is not shared is that of the device |
+| Total and free count | Not stored but computed. Only the devices that are not missing, of agents that can take sessions, count. The free count leaves out reserved devices too |
+| Existing columns | `device_count`, `device_memory` and `device_shareable` of `agent_resources` are dropped after the placement and the placement calculation API read the new data |
 
 Rejected: storing only the model and count per node. It is enough for the placement but cannot find the sessions that used a faulty device.
 
@@ -85,17 +87,17 @@ Rejected: one slot per device model (`cuda.h100`). Limits and usage would be spl
 
 ![Requesting and placing by device model](BEP-1105/placement.svg)
 
-A kernel group can choose one `deviceModelId` with `cudaDevices` or `cuda.mem`. The placement decides the agent and the device model together and records the model on the kernel, for a request that chose none too. Kubernetes allocates only devices of that model, so the free count of the placement and the real allocation count the same model.
+A kernel group can choose one `deviceModelId` with `cudaDevices` or `cuda.mem`. The placement decides the agent and the device model and records them on the kernel; a request that chose none gets one of the models of that node. Kubernetes allocates only devices of that model, so the free count of the placement and the real allocation count the same model.
 
 | Item | Rule |
 |---|---|
-| Candidate node | It has devices of the chosen model that are not missing. Whole devices are decided by the free count, a memory share by the shareable devices and the memory of one device |
-| Request without a model | The model of the smallest memory that meets the request. On a tie, the one with more free devices |
-| Node with several models | Each model is counted on its own, not only the devices of the smallest memory as today. Devices without a model are counted together by memory and take only requests without a model |
-| `cuda.mem` settlement | Memory of the decided model × number of devices (BEP-1091) |
-| ResourceClaim | A model name condition joins the memory condition. With several names in the model, any of them matches |
-| No node can meet it | The create is accepted and waits. The reason shows the missing model and count |
-| Model not in the resource group | The create is rejected with 400. A deployment revision is rejected at activation |
+| Candidate node | For whole devices, a node with enough free devices of the chosen model. For a memory share, a node where the model has a shareable device and the request is within the memory of one device and the free memory of the shareable devices |
+| Free count | Computed per model and memory: all devices, less those placed whole, less the sum of the shares ÷ the device memory, rounded up. A kernel with a recorded allocation counts only devices that are not missing |
+| Request without a model | The node is chosen in the order of today, then the smallest memory among the models of that node that meets the request. On a tie, the one with more free devices |
+| Devices without a model | Counted together by memory. They take only requests without a model, and the claim asks for a device without a model name |
+| `cuda.mem` | The settlement is the decided memory × number of devices (BEP-1091). The capacity of a node is the sum of all device memory and changes in the same step as the placement |
+| ResourceClaim | Whole devices and memory shares both ask only for devices of the decided memory and model name. With several names in the model, any of them matches |
+| No node can meet it | A model with no recorded device in the resource group is rejected with 400 at the create, and at the activation of a deployment revision. Otherwise the session waits, and the placement calculation API answers the shortage |
 
 Rejected: writing the model name in the request as text. Names differ by driver, and a renamed model would break stored requests.
 
@@ -103,24 +105,25 @@ Rejected: writing the model name in the request as text. Names differ by driver,
 
 ![Who reads the device information](BEP-1105/permission.svg)
 
-A user reads only the device models and counts of a resource group, and an administrator with the READ of the agent reads each device. The devices a kernel got are read with the session READ, and the answer holds the UUID and the attributes only with the READ of the agent.
+A user reads only the device models and counts of a resource group, and an administrator with the READ of the agent reads each device. The devices a kernel got are read with the session READ, and the answer holds the UUID, the position and the attributes only with the READ of the agent.
 
 | Read or change | Decided by |
 |---|---|
-| List of device models | Any signed-in user |
-| Rename, merge and purge of a device model | superadmin |
+| Read of a device model | READ of the new permission type `device_model`, which every signed-in user has through the public scope |
+| Rename, merge and purge of a device model | UPDATE and HARD_DELETE of `device_model`, held only by a superadmin |
 | Total and free count per device model of a resource group | READ of the resource group |
 | Devices of a node | READ of the agent |
 | Model and memory of the devices a kernel got | READ of the session |
-| UUID and attributes of the devices a kernel got | READ of the session and of the agent |
+| UUID, position and attributes of the devices a kernel got | READ of the session and of the agent. The position holds the node name |
 | Sessions that used one device | READ of the agent. Only the sessions with READ are listed |
 
 ## Impact
 
 - BEP-1091: this BEP replaces its stored device information and its rule of counting only the smallest devices.
-- API: the kernel group input and the resource group, agent and kernel get new fields. Existing requests still work.
-- Existing sessions: the device model of a running kernel is filled from its allocation; an ended kernel stays empty.
-- Performance: there is one row per device. Only changed devices are written, so the writes per report do not grow.
+- BEP-1099: the execution environment gets three settings, and the state of a kernel gets its allocation.
+- BEP-1102: it gets the permission type `device_model`.
+- API: kernel group, kernel, resource group, agent and placement calculation get fields. Existing requests still work.
+- Existing sessions: running kernels are filled from their allocation first. Until then the agent gets no GPU kernel.
 - Operators: they tidy the names and duplicates of the device models made automatically.
 - Architecture guide: the resource and workload figures get the device model and the two device fields.
 
@@ -128,8 +131,8 @@ A user reads only the device models and counts of a resource group, and an admin
 
 1. Device record: the node report and the automatic device models resolve the device record and device model goals
 2. Device model management: rename and merge tidy duplicate models
-3. Devices a kernel got: recording the allocation resolves that goal
-4. Placement: the request field, candidate nodes and ResourceClaim condition resolve placement by device model
+3. Devices a kernel got: recording the allocation and filling the running kernels resolve that goal
+4. Placement: request, candidates, capacity, claim and calculation API resolve placement by device model
 5. Devices of a resource group: reading the count per model resolves that goal
 6. Dropping the old columns: device information is read from one place
 

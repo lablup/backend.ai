@@ -28,7 +28,7 @@
 <rect class="acc" x="560" y="130" width="140" height="75" rx="10"/>
 <text class="t" x="572" y="153">Model name</text>
 <text class="s" x="572" y="172">One model for each</text>
-<text class="s" x="572" y="189">name of a driver</text>
+<text class="s" x="572" y="189">name and memory</text>
 <path class="ln" d="M630 205V234"/><path class="ah" d="M630 240l-4 -6h8z"/>
 <path class="ln" d="M180 205V234"/><path class="ah" d="M180 240l-4 -6h8z"/>
 <rect class="acc" x="150" y="240" width="550" height="70" rx="10"/>

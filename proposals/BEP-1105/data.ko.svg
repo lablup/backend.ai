@@ -27,7 +27,7 @@
 <path class="ln" d="M475 205V234"/><path class="ah" d="M475 240l-4 -6h8z"/>
 <rect class="acc" x="560" y="130" width="140" height="75" rx="10"/>
 <text class="t" x="572" y="153">모델 이름</text>
-<text class="s" x="572" y="172">driver 의 이름마다</text>
+<text class="s" x="572" y="172">이름과 메모리마다</text>
 <text class="s" x="572" y="189">종류 하나</text>
 <path class="ln" d="M630 205V234"/><path class="ah" d="M630 240l-4 -6h8z"/>
 <path class="ln" d="M180 205V234"/><path class="ah" d="M180 240l-4 -6h8z"/>

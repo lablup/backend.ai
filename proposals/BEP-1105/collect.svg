@@ -20,8 +20,8 @@
 <path class="ln" d="M610 110V144"/><path class="ah" d="M610 150l-4 -6h8z"/>
 <rect class="acc" x="520" y="150" width="180" height="80" rx="10"/>
 <text class="t" x="532" y="173">Device model</text>
-<text class="s" x="532" y="192">Made for a model name</text>
-<text class="s" x="532" y="209">seen for the first time</text>
+<text class="s" x="532" y="192">Made for each new model</text>
+<text class="s" x="532" y="209">name and memory</text>
 <rect class="ext" x="20" y="150" width="200" height="80" rx="10"/>
 <text class="t" x="32" y="173">ResourceClaim</text>
 <text class="s" x="32" y="192">Devices given to a kernel</text>
