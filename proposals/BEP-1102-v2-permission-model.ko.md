@@ -38,11 +38,11 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 
 ![entity, field, 권한 타입의 구분](BEP-1102/fields.ko.svg)
 
-entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담고, field 는 권한 타입이 없습니다. owner 가 있는 field 는 owner 의 비트로, dangling field 는 상위 entity 의 READ 로 판단하며, 다른 project 의 내용이 섞인 노드 로그만 superadmin, monitor 로 판단합니다. 권한 타입 목록은 entity 종류(`storage_backend_type` 제외)와 `scope_admin` 이고, dangling field 는 DB 밖(지표 저장소, 로그 저장소)에 있어도 같은 규칙을 따릅니다.
+entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담고, field 는 권한 타입이 없습니다. owner 가 있는 field 는 owner 의 비트로(`metric_chart` 는 예외), dangling field 는 상위 entity 의 READ 로 판단하며, 다른 project 의 내용이 섞인 노드 로그만 superadmin, monitor 로 판단합니다. 권한 타입 목록은 entity 종류(`storage_backend_type` 제외)와 `scope_admin` 이고, dangling field 는 DB 밖(지표 저장소, 로그 저장소)에 있어도 같은 규칙을 따릅니다.
 
 | 종류 | 분류 | 권한 타입 | 판단 |
 |---|---|---|---|
-| `error_log`, `entity_label`, `kernel_group`, `metric_chart` | owner 있는 field(보고한 사용자, 붙은 entity, 세션, 만든 사용자) | 없음 | owner 의 비트 |
+| `error_log`, `entity_label`, `kernel_group`, `metric_chart` | owner 있는 field(보고한 사용자, 붙은 entity, 세션, 만든 사용자) | 없음 | owner 의 비트. `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin |
 | `audit_log`, `transition_history` | dangling field(기록한 entity) | 없음 | 후보 owner 의 entity 종류의 READ |
 | `session_metric`, `session_log` | dangling field(session, BEP-1097, BEP-1103) | 없음 | session READ. agent, resource group, global scope 는 superadmin, monitor |
 | `agent_metric` | dangling field(agent, BEP-1097) | 없음 | agent READ |

@@ -288,6 +288,42 @@ func withUser(ctx context.Context, u requestctx.ActorUser) context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
+func TestSelfOnlyPassesTheUserItselfAndASuperadmin(t *testing.T) {
+	self, other := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	full := rbac.PermissionFull()
+	g := rbacstore.NewGate(mapReader{owned: map[entity.RuntimeID]rbac.Permission{self.Runtime(): full, other.Runtime(): full}}, rbacstore.Singletons{})
+	for _, tc := range []struct {
+		name       string
+		role       rbac.SystemRole
+		permission rbac.Permission
+		id         entity.UserID
+		passes     bool
+	}{
+		{"a user on itself", rbac.User, rbac.PermissionUpdate, self, true},
+		{"a user with the bits on another", rbac.User, rbac.PermissionRead, other, false},
+		{"a monitor reading itself", rbac.Monitor, rbac.PermissionRead, self, true},
+		{"a monitor reading another", rbac.Monitor, rbac.PermissionRead, other, false},
+		{"a superadmin on another", rbac.Superadmin, rbac.PermissionUpdate, other, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			op := rbac.Operation{EntityType: "user", Permission: tc.permission, CodeOperation: errcode.Read, SelfOnly: true}
+			ctx := withUser(context.Background(), requestctx.ActorUser{ID: self, Role: tc.role})
+			err := g.Single(ctx, nil, rbac.SingleOp{Operation: op}, tc.id.Runtime())
+			if (err == nil) != tc.passes || (err != nil && !errors.Is(err, errcode.Forbidden)) {
+				t.Errorf("Single = %v, want passes=%t", err, tc.passes)
+			}
+			d, err := g.Bulk(ctx, nil, rbac.BulkOp{Operation: op}, []entity.RuntimeID{tc.id.Runtime()})
+			if err != nil || (len(d.Allowed) == 1) != tc.passes || len(d.Allowed)+len(d.Denied) != 1 {
+				t.Errorf("Bulk = %+v, %v; want passes=%t", d, err, tc.passes)
+			}
+			all, err := g.Unrestricted(ctx, op)
+			if err != nil || all != (tc.role == rbac.Superadmin) {
+				t.Errorf("Unrestricted = %t, %v", all, err)
+			}
+		})
+	}
+}
+
 // The gate decides for the user the request runs as, not for the requester.
 func TestGateDecidesForTheActingUser(t *testing.T) {
 	g := rbacstore.NewGate(mapReader{}, rbacstore.Singletons{})
