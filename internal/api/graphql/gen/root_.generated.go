@@ -23,6 +23,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
 	Agent() AgentResolver
+	AgentDevice() AgentDeviceResolver
 	AppConfigAllowListItem() AppConfigAllowListItemResolver
 	AppConfigDefinition() AppConfigDefinitionResolver
 	AppConfigFragment() AppConfigFragmentResolver
@@ -126,6 +127,7 @@ type ComplexityRoot struct {
 		ComputePlugins  func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
 		DataSources     func(childComplexity int) int
+		Devices         func(childComplexity int, filter *AgentDeviceFilter, limit *int, offset *int) int
 		EntityID        func(childComplexity int) int
 		EntityLabels    func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		FirstContactAt  func(childComplexity int) int
@@ -162,6 +164,29 @@ type ComplexityRoot struct {
 	AgentComputePlugin struct {
 		PluginName func(childComplexity int) int
 		Value      func(childComplexity int) int
+	}
+
+	AgentDevice struct {
+		AgentID       func(childComplexity int) int
+		Attributes    func(childComplexity int) int
+		CreatedAt     func(childComplexity int) int
+		DeviceModel   func(childComplexity int) int
+		DeviceModelID func(childComplexity int) int
+		DeviceName    func(childComplexity int) int
+		DeviceUUID    func(childComplexity int) int
+		Driver        func(childComplexity int) int
+		FieldID       func(childComplexity int) int
+		GoneAt        func(childComplexity int) int
+		ID            func(childComplexity int) int
+		Memory        func(childComplexity int) int
+		Pool          func(childComplexity int) int
+		Shareable     func(childComplexity int) int
+		UpdatedAt     func(childComplexity int) int
+	}
+
+	AgentDevicePage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	AgentGroupKey struct {
@@ -5265,6 +5290,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Agent.DataSources(childComplexity), true
+	case "Agent.devices":
+		if e.ComplexityRoot.Agent.Devices == nil {
+			break
+		}
+
+		args, err := ec.field_Agent_devices_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Agent.Devices(childComplexity, args["filter"].(*AgentDeviceFilter), args["limit"].(*int), args["offset"].(*int)), true
 	case "Agent.entityId":
 		if e.ComplexityRoot.Agent.EntityID == nil {
 			break
@@ -5433,6 +5469,110 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AgentComputePlugin.Value(childComplexity), true
+
+	case "AgentDevice.agentId":
+		if e.ComplexityRoot.AgentDevice.AgentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.AgentID(childComplexity), true
+	case "AgentDevice.attributes":
+		if e.ComplexityRoot.AgentDevice.Attributes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.Attributes(childComplexity), true
+	case "AgentDevice.createdAt":
+		if e.ComplexityRoot.AgentDevice.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.CreatedAt(childComplexity), true
+	case "AgentDevice.deviceModel":
+		if e.ComplexityRoot.AgentDevice.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.DeviceModel(childComplexity), true
+	case "AgentDevice.deviceModelId":
+		if e.ComplexityRoot.AgentDevice.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.DeviceModelID(childComplexity), true
+	case "AgentDevice.deviceName":
+		if e.ComplexityRoot.AgentDevice.DeviceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.DeviceName(childComplexity), true
+	case "AgentDevice.deviceUuid":
+		if e.ComplexityRoot.AgentDevice.DeviceUUID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.DeviceUUID(childComplexity), true
+	case "AgentDevice.driver":
+		if e.ComplexityRoot.AgentDevice.Driver == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.Driver(childComplexity), true
+	case "AgentDevice.fieldId":
+		if e.ComplexityRoot.AgentDevice.FieldID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.FieldID(childComplexity), true
+	case "AgentDevice.goneAt":
+		if e.ComplexityRoot.AgentDevice.GoneAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.GoneAt(childComplexity), true
+	case "AgentDevice.id":
+		if e.ComplexityRoot.AgentDevice.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.ID(childComplexity), true
+	case "AgentDevice.memory":
+		if e.ComplexityRoot.AgentDevice.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.Memory(childComplexity), true
+	case "AgentDevice.pool":
+		if e.ComplexityRoot.AgentDevice.Pool == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.Pool(childComplexity), true
+	case "AgentDevice.shareable":
+		if e.ComplexityRoot.AgentDevice.Shareable == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.Shareable(childComplexity), true
+	case "AgentDevice.updatedAt":
+		if e.ComplexityRoot.AgentDevice.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevice.UpdatedAt(childComplexity), true
+
+	case "AgentDevicePage.items":
+		if e.ComplexityRoot.AgentDevicePage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevicePage.Items(childComplexity), true
+	case "AgentDevicePage.totalCount":
+		if e.ComplexityRoot.AgentDevicePage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDevicePage.TotalCount(childComplexity), true
 
 	case "AgentGroupKey.architecture":
 		if e.ComplexityRoot.AgentGroupKey.Architecture == nil {
@@ -30360,6 +30500,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminVFolderAutoMountFilter", ec.unmarshalInputAdminVFolderAutoMountFilter),
 			graphql.NewInputUnmarshaler("AdminVFolderFilter", ec.unmarshalInputAdminVFolderFilter),
 			graphql.NewInputUnmarshaler("AgentAggregateOrderBy", ec.unmarshalInputAgentAggregateOrderBy),
+			graphql.NewInputUnmarshaler("AgentDeviceFilter", ec.unmarshalInputAgentDeviceFilter),
 			graphql.NewInputUnmarshaler("AgentFilter", ec.unmarshalInputAgentFilter),
 			graphql.NewInputUnmarshaler("AgentGroupBy", ec.unmarshalInputAgentGroupBy),
 			graphql.NewInputUnmarshaler("AgentMetricLabelValuesInput", ec.unmarshalInputAgentMetricLabelValuesInput),
@@ -31320,6 +31461,99 @@ func newExecutionContext(
 }
 
 var sources = []*ast.Source{
+	{Name: "../../../../api/graphql/agent-device.graphqls", Input: `"""
+Added in 27.01.0. One device of the node of an agent, such as a GPU. Read only: the reports of the agent write it.
+"""
+type AgentDevice implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the device of the node.
+  """
+  fieldId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+  """
+  UUID of the device model. ` + "`" + `null` + "`" + ` when the driver reports no model name.
+  """
+  deviceModelId: UUID
+  """
+  The device model of the device. ` + "`" + `null` + "`" + ` when it has none.
+  """
+  deviceModel: DeviceModel
+  """
+  UUID the driver gives the device. ` + "`" + `null` + "`" + ` when the driver gives none.
+  """
+  deviceUuid: String
+  """
+  Name of the driver that publishes the device.
+  """
+  driver: String!
+  """
+  Name of the resource pool of the device.
+  """
+  pool: String!
+  """
+  Name of the device in its pool.
+  """
+  deviceName: String!
+  """
+  Memory of the device in bytes.
+  """
+  memory: Decimal!
+  """
+  Whether several kernels can share the device.
+  """
+  shareable: Boolean!
+  """
+  The attributes the driver publishes, as they are.
+  """
+  attributes: JSON!
+  """
+  Time the reports of the agent stopped listing the device. ` + "`" + `null` + "`" + ` while they list it.
+  """
+  goneAt: DateTime
+  """
+  Time the device was first recorded.
+  """
+  createdAt: DateTime!
+  """
+  Time the device was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of the devices of a node.
+"""
+type AgentDevicePage {
+  """
+  The devices of the page.
+  """
+  items: [AgentDevice!]!
+  """
+  Number of devices that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a device of a node. The conditions that are set apply together.
+"""
+input AgentDeviceFilter {
+  fieldId: UUIDFilter = null
+  deviceModelId: UUIDFilter = null
+  deviceUuid: StringFilter = null
+  """
+  ` + "`" + `true` + "`" + ` for the gone devices only, ` + "`" + `false` + "`" + ` for the others only.
+  """
+  gone: Boolean = null
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/agent-metric.graphqls", Input: `"""
 Added in 27.01.0. The time range of a range query.
 """
@@ -31941,6 +32175,10 @@ type Agent implements Node {
   The resource slots of the agent.
   """
   resources: [AgentResource!]!
+  """
+  The devices of the node, the gone ones included, newest first. With no ` + "`" + `limit` + "`" + ` the page has 10 devices. The caller needs the read permission of the agent.
+  """
+  devices(filter: AgentDeviceFilter = null, limit: Int = null, offset: Int = null): AgentDevicePage!
   """
   Time the agent was created.
   """
@@ -66963,6 +67201,8 @@ func (ec *executionContext) childFields_Agent(ctx context.Context, field graphql
 		return ec.fieldContext_Agent_computePlugins(ctx, field)
 	case "resources":
 		return ec.fieldContext_Agent_resources(ctx, field)
+	case "devices":
+		return ec.fieldContext_Agent_devices(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_Agent_createdAt(ctx, field)
 	case "updatedAt":
@@ -67019,6 +67259,52 @@ func (ec *executionContext) childFields_AgentComputePlugin(ctx context.Context, 
 		return ec.fieldContext_AgentComputePlugin_value(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AgentComputePlugin", field.Name)
+}
+
+func (ec *executionContext) childFields_AgentDevice(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_AgentDevice_id(ctx, field)
+	case "fieldId":
+		return ec.fieldContext_AgentDevice_fieldId(ctx, field)
+	case "agentId":
+		return ec.fieldContext_AgentDevice_agentId(ctx, field)
+	case "deviceModelId":
+		return ec.fieldContext_AgentDevice_deviceModelId(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_AgentDevice_deviceModel(ctx, field)
+	case "deviceUuid":
+		return ec.fieldContext_AgentDevice_deviceUuid(ctx, field)
+	case "driver":
+		return ec.fieldContext_AgentDevice_driver(ctx, field)
+	case "pool":
+		return ec.fieldContext_AgentDevice_pool(ctx, field)
+	case "deviceName":
+		return ec.fieldContext_AgentDevice_deviceName(ctx, field)
+	case "memory":
+		return ec.fieldContext_AgentDevice_memory(ctx, field)
+	case "shareable":
+		return ec.fieldContext_AgentDevice_shareable(ctx, field)
+	case "attributes":
+		return ec.fieldContext_AgentDevice_attributes(ctx, field)
+	case "goneAt":
+		return ec.fieldContext_AgentDevice_goneAt(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_AgentDevice_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_AgentDevice_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AgentDevice", field.Name)
+}
+
+func (ec *executionContext) childFields_AgentDevicePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_AgentDevicePage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_AgentDevicePage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AgentDevicePage", field.Name)
 }
 
 func (ec *executionContext) childFields_AgentGroupKey(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

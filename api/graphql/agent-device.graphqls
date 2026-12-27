@@ -1,0 +1,92 @@
+"""
+Added in 27.01.0. One device of the node of an agent, such as a GPU. Read only: the reports of the agent write it.
+"""
+type AgentDevice implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the device of the node.
+  """
+  fieldId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+  """
+  UUID of the device model. `null` when the driver reports no model name.
+  """
+  deviceModelId: UUID
+  """
+  The device model of the device. `null` when it has none.
+  """
+  deviceModel: DeviceModel
+  """
+  UUID the driver gives the device. `null` when the driver gives none.
+  """
+  deviceUuid: String
+  """
+  Name of the driver that publishes the device.
+  """
+  driver: String!
+  """
+  Name of the resource pool of the device.
+  """
+  pool: String!
+  """
+  Name of the device in its pool.
+  """
+  deviceName: String!
+  """
+  Memory of the device in bytes.
+  """
+  memory: Decimal!
+  """
+  Whether several kernels can share the device.
+  """
+  shareable: Boolean!
+  """
+  The attributes the driver publishes, as they are.
+  """
+  attributes: JSON!
+  """
+  Time the reports of the agent stopped listing the device. `null` while they list it.
+  """
+  goneAt: DateTime
+  """
+  Time the device was first recorded.
+  """
+  createdAt: DateTime!
+  """
+  Time the device was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of the devices of a node.
+"""
+type AgentDevicePage {
+  """
+  The devices of the page.
+  """
+  items: [AgentDevice!]!
+  """
+  Number of devices that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a device of a node. The conditions that are set apply together.
+"""
+input AgentDeviceFilter {
+  fieldId: UUIDFilter = null
+  deviceModelId: UUIDFilter = null
+  deviceUuid: StringFilter = null
+  """
+  `true` for the gone devices only, `false` for the others only.
+  """
+  gone: Boolean = null
+}

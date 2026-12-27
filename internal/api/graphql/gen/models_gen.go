@@ -1829,6 +1829,8 @@ type Agent struct {
 	ComputePlugins []*AgentComputePlugin `json:"computePlugins"`
 	// The resource slots of the agent.
 	Resources []*AgentResource `json:"resources"`
+	// The devices of the node, the gone ones included, newest first. With no `limit` the page has 10 devices. The caller needs the read permission of the agent.
+	Devices *AgentDevicePage `json:"devices"`
 	// Time the agent was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the agent was last updated.
@@ -1888,6 +1890,62 @@ type AgentComputePlugin struct {
 	PluginName string `json:"pluginName"`
 	// The value the agent reports for the plugin, as a JSON string.
 	Value string `json:"value"`
+}
+
+// Added in 27.01.0. One device of the node of an agent, such as a GPU. Read only: the reports of the agent write it.
+type AgentDevice struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the device of the node.
+	FieldID uuid.UUID `json:"fieldId"`
+	// UUID of the agent.
+	AgentID uuid.UUID `json:"agentId"`
+	// UUID of the device model. `null` when the driver reports no model name.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// The device model of the device. `null` when it has none.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
+	// UUID the driver gives the device. `null` when the driver gives none.
+	DeviceUUID *string `json:"deviceUuid,omitempty"`
+	// Name of the driver that publishes the device.
+	Driver string `json:"driver"`
+	// Name of the resource pool of the device.
+	Pool string `json:"pool"`
+	// Name of the device in its pool.
+	DeviceName string `json:"deviceName"`
+	// Memory of the device in bytes.
+	Memory scalar.Decimal `json:"memory"`
+	// Whether several kernels can share the device.
+	Shareable bool `json:"shareable"`
+	// The attributes the driver publishes, as they are.
+	Attributes any `json:"attributes"`
+	// Time the reports of the agent stopped listing the device. `null` while they list it.
+	GoneAt *time.Time `json:"goneAt,omitempty"`
+	// Time the device was first recorded.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the device was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func (AgentDevice) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this AgentDevice) GetID() string { return this.ID }
+
+// Added in 27.01.0. Filter on the fields of a device of a node. The conditions that are set apply together.
+type AgentDeviceFilter struct {
+	FieldID       *UUIDFilter   `json:"fieldId,omitempty"`
+	DeviceModelID *UUIDFilter   `json:"deviceModelId,omitempty"`
+	DeviceUUID    *StringFilter `json:"deviceUuid,omitempty"`
+	// `true` for the gone devices only, `false` for the others only.
+	Gone *bool `json:"gone,omitempty"`
+}
+
+// Added in 27.01.0. One page of the devices of a node.
+type AgentDevicePage struct {
+	// The devices of the page.
+	Items []*AgentDevice `json:"items"`
+	// Number of devices that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
 }
 
 // Added in 27.01.0. Filter on the fields of an agent. The conditions that are set apply together.

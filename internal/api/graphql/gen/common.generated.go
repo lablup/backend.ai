@@ -24401,6 +24401,13 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._AgentResource(ctx, sel, obj)
+	case AgentDevice:
+		return ec._AgentDevice(ctx, sel, &obj)
+	case *AgentDevice:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._AgentDevice(ctx, sel, obj)
 	case Agent:
 		return ec._Agent(ctx, sel, &obj)
 	case *Agent:
