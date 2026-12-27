@@ -1,0 +1,105 @@
+package devicemodelstore
+
+import (
+	"bytes"
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/devicemodel/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+// Merge moves the model names, the node devices and the kernels of SourceID to TargetID,
+// purges SourceID and returns TargetID. It needs the UPDATE of the target and the
+// HARD_DELETE of the source. Device models of different memory are InvalidInput, and a kernel
+// that waits for the allocation of a GPU of either is a Conflict.
+func (s *Store) Merge(ctx context.Context, in devicemodel.MergeInput) (devicemodel.DeviceModel, error) {
+	if err := in.Validate(); err != nil {
+		return devicemodel.DeviceModel{}, err
+	}
+	return pipeline.Write(ctx, s.std.Pipeline, mergeWrite{s: s, in: in})
+}
+
+type mergeWrite struct {
+	s  *Store
+	in devicemodel.MergeInput
+}
+
+func (w mergeWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: devicemodel.MergeOperation(), ID: w.in.TargetID.Runtime()}
+}
+
+func (w mergeWrite) References() []rbac.Requirement {
+	return []rbac.Requirement{rbac.SingleRequirement{Op: devicemodel.MergeSourceOperation(), ID: w.in.SourceID.Runtime()}}
+}
+
+func (w mergeWrite) AuditDetail() string { return "merged " + w.in.SourceID.String() }
+
+func (w mergeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (devicemodel.DeviceModel, error) {
+	var none devicemodel.DeviceModel
+	got, err := w.lock(ctx, tx)
+	if err != nil {
+		return none, err
+	}
+	if err := devicemodel.CheckMergeable(got.target, got.source); err != nil {
+		return none, err
+	}
+	// The locks stop a new reference to either device model, so the statements below see all.
+	waits, err := w.s.q.KernelWaitsForDevice(ctx, tx, sqlgen.KernelWaitsForDeviceParams{TargetID: &w.in.TargetID, SourceID: &w.in.SourceID})
+	if err != nil {
+		return none, db.TranslateError(err, devicemodel.Type(), errcode.Update)
+	}
+	if waits {
+		return none, devicemodel.MergeBlocked()
+	}
+	if err := w.move(ctx, tx); err != nil {
+		return none, db.TranslateError(err, devicemodel.Type(), errcode.Update)
+	}
+	if _, err := row.Purge(ctx, w.s.std.Graph, tx, purgeSpec{q: w.s.q, id: w.in.SourceID}); err != nil {
+		return none, err
+	}
+	return got.target, nil
+}
+
+// locked is the two device models of a merge.
+type locked struct {
+	target, source devicemodel.DeviceModel
+}
+
+// lock locks both device models in the order of their ids, so two merges do not deadlock.
+func (w mergeWrite) lock(ctx context.Context, tx pgx.Tx) (locked, error) {
+	first, second := w.in.TargetID, w.in.SourceID
+	a, b := first.UUID(), second.UUID()
+	if bytes.Compare(a[:], b[:]) > 0 {
+		first, second = second, first
+	}
+	one, err := w.s.rows.Lock(ctx, tx, first, errcode.Update)
+	if err != nil {
+		return locked{}, err
+	}
+	two, err := w.s.rows.Lock(ctx, tx, second, errcode.Update)
+	if err != nil {
+		return locked{}, err
+	}
+	if one.ID == w.in.TargetID {
+		return locked{target: one, source: two}, nil
+	}
+	return locked{target: two, source: one}, nil
+}
+
+func (w mergeWrite) move(ctx context.Context, tx pgx.Tx) error {
+	q, from, to := w.s.q, w.in.SourceID, w.in.TargetID
+	if err := q.MoveDeviceModelNames(ctx, tx, sqlgen.MoveDeviceModelNamesParams{SourceID: from, TargetID: to}); err != nil {
+		return err
+	}
+	if err := q.MoveAgentDevices(ctx, tx, sqlgen.MoveAgentDevicesParams{SourceID: &from, TargetID: &to}); err != nil {
+		return err
+	}
+	return q.MoveKernels(ctx, tx, sqlgen.MoveKernelsParams{SourceID: &from, TargetID: &to})
+}

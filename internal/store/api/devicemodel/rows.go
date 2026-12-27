@@ -12,13 +12,15 @@ import (
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/devicemodel/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// deviceModelRows is the device_models table as the standard operations see it: standard.Rows
-// and standard.Searchable.
+// deviceModelRows is the device_models table as the standard operations see it: standard.Rows,
+// standard.Edit, standard.Searchable and standard.Immediate.
 type deviceModelRows struct {
 	s *Store
 }
@@ -26,7 +28,14 @@ type deviceModelRows struct {
 func (deviceModelRows) Type() entity.Type { return devicemodel.Type() }
 
 func (deviceModelRows) Ops() standard.Ops {
-	return standard.Ops{Get: devicemodel.GetOperation(), BulkGet: devicemodel.BulkGetOperation()}
+	return standard.Ops{
+		Get:               devicemodel.GetOperation(),
+		Update:            devicemodel.UpdateOperation(),
+		Purge:             devicemodel.PurgeOperation(),
+		BulkGet:           devicemodel.BulkGetOperation(),
+		PartialBulkUpdate: devicemodel.PartialBulkUpdateOperation(),
+		PartialBulkPurge:  devicemodel.PartialBulkPurgeOperation(),
+	}
 }
 
 func (deviceModelRows) ValidateIDs(op errcode.Operation, ids []devicemodelentity.DeviceModelID) error {
@@ -38,6 +47,29 @@ func (r deviceModelRows) Read(ctx context.Context, tx pgx.Tx, id devicemodelenti
 	if err != nil {
 		return devicemodel.DeviceModel{}, db.TranslateError(err, devicemodel.Type(), op)
 	}
+	return toDeviceModel(got, op)
+}
+
+// Lock reads the row of id and holds its lock until the end of the transaction.
+func (r deviceModelRows) Lock(ctx context.Context, tx pgx.Tx, id devicemodelentity.DeviceModelID, op errcode.Operation) (devicemodel.DeviceModel, error) {
+	got, err := r.s.q.LockDeviceModel(ctx, tx, id)
+	if err != nil {
+		return devicemodel.DeviceModel{}, db.TranslateError(err, devicemodel.Type(), op)
+	}
+	return toDeviceModel(got, op)
+}
+
+func (r deviceModelRows) PurgeRow(id devicemodelentity.DeviceModelID) row.Purger {
+	return purgeSpec{q: r.s.q, id: id}
+}
+
+func (deviceModelRows) Updatable(devicemodel.DeviceModel) error { return nil }
+
+func (r deviceModelRows) UpdateRow(id devicemodelentity.DeviceModelID, in devicemodel.UpdateInput) row.Updater[devicemodel.DeviceModel] {
+	return updateSpec{rows: r, id: id, in: in}
+}
+
+func toDeviceModel(got sqlgen.DeviceModel, op errcode.Operation) (devicemodel.DeviceModel, error) {
 	memory, err := memoryText(got.Memory)
 	if err != nil {
 		return devicemodel.DeviceModel{}, db.TranslateError(err, devicemodel.Type(), op)

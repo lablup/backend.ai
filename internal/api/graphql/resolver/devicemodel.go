@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -127,4 +128,37 @@ func deviceModelBaseFilter(f gen.DeviceModelFilter) devicemodel.Filter {
 		EntityID: uuidFilter(f.EntityID), DisplayName: stringFilter(f.DisplayName),
 		Vendor: stringFilter(f.Vendor), Generation: stringFilter(f.Generation),
 	}
+}
+
+func deviceModelUpdateInput(in gen.UpdateDeviceModelInput) devicemodel.UpdateInput {
+	out := devicemodel.UpdateInput{DisplayName: in.DisplayName}
+	if v, ok := in.Vendor.ValueOK(); ok {
+		if v == nil {
+			out.Vendor = patch.Null[string]()
+		} else {
+			out.Vendor = patch.Set(*v)
+		}
+	}
+	if v, ok := in.Generation.ValueOK(); ok {
+		if v == nil {
+			out.Generation = patch.Null[string]()
+		} else {
+			out.Generation = patch.Set(*v)
+		}
+	}
+	return out
+}
+
+func deviceModelPayload(res query.Partial[devicemodelentity.DeviceModelID, devicemodel.DeviceModel]) *gen.PartialBulkDeviceModelPayload {
+	out := &gen.PartialBulkDeviceModelPayload{
+		Successes: make([]*gen.DeviceModel, len(res.Successes)),
+		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for i, v := range res.Successes {
+		out.Successes[i] = deviceModelNode(v)
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: devicemodelapi.FailureMessage(f.Err)})
+	}
+	return out
 }

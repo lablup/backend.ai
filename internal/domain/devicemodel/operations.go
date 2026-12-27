@@ -27,6 +27,40 @@ func PublicSearchOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation("public_search_device_models", errcode.Search)}
 }
 
+// UpdateOperation is the update of one device model.
+func UpdateOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: of(rbac.PermissionUpdate, "update_device_model", errcode.Update)}
+}
+
+// PartialBulkUpdateOperation is the partial bulk update.
+func PartialBulkUpdateOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: of(rbac.PermissionUpdate, "partial_bulk_update_device_models", errcode.Update)}
+}
+
+// PurgeOperation is the purge of one device model.
+func PurgeOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: of(rbac.PermissionHardDelete, "purge_device_model", errcode.Purge)}
+}
+
+// PartialBulkPurgeOperation is the partial bulk purge.
+func PartialBulkPurgeOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: of(rbac.PermissionHardDelete, "partial_bulk_purge_device_models", errcode.Purge)}
+}
+
+// MergeOperation is the decision of a merge on the device model that stays.
+func MergeOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: of(rbac.PermissionUpdate, "merge_device_model", errcode.Update)}
+}
+
+// MergeSourceOperation is the decision of a merge on the device model it removes.
+func MergeSourceOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: of(rbac.PermissionHardDelete, "purge_merged_device_model", errcode.Purge)}
+}
+
 func operation(action string, code errcode.Operation) rbac.Operation {
-	return rbac.Operation{EntityType: Type(), Permission: rbac.PermissionRead, ActionName: action, CodeOperation: code}
+	return of(rbac.PermissionRead, action, code)
+}
+
+func of(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
+	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }

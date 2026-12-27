@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -28,6 +29,7 @@ type Deps struct {
 	Gate      *rbacstore.Gate
 	Audit     audit.Recorder
 	Positions *writepos.Recorder
+	Graph     *graph.Writer
 }
 
 // Store runs the operations of the device model.
@@ -53,6 +55,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("device model store: Audit is required")
 	case d.Positions == nil:
 		return nil, errors.New("device model store: Positions is required")
+	case d.Graph == nil:
+		return nil, errors.New("device model store: Graph is required")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.DeviceModels,
@@ -64,7 +68,7 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{
-		std:      standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}},
+		std:      standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, Graph: d.Graph},
 		public:   d.Gate.PublicID(),
 		q:        sqlgen.New(),
 		spec:     spec,
@@ -88,6 +92,29 @@ func (s *Store) Get(ctx context.Context, id devicemodelentity.DeviceModelID) (de
 // BulkGet reads the device models of ids.
 func (s *Store) BulkGet(ctx context.Context, ids []devicemodelentity.DeviceModelID) (query.Partial[devicemodelentity.DeviceModelID, devicemodel.DeviceModel], error) {
 	return standard.BulkGet(ctx, s.std, s.rows, ids)
+}
+
+// Update changes the display name, the vendor and the generation. It needs the UPDATE of the
+// device model.
+func (s *Store) Update(ctx context.Context, id devicemodelentity.DeviceModelID, in devicemodel.UpdateInput) (devicemodel.DeviceModel, error) {
+	return standard.Update(ctx, s.std, s.rows, devicemodel.UpdateItem{ID: id, Input: in})
+}
+
+// PartialBulkUpdate updates each device model of the items.
+func (s *Store) PartialBulkUpdate(ctx context.Context, items []devicemodel.UpdateItem) (query.Partial[devicemodelentity.DeviceModelID, devicemodel.DeviceModel], error) {
+	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
+}
+
+// Purge deletes a device model, its names and its graph node at once. It needs the
+// HARD_DELETE of the device model. A device model a node device or a kernel refers to is a
+// Conflict.
+func (s *Store) Purge(ctx context.Context, id devicemodelentity.DeviceModelID) (devicemodel.DeviceModel, error) {
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
+}
+
+// PartialBulkPurge is Purge for each device model of ids.
+func (s *Store) PartialBulkPurge(ctx context.Context, ids []devicemodelentity.DeviceModelID) (query.Partial[devicemodelentity.DeviceModelID, devicemodel.DeviceModel], error) {
+	return standard.PartialBulkPurgeNow(ctx, s.std, s.rows, ids)
 }
 
 // GlobalSearch searches the whole table. The gate is the global READ. It reads from the

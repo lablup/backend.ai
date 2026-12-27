@@ -104,6 +104,7 @@ func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *devicem
 		Gate:      gate,
 		Audit:     dropAudit{},
 		Positions: writepos.New(),
+		Graph:     graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)
