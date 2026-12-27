@@ -40,7 +40,10 @@
 //     memory of the device of the agent (a selector) and with that whole capacity requested, or one
 //     device that can be shared (`allowMultipleAllocations`) with a capacity request of the memory of
 //     the slot, which Options.GPUMemoryCapacity names; whole devices without
-//     KernelRequest.CudaDeviceMemory are rejected), a PodGroup named by the session id for a session of several kernels (gang minCount =
+//     KernelRequest.CudaDeviceMemory are rejected. With KernelRequest.Device, both kinds of request
+//     select only a device of its memory whose model name (Options.GPUModelAttribute) is one the
+//     GPUDriver reports for its model, or a device with no model name; its memory replaces
+//     CudaDeviceMemory, and a model with no name of the driver is rejected), a PodGroup named by the session id for a session of several kernels (gang minCount =
 //     the kernel count), and last the environ Secret `env-<kernel id>`, which holds the environ
 //     and the bootstrap script, is immutable, and records the objects the kernel needs. The environ
 //     key `bootstrap.sh` is the key of the bootstrap script and is Rejected. PrepareKernel can be

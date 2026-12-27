@@ -1,6 +1,7 @@
 package workersession_test
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 )
 
@@ -118,5 +120,41 @@ func TestKernelRequestsOfASessionWithoutAnOwnerHaveNone(t *testing.T) {
 	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
 	if err != nil || len(got) != 1 || got[0].OwnerID != nil || got[0].DomainID.UUID() != e.Domain {
 		t.Fatalf("requests = %+v, %v, want one with no owner in the domain %s", got, err, e.Domain)
+	}
+}
+
+// KernelRequests carry the device the kernel was placed for: a model with its names, a memory of
+// devices with no model name, or nothing.
+func TestKernelRequestsCarryTheSettledDevice(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	ids := map[string]uuid.UUID{}
+	for _, name := range []string{"model", "unnamed", "unsettled"} {
+		id, kernel := e.AddSession(e.GroupA, name)
+		waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Second})
+		ids[name] = id
+	}
+	model := uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO device_models (id, display_name, memory) VALUES (@model, 'H100', 80)`, pgx.NamedArgs{"model": model})
+		e.Exec(tx, `INSERT INTO device_model_names (driver, model_name, memory, device_model_id)
+			VALUES ('gpu.nvidia.com', 'b', 80, @model), ('gpu.nvidia.com', 'a', 80, @model), ('gpu.example.com', 'c', 80, @model)`, pgx.NamedArgs{"model": model})
+		e.Exec(tx, `UPDATE kernels SET device_model_id = @model, device_memory = 80 WHERE session_id = @session`, pgx.NamedArgs{"model": model, "session": ids["model"]})
+		e.Exec(tx, `UPDATE kernels SET device_memory = 40 WHERE session_id = @session`, pgx.NamedArgs{"session": ids["unnamed"]})
+	})
+	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(ids["model"]), sid(ids["unnamed"]), sid(ids["unsettled"])})
+	if err != nil || len(got) != 3 {
+		t.Fatalf("requests = %+v, %v, want three", got, err)
+	}
+	want := map[string]*session.KernelDevice{
+		"model": {Memory: 80, Model: &session.KernelDeviceModel{Names: []session.DeviceModelName{
+			{Driver: "gpu.example.com", Name: "c"}, {Driver: "gpu.nvidia.com", Name: "a"}, {Driver: "gpu.nvidia.com", Name: "b"},
+		}}},
+		"unnamed":   {Memory: 40},
+		"unsettled": nil,
+	}
+	for _, r := range got {
+		if !reflect.DeepEqual(r.Device, want[r.SessionName]) {
+			t.Errorf("device of %s = %+v, want %+v", r.SessionName, r.Device, want[r.SessionName])
+		}
 	}
 }

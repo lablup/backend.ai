@@ -2039,7 +2039,13 @@ const kernelSpecs = `-- name: KernelSpecs :many
 SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_hostname, k.uid, k.main_gid, k.supplementary_gids,
     g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.cuda_devices,
     COALESCE((SELECT r.device_memory FROM agent_resources r JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
-        WHERE r.agent_id = k.agent_id AND t.slot_name = 'cuda.mem'), 0)::bigint AS cuda_device_memory, g.preopen_ports, g.bootstrap_script, g.startup_command,
+        WHERE r.agent_id = k.agent_id AND t.slot_name = 'cuda.mem'), 0)::bigint AS cuda_device_memory,
+    COALESCE(k.device_memory, 0)::bigint AS device_memory, (k.device_model_id IS NOT NULL)::bool AS has_device_model,
+    ARRAY(SELECT m.driver FROM device_model_names m WHERE m.device_model_id = k.device_model_id
+        ORDER BY m.driver, m.model_name)::text[] AS model_drivers,
+    ARRAY(SELECT m.model_name FROM device_model_names m WHERE m.device_model_id = k.device_model_id
+        ORDER BY m.driver, m.model_name)::text[] AS model_names,
+    g.preopen_ports, g.bootstrap_script, g.startup_command,
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
     COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
     s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id, s.project_id,
@@ -2087,6 +2093,10 @@ type KernelSpecsRow struct {
 	Shmem                  pgtype.Int8
 	CudaDevices            int32
 	CudaDeviceMemory       int64
+	DeviceMemory           int64
+	HasDeviceModel         bool
+	ModelDrivers           []string
+	ModelNames             []string
 	PreopenPorts           []int32
 	BootstrapScript        pgtype.Text
 	StartupCommand         pgtype.Text
@@ -2136,6 +2146,10 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.Shmem,
 			&i.CudaDevices,
 			&i.CudaDeviceMemory,
+			&i.DeviceMemory,
+			&i.HasDeviceModel,
+			&i.ModelDrivers,
+			&i.ModelNames,
 			&i.PreopenPorts,
 			&i.BootstrapScript,
 			&i.StartupCommand,
