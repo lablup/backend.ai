@@ -731,3 +731,13 @@ SELECT EXISTS (
 
 -- name: AccessTokenIssuedByGroup :one
 SELECT EXISTS (SELECT 1 FROM deployment_access_tokens WHERE id = @id AND deployment_group_id IS NOT NULL) AS found;
+
+-- name: LockStartRecipe :one
+-- Holds the recipe a revision starts from, so that no delete or purge of it commits before the
+-- revision, and reads whether it is deleted. No row is a purged recipe.
+SELECT r.deleted_at
+FROM recipes r
+JOIN recipe_revisions v ON v.recipe_id = r.id
+JOIN recipe_configurations c ON c.revision_id = v.id
+WHERE r.id = @id AND v.id = @revision_id AND c.id = @configuration_id
+FOR SHARE OF r;

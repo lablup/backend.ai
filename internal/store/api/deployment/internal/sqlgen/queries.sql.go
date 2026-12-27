@@ -2707,6 +2707,30 @@ func (q *Queries) LockReplicaGroupForWeight(ctx context.Context, db DBTX, id uui
 	return i, err
 }
 
+const lockStartRecipe = `-- name: LockStartRecipe :one
+SELECT r.deleted_at
+FROM recipes r
+JOIN recipe_revisions v ON v.recipe_id = r.id
+JOIN recipe_configurations c ON c.revision_id = v.id
+WHERE r.id = $1 AND v.id = $2 AND c.id = $3
+FOR SHARE OF r
+`
+
+type LockStartRecipeParams struct {
+	ID              recipe.RecipeID
+	RevisionID      recipe.RevisionID
+	ConfigurationID recipe.ConfigurationID
+}
+
+// Holds the recipe a revision starts from, so that no delete or purge of it commits before the
+// revision, and reads whether it is deleted. No row is a purged recipe.
+func (q *Queries) LockStartRecipe(ctx context.Context, db DBTX, arg LockStartRecipeParams) (pgtype.Timestamptz, error) {
+	row := db.QueryRow(ctx, lockStartRecipe, arg.ID, arg.RevisionID, arg.ConfigurationID)
+	var deleted_at pgtype.Timestamptz
+	err := row.Scan(&deleted_at)
+	return deleted_at, err
+}
+
 const modelRevisionOwners = `-- name: ModelRevisionOwners :many
 SELECT id, model_deployment_id FROM model_revisions WHERE id = ANY($1::uuid[])
 `
