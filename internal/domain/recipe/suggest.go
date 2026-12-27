@@ -31,6 +31,9 @@ type SuggestionGroup struct {
 	Default bool
 	// Devices lists each device model of the group once.
 	Devices []SuggestionDevice
+	// Refused are the names of the configurations the group does not take. Their combinations
+	// are not told.
+	Refused []string
 }
 
 // SuggestionDevice is a GPU device of a resource group.
@@ -246,6 +249,9 @@ func (s *suggester) configuration(g SuggestionConfiguration) error {
 	}
 	hasDevice := false
 	for _, group := range s.request.Groups {
+		if slices.Contains(group.Refused, g.Name) {
+			continue
+		}
 		if g.Condition.Type == ConditionCPU {
 			hasDevice = true
 			if err := s.add(g, group, SuggestionDevice{}, nil); err != nil {

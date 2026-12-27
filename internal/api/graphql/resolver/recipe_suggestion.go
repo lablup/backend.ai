@@ -1,12 +1,13 @@
 package resolver
 
 import (
-	"slices"
+	"context"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -25,9 +26,20 @@ func recipeSuggestInput(in gen.RecipeSuggestionsInput) (recipe.SuggestInput, err
 	return out, err
 }
 
-func recipeSuggestions(v recipe.SuggestResult) *gen.RecipeSuggestionsPayload {
+// recipeSuggestions converts the suggestions of a revision. The configurations and the revision
+// are made from what the suggestions were computed from; the resource groups and the device
+// models are the stubs that carry the id.
+func recipeSuggestions(id recipeentity.RecipeID, v recipe.SuggestResult) (*gen.RecipeSuggestionsPayload, error) {
+	revision, err := recipeRevisionNode(id, v.Revision)
+	if err != nil {
+		return nil, err
+	}
+	configurations := map[string]*gen.RecipeConfiguration{}
+	for _, c := range revision.Configurations {
+		configurations[c.Name] = c
+	}
 	out := &gen.RecipeSuggestionsPayload{
-		RevisionID:  v.RevisionID.UUID(),
+		Revision:    revision,
 		Suggestions: []*gen.RecipeSuggestion{},
 		Exclusions:  []*gen.RecipeExclusion{},
 	}
@@ -37,8 +49,8 @@ func recipeSuggestions(v recipe.SuggestResult) *gen.RecipeSuggestionsPayload {
 			waits = append(waits, templateEnum[gen.RecipeWait](string(w)))
 		}
 		out.Suggestions = append(out.Suggestions, &gen.RecipeSuggestion{
-			ResourceGroupID: s.ResourceGroupID.UUID(), ConfigurationID: v.ConfigurationIDs[s.Configuration].UUID(),
-			ConfigurationName: s.Configuration, DeviceModelID: setUUID(s.DeviceModelID.UUID()), Verified: s.Verified,
+			ResourceGroup: resourceGroupStub(s.ResourceGroupID), Configuration: configurations[s.Configuration],
+			DeviceModel: deviceModelStub(s.DeviceModelID), Verified: s.Verified,
 			StartsNow: len(s.Waits) == 0, Waits: waits, InputsToChoose: append([]string{}, s.InputsToChoose...),
 		})
 	}
@@ -57,18 +69,36 @@ func recipeSuggestions(v recipe.SuggestResult) *gen.RecipeSuggestionsPayload {
 			reasons = append(reasons, reason)
 		}
 		out.Exclusions = append(out.Exclusions, &gen.RecipeExclusion{
-			ResourceGroupID: setUUID(x.ResourceGroupID.UUID()), ConfigurationID: v.ConfigurationIDs[x.Configuration].UUID(),
-			ConfigurationName: x.Configuration, DeviceModelID: setUUID(x.DeviceModelID.UUID()),
-			Reasons: slices.Clip(reasons),
+			ResourceGroup: resourceGroupStub(x.ResourceGroupID), Configuration: configurations[x.Configuration],
+			DeviceModel: deviceModelStub(x.DeviceModelID), Reasons: reasons,
 		})
 	}
-	return out
+	return out, nil
 }
 
-// setUUID is nil for the zero id, which stands for no entity.
-func setUUID(id uuid.UUID) *uuid.UUID {
-	if id == uuid.Nil {
+// resourceGroupStub is nil for the zero id, which stands for no resource group.
+func resourceGroupStub(id entity.ResourceGroupID) *gen.ResourceGroup {
+	if id.UUID() == uuid.Nil {
 		return nil
 	}
-	return &id
+	return &gen.ResourceGroup{EntityID: id.UUID()}
+}
+
+// deviceModelStub is nil for the zero id, which stands for no device model.
+func deviceModelStub(id devicemodelentity.DeviceModelID) *gen.DeviceModel {
+	if id.UUID() == uuid.Nil {
+		return nil
+	}
+	return &gen.DeviceModel{EntityID: id.UUID()}
+}
+
+// recipeResourceGroup reads the resource group of a stub; no stub and an unreadable group are
+// nil.
+func (r *Resolver) recipeResourceGroup(ctx context.Context, stub *gen.ResourceGroup) (*gen.ResourceGroup, error) {
+	if stub == nil {
+		return nil, nil
+	}
+	n, err := r.loadNode(ctx, resourceGroupTypeName, stub.EntityID)
+	g, _ := n.(*gen.ResourceGroup)
+	return g, err
 }

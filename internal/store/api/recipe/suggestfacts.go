@@ -10,8 +10,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/gpufit"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -57,6 +59,8 @@ type groupFacts struct {
 	// free are the agents with their free quantity, empty the same with nothing on them.
 	free, empty []session.PlacementNode
 	devices     []recipe.SuggestionDevice
+	// allowed are the session types of the group.
+	allowed []string
 	// policies are those that bind a session in the group.
 	policies []boundPolicy
 	// used is the quantity of each slot the sessions of a scope occupy in the group.
@@ -181,7 +185,18 @@ func (s *Store) suggestGroups(ctx context.Context, tx pgx.Tx, target suggestTarg
 		if !readable[r.ID.UUID()] {
 			continue
 		}
-		g := &groupFacts{id: r.ID, name: r.Name, unit: session.DefaultCudaShareUnitMemory, used: map[string]map[string]*big.Rat{}}
+		// Every replica of a deployment is an inference session.
+		if target.kind != recipe.KindSession && !session.AllowsKind(r.AllowedSessionTypes, session.KindInference) {
+			if target.only != nil {
+				return nil, errcode.NewEntity(deployment.Type(), errcode.Read, errcode.InvalidInput).
+					WithMsg(session.KindRefusal(session.KindInference))
+			}
+			continue
+		}
+		g := &groupFacts{
+			id: r.ID, name: r.Name, unit: session.DefaultCudaShareUnitMemory, allowed: r.AllowedSessionTypes,
+			used: map[string]map[string]*big.Rat{},
+		}
 		if r.CudaShareUnitMemory.Valid {
 			g.unit = r.CudaShareUnitMemory.Int64
 		}

@@ -50,7 +50,11 @@ type suggestRead struct {
 
 func (r suggestRead) Requirement() rbac.Requirement {
 	if id := r.in.DeploymentID; id != nil {
-		return rbac.SingleRequirement{Op: deployment.UpdateOperation(), ID: id.Runtime()}
+		op := deployment.UpdateOperation()
+		if r.recipe.Kind == recipe.KindModelDeployment {
+			op = deployment.UpdateModelOperation()
+		}
+		return rbac.SingleRequirement{Op: op, ID: id.Runtime()}
 	}
 	op := session.CreateOperation()
 	switch r.recipe.Kind {
@@ -100,11 +104,7 @@ func (r suggestRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (r
 	if err != nil {
 		return none, err
 	}
-	out := recipe.SuggestResult{RevisionID: revision.ID, ConfigurationIDs: map[string]recipeentity.ConfigurationID{}, Suggestions: suggestions}
-	for _, c := range revision.Configurations {
-		out.ConfigurationIDs[c.Name] = c.ID
-	}
-	return out, nil
+	return recipe.SuggestResult{Revision: revision, Suggestions: suggestions}, nil
 }
 
 // readRevision reads a revision of the recipe by its id.

@@ -2,6 +2,7 @@ package recipestore
 
 import (
 	"math/big"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -217,6 +218,18 @@ func (f suggestFacts) limit(g *groupFacts, demand session.Quantities) recipe.Lim
 	return out
 }
 
+// sessionKind is the kind of the sessions the settings make.
+func sessionKind(settings recipe.Settings) session.Kind {
+	s, ok := settings.(*recipe.SessionSettings)
+	switch {
+	case !ok:
+		return session.KindInference
+	case s.SessionType == nil:
+		return session.KindInteractive
+	}
+	return session.Kind(strings.ToLower(*s.SessionType))
+}
+
 // request makes the input of recipe.Suggest from the facts.
 func (f suggestFacts) request(revision recipe.SavedRevision) (recipe.SuggestionRequest, error) {
 	out := recipe.SuggestionRequest{Verified: map[recipe.SupportKey]bool{}, Fits: map[recipe.Combination]recipe.Fit{}}
@@ -246,8 +259,12 @@ func (f suggestFacts) request(revision recipe.SavedRevision) (recipe.SuggestionR
 		}
 	}
 	for _, g := range f.groups {
-		out.Groups = append(out.Groups, recipe.SuggestionGroup{ID: g.id, Name: g.name, Devices: g.devices})
+		group := recipe.SuggestionGroup{ID: g.id, Name: g.name, Devices: g.devices}
 		for _, c := range out.Configurations {
+			if !session.AllowsKind(g.allowed, sessionKind(f.configurations[c.Name].Settings)) {
+				group.Refused = append(group.Refused, c.Name)
+				continue
+			}
 			// A deleted reference excludes the configuration by itself.
 			if len(c.DeletedReferences) > 0 {
 				continue
@@ -265,6 +282,7 @@ func (f suggestFacts) request(revision recipe.SavedRevision) (recipe.SuggestionR
 				out.Fits[recipe.Combination{ResourceGroupID: g.id, Configuration: c.Name, DeviceModelID: d.ModelID}] = fit
 			}
 		}
+		out.Groups = append(out.Groups, group)
 	}
 	return out, nil
 }

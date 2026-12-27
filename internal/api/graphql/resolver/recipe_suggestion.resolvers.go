@@ -25,5 +25,38 @@ func (r *queryResolver) RecipeSuggestions(ctx context.Context, input gen.RecipeS
 	if err != nil {
 		return nil, err
 	}
-	return recipeSuggestions(v), nil
+	return recipeSuggestions(in.RecipeID, v)
 }
+
+// ResourceGroup is the resolver for the resourceGroup field.
+func (r *recipeExclusionResolver) ResourceGroup(ctx context.Context, obj *gen.RecipeExclusion) (*gen.ResourceGroup, error) {
+	return r.recipeResourceGroup(ctx, obj.ResourceGroup)
+}
+
+// DeviceModel is the resolver for the deviceModel field.
+func (r *recipeExclusionResolver) DeviceModel(ctx context.Context, obj *gen.RecipeExclusion) (*gen.DeviceModel, error) {
+	return r.recipeDeviceModel(ctx, obj.DeviceModel)
+}
+
+// ResourceGroup is the resolver for the resourceGroup field.
+func (r *recipeSuggestionResolver) ResourceGroup(ctx context.Context, obj *gen.RecipeSuggestion) (*gen.ResourceGroup, error) {
+	return r.recipeResourceGroup(ctx, obj.ResourceGroup)
+}
+
+// DeviceModel is the resolver for the deviceModel field.
+func (r *recipeSuggestionResolver) DeviceModel(ctx context.Context, obj *gen.RecipeSuggestion) (*gen.DeviceModel, error) {
+	return r.recipeDeviceModel(ctx, obj.DeviceModel)
+}
+
+// RecipeExclusion returns gen.RecipeExclusionResolver implementation.
+func (r *Resolver) RecipeExclusion() gen.RecipeExclusionResolver { return &recipeExclusionResolver{r} }
+
+// RecipeSuggestion returns gen.RecipeSuggestionResolver implementation.
+func (r *Resolver) RecipeSuggestion() gen.RecipeSuggestionResolver {
+	return &recipeSuggestionResolver{r}
+}
+
+type (
+	recipeExclusionResolver  struct{ *Resolver }
+	recipeSuggestionResolver struct{ *Resolver }
+)

@@ -83,21 +83,17 @@ Added in 27.01.0. A combination of a resource group, a run configuration and a d
 """
 type RecipeSuggestion {
   """
-  UUID of the resource group.
+  Resource group.
   """
-  resourceGroupId: UUID!
+  resourceGroup: ResourceGroup
   """
-  UUID of the run configuration.
+  Run configuration.
   """
-  configurationId: UUID!
+  configuration: RecipeConfiguration
   """
-  Name of the run configuration.
+  Device model. `null` for a CPU configuration.
   """
-  configurationName: String!
-  """
-  UUID of the device model. `null` for a CPU configuration.
-  """
-  deviceModelId: UUID
+  deviceModel: DeviceModel
   """
   Whether the configuration is verified on the device model.
   """
@@ -121,21 +117,17 @@ Added in 27.01.0. A combination that cannot start.
 """
 type RecipeExclusion {
   """
-  UUID of the resource group. `null` for `NO_DEVICE`.
+  Resource group. `null` for `NO_DEVICE`.
   """
-  resourceGroupId: UUID
+  resourceGroup: ResourceGroup
   """
-  UUID of the run configuration.
+  Run configuration.
   """
-  configurationId: UUID!
+  configuration: RecipeConfiguration
   """
-  Name of the run configuration.
+  Device model. `null` for a CPU configuration, a device with no model and `NO_DEVICE`.
   """
-  configurationName: String!
-  """
-  UUID of the device model. `null` for a CPU configuration, a device with no model and `NO_DEVICE`.
-  """
-  deviceModelId: UUID
+  deviceModel: DeviceModel
   """
   Every reason it cannot start.
   """
@@ -173,9 +165,9 @@ Added in 27.01.0. The suggestions of a recipe revision.
 """
 type RecipeSuggestionsPayload {
   """
-  UUID of the revision the suggestions are of.
+  Revision the suggestions are of.
   """
-  revisionId: UUID!
+  revision: RecipeRevision
   """
   The combinations that can start: verified first, then those that start now, then the order of the configurations and the names of the resource group and the device model.
   """
@@ -188,7 +180,7 @@ type RecipeSuggestionsPayload {
 
 extend type Query {
   """
-  Added in 27.01.0. Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. Only the resource groups the caller may read are told.
+  Added in 27.01.0. Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. Only the resource groups the caller may read and that take sessions of the kind of the configuration are told. A deployment whose resource group does not take inference sessions is an error.
   """
   recipeSuggestions(input: RecipeSuggestionsInput!): RecipeSuggestionsPayload!
 }

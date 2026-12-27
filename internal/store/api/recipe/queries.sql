@@ -169,7 +169,7 @@ WHERE p.id = @project_id;
 -- The resource groups a session of the user in the project may be created in, as
 -- ListUsableResourceGroups of the session store. A resource group named by @only_group is that of a
 -- deployment and is taken as it is.
-SELECT rg.id, rg.name, rg.session_profile_id, sp.cuda_share_unit_memory
+SELECT rg.id, rg.name, rg.session_profile_id, sp.cuda_share_unit_memory, rg.allowed_session_types
 FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
 WHERE CASE WHEN sqlc.narg(only_group)::uuid IS NOT NULL THEN rg.id = sqlc.narg(only_group)::uuid

@@ -46,9 +46,7 @@ func (in SuggestInput) Check() error {
 
 // SuggestResult is the suggestions of one revision.
 type SuggestResult struct {
-	RevisionID recipeentity.RevisionID
-	// ConfigurationIDs are the ids of the configurations by their names.
-	ConfigurationIDs map[string]recipeentity.ConfigurationID
+	Revision SavedRevision
 	Suggestions
 }
 
