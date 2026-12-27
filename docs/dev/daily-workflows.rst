@@ -920,19 +920,25 @@ Required status checks:
      - A news fragment exists (``release:`` pull requests are exempt)
    * - ``GraphQL Inspector``
      - ``update-api-schema.yml``
-     - The additive-only schema rule.  This is the check run the
+     - The additive-only schema rule, comparing the supergraph generated from the
+       pull request with the one committed at its merge base.  This is the check run the
        ``graphql-hive/graphql-inspector`` action publishes, which carries the
        verdict -- not the ``graphql-inspector`` job that hosts it.  Its escape
        hatch is the action's built-in ``approved-breaking-change`` label, which
        has to be created on the repository the first time a breaking change is
        approved.
 
+``update-api-schema.yml`` also has a ``check-api-schema`` job, which is not a
+required check.  It fails when the committed API docs under ``docs/manager/``
+differ from the ones generated from the pull request.  Its error message holds
+the command that downloads the generated files; commit them to the pull request.
+
 .. note::
 
    ``update-api-schema.yml`` only runs on pull requests touching
-   ``src/ai/backend/manager/models/**``, ``src/ai/backend/manager/api/**`` or
-   ``VERSION``, and skips ``backport/`` branches: the release compares the API
-   docs with the previous tag instead.
+   ``src/ai/backend/manager/models/**``, ``src/ai/backend/manager/api/**``,
+   ``VERSION`` or the workflow file, and skips ``backport/`` branches: the
+   release compares the API docs with the previous tag instead.
    A required check that never reports leaves the pull request
    pending forever, so ``GraphQL Inspector`` can be marked required only once it
    reports on every pull request -- the way ``ci.yml`` does it with its
