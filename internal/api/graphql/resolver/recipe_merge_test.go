@@ -4,19 +4,26 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
-func mergeRecipe(t *testing.T, kind recipe.Kind, common string, inputs []recipe.Input) recipe.Settings {
+func mergeRecipe(t *testing.T, kind recipe.Kind, common string, inputs []recipe.Input, request ...recipe.Settings) recipe.Settings {
 	t.Helper()
 	s, err := recipe.Parse(kind, []byte(common))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := recipe.Merge(recipe.MergeInput{Common: s, Inputs: inputs})
+	in := recipe.MergeInput{Common: s, Inputs: inputs}
+	if len(request) > 0 {
+		in.Request = request[0]
+	}
+	got, err := recipe.Merge(in)
 	if err != nil || len(got.Missing) != 0 {
 		t.Fatalf("Merge = %v, missing %v", err, got.Missing)
 	}
@@ -51,13 +58,20 @@ func TestMergedRecipeIsAccepted(t *testing.T) {
 	image := `"imageId":` + id
 
 	t.Run("session", func(t *testing.T) {
+		device := recipe.NewReference(uuid.MustParse("0199a000-0000-7000-8000-000000000002"))
 		s := mergeRecipe(t, recipe.KindSession,
-			`{"sessionType":"BATCH","batch":{"startupCommand":"run"},"kernelGroups":[{"role":"main",`+image+`}]}`,
-			[]recipe.Input{length, folderDefault("data", "/data", id)}).(*recipe.SessionSettings)
+			`{"sessionType":"BATCH","batch":{"startupCommand":"run"},"kernelGroups":[{"role":"main",`+image+
+				`,"resources":[{"slotName":"cuda.device","quantity":"1"}]}]}`,
+			[]recipe.Input{length, folderDefault("data", "/data", id)},
+			&recipe.SessionSettings{GroupValues: recipe.GroupValues{DeviceModelID: &device}}).(*recipe.SessionSettings)
 		kind := session.KindBatch
 		in := session.CreateInput{Kind: &kind, Batch: &session.BatchInput{StartupCommand: *s.Batch.StartupCommand}}
 		for _, g := range s.KernelGroups {
-			group := session.KernelGroupInput{Role: g.Role}
+			model := referenced[devicemodelentity.Kind](t, g.DeviceModelID)
+			group := session.KernelGroupInput{Role: g.Role, DeviceModelID: &model}
+			for _, r := range g.Resources {
+				group.Resources = append(group.Resources, session.SlotInput{SlotName: r.SlotName, Quantity: r.Quantity})
+			}
 			for _, e := range g.Environ {
 				group.Environ = append(group.Environ, session.EnvironInput{Key: e.Key, Value: *e.Value})
 			}

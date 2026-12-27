@@ -51,6 +51,7 @@ type Mount struct {
 // GroupValues is what a kernel group and the top level of a session create both take.
 type GroupValues struct {
 	ImageID         *Reference `json:"imageId,omitzero"`
+	DeviceModelID   *Reference `json:"deviceModelId,omitzero" recipe:"request"`
 	Resources       []Slot     `json:"resources,omitzero"`
 	Shmem           *Size      `json:"shmem,omitzero"`
 	Environ         []Environ  `json:"environ,omitzero"`

@@ -69,7 +69,12 @@ func Merge(in MergeInput) (Merged, error) {
 	}
 	out := Merged{Missing: final.missing}
 	if in.Request != nil {
-		out.Changed = changedFields(recipe.tree, layers[len(layers)-1])
+		// Without the values of the user, which are named by their inputs.
+		requested, err := m.build(layers, nil)
+		if err != nil {
+			return Merged{}, err
+		}
+		out.Changed = changedFields(recipe.tree, requested.tree, layers[len(layers)-1])
 	}
 	for _, name := range slices.Sorted(maps.Keys(final.applied)) {
 		if !recipe.holds(final.applied[name], values[name]) {
@@ -231,7 +236,7 @@ func (m merger) build(layers []tree, values map[string]string) (built, error) {
 		value, given := values[in.Name]
 		found := false
 		for i, holder := range out.holders {
-			if len(layers) > 2 && t.written(views[2][i]) {
+			if len(layers) > 2 && t.requested(views[2][i]) {
 				found = true
 				continue
 			}
@@ -360,11 +365,26 @@ func missingFields(final built, s Settings) []string {
 		batch := s.SessionType != nil && *s.SessionType == "BATCH"
 		need(!batch || (s.Batch != nil && s.Batch.StartupCommand != nil), "batch.startupCommand")
 	case *DeploymentSettings:
-		need(s.InitialRevision != nil && s.InitialRevision.ImageID != nil, "initialRevision.imageId")
+		r := s.InitialRevision
+		need(r != nil && r.ImageID != nil, "initialRevision.imageId")
+		if r != nil && r.HealthCheck != nil {
+			need(r.HealthCheck.Port != nil, "initialRevision.healthCheck.port")
+		}
+		if r != nil && r.MetricsEndpoint != nil {
+			need(r.MetricsEndpoint.Port != nil, "initialRevision.metricsEndpoint.port")
+			need(r.MetricsEndpoint.Path != nil, "initialRevision.metricsEndpoint.path")
+		}
 	case *ModelDeploymentSettings:
 		r := s.InitialRevision
 		need(r != nil && r.ImageID != nil, "initialRevision.imageId")
 		need(r != nil && r.RuntimeVariantID != nil, "initialRevision.runtimeVariantId")
+		if r != nil {
+			for i, v := range r.PresetValues {
+				path := "initialRevision.presetValues." + strconv.Itoa(i)
+				need(v.RuntimeVariantPresetID != nil, path+".runtimeVariantPresetId")
+				need(v.Value != nil, path+".value")
+			}
+		}
 		// A missing input of the model folder is named instead of the field.
 		need(final.modelAsked || (r != nil && r.ModelMountConfig != nil && r.ModelMountConfig.VFolderID != nil),
 			"initialRevision.modelMountConfig.vfolderId")

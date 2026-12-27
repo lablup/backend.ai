@@ -147,6 +147,18 @@ func groupCases() []rejected {
 	return []rejected{
 		{"the common settings have kernelGroups", change(`{"resources":[{"slotName":"cpu","quantity":"1"}]}`)},
 		{"the common settings have kernelGroups", change(`{"clusterSize":2}`)},
+		{"the common settings have kernelGroups", change(`{"resources":[]}`)},
+		{"port 2000 is reserved", func(t *testing.T, r *recipe.Revision) {
+			r.Common = parse(t, recipe.KindSession, `{"kernelGroups":[{"role":"main"}]}`)
+			r.Common.(*recipe.SessionSettings).PreopenPorts = []int32{2000}
+			r.Configurations[0].Settings = nil
+			r.Configurations[0].Condition = recipe.DeviceCondition{Type: recipe.ConditionCPU}
+		}},
+		{"the model folder is mounted there", func(t *testing.T, r *recipe.Revision) {
+			r.Configurations[0].Settings = parse(t, recipe.KindModelDeployment,
+				`{"initialRevision":{"mounts":[{"mountDestination":"/models","subpath":"a"}]}}`)
+			r.Inputs = []recipe.Input{folderInput("m", "/models")}
+		}},
 		{"no empty device model", func(_ *testing.T, r *recipe.Revision) {
 			r.Configurations[0].Condition.DeviceModelIDs = []devicemodelentity.DeviceModelID{{}}
 		}},

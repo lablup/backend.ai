@@ -30,8 +30,45 @@ func (r *Revision) Check() error {
 	c.inputs(r.Inputs, r.Common, r.Public)
 	c.path = "configurations: "
 	c.configurations(r.Configurations, r.Common)
+	c.modelFolder(r)
 	c.unsupported(r.Unsupported, r.Configurations)
 	return c.err
+}
+
+// modelFolder checks that no input puts the model folder where the recipe also writes a mount:
+// Merge gives the input the model mount, and the other mount would be lost.
+func (c *checker) modelFolder(r *Revision) {
+	common, ok := r.Common.(*ModelDeploymentSettings)
+	if !ok {
+		return
+	}
+	for _, g := range r.Configurations {
+		override, ok := g.Settings.(*ModelDeploymentSettings)
+		if !ok {
+			continue
+		}
+		destination := defaultModelDestination
+		var mounts []Mount
+		for _, s := range []*ModelDeploymentSettings{common, override} {
+			revision := s.InitialRevision
+			if revision == nil {
+				continue
+			}
+			mounts = append(mounts, revision.Mounts...)
+			if m := revision.ModelMountConfig; m != nil && m.MountDestination != nil && *m.MountDestination != "" {
+				destination = *m.MountDestination
+			}
+		}
+		mounted := slices.ContainsFunc(mounts, func(m Mount) bool {
+			return m.MountDestination != nil && *m.MountDestination == destination
+		})
+		for _, in := range r.Inputs {
+			d := in.Target.MountDestination
+			c.path = "inputs." + in.Name + ": "
+			c.require(!mounted || d == nil || *d != destination,
+				"the model folder is mounted there, and configuration "+g.Name+" also writes a mount there")
+		}
+	}
 }
 
 func (c *checker) unsupported(devices []UnsupportedDevice, configurations []Configuration) {

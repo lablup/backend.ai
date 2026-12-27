@@ -235,14 +235,13 @@ func (c *checker) kernelGroups(groups []KernelGroup) {
 func (s *SessionSettings) normalize(c *checker) {
 	c.oneOf("sessionType", s.SessionType, "INTERACTIVE", "BATCH")
 	c.group(&s.GroupValues)
-	// The create drops the ports of the top level when the kernel groups are given.
-	if len(s.KernelGroups) == 0 {
-		c.preopenPorts(s.PreopenPorts)
-	}
+	// Merge puts the ports of the top level on every kernel group, though the create drops them.
+	c.preopenPorts(s.PreopenPorts)
 	c.intIn("clusterSize", s.ClusterSize, 1, maxClusterSize)
 	c.kernelGroups(s.KernelGroups)
-	c.require(s.KernelGroups == nil || (s.ClusterSize == nil && len(s.Resources) == 0 && s.ImageID == nil),
-		"kernelGroups replaces clusterSize, imageId and resources")
+	c.require(s.KernelGroups == nil ||
+		(s.ClusterSize == nil && len(s.Resources) == 0 && s.ImageID == nil && s.DeviceModelID == nil),
+		"kernelGroups replaces clusterSize, imageId, resources and deviceModelId")
 	c.clusterMode(s.ClusterMode)
 	c.intIn("tier", s.Tier, 0, maxTier)
 	c.oneOf("agentSelectionPolicy", s.AgentSelectionPolicy, "STRICT", "PREFERRED")

@@ -116,7 +116,7 @@ func (c *checker) configurations(configurations []Configuration, common Settings
 		session, ok := common.(*SessionSettings)
 		override, _ := g.Settings.(*SessionSettings)
 		c.require(!ok || session.KernelGroups == nil || override.KernelGroups != nil ||
-			(override.ClusterSize == nil && len(override.Resources) == 0 && override.ImageID == nil),
+			(override.ClusterSize == nil && override.Resources == nil && override.ImageID == nil),
 			"the common settings have kernelGroups: write kernelGroups, not clusterSize, imageId or resources")
 		c.condition(&g.Condition)
 		c.gpuRequest(g, common)

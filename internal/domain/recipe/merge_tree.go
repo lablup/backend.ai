@@ -62,7 +62,8 @@ func findItem(items []tree, key, value string) (tree, bool) {
 
 // upsert lays the fields of item over the one of the same key, or adds it.
 func upsert(items []tree, key string, item tree) []tree {
-	i := slices.IndexFunc(items, func(o tree) bool { return item[key] != nil && o.text(key) == item.text(key) })
+	// An item with an empty key, as a mount with an empty destination, is one of its own.
+	i := slices.IndexFunc(items, func(o tree) bool { return item.text(key) != "" && o.text(key) == item.text(key) })
 	if i < 0 {
 		return append(items, item)
 	}
@@ -142,7 +143,7 @@ func mergeLayers(layers []tree) (stacked, error) {
 				return stacked{}, invalid("kernelGroups are given below: write kernelGroups, not clusterSize, imageId or resources")
 			}
 		}
-		if s, ok := layer["strategy"]; ok && string(s) != string(out["strategy"]) {
+		if s, old := layer["strategy"], out["strategy"]; s != nil && old != nil && !same(s, old) {
 			delete(out, "strategySettings")
 		}
 		if layer["sessionType"] != nil && layer.text("sessionType") != "BATCH" {
@@ -179,20 +180,52 @@ func mergeLayers(layers []tree) (stacked, error) {
 	for key := range groupValues(out) {
 		delete(out, key)
 	}
+	if err := chooseDevice(out, groups); err != nil {
+		return stacked{}, err
+	}
 	out.setList("kernelGroups", groups)
 	return stacked{tree: out, views: views}, nil
 }
 
-// written reports whether the holder has a value at the target. A request that writes
-// presetValues replaces a preset that was deleted.
+// chooseDevice moves the device model of the top level to the groups that request a GPU: the
+// devices of a session are of one model.
+func chooseDevice(top tree, groups []tree) error {
+	device := top["deviceModelId"]
+	if device == nil {
+		return nil
+	}
+	delete(top, "deviceModelId")
+	chosen := false
+	for _, group := range groups {
+		asks := slices.ContainsFunc(group.list("resources"), func(s tree) bool {
+			name := s.text("slotName")
+			return (name == slotCudaMem || name == slotCudaShares || name == slotCudaDevice) && s.text("quantity") != "0"
+		})
+		if asks {
+			group["deviceModelId"], chosen = device, true
+		}
+	}
+	if !chosen {
+		return invalid("deviceModelId needs a kernel group that requests a GPU")
+	}
+	return nil
+}
+
+// written reports whether the holder has a value at the target.
 func (t target) written(holder tree) bool {
+	_, ok := t.read(holder)
+	return ok
+}
+
+// requested reports whether the request gives the value at the target. A request that writes
+// presetValues replaces a preset that was deleted, which it cannot name.
+func (t target) requested(holder tree) bool {
 	if p := t.input.Target.RuntimeVariantPresetID; p != nil {
 		if _, ok := p.ID(); !ok {
 			return holder["presetValues"] != nil
 		}
 	}
-	_, ok := t.read(holder)
-	return ok
+	return t.written(holder)
 }
 
 // read returns the text at the target in the holder.
@@ -251,22 +284,67 @@ func (t target) put(holder tree, value string) {
 	}
 }
 
-// changedFields names the values of the request that differ from those of the recipe.
-func changedFields(recipe, request tree) []string {
-	var out []string
-	if groups := recipe.list("kernelGroups"); groups != nil && request["kernelGroups"] == nil {
-		top := maps.Clone(request)
-		for key := range groupValues(request) {
-			delete(top, key)
+// changedFields names the values the request writes that differ from those of the recipe.
+// merged is the merge of the recipe and the request, so that both sides are final values. The
+// device model is that of the chosen combination, not a change.
+func changedFields(recipe, merged, request tree) []string {
+	groups, after := recipe.list("kernelGroups"), merged.list("kernelGroups")
+	if groups == nil || request["kernelGroups"] != nil {
+		for _, group := range after {
+			delete(group, "deviceModelId")
 		}
-		out = changes("", recipe, top)
-		for _, g := range groups {
-			out = append(out, changes("", g, groupValues(request))...)
+		if after != nil {
+			merged.setList("kernelGroups", after)
 		}
-		slices.Sort(out)
-		return slices.Compact(out)
+		return changes("", recipe, project(merged, request))
 	}
-	return changes("", recipe, request)
+	top := maps.Clone(request)
+	delete(top, "deviceModelId")
+	for key := range groupValues(request) {
+		delete(top, key)
+	}
+	out := changes("", recipe, project(merged, top))
+	for i, group := range groups {
+		out = append(out, changes("", group, project(after[i], groupValues(request)))...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// project returns what merged holds at the places request writes.
+func project(merged, request tree) tree {
+	out := tree{}
+	for key, v := range request {
+		final, ok := merged[key]
+		if !ok {
+			final = v
+		}
+		switch key {
+		case "deviceModelId":
+			continue
+		case "environ", "resourceOpts", "mounts":
+			if v.Kind() == '{' {
+				out.set(key, project(readTree(final), readTree(v)))
+				continue
+			}
+			by := "mountDestination"
+			if key == "environ" {
+				by = "key"
+			}
+			items := readList(v)
+			for i, item := range items {
+				if found, ok := findItem(readList(final), by, item.text(by)); ok && item.text(by) != "" {
+					items[i] = found
+				}
+			}
+			out.setList(key, items)
+		case "initialRevision", "healthCheck", "metricsEndpoint", "modelMountConfig", "batch", "interpolation":
+			out.set(key, project(readTree(final), readTree(v)))
+		default:
+			out[key] = final
+		}
+	}
+	return out
 }
 
 func same(a, b jsontext.Value) bool {
@@ -274,10 +352,10 @@ func same(a, b jsontext.Value) bool {
 	return x.Canonicalize() == nil && y.Canonicalize() == nil && string(x) == string(y)
 }
 
-func changes(path string, recipe, request tree) []string {
+func changes(path string, recipe, written tree) []string {
 	var out []string
-	for _, key := range slices.Sorted(maps.Keys(request)) {
-		v, old, name := request[key], recipe[key], path+key
+	for _, key := range slices.Sorted(maps.Keys(written)) {
+		v, old, name := written[key], recipe[key], path+key
 		switch key {
 		case "environ", "resourceOpts", "mounts":
 			switch {
@@ -291,7 +369,7 @@ func changes(path string, recipe, request tree) []string {
 				for _, item := range readList(v) {
 					before, ok := findItem(readList(old), by, item.text(by))
 					switch {
-					case item[by] == nil:
+					case item.text(by) == "":
 						out = append(out, name)
 					case !ok || len(changes("", before, item)) > 0:
 						out = append(out, name+"."+item.text(by))

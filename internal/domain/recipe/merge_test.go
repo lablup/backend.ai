@@ -204,8 +204,67 @@ func deploymentMergeCases() []mergeCase {
 	}
 }
 
+// partialMergeCases are values the create needs that only a part of an object gives, mounts
+// with no destination and values a request repeats.
+func partialMergeCases() []mergeCase {
+	healthCheck := `{"initialRevision":{"imageId":` + imageA + `,"healthCheck":{"path":"/h"},"metricsEndpoint":{}}}`
+	presets := `{"initialRevision":{"imageId":` + imageA + `,"runtimeVariantId":` + variantID + `,"presetValues":[{}]}}`
+	groups := `[{"role":"main",` + environ("A", "1") + `}]`
+	return []mergeCase{
+		{
+			name: "settings of no strategy stay", kind: recipe.KindDeployment,
+			common:  `{"strategySettings":{"max_surge":{"count":1}},"initialRevision":{"imageId":` + imageA + `}}`,
+			request: `{"strategy":"rolling"}`,
+			want: `{"strategy":"rolling","strategySettings":{"max_surge":{"count":1}},` +
+				`"initialRevision":{"imageId":` + imageA + `}}`,
+			changed: []string{"strategy"},
+		},
+		{
+			name: "missing in a health check and a metrics endpoint", kind: recipe.KindDeployment,
+			common: healthCheck, want: healthCheck,
+			missing: []string{
+				"initialRevision.healthCheck.port", "initialRevision.metricsEndpoint.port",
+				"initialRevision.metricsEndpoint.path",
+			},
+		},
+		{
+			name: "missing in a preset value", kind: recipe.KindModelDeployment, common: presets, want: presets,
+			missing: []string{
+				"initialRevision.presetValues.0.runtimeVariantPresetId", "initialRevision.presetValues.0.value",
+				"initialRevision.modelMountConfig.vfolderId",
+			},
+		},
+		{
+			name: "an empty destination is no destination", kind: recipe.KindSession,
+			common:  `{"mounts":[{"mountDestination":"","subpath":"a"}]}`,
+			request: `{"mounts":[{"mountDestination":"","vfolderId":` + folderA + `}]}`,
+			want:    `{"mounts":[{"mountDestination":"","vfolderId":` + folderA + `}]}`,
+			changed: []string{"mounts"},
+		},
+		{
+			name: "the same kernel groups are no change", kind: recipe.KindSession,
+			common:  `{"kernelGroups":` + groups + `,` + environ("B", "2") + `}`,
+			request: `{"kernelGroups":` + groups + `}`,
+			want:    `{"kernelGroups":[{"role":"main",` + environ("A", "1", "B", "2") + `}]}`,
+		},
+		{
+			name: "the chosen device goes to the groups of a GPU", kind: recipe.KindSession,
+			common: `{"kernelGroups":[{"role":"main","resources":[{"slotName":"cuda.device","quantity":"1"}]},` +
+				`{"role":"sub"}]}`,
+			request: `{"deviceModelId":` + presetA + `}`,
+			want: `{"kernelGroups":[{"role":"main","deviceModelId":` + presetA +
+				`,"resources":[{"slotName":"cuda.device","quantity":"1"}]},{"role":"sub"}]}`,
+		},
+		{
+			name: "the chosen device of a session without groups", kind: recipe.KindSession,
+			common: `{}`, request: `{"deviceModelId":` + presetA + `}`, want: `{"deviceModelId":` + presetA + `}`,
+		},
+	}
+}
+
 func TestMerge(t *testing.T) {
-	for _, tc := range append(sessionMergeCases(), deploymentMergeCases()...) {
+	cases := append(sessionMergeCases(), deploymentMergeCases()...)
+	for _, tc := range append(cases, partialMergeCases()...) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := tc.merge(t)
 			if err != nil {
@@ -239,6 +298,7 @@ func TestMergeRejects(t *testing.T) {
 		{"inputs.model", mergeCase{inputs: []recipe.Input{modelFolder()}, values: value("model", `"x"`)}},
 		{"kernelGroups", mergeCase{common: grouped, request: `{"imageId":` + imageA + `}`}},
 		{"kernelGroups", mergeCase{common: grouped, config: `{"clusterSize":2}`}},
+		{"deviceModelId", mergeCase{common: grouped, request: `{"deviceModelId":` + presetA + `}`}},
 		{"shmem", mergeCase{common: `{"shmem":{"expr":"1k"}}`, request: `{"resources":[{"slotName":"mem","quantity":"1"}]}`}},
 	} {
 		tc.kind = recipe.KindSession
@@ -282,5 +342,28 @@ func TestMergeDeletedReference(t *testing.T) {
 	in.Request = parse(t, recipe.KindModelDeployment, `{"initialRevision":{"presetValues":[]}}`)
 	if _, err := recipe.Merge(in); err != nil {
 		t.Errorf("Merge with presetValues of the request = %v, want pass", err)
+	}
+}
+
+// Only the request writes the value of an input whose preset was deleted.
+func TestMergeDeletedPresetBesideOthers(t *testing.T) {
+	deleted := recipe.DeletedReference()
+	input := recipe.Input{
+		Name: "p", Type: recipe.InputText, Required: true,
+		Target: recipe.Target{RuntimeVariantPresetID: &deleted},
+	}
+	in := recipe.MergeInput{
+		Common: parse(t, recipe.KindModelDeployment, `{}`),
+		Configuration: parse(t, recipe.KindModelDeployment,
+			`{"initialRevision":{"presetValues":[{"runtimeVariantPresetId":`+presetB+`,"value":"a"}]}}`),
+		Inputs: []recipe.Input{input},
+	}
+	got, err := recipe.Merge(in)
+	if err != nil || !slices.Contains(got.Missing, "inputs.p") {
+		t.Errorf("Merge = %v, missing %v, want inputs.p missing", err, got.Missing)
+	}
+	in.Inputs[0].Default = jsontext.Value(`"b"`)
+	if _, err := recipe.Merge(in); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("Merge of a default for a deleted preset = %v, want a bad request", err)
 	}
 }

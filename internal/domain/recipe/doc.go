@@ -30,7 +30,9 @@
 //   - Kernel groups replace clusterSize, imageId and resources of a lower layer. Over kernel
 //     groups, a layer that writes one of the three without kernelGroups is rejected. The other
 //     top level values go to every group.
-//   - A strategy that differs drops the strategySettings below it, and a session type other than
+//   - deviceModelId is written by the request only. Over kernel groups it goes to those that
+//     request a GPU.
+//   - A strategy that differs from one below drops the strategySettings there, and a session type other than
 //     BATCH drops the batch setting below it, unless the same layer writes them.
 //   - A vfolder input whose destination is that of the model mount of the recipe sets the model
 //     folder. A mount that ends with no folder is left out.
