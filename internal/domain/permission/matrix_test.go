@@ -152,6 +152,9 @@ func TestEntityTypesAreTheDeclaredEntityKinds(t *testing.T) {
 	if got := permission.EntityTypes(); !slices.Equal(got, want) {
 		t.Errorf("entity types differ from the declared kinds\n got  %v\n want %v", got, want)
 	}
+	if got := permission.DeclaredEntityTypes(); !slices.Equal(got, d.entities) {
+		t.Errorf("declared entity types\n got  %v\n want %v", got, d.entities)
+	}
 }
 
 func TestPermissionTypesAreEntityKindsAndScopeAdmin(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
@@ -58,6 +59,17 @@ func EntityTypes() []string {
 	for i, k := range kinds {
 		out[i] = string(k.Type())
 	}
+	sort.Strings(out)
+	return out
+}
+
+// DeclaredEntityTypes returns every entity kind, sorted: those of EntityTypes and the ones no
+// permission names.
+func DeclaredEntityTypes() []string {
+	out := append(EntityTypes(),
+		string(entity.StorageBackendTypeKind{}.Type()), string(datasource.Kind{}.Type()),
+		string(entity.MetricPresetKind{}.Type()), string(entity.MetricPresetCategoryKind{}.Type()),
+	)
 	sort.Strings(out)
 	return out
 }

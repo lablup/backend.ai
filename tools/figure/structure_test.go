@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -51,7 +52,7 @@ func structureConstraints() *migration.Constraints {
 }
 
 func TestBuildStructure(t *testing.T) {
-	got, err := buildStructure(structureFiles(), structureTables(), structureConstraints())
+	got, err := buildStructure(sources{files: structureFiles(), tables: structureTables(), constraints: structureConstraints()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +90,7 @@ func TestBuildStructureFailsOnATableThatIsNotThere(t *testing.T) {
 	} {
 		tables := structureTables()
 		delete(tables, dropped)
-		_, err := buildStructure(structureFiles(), tables, structureConstraints())
+		_, err := buildStructure(sources{files: structureFiles(), tables: tables, constraints: structureConstraints()})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("without %s: %v, want %q", dropped, err, want)
 		}
@@ -97,7 +98,7 @@ func TestBuildStructureFailsOnATableThatIsNotThere(t *testing.T) {
 }
 
 // TestStructureOfTheRepository fails when a data file names a table the migrations do not
-// have, or when an entity type of a permission is no entity of the figures.
+// have, or when an entity type of the code is no entity of the figures.
 func TestStructureOfTheRepository(t *testing.T) {
 	var first, second bytes.Buffer
 	root := filepath.Join("..", "..")
@@ -121,9 +122,55 @@ func TestStructureOfTheRepository(t *testing.T) {
 	for _, e := range s.Entities {
 		names = append(names, e.Name)
 	}
-	for _, typ := range permission.EntityTypes() {
+	for _, typ := range permission.DeclaredEntityTypes() {
 		if !slices.Contains(names, typ) {
-			t.Errorf("the permission type %s is no entity", typ)
+			t.Errorf("the entity type %s is no entity", typ)
 		}
+	}
+	checkOperations(t, root, s)
+}
+
+// checkOperations checks that each operation of the schemas is once in the output, and that the
+// session template, whose operations follow the rules, has every action of its entity.
+func checkOperations(t *testing.T, root string, s structure) {
+	t.Helper()
+	ops, err := readOperations(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := make(map[[2]string]int)
+	actionsOf := make(map[string][]string)
+	for _, o := range s.Operations {
+		listed[[2]string{o.API, o.Name}]++
+		if o.Entity == "session_template" && !slices.Contains(actionsOf[o.API], o.Action) {
+			actionsOf[o.API] = append(actionsOf[o.API], o.Action)
+		}
+	}
+	for _, u := range s.Unclassified {
+		if u.Source == apiGraphQL || u.Source == apiREST {
+			listed[[2]string{u.Source, u.Name}]++
+		}
+	}
+	for _, o := range ops {
+		if n := listed[[2]string{o.api, o.name}]; n != 1 {
+			t.Errorf("%s %s is listed %d times", o.api, o.name, n)
+		}
+	}
+	if len(listed) != len(ops) {
+		t.Errorf("%d operations are listed, the schemas have %d", len(listed), len(ops))
+	}
+	for _, api := range []string{apiGraphQL, apiREST} {
+		for _, a := range actions() {
+			if a != actionLink && !slices.Contains(actionsOf[api], a) {
+				t.Errorf("session_template has no %s in %s", a, api)
+			}
+		}
+	}
+}
+
+func TestStructureFailsWithoutADataFile(t *testing.T) {
+	err := runStructure([]string{"--root", filepath.Join("..", ".."), "--dir", "tools"}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "no data file in tools") {
+		t.Errorf("runStructure() = %v", err)
 	}
 }
