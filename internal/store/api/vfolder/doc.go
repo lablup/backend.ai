@@ -13,8 +13,9 @@
 //   - SoftDelete, Restore and Purge, with their partial bulk forms, move the vfolder between
 //     ready (or failed) and deleted, and request the purge, which the worker finishes.
 //   - Purge and PartialBulkPurge wake the worker only when a request changed a row.
-//   - ListSessions is a pipeline.ReadNested: one page of the sessions that mount the vfolder,
-//     after the READ of the vfolder and the READ of each session.
+//   - ListSessions is a pipeline.ReadNestedSessions: one page of the sessions that mount the
+//     vfolder, after the READ of the vfolder, with the READ of each session as a condition of
+//     the statement.
 //   - PutMountPolicy, PurgeMountPolicy and ListMountPolicies are the field of the mount policy
 //     of a user.
 //   - ScopedSearch, MySearch and GlobalAggregate read the vfolders of scopes, of the caller, and

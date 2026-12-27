@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
@@ -79,7 +78,7 @@ func newSessionLister() (sessionLister, error) {
 // resource group the user may not read is in Failed with Forbidden. It reads from the standby
 // when the standby replayed the write positions of the request and records no audit entry.
 func (s *Store) ListSessions(ctx context.Context, in SessionListInput) (resourcegroup.SessionLists, error) {
-	return pipeline.ReadNested(ctx, s.std.Pipeline, sessionListRead{s: s, in: in})
+	return pipeline.ReadNestedSessions(ctx, s.std.Pipeline, sessionListRead{s: s, in: in})
 }
 
 // SessionListInput is the input of ListSessions.
@@ -99,37 +98,14 @@ func (sessionListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r sessionListRead) Parents() []entity.ResourceGroupID { return r.in.ResourceGroups }
 
-// Targets are the sessions of the resource groups; the gate decides the READ of each.
-func (r sessionListRead) Targets(ctx context.Context, tx pgx.Tx, parents []entity.ResourceGroupID) ([]entity.RuntimeID, error) {
-	ids, err := r.s.q.ListSessionIDsOfResourceGroups(ctx, tx, uuids(parents))
-	if err != nil {
-		return nil, db.TranslateError(err, resourcegroup.Type(), errcode.Search)
-	}
-	out := make([]entity.RuntimeID, len(ids))
-	for i, id := range ids {
-		out[i] = id.Runtime()
-	}
-	return out, nil
-}
-
-func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.ResourceGroupID, readable pipeline.Readable) ([]resourcegroup.SessionList, error) {
+func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.ResourceGroupID, readable search.Cond) ([]resourcegroup.SessionList, error) {
 	l := r.s.sessions
 	order, err := search.Resolve(l.spec, l.orders, r.in.Order)
 	if err != nil {
 		return nil, err
 	}
-	where := sessionFilterCond(r.in.Filter)
-	if !readable.All {
-		ids := make([]entity.SessionID, 0, len(readable.IDs))
-		for _, rt := range readable.IDs {
-			id, err := entity.As[entity.SessionKind](rt)
-			if err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		where = search.And(where, search.In(schema.SessionsID, ids))
-	}
+	// The partition bounds the sessions to the resource groups.
+	where := search.And(sessionFilterCond(r.in.Filter), readable)
 	pages, err := search.Partitioned(ctx, l.searcher, tx, search.Partition[sessionRow, entity.ResourceGroupID]{
 		Parents: parents,
 		Column:  schema.SessionsResourceGroupID,

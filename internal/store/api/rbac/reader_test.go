@@ -251,6 +251,27 @@ func TestReaderOwned(t *testing.T) {
 			},
 		},
 		{
+			name: "share under a cap of no bit",
+			build: func(f *graphFixture) ([]entity.RuntimeID, bits) {
+				scope, sn := f.node(typeProject)
+				e, en := f.node(typeFolder)
+				f.share(sn, en, true)
+				f.grant(scope, "ready", typeFolder, read)
+				return []entity.RuntimeID{e}, nil
+			},
+		},
+		{
+			name: "scope binding cap of no bit",
+			build: func(f *graphFixture) ([]entity.RuntimeID, bits) {
+				scope, sn := f.node(typeProject)
+				e, en := f.node(typeFolder)
+				f.own(sn, en, false)
+				f.govern(sn, sn, capOf(0))
+				f.grant(scope, "ready", typeFolder, read)
+				return []entity.RuntimeID{e}, nil
+			},
+		},
+		{
 			name: "share cap row of another bit leaves the bit out",
 			build: func(f *graphFixture) ([]entity.RuntimeID, bits) {
 				scope, sn := f.node(typeProject)
