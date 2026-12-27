@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -105,6 +107,18 @@ func allObserved() []string {
 	}
 }
 
+// nodeNames returns the nodes of the agents of a cluster environment, leaving out a name that is
+// not one of an agent of its node.
+func nodeNames(environment string, agents []string) []string {
+	var out []string
+	for _, a := range agents {
+		if node, ok := strings.CutPrefix(a, executionenvironment.ClusterAgentName(environment, "")); ok {
+			out = append(out, node)
+		}
+	}
+	return out
+}
+
 // specScan selects the kernels of the sessions ids in state, leaving out those whose observed
 // state is in hidden.
 type specScan struct {
@@ -170,7 +184,8 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 			ClusterIdx: r.ClusterIdx, LocalRank: r.LocalRank, ClusterHostname: r.ClusterHostname,
 			NetworkID: r.NetworkID, ProjectID: r.ProjectID, DomainID: r.DomainID, OwnerID: r.UserID, ResourceGroupID: r.ResourceGroupID, UseSudo: r.UseSudo, EnvironmentID: r.ExecutionEnvironmentID,
 			NodeLabelKey: r.NodeLabelKey, NodeLabelValues: r.NodeLabelValues,
-			Device: kernelDevice(r),
+			ExcludedNodes: nodeNames(r.EnvironmentName, r.OtherGroupAgents),
+			Device:        kernelDevice(r),
 		}
 		if r.DeploymentID != uuid.Nil {
 			id := entity.NewID[entity.DeploymentKind](r.DeploymentID)
