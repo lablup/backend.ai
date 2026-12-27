@@ -1,0 +1,16 @@
+// Package recipestore is the store of the recipe entity that the API server uses. A method
+// runs one operation as one transaction through internal/store/api/pipeline.
+//
+//   - Create is a row.Create spec: the recipe, its first revision as the current one, the run
+//     configurations, the device supports, the references and the permission graph node, owned
+//     and governed by the public scope, the project or the user. A public recipe needs the
+//     global CREATE, another the CREATE in its scope. The project or the user has to be ready.
+//   - The stored settings and inputs hold no entity id: recipe_references holds those. The
+//     images and virtual folders need the READ of the acting user, decided together, so a
+//     missing one and an unreadable one are refused alike. Runtime variants, their presets and
+//     device models only have to exist.
+//   - Get and BulkGet are one line each that calls internal/store/api/standard with
+//     recipeRows. They read any number of recipes with the same number of statements.
+//
+// It imports internal/domain and internal/store/common and internal/store/api.
+package recipestore
