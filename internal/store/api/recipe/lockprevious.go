@@ -32,6 +32,7 @@ type lockedBefore struct {
 // the lock of the recipe, and waiting for one of them there deadlocks with a purge of a user,
 // which locks the user and then writes its recipes. So each attempt is a savepoint: one that
 // reads a row it has not locked releases all its locks, and the next one takes them in order.
+// A write that waits for the recipe, as a soft delete does, may run between two attempts.
 func (w addRevisionWrite) lockPrevious(ctx context.Context, tx pgx.Tx) (lockedBefore, error) {
 	locks := revisionLocks{models: w.spec.deviceModels()}
 	for {
