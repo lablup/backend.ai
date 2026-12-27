@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	devicemodelstore "github.com/lablup/backend.ai/internal/store/api/devicemodel"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // deviceModelSlot is the slot of the DeviceModel (REST tag device-models).
@@ -24,6 +25,7 @@ func (s *deviceModelSlot) build(d storeDeps) error {
 		Gate:      d.gate,
 		Audit:     audit.New(),
 		Positions: d.positions,
+		Graph:     graph.New(),
 	})
 	if err != nil {
 		return err
