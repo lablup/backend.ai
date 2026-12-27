@@ -374,6 +374,20 @@ func (q *Queries) ListReferences(ctx context.Context, db DBTX, ids []uuid.UUID) 
 	return items, nil
 }
 
+const lockRecipeCreator = `-- name: LockRecipeCreator :one
+
+SELECT id FROM users WHERE id = $1 FOR KEY SHARE
+`
+
+// The user that creates is held before the scope: a purge of that user locks the user and
+// then writes its personal project.
+func (q *Queries) LockRecipeCreator(ctx context.Context, db DBTX, id entity.UserID) (entity.UserID, error) {
+	row := db.QueryRow(ctx, lockRecipeCreator, id)
+	var id_2 entity.UserID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const lockRecipeDeviceModels = `-- name: LockRecipeDeviceModels :many
 SELECT id FROM device_models WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
 `

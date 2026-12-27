@@ -140,3 +140,27 @@ func TestEqual(t *testing.T) {
 		}
 	}
 }
+
+// The database writes a number its own way and keeps its value.
+func TestEqualComparesTheValuesOfNumbers(t *testing.T) {
+	definition := func(number string) recipe.Settings {
+		return parse(t, recipe.KindModelDeployment, `{"initialRevision":{"modelDefinition":{"n":`+number+`}}}`)
+	}
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"1e21", "1000000000000000000000", true},
+		{"-1.5e22", "-15000000000000000000000", true},
+		{"-0", "0", true},
+		{"1e-7", "0.0000001", true},
+		{"12345678901234567890", "12345678901234567891", false},
+		{"10", "1", false},
+		{"-1", "1", false},
+	} {
+		same, err := recipe.Equal(definition(c.a), definition(c.b))
+		if err != nil || same != c.same {
+			t.Errorf("Equal(%s, %s) = %v, %v", c.a, c.b, same, err)
+		}
+	}
+}

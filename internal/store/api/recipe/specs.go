@@ -309,6 +309,10 @@ func (c createSpec) Preconditions() []row.Precondition {
 type scopeReady struct{ c createSpec }
 
 func (p scopeReady) Violated(ctx context.Context, tx pgx.Tx) (bool, error) {
+	// Before the scope row, not by the foreign key of the insert after it.
+	if _, err := p.c.s.q.LockRecipeCreator(ctx, tx, p.c.creator); err != nil {
+		return false, translate(err)
+	}
 	var state string
 	var err error
 	if p.c.in.ScopeType == recipe.ScopeProject {
