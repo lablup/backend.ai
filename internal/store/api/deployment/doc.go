@@ -40,6 +40,8 @@
 //     component of a deployment group) is InvalidInput unless an agent of the resource group has
 //     a device of the model, gone or not. An add with no activation asks no such record. No READ
 //     of the model is asked. The replica sessions ask for the model of their revision.
+//     The write locks the device model FOR KEY SHARE, a new group those of its components in
+//     the order of their ids, so that a merge or a purge waits for it.
 //   - route_port is the port the route opens, one of the active revisions (the current and the
 //     target one). A create or update that names another one, or opens a deployment whose
 //     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is

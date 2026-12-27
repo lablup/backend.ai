@@ -19,3 +19,6 @@ ALTER TABLE public.model_revisions
 CREATE INDEX ix_deployment_revisions_device_model_id ON public.deployment_revisions USING btree (device_model_id) WHERE device_model_id IS NOT NULL;
 
 CREATE INDEX ix_model_revisions_device_model_id ON public.model_revisions USING btree (device_model_id) WHERE device_model_id IS NOT NULL;
+
+-- The components still to be made, read by a merge and a purge of a device model.
+CREATE INDEX ix_deployment_group_components_waiting ON public.deployment_group_components USING btree (id) WHERE state = 'waiting';

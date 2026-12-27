@@ -19,6 +19,10 @@
 //     stays, and an assignment to a configuration wins over "unsupported", whichever of the two
 //     has it. A kernel with a device model, not ended and with no recorded device waits for its
 //     claim, which names the model, so the merge is a Conflict.
+//   - A component of a deployment group waiting to be made names a device model in its stored
+//     values, which no foreign key covers. Merge rewrites them as deployment.DeploymentGroupSpec
+//     and Purge is a Conflict while one names the model. A writer of a revision or of a
+//     component locks the device model FOR KEY SHARE, so it ends before them or after them.
 //   - The names a driver reports (device_model_names) are not read.
 //
 // A new row of device_models (the node report of BAI-2820) has the graph node of its id, of the

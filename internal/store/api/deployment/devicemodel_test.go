@@ -24,11 +24,18 @@ func (e *env) gpuSlot(t *testing.T) deployment.SlotInput {
 func (e *env) deviceModel(t *testing.T, agents ...uuid.UUID) devicemodelentity.DeviceModelID {
 	t.Helper()
 	id := e.scan(t, `INSERT INTO device_models (display_name, memory) VALUES ('H100', 80) RETURNING id`)
+	model := entity.NewID[devicemodelentity.Kind](id)
 	for _, agent := range agents {
-		e.exec(t, `INSERT INTO agent_devices (agent_id, device_model_id, device_uuid, driver, pool, device_name, memory)
-			VALUES ($1, $2, gen_random_uuid()::text, 'gpu.nvidia.com', 'node', gen_random_uuid()::text, 80)`, agent, id)
+		e.deviceModelDevice(t, model, agent)
 	}
-	return entity.NewID[devicemodelentity.Kind](id)
+	return model
+}
+
+// deviceModelDevice records a device of the model on the agent.
+func (e *env) deviceModelDevice(t *testing.T, model devicemodelentity.DeviceModelID, agent uuid.UUID) {
+	t.Helper()
+	e.exec(t, `INSERT INTO agent_devices (agent_id, device_model_id, device_uuid, driver, pool, device_name, memory)
+		VALUES ($1, $2, gen_random_uuid()::text, 'gpu.nvidia.com', 'node', gen_random_uuid()::text, 80)`, agent, model.UUID())
 }
 
 // The first revision keeps the device model, and a revision of a model the resource group does

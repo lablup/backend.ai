@@ -25,7 +25,26 @@ SELECT EXISTS (SELECT 1 FROM agent_devices a WHERE a.device_model_id = @id)
     OR EXISTS (SELECT 1 FROM kernels k WHERE k.device_model_id = @id)
     OR EXISTS (SELECT 1 FROM kernel_groups g WHERE g.device_model_id = @id)
     OR EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.device_model_id = @id)
-    OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.device_model_id = @id);
+    OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.device_model_id = @id)
+    OR EXISTS (SELECT 1 FROM device_models d
+        JOIN deployment_group_components c ON c.state = 'waiting'
+            AND (c.spec -> 'Revision' ->> 'DeviceModelID' = d.id::text
+                OR c.spec -> 'ModelRevision' ->> 'DeviceModelID' = d.id::text)
+        WHERE d.id = @id);
+
+-- name: WaitingComponentsOfDeviceModel :many
+-- The components with no deployment yet whose stored values name the device model. Only a
+-- waiting component is made later.
+SELECT c.id, c.spec
+FROM device_models d
+JOIN deployment_group_components c ON c.state = 'waiting'
+    AND (c.spec -> 'Revision' ->> 'DeviceModelID' = d.id::text
+        OR c.spec -> 'ModelRevision' ->> 'DeviceModelID' = d.id::text)
+WHERE d.id = @id
+ORDER BY c.id;
+
+-- name: SetComponentSpec :exec
+UPDATE deployment_group_components SET spec = @spec::jsonb WHERE id = @id;
 
 -- name: KernelWaitsForDevice :one
 -- A kernel waits for its allocation when its device model is set, it has not ended and no device

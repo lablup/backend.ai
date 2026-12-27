@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"slices"
 
 	"github.com/google/uuid"
@@ -16,7 +15,6 @@ import (
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/session"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -256,35 +254,17 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 	return v, nil
 }
 
-// checkDeviceModel checks that the device model of a revision exists and that the slots, those of
-// the preset with those of the request over them, request a GPU.
+// checkDeviceModel checks the device model of a revision against its slots and locks its row,
+// so that a merge or a purge of it waits for the transaction.
 func (s *Store) checkDeviceModel(ctx context.Context, tx pgx.Tx, op errcode.Operation, v revisionValues) error {
-	id := v.deviceModel
-	if id == nil {
-		return nil
+	if err := deployment.CheckDeviceModelRequest(op, v.deviceModel, v.slots); err != nil || v.deviceModel == nil {
+		return err
 	}
-	typ := deployment.Type()
-	if !slices.ContainsFunc(v.slots, requestsGPU) {
-		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("deviceModelId needs a GPU request")
-	}
-	found, err := s.q.DeviceModelExists(ctx, tx, *id)
+	found, err := s.q.LockDeviceModel(ctx, tx, *v.deviceModel)
 	if err != nil {
-		return db.TranslateError(err, typ, op)
+		return db.TranslateError(err, deployment.Type(), op)
 	}
-	if !found {
-		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("the device model does not exist")
-	}
-	return nil
-}
-
-// requestsGPU reports whether the slot is a GPU slot of a quantity above 0.
-func requestsGPU(s deployment.SlotQuantity) bool {
-	switch s.SlotName {
-	case session.SlotCudaMem, session.SlotCudaShares, session.SlotCudaDevice:
-		q, ok := new(big.Rat).SetString(s.Quantity)
-		return ok && q.Sign() > 0
-	}
-	return false
+	return deployment.CheckDeviceModelExists(op, len(found) > 0)
 }
 
 // slotRequest is the slots of a preset and the slots of a request.

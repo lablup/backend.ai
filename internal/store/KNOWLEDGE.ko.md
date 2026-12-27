@@ -143,7 +143,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - migration `0073_app_config_defaults.sql` 은 `dbtest.New` 가 만드는 모든 DB 에 슬롯 타입 `cpu`, `mem`(필수)과 app config 정의 3개를 넣는다. 그 이름의 슬롯 타입을 더하는 DB 테스트는 `ON CONFLICT DO NOTHING` 을 쓰거나 id 를 읽고, 자기 슬롯으로 세션을 만드는 테스트는 두 슬롯의 `required` 를 끈다(`sessiontest.New`, `sessionstoretest.New`). `TestAppConfigDefaultsSlotTypesEqualTheSeedFile` 이 두 행을 `seeds/manager/resource_slot_type` 과 같게 유지한다.
 - migration `0093_public_app_config.sql` 은 네 번째 정의 `publicConfig` 와 그 `public` 허용 항목(rank 100)을 graph row 와 함께 넣는다.
 - migration `0097_device_information.sql` 의 `agent_devices` row 하나는 노드의 장치 하나다. `(agent_id, device_uuid)` 는 사라진 row 를 포함해 유일하고, UUID 가 없는 장치는 위치(driver, pool, 장치 이름)로 유일하다.
-- 장치, 커널, 커널 그룹과 리비전(요청한 종류)이 참조하는 장치 종류는 삭제되지 않고 `device_model_names` 는 종류와 함께 삭제된다. `kernel_devices` 는 커널과 함께 삭제되며 참조하는 장치의 삭제를 막으므로, 그 기록이 있는 agent 는 삭제되지 않는다.
+- 장치, 커널, 커널 그룹, 리비전(요청한 종류), 배포를 기다리는 deployment group component(저장한 값)가 참조하는 장치 종류는 삭제되지 않고 `device_model_names` 는 종류와 함께 삭제된다. `kernel_devices` 는 커널과 함께 삭제되며 참조하는 장치의 삭제를 막으므로, 그 기록이 있는 agent 는 삭제되지 않는다.
 - 제조사를 모르면 `device_models.vendor` 는 NULL 이다. 장치 종류가 있는 커널은 장치 메모리가 있고, 메모리만 있는 커널은 모델 이름이 없는 장치를 받았다. 모델 이름, 장치, 커널의 메모리는 참조하는 장치 종류의 메모리와 같다.
 - `pipeline` 테스트 함수의 하위 테스트는 harness 마다 schema 하나를 두고 DB 하나를 함께 사용한다. 하나씩 실행하며, harness 는 생성 뒤에 추가된 `audit_logs` row 를 자기 것으로 본다. migration 된 테이블의 모든 row 를 검사하거나 DB 를 변경하는 검사는 DB 를 따로 만든다.
 - 두 엔티티만 잇는 table 은 두 id 를 primary key 로 쓰고 `id` column 이 없다(`image_resource_limits`, `agent_deployment_relations`).

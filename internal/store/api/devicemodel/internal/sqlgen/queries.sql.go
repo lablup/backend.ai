@@ -8,6 +8,7 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
@@ -54,6 +55,11 @@ SELECT EXISTS (SELECT 1 FROM agent_devices a WHERE a.device_model_id = $1)
     OR EXISTS (SELECT 1 FROM kernel_groups g WHERE g.device_model_id = $1)
     OR EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.device_model_id = $1)
     OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.device_model_id = $1)
+    OR EXISTS (SELECT 1 FROM device_models d
+        JOIN deployment_group_components c ON c.state = 'waiting'
+            AND (c.spec -> 'Revision' ->> 'DeviceModelID' = d.id::text
+                OR c.spec -> 'ModelRevision' ->> 'DeviceModelID' = d.id::text)
+        WHERE d.id = $1)
 `
 
 func (q *Queries) DeviceModelInUse(ctx context.Context, db DBTX, id *devicemodel.DeviceModelID) (pgtype.Bool, error) {
@@ -226,6 +232,20 @@ func (q *Queries) MoveRecipeDeviceSupports(ctx context.Context, db DBTX, arg Mov
 	return err
 }
 
+const setComponentSpec = `-- name: SetComponentSpec :exec
+UPDATE deployment_group_components SET spec = $1::jsonb WHERE id = $2
+`
+
+type SetComponentSpecParams struct {
+	Spec []byte
+	ID   uuid.UUID
+}
+
+func (q *Queries) SetComponentSpec(ctx context.Context, db DBTX, arg SetComponentSpecParams) error {
+	_, err := db.Exec(ctx, setComponentSpec, arg.Spec, arg.ID)
+	return err
+}
+
 const updateDeviceModel = `-- name: UpdateDeviceModel :execrows
 UPDATE device_models
 SET display_name = COALESCE($1::text, display_name),
@@ -257,4 +277,41 @@ func (q *Queries) UpdateDeviceModel(ctx context.Context, db DBTX, arg UpdateDevi
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const waitingComponentsOfDeviceModel = `-- name: WaitingComponentsOfDeviceModel :many
+SELECT c.id, c.spec
+FROM device_models d
+JOIN deployment_group_components c ON c.state = 'waiting'
+    AND (c.spec -> 'Revision' ->> 'DeviceModelID' = d.id::text
+        OR c.spec -> 'ModelRevision' ->> 'DeviceModelID' = d.id::text)
+WHERE d.id = $1
+ORDER BY c.id
+`
+
+type WaitingComponentsOfDeviceModelRow struct {
+	ID   uuid.UUID
+	Spec []byte
+}
+
+// The components with no deployment yet whose stored values name the device model. Only a
+// waiting component is made later.
+func (q *Queries) WaitingComponentsOfDeviceModel(ctx context.Context, db DBTX, id devicemodel.DeviceModelID) ([]WaitingComponentsOfDeviceModelRow, error) {
+	rows, err := db.Query(ctx, waitingComponentsOfDeviceModel, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WaitingComponentsOfDeviceModelRow{}
+	for rows.Next() {
+		var i WaitingComponentsOfDeviceModelRow
+		if err := rows.Scan(&i.ID, &i.Spec); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

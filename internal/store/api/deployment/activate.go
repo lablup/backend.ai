@@ -149,10 +149,7 @@ func (s *Store) checkDeviceModelOfGroup(ctx context.Context, tx pgx.Tx, op errco
 	if err != nil {
 		return db.TranslateError(err, deployment.Type(), op)
 	}
-	if !found {
-		return errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg("the device model is not of a device of the resource group")
-	}
-	return nil
+	return deployment.CheckDeviceModelInResourceGroup(op, found)
 }
 
 // setTarget writes the target revision of a deployment whose termination is not requested.

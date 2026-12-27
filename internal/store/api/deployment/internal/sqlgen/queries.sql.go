@@ -512,17 +512,6 @@ func (q *Queries) DeploymentResourceGroup(ctx context.Context, db DBTX, id entit
 	return i, err
 }
 
-const deviceModelExists = `-- name: DeviceModelExists :one
-SELECT EXISTS (SELECT 1 FROM device_models m WHERE m.id = $1) AS found
-`
-
-func (q *Queries) DeviceModelExists(ctx context.Context, db DBTX, id devicemodel.DeviceModelID) (bool, error) {
-	row := db.QueryRow(ctx, deviceModelExists, id)
-	var found bool
-	err := row.Scan(&found)
-	return found, err
-}
-
 const deviceModelOfResourceGroup = `-- name: DeviceModelOfResourceGroup :one
 SELECT EXISTS (
     SELECT 1
@@ -2610,6 +2599,31 @@ func (q *Queries) LockDeploymentGroup(ctx context.Context, db DBTX, id deploymen
 	var i LockDeploymentGroupRow
 	err := row.Scan(&i.ProjectID, &i.State, &i.DesiredState)
 	return i, err
+}
+
+const lockDeviceModel = `-- name: LockDeviceModel :many
+SELECT m.id FROM device_models m WHERE m.id = $1 FOR KEY SHARE
+`
+
+// One row when the device model exists. A merge or a purge of it waits.
+func (q *Queries) LockDeviceModel(ctx context.Context, db DBTX, id devicemodel.DeviceModelID) ([]devicemodel.DeviceModelID, error) {
+	rows, err := db.Query(ctx, lockDeviceModel, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []devicemodel.DeviceModelID{}
+	for rows.Next() {
+		var id devicemodel.DeviceModelID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockModelDeployment = `-- name: LockModelDeployment :one

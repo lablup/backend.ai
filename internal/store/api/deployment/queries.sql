@@ -241,8 +241,9 @@ SELECT t.id, t.slot_name
 FROM resource_slot_types t
 WHERE t.id = ANY(@ids::uuid[]);
 
--- name: DeviceModelExists :one
-SELECT EXISTS (SELECT 1 FROM device_models m WHERE m.id = @id) AS found;
+-- name: LockDeviceModel :many
+-- One row when the device model exists. A merge or a purge of it waits.
+SELECT m.id FROM device_models m WHERE m.id = @id FOR KEY SHARE;
 
 -- name: DeviceModelOfResourceGroup :one
 -- A device that is gone counts too: a session of its model waits for it.
