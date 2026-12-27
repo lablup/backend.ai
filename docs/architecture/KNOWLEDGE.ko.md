@@ -94,6 +94,9 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 
 `go run ./tools/figure structure` 는 이 상자를 table, 그 사이의 외래 키와 함께 JSON 으로 출력한다.
 
+`roles` 는 기본 역할마다 엔티티별 권한 비트다. 역할 프리셋 seed(`seeds/manager/role_preset/`)의 값이며, 권한 타입이 있는 엔티티에는 `superadmin` 은 모든 비트, `monitor` 는 READ 를 넣는다.
+비트가 없는 쌍은 내지 않는다. `scope_admin` 처럼 상자가 아닌 seed 의 권한 타입은 `unclassified` 에 낸다.
+
 ### 작업
 
 ![작업](work.ko.svg)
