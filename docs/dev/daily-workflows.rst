@@ -927,12 +927,17 @@ Required status checks:
        has to be created on the repository the first time a breaking change is
        approved.
 
+``update-api-schema.yml`` also has a ``check-api-schema`` job, which is not a
+required check.  It fails when the committed API docs under ``docs/manager/``
+differ from the ones generated from the pull request.  Its error message holds
+the command that downloads the generated files; commit them to the pull request.
+
 .. note::
 
    ``update-api-schema.yml`` only runs on pull requests touching
-   ``src/ai/backend/manager/models/**``, ``src/ai/backend/manager/api/**`` or
-   ``VERSION``, and skips ``backport/`` branches: the release compares the API
-   docs with the previous tag instead.
+   ``src/ai/backend/manager/models/**``, ``src/ai/backend/manager/api/**``,
+   ``VERSION`` or the workflow file, and skips ``backport/`` branches: the
+   release compares the API docs with the previous tag instead.
    A required check that never reports leaves the pull request
    pending forever, so ``GraphQL Inspector`` can be marked required only once it
    reports on every pull request -- the way ``ci.yml`` does it with its

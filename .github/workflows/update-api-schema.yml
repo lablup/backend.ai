@@ -6,6 +6,7 @@ on:
       - 'src/ai/backend/manager/models/**'
       - 'src/ai/backend/manager/api/**'
       - 'VERSION'
+      - '.github/workflows/update-api-schema.yml'
 
 jobs:
   generate-api-schema:
@@ -78,38 +79,34 @@ jobs:
           docs/manager/graphql-reference/supergraph.graphql
           docs/manager/rest-reference/openapi.json
         if-no-files-found: error
-        retention-days: 1
+        retention-days: 7
 
-  # Holds the push token. Runs no code from the pull request (pants, repository
-  # scripts, local actions), so its steps stay inline in this file.
-  push-api-schema:
+  # Runs no code from the pull request (pants, repository scripts, local actions),
+  # so its steps stay inline in this file.
+  check-api-schema:
     needs: generate-api-schema
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-    - name: Calculate the fetch depth
-      env:
-        PR_COMMITS: ${{ github.event.pull_request.commits }}
-      run: echo "GIT_FETCH_DEPTH=$(( PR_COMMITS + 1 ))" >> "${GITHUB_ENV}"
-    - name: Checkout the revision with minimal required history
+    - name: Checkout the pull request head
       uses: actions/checkout@v6
       with:
-        fetch-depth: ${{ env.GIT_FETCH_DEPTH }}
         ref: ${{ github.event.pull_request.head.sha }}
-        token: ${{ secrets.OCTODOG }}
+        persist-credentials: false
         lfs: false
     - name: Download the api schema dump
       uses: actions/download-artifact@v6
       with:
         name: api-schema
         path: ${{ runner.temp }}/api-schema
-    - name: Commit and push the api schema dump
+    - name: Compare the api schema dump with the pull request
       env:
         SCHEMA_DIR: ${{ runner.temp }}/api-schema
-        HEAD_REF: ${{ github.head_ref }}
+        RUN_ID: ${{ github.run_id }}
+        REPOSITORY: ${{ github.repository }}
       run: |
-        # Stage through the index: the checked-out tree and the artifact are not trusted.
+        stale=()
         for file in \
           graphql-reference/schema.graphql \
           graphql-reference/v2-schema.graphql \
@@ -117,23 +114,28 @@ jobs:
           graphql-reference/supergraph.graphql \
           rest-reference/openapi.json
         do
-          blob=$(git hash-object -w --no-filters "$SCHEMA_DIR/$file")
-          git update-index --add --cacheinfo "100644,$blob,docs/manager/$file"
+          if ! cmp -s "$SCHEMA_DIR/$file" "docs/manager/$file"; then
+            stale+=("docs/manager/$file")
+          fi
         done
-        author_name=$(git show -q --pretty='format:%an')
-        author_email=$(git show -q --pretty='format:%ae')
-        git config user.email "$author_email"
-        git config user.name "$author_name"
-        if ! git diff --staged --quiet; then
-          git commit \
-            -m "chore: update api schema dump" \
-            --author="$author_name <$author_email>" \
-            --trailer "Co-authored-by: octodog <mu001@lablup.com>"
-          git push origin "HEAD:refs/heads/$HEAD_REF"
+        if [ "${#stale[@]}" -eq 0 ]; then
+          echo "The API docs match the code."
+          exit 0
         fi
+        # `gh run download` does not overwrite a file, so download elsewhere and copy.
+        command="dir=\$(mktemp -d) && gh run download $RUN_ID -R $REPOSITORY -n api-schema -D \"\$dir\" && cp -R \"\$dir\"/. docs/manager/"
+        for file in "${stale[@]}"; do
+          echo "::error file=$file::$file differs from the API docs generated from this pull request"
+        done
+        echo "Run this in the repository root within 7 days, then commit the files:"
+        echo
+        echo "  $command"
+        echo
+        echo "::error::Update the API docs with: $command"
+        exit 1
 
   graphql-inspector:
-    needs: push-api-schema
+    needs: generate-api-schema
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -141,9 +143,21 @@ jobs:
       checks: write
     steps:
       - uses: actions/checkout@v6
+      - name: Download the api schema dump
+        uses: actions/download-artifact@v6
+        with:
+          name: api-schema
+          path: ${{ runner.temp }}/api-schema
+      - name: Put the generated supergraph in the workspace
+        env:
+          SCHEMA_DIR: ${{ runner.temp }}/api-schema
+        run: cp "$SCHEMA_DIR/graphql-reference/supergraph.graphql" docs/manager/graphql-reference/supergraph.graphql
       - uses: graphql-hive/graphql-inspector@c0ecb19ad21de709b80ed897041a4976c079c718  # v4.0.0
         with:
           schema: '${{ github.base_ref }}:docs/manager/graphql-reference/supergraph.graphql'
+          # With the merge (the default), the action reads the new schema from the
+          # pull request's merge ref on GitHub instead of the workspace.
+          experimental_merge: false
           rules: |
             gql-inspector-checker.js
 
