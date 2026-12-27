@@ -98,9 +98,8 @@ func writtenDevices(s Settings) []*Reference {
 	return slices.DeleteFunc(all, func(r *Reference) bool { return r == nil })
 }
 
-// Settle takes the first suggestion that has what the input names and whose device condition the
-// GPU request of the final values fits, and merges its configuration with the request and the
-// values of the user. It never takes another combination than the named one: with no such
+// Settle takes the first suggestion that has what the input names and merges its configuration
+// with the request and the values of the user. It never takes another combination than the named one: with no such
 // suggestion the error tells why.
 func Settle(in StartInput, got SuggestResult) (Started, error) {
 	var none Started
@@ -117,7 +116,6 @@ func Settle(in StartInput, got SuggestResult) (Started, error) {
 			(in.DeviceModelID == nil || c.DeviceModelID == *in.DeviceModelID) &&
 			(in.ResourceGroupID == nil || c.ResourceGroupID == *in.ResourceGroupID)
 	}
-	var mismatched []Refusal
 	for _, s := range got.Suggested {
 		if !matches(s.Combination) {
 			continue
@@ -125,14 +123,10 @@ func Settle(in StartInput, got SuggestResult) (Started, error) {
 		configuration := got.Revision.Configurations[slices.IndexFunc(got.Revision.Configurations,
 			func(c SavedConfiguration) bool { return c.Name == s.Configuration })]
 		gpu := got.GPUKernels[Combination{ResourceGroupID: s.ResourceGroupID, Configuration: s.Configuration}]
-		if reason := deviceMismatch(configuration.Condition, gpu); reason != "" {
-			mismatched = append(mismatched, Refusal{ResourceGroupID: s.ResourceGroupID, Configuration: s.Configuration, Reason: reason})
-			continue
-		}
 		return in.settle(got.Revision, configuration, s.Combination, gpu)
 	}
 	var refused []Refusal
-	for _, r := range slices.Concat(got.Refused, mismatched) {
+	for _, r := range got.Refused {
 		if (name == "" || r.Configuration == name) &&
 			(in.ResourceGroupID == nil || r.ResourceGroupID == *in.ResourceGroupID) {
 			refused = append(refused, r)
@@ -141,8 +135,9 @@ func Settle(in StartInput, got SuggestResult) (Started, error) {
 	return none, noCombination(got.Excluded, refused, name, matches)
 }
 
-// deviceMismatch is why the GPU kernels do not fit the condition, empty when they do.
-func deviceMismatch(condition DeviceCondition, gpu []bool) string {
+// DeviceMismatch is why the GPU kernels of a configuration do not fit its device condition,
+// empty when they do. gpu is one value of SuggestResult.GPUKernels.
+func DeviceMismatch(condition DeviceCondition, gpu []bool) string {
 	switch asks := slices.Contains(gpu, true); {
 	case condition.Type == ConditionCPU && asks:
 		return "a CPU configuration requests no GPU"

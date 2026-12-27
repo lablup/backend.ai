@@ -26,9 +26,17 @@ func (s *Store) Start(ctx context.Context, in recipe.StartInput) (recipe.Started
 	if err := in.Check(); err != nil {
 		return none, err
 	}
+	read := suggestRead{
+		s: s, in: in.SuggestInput, recipe: recipe.Recipe{Kind: in.Kind}, user: acting.ID, target: db.ReadPrimary, start: true,
+		only: in.ConfigurationID,
+	}
+	if o := in.Owner; o != nil && *o != acting.ID {
+		read.user, read.owner = *o, o
+	}
 	v, err := s.Get(ctx, in.RecipeID)
 	if err != nil {
-		return none, err
+		// Recorded as the refusal of a reference of the create is.
+		return pipeline.Write(ctx, s.std.Pipeline, failedStart{read: read, err: err})
 	}
 	if v.Kind != in.Kind {
 		return none, errcode.NewEntity(recipe.Type(), errcode.Create, errcode.InvalidInput).
@@ -39,13 +47,8 @@ func (s *Store) Start(ctx context.Context, in recipe.StartInput) (recipe.Started
 		return none, err
 	}
 	in.DeviceModelID = device
-	read := suggestRead{
-		s: s, in: in.SuggestInput, recipe: v, user: acting.ID, target: db.ReadPrimary, start: true, only: in.ConfigurationID,
-		overlay: recipe.MergeInput{Request: in.Written, Values: in.Values, RevisionOnly: in.DeploymentID != nil},
-	}
-	if o := in.Owner; o != nil && *o != acting.ID {
-		read.user, read.owner = *o, o
-	}
+	read.recipe = v
+	read.overlay = recipe.MergeInput{Request: in.Written, Values: in.Values, RevisionOnly: in.DeploymentID != nil}
 	got, err := pipeline.Read(ctx, s.std.Pipeline, read)
 	if err != nil {
 		// A read records nothing, and the create a start stands for records its refusal.

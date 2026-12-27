@@ -105,15 +105,18 @@ func started(condition recipe.ConditionType, gpu []bool) recipe.SuggestResult {
 	}
 }
 
-func TestSettleFitsTheGPURequestToTheCondition(t *testing.T) {
-	in := recipe.StartInput{Kind: recipe.KindSession}
-	_, err := recipe.Settle(in, started(recipe.ConditionCPU, []bool{false, true}))
-	require.ErrorContains(t, err, "c: a CPU configuration requests no GPU")
-	_, err = recipe.Settle(in, started(recipe.ConditionGeneric, []bool{false, false}))
-	require.ErrorContains(t, err, "c: a configuration for a GPU requests one")
+func TestDeviceMismatch(t *testing.T) {
+	mismatch := func(condition recipe.ConditionType, gpu ...bool) string {
+		return recipe.DeviceMismatch(recipe.DeviceCondition{Type: condition}, gpu)
+	}
+	require.Equal(t, "a CPU configuration requests no GPU", mismatch(recipe.ConditionCPU, false, true))
+	require.Equal(t, "a configuration for a GPU requests one", mismatch(recipe.ConditionGeneric, false, false))
+	require.Empty(t, mismatch(recipe.ConditionCPU, false))
+	require.Empty(t, mismatch(recipe.ConditionNamed, true, false))
+}
 
-	// The device model goes to the GPU kernel groups only.
-	out, err := recipe.Settle(in, started(recipe.ConditionNamed, []bool{true, false}))
+func TestSettleGivesTheDeviceModelToTheGPUKernels(t *testing.T) {
+	out, err := recipe.Settle(recipe.StartInput{Kind: recipe.KindSession}, started(recipe.ConditionNamed, []bool{true, false}))
 	require.NoError(t, err)
 	groups := out.Settings.(*recipe.SessionSettings).KernelGroups
 	require.NotNil(t, groups[0].DeviceModelID)

@@ -46,8 +46,9 @@
 //     READ of the recipe and the CREATE of its kind in the project, or the UPDATE of the
 //     deployment. Only resource groups the caller may read are told. A configuration is in
 //     neither list for a group that does not allow its session type, where it has no image, or
-//     where its slots or shared memory are ones no create takes; a deployment on a group that does not allow
-//     inference sessions is InvalidInput. It reads with a number of statements that does not
+//     where its slots or shared memory are ones no create takes, or where its GPU request does not
+//     fit its device condition; a deployment on a group that does not allow inference sessions is
+//     InvalidInput. It reads with a number of statements that does not
 //     grow with the groups or the configurations.
 //     What every combination shares is not judged, and the create refuses it: a value the
 //     recipe leaves out (the startup command of a batch session, the runtime variant and the
@@ -58,9 +59,10 @@
 //     the suggestions of the revision with the request written over its configurations. It reads
 //     the primary, writes nothing and reads for the owner of the workload. The create of the
 //     workload keeps the revision it settled, and holds the recipe and checks it again. A
-//     configuration the request cannot be merged with is left out, and only a named one is
-//     merged. A read that fails is recorded by a write that writes nothing: `denied` for a
-//     refusal, else the failure.
+//     configuration the request cannot be merged with is left out with the reason, and only a
+//     named one is merged. A read that fails, of the recipe too, is recorded by a write that
+//     writes nothing: `denied` for a refusal, else the failure. A deployment recipe on a
+//     deployment a model deployment owns is a conflict, as the add of a revision with no model is.
 //
 //   - GlobalSearch, ScopedSearch, MySearch and PublicSearch select the ids of a page under the
 //     condition of their scope and read the recipes of the page as BulkGet does, so the count,

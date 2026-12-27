@@ -33,7 +33,7 @@ func inputRules() map[string]inputRule {
 	)
 	deployment := map[string]string{
 		"projectId": perRun, "resourceGroupId": perRun, "name": perRun, "agentIds": perRun,
-		"openToPublic": outward,
+		"openToPublic": outward, "recipe": "a recipe does not start from a recipe",
 	}
 	mountByID := inputRule{rejected: map[string]string{"vfolderId": folder}}
 	return map[string]inputRule{
