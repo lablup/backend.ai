@@ -23,8 +23,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// mergeOf is the merge of two device models and the context of the superadmin who asks for it.
-func (f *environmentFixture) mergeOf(t *testing.T, source, target string) func() error {
+// deviceModels is the device model store of the API server and the context of a superadmin.
+func (f *environmentFixture) deviceModels(t *testing.T) (*devicemodelstore.Store, context.Context) {
 	t.Helper()
 	singletons, err := rbacstore.LoadSingletons(t.Context(), f.pool)
 	if err != nil {
@@ -37,9 +37,15 @@ func (f *environmentFixture) mergeOf(t *testing.T, source, target string) func()
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := requestctx.WithClientIP(requestctx.WithRequestID(context.WithoutCancel(t.Context()), "merge"), netip.MustParseAddr("192.0.2.1"))
+	ctx := requestctx.WithClientIP(requestctx.WithRequestID(context.WithoutCancel(t.Context()), "device-model"), netip.MustParseAddr("192.0.2.1"))
 	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin}
-	ctx = requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+	return store, requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+// mergeOf is the merge of two device models.
+func (f *environmentFixture) mergeOf(t *testing.T, source, target string) func() error {
+	t.Helper()
+	store, ctx := f.deviceModels(t)
 	in := devicemodel.MergeInput{SourceID: f.model(t, source), TargetID: f.model(t, target)}
 	return func() error {
 		_, err := store.Merge(ctx, in)
@@ -187,4 +193,51 @@ func TestAReportThatChangesNoDeviceDoesNotWaitForAMerge(t *testing.T) {
 	if _, err := f.agents.ReportFromEnvironment(ctx, f.write(l), r); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// The purge of a device model no device refers to is held after it locked the model, and a report
+// with a new GPU of its name runs then.
+func TestAReportWithANewGPUOfAModelBeingPurgedStoresItsModel(t *testing.T) {
+	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
+	now := time.Now()
+	a := gpu("gpu-0", "a", "H100", 80*gib)
+	f.send(t, l, now, devices(a, gpu("gpu-1", "b", "A100", 80*gib)))
+	if _, err := f.pool.Exec(t.Context(), `DELETE FROM agent_devices WHERE device_uuid = 'b'`); err != nil {
+		t.Fatal(err)
+	}
+	store, ctx := f.deviceModels(t)
+	purged := f.model(t, "A100")
+
+	hold, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(context.WithoutCancel(t.Context())) }()
+	// The purge stops at the names of the model, which go with its row.
+	if _, err := hold.Exec(t.Context(), `SELECT 1 FROM device_model_names WHERE device_model_id = $1 FOR UPDATE`, purged.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 2)
+	go func() {
+		_, err := store.Purge(ctx, purged)
+		done <- err
+	}()
+	f.untilWaiting(t, 1, done)
+	r := f.report(now.Add(time.Minute))
+	r.DeviceList = devices(a, gpu("gpu-2", "c", "A100", 80*gib))
+	go func() {
+		_, err := f.agents.ReportFromEnvironment(context.WithoutCancel(t.Context()), f.write(l), r)
+		done <- err
+	}()
+	f.untilWaiting(t, 2, done)
+	if err := hold.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(t, f.stored(t), "gpu-0 a H100 80 true", "gpu-2 c A100 80 true")
 }
