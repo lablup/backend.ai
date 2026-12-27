@@ -21,8 +21,14 @@ WHERE id = @id
 RETURNING id, name, resource_group_id, schedulable, first_contact_at, region, addr, public_host, architecture, version,
     compute_plugins, created_at, updated_at;
 
--- name: AgentNodeLabelValue :one
-SELECT node_label_value FROM agents WHERE id = @id;
+-- name: AgentPlacement :one
+SELECT execution_environment_id, node_label_value FROM agents WHERE id = @id;
+
+-- name: LockResourceGroupCluster :one
+-- The lock of a move into the group. It conflicts with a change of the cluster of the group,
+-- which holds until the commit. A move takes it before the lock of the agent, the order of a
+-- node report.
+SELECT execution_environment_id FROM resource_groups WHERE id = @id FOR SHARE;
 
 -- name: MoveAgent :one
 UPDATE agents

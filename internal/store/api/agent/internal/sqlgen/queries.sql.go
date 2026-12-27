@@ -83,15 +83,20 @@ func (q *Queries) AgentIDsInGroups(ctx context.Context, db DBTX, arg AgentIDsInG
 	return items, nil
 }
 
-const agentNodeLabelValue = `-- name: AgentNodeLabelValue :one
-SELECT node_label_value FROM agents WHERE id = $1
+const agentPlacement = `-- name: AgentPlacement :one
+SELECT execution_environment_id, node_label_value FROM agents WHERE id = $1
 `
 
-func (q *Queries) AgentNodeLabelValue(ctx context.Context, db DBTX, id entity.AgentID) (pgtype.Text, error) {
-	row := db.QueryRow(ctx, agentNodeLabelValue, id)
-	var node_label_value pgtype.Text
-	err := row.Scan(&node_label_value)
-	return node_label_value, err
+type AgentPlacementRow struct {
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	NodeLabelValue         pgtype.Text
+}
+
+func (q *Queries) AgentPlacement(ctx context.Context, db DBTX, id entity.AgentID) (AgentPlacementRow, error) {
+	row := db.QueryRow(ctx, agentPlacement, id)
+	var i AgentPlacementRow
+	err := row.Scan(&i.ExecutionEnvironmentID, &i.NodeLabelValue)
+	return i, err
 }
 
 const countKernelsOfAgent = `-- name: CountKernelsOfAgent :one
@@ -715,6 +720,20 @@ SELECT target_id FROM runtime_objects WHERE target_type = 'agent' AND target_id 
 func (q *Queries) LockAgentRuntimeObject(ctx context.Context, db DBTX, id uuid.UUID) error {
 	_, err := db.Exec(ctx, lockAgentRuntimeObject, id)
 	return err
+}
+
+const lockResourceGroupCluster = `-- name: LockResourceGroupCluster :one
+SELECT execution_environment_id FROM resource_groups WHERE id = $1 FOR SHARE
+`
+
+// The lock of a move into the group. It conflicts with a change of the cluster of the group,
+// which holds until the commit. A move takes it before the lock of the agent, the order of a
+// node report.
+func (q *Queries) LockResourceGroupCluster(ctx context.Context, db DBTX, id entity.ResourceGroupID) (*entity.ExecutionEnvironmentID, error) {
+	row := db.QueryRow(ctx, lockResourceGroupCluster, id)
+	var execution_environment_id *entity.ExecutionEnvironmentID
+	err := row.Scan(&execution_environment_id)
+	return execution_environment_id, err
 }
 
 const moveAgent = `-- name: MoveAgent :one
