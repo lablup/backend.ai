@@ -1,18 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1253" width="980" height="1253" role="img" aria-label="Resources and access"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1319" width="980" height="1319" role="img" aria-label="Resources and access"><style>
 text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{font-size:13px;font-weight:600;fill:#0f172a}
 .bg{fill:#fff}.band{fill:#eef1f5}.zone{fill:#d9e2ec}.box{stroke-width:1.5}.bar{fill:#64748b}
 .exists{fill:#fff;stroke:#64748b}.partial{fill:#fef3c7;stroke:#b45309;stroke-dasharray:6 3}.planned{fill:#ede9fe;stroke:#6d28d9;stroke-dasharray:2 3}
 .ln{fill:none;stroke:#64748b;stroke-width:1.5}.go{stroke-dasharray:5 4}.frame{fill:none;stroke:#94a3b8}.ah{fill:#64748b}
 @media (prefers-color-scheme: dark){text{fill:#cbd5e1}.t{fill:#f1f5f9}.bg{fill:#0d1117}.band{fill:#1b2230}.zone{fill:#2b3648}.exists{fill:#0d1117;stroke:#94a3b8}.partial{fill:#3b2a06;stroke:#f59e0b}.planned{fill:#2a1f4d;stroke:#a78bfa}.ln{stroke:#94a3b8}.ah,.bar{fill:#94a3b8}}
 </style>
-<rect class="bg" width="980" height="1253"/>
+<rect class="bg" width="980" height="1319"/>
 <path class="ln" d="M193 229V249"/><path class="ah" d="M193 255l-4 -6h8z"/>
 <path class="ln" d="M488 229V249"/><path class="ah" d="M488 255l-4 -6h8z"/>
 <path class="ln" d="M685 229V249"/><path class="ah" d="M685 255l-4 -6h8z"/>
-<path class="ln" d="M94 812V859"/><path class="ah" d="M94 865l-4 -6h8z"/>
-<path class="ln" d="M202 812V821H396V859"/><path class="ah" d="M396 865l-4 -6h8z"/>
-<path class="ln" d="M694 812V830H587V859"/><path class="ah" d="M587 865l-4 -6h8z"/>
-<path class="ln" d="M891 812V839H778V859"/><path class="ah" d="M778 865l-4 -6h8z"/>
+<path class="ln" d="M94 878V925"/><path class="ah" d="M94 931l-4 -6h8z"/>
+<path class="ln" d="M202 878V887H396V925"/><path class="ah" d="M396 931l-4 -6h8z"/>
+<path class="ln" d="M694 878V896H587V925"/><path class="ah" d="M587 931l-4 -6h8z"/>
+<path class="ln" d="M891 878V905H778V925"/><path class="ah" d="M778 931l-4 -6h8z"/>
 <rect class="band" x="8" y="8" width="961" height="221" rx="8"/>
 <text class="t" x="18" y="27">Access and share</text>
 <text class="s" x="18" y="44">Joins an organization to a resource</text>
@@ -23,33 +23,34 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="ingress_access"><rect class="box planned" x="721" y="71" width="227" height="67" rx="0"/><rect class="ln" x="724" y="74" width="221" height="61"/><text class="t" x="731" y="92">Ingress access (planned)</text><text class="s" x="731" y="109">Per domain or project</text></g>
 <g id="group_assignment"><rect class="box exists" x="16" y="154" width="227" height="67" rx="0"/><rect class="ln" x="19" y="157" width="221" height="61"/><text class="t" x="26" y="175">Policy and defaults per group</text><text class="s" x="26" y="192">In a resource or storage group.</text><text class="s" x="26" y="209">Gives no access</text></g>
 <g id="idle_checker_binding"><rect class="box exists" x="251" y="154" width="227" height="67" rx="0"/><rect class="ln" x="254" y="157" width="221" height="61"/><text class="t" x="261" y="175">Idle checker binding</text><text class="s" x="261" y="192">To a domain, project, user or</text><text class="s" x="261" y="209">resource group</text></g>
-<rect class="band" x="8" y="255" width="370" height="557" rx="8"/>
+<rect class="band" x="8" y="255" width="370" height="623" rx="8"/>
 <text class="t" x="18" y="274">Compute</text>
 <text class="s" x="18" y="291">Where it runs</text>
 <text class="s" x="18" y="308">Depends on: Storage, Credentials</text>
-<path class="zone" d="M8 606h370v198a8 8 0 0 1 -8 8h-354a8 8 0 0 1 -8 -8z"/>
-<text class="t" x="18" y="623">External</text>
+<path class="zone" d="M8 672h370v198a8 8 0 0 1 -8 8h-354a8 8 0 0 1 -8 -8z"/>
+<text class="t" x="18" y="689">External</text>
 <g id="resource_group"><rect class="box exists" x="16" y="318" width="342" height="57" rx="7"/><text class="t" x="26" y="339">Resource group</text><rect class="exists" x="26" y="346" width="80" height="20" rx="0"/><text x="34" y="360">Fair share</text><rect class="exists" x="112" y="346" width="98" height="20" rx="0"/><rect class="bar" x="112" y="346" width="4" height="20"/><text x="120" y="360">Usage bucket</text></g>
 <g id="group_volume"><rect class="box partial" x="34" y="391" width="324" height="84" rx="0"/><rect class="ln" x="37" y="394" width="318" height="78"/><text class="t" x="44" y="412">Volumes of the group (partial)</text><text class="s" x="44" y="429">A relation. Sessions and vfolders do not read it</text><text class="s" x="44" y="446">yet</text><text class="s" x="44" y="463">Refers to: Storage volume</text></g>
 <g id="scheduling_profile"><rect class="box exists" x="16" y="491" width="342" height="50" rx="7"/><text class="t" x="26" y="512">Scheduling profile</text><text class="s" x="26" y="529">Order, agent choice and preemption</text></g>
 <g id="resource_slot_type"><rect class="box exists" x="16" y="557" width="342" height="33" rx="7"/><text class="t" x="26" y="578">Resource slot type</text></g>
-<g id="agent"><rect class="box exists" x="16" y="632" width="342" height="57" rx="7"/><text class="t" x="26" y="653">Agent</text><rect class="partial" x="26" y="660" width="149" height="20" rx="0"/><rect class="bar" x="26" y="660" width="4" height="20"/><text x="34" y="674">Node metric (partial)</text><rect class="planned" x="181" y="660" width="131" height="20" rx="0"/><rect class="bar" x="181" y="660" width="4" height="20"/><text x="189" y="674">Node log (planned)</text></g>
-<g id="agent_resource"><rect class="box exists" x="34" y="705" width="324" height="50" rx="0"/><text class="t" x="44" y="726">Resource of the agent</text><text class="s" x="44" y="743">Capacity and occupied amount</text></g>
-<g id="cluster"><rect class="box exists" x="16" y="771" width="342" height="33" rx="7"/><text class="t" x="26" y="792">Cluster</text></g>
+<g id="device_model"><rect class="box exists" x="16" y="606" width="342" height="50" rx="7"/><text class="t" x="26" y="627">Device model</text><text class="s" x="26" y="644">A GPU of one name and memory</text></g>
+<g id="agent"><rect class="box exists" x="16" y="698" width="342" height="57" rx="7"/><text class="t" x="26" y="719">Agent</text><rect class="partial" x="26" y="726" width="149" height="20" rx="0"/><rect class="bar" x="26" y="726" width="4" height="20"/><text x="34" y="740">Node metric (partial)</text><rect class="planned" x="181" y="726" width="131" height="20" rx="0"/><rect class="bar" x="181" y="726" width="4" height="20"/><text x="189" y="740">Node log (planned)</text></g>
+<g id="agent_resource"><rect class="box exists" x="34" y="771" width="324" height="50" rx="0"/><text class="t" x="44" y="792">Resource of the agent</text><text class="s" x="44" y="809">Capacity and occupied amount</text></g>
+<g id="cluster"><rect class="box exists" x="16" y="837" width="342" height="33" rx="7"/><text class="t" x="26" y="858">Cluster</text></g>
 <path class="ln" d="M358 346H369V516H364"/><path class="ah" d="M358 516l6 -4v8z"/>
-<path class="ln" d="M358 346H369V787H364"/><path class="ah" d="M358 787l6 -4v8z"/>
+<path class="ln" d="M358 346H369V853H364"/><path class="ah" d="M358 853l6 -4v8z"/>
 <path class="ln" d="M25 375V433H34"/>
-<path class="ln" d="M358 346H369V660H364"/><path class="ah" d="M358 660l6 -4v8z"/>
-<path class="ln" d="M25 689V730H34"/>
-<rect class="band" x="402" y="255" width="173" height="557" rx="8"/>
+<path class="ln" d="M358 346H369V726H364"/><path class="ah" d="M358 726l6 -4v8z"/>
+<path class="ln" d="M25 755V796H34"/>
+<rect class="band" x="402" y="255" width="173" height="623" rx="8"/>
 <text class="t" x="412" y="274">Network</text>
 <text class="s" x="412" y="291">What it connects to</text>
-<path class="zone" d="M402 606h173v198a8 8 0 0 1 -8 8h-157a8 8 0 0 1 -8 -8z"/>
-<text class="t" x="412" y="623">External</text>
+<path class="zone" d="M402 672h173v198a8 8 0 0 1 -8 8h-157a8 8 0 0 1 -8 -8z"/>
+<text class="t" x="412" y="689">External</text>
 <g id="ingress_group"><rect class="box planned" x="410" y="301" width="145" height="101" rx="7"/><text class="t" x="420" y="322">Ingress group</text><text class="t" x="420" y="339">(planned)</text><text class="s" x="420" y="356">Ingresses of one</text><text class="s" x="420" y="373">purpose, at most</text><text class="s" x="420" y="390">one per cluster</text></g>
-<g id="ingress"><rect class="box planned" x="410" y="632" width="145" height="118" rx="7"/><text class="t" x="420" y="653">Ingress (planned)</text><text class="s" x="420" y="670">Where the app</text><text class="s" x="420" y="687">requests from</text><text class="s" x="420" y="704">outside enter a</text><text class="s" x="420" y="721">cluster. Replaces</text><text class="s" x="420" y="738">the App Proxy</text></g>
-<path class="ln" d="M482 402V626"/><path class="ah" d="M482 632l-4 -6h8z"/>
-<rect class="zone" x="599" y="255" width="173" height="557" rx="8"/>
+<g id="ingress"><rect class="box planned" x="410" y="698" width="145" height="118" rx="7"/><text class="t" x="420" y="719">Ingress (planned)</text><text class="s" x="420" y="736">Where the app</text><text class="s" x="420" y="753">requests from</text><text class="s" x="420" y="770">outside enter a</text><text class="s" x="420" y="787">cluster. Replaces</text><text class="s" x="420" y="804">the App Proxy</text></g>
+<path class="ln" d="M482 402V692"/><path class="ah" d="M482 698l-4 -6h8z"/>
+<rect class="zone" x="599" y="255" width="173" height="623" rx="8"/>
 <text class="t" x="609" y="274">Image</text>
 <text class="s" x="609" y="291">What it runs</text>
 <text class="s" x="609" y="308">Depends on: Credentials</text>
@@ -62,7 +63,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M616 351V383H625"/>
 <path class="ln" d="M752 441H763V556H758"/><path class="ah" d="M752 556l6 -4v8z"/>
 <path class="ln" d="M616 466V498H625"/>
-<rect class="zone" x="796" y="255" width="173" height="557" rx="8"/>
+<rect class="zone" x="796" y="255" width="173" height="623" rx="8"/>
 <text class="t" x="806" y="274">Artifact</text>
 <text class="s" x="806" y="291">What is brought in from</text>
 <text class="s" x="806" y="308">outside</text>
@@ -76,28 +77,28 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M813 368V409H822"/>
 <path class="ln" d="M949 409H960V524H955"/><path class="ah" d="M949 524l6 -4v8z"/>
 <path class="ln" d="M876 549V559"/><path class="ah" d="M876 565l-4 -6h8z"/>
-<rect class="band" x="8" y="865" width="173" height="328" rx="8"/>
-<text class="t" x="18" y="884">Storage</text>
-<text class="s" x="18" y="901">Where the data is</text>
-<path class="zone" d="M8 960h173v225a8 8 0 0 1 -8 8h-157a8 8 0 0 1 -8 -8z"/>
-<text class="t" x="18" y="977">External</text>
-<g id="storage_group"><rect class="box exists" x="16" y="911" width="145" height="33" rx="7"/><text class="t" x="26" y="932">Storage group</text></g>
-<g id="storage_volume"><rect class="box partial" x="16" y="986" width="145" height="84" rx="7"/><text class="t" x="26" y="1007">Storage volume</text><text class="t" x="26" y="1024">(partial)</text><text class="s" x="26" y="1041">Its clusters are</text><text class="s" x="26" y="1058">not recorded</text></g>
-<g id="storage_backend"><rect class="box exists" x="16" y="1086" width="145" height="33" rx="7"/><text class="t" x="26" y="1107">Storage backend</text></g>
-<g id="storage_backend_type"><rect class="box exists" x="16" y="1135" width="145" height="50" rx="7"/><text class="t" x="26" y="1156">Storage backend</text><text class="t" x="26" y="1173">type</text></g>
-<path class="ln" d="M88 944V980"/><path class="ah" d="M88 986l-4 -6h8z"/>
-<path class="ln" d="M88 1070V1080"/><path class="ah" d="M88 1086l-4 -6h8z"/>
-<path class="ln" d="M88 1119V1129"/><path class="ah" d="M88 1135l-4 -6h8z"/>
-<rect class="band" x="205" y="865" width="764" height="328" rx="8"/>
-<text class="t" x="215" y="884">Credentials</text>
-<text class="s" x="215" y="901">What the service uses to connect to a system outside</text>
-<g id="credential"><rect class="box exists" x="213" y="911" width="736" height="50" rx="7"/><text class="t" x="223" y="932">Credential</text><text class="s" x="223" y="949">Used by clusters, container registries and artifact storages</text></g>
-<rect class="box exists" x="112" y="1205" width="22" height="14" rx="3"/><text x="142" y="1216">exists</text>
-<rect class="box partial" x="212" y="1205" width="22" height="14" rx="3"/><text x="242" y="1216">partial</text>
-<rect class="box planned" x="312" y="1205" width="22" height="14" rx="3"/><text x="342" y="1216">planned</text>
-<path class="ln" d="M418 1205v8"/><path class="ah" d="M418 1219l-4 -6h8z"/><text x="432" y="1216">Depends on</text>
-<rect class="exists" x="112" y="1229" width="22" height="14" rx="7"/><text x="142" y="1240">Entity</text>
-<rect class="exists" x="212" y="1229" width="22" height="14" rx="0"/><text x="242" y="1240">Field</text>
-<rect class="exists" x="312" y="1229" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1229" width="4" height="14"/><text x="342" y="1240">Dangling field, kept after its entity</text>
-<rect class="exists" x="585" y="1229" width="22" height="14" rx="0"/><rect class="ln" x="588" y="1232" width="16" height="8"/><text x="615" y="1240">Relation</text>
+<rect class="band" x="8" y="931" width="173" height="328" rx="8"/>
+<text class="t" x="18" y="950">Storage</text>
+<text class="s" x="18" y="967">Where the data is</text>
+<path class="zone" d="M8 1026h173v225a8 8 0 0 1 -8 8h-157a8 8 0 0 1 -8 -8z"/>
+<text class="t" x="18" y="1043">External</text>
+<g id="storage_group"><rect class="box exists" x="16" y="977" width="145" height="33" rx="7"/><text class="t" x="26" y="998">Storage group</text></g>
+<g id="storage_volume"><rect class="box partial" x="16" y="1052" width="145" height="84" rx="7"/><text class="t" x="26" y="1073">Storage volume</text><text class="t" x="26" y="1090">(partial)</text><text class="s" x="26" y="1107">Its clusters are</text><text class="s" x="26" y="1124">not recorded</text></g>
+<g id="storage_backend"><rect class="box exists" x="16" y="1152" width="145" height="33" rx="7"/><text class="t" x="26" y="1173">Storage backend</text></g>
+<g id="storage_backend_type"><rect class="box exists" x="16" y="1201" width="145" height="50" rx="7"/><text class="t" x="26" y="1222">Storage backend</text><text class="t" x="26" y="1239">type</text></g>
+<path class="ln" d="M88 1010V1046"/><path class="ah" d="M88 1052l-4 -6h8z"/>
+<path class="ln" d="M88 1136V1146"/><path class="ah" d="M88 1152l-4 -6h8z"/>
+<path class="ln" d="M88 1185V1195"/><path class="ah" d="M88 1201l-4 -6h8z"/>
+<rect class="band" x="205" y="931" width="764" height="328" rx="8"/>
+<text class="t" x="215" y="950">Credentials</text>
+<text class="s" x="215" y="967">What the service uses to connect to a system outside</text>
+<g id="credential"><rect class="box exists" x="213" y="977" width="736" height="50" rx="7"/><text class="t" x="223" y="998">Credential</text><text class="s" x="223" y="1015">Used by clusters, container registries and artifact storages</text></g>
+<rect class="box exists" x="112" y="1271" width="22" height="14" rx="3"/><text x="142" y="1282">exists</text>
+<rect class="box partial" x="212" y="1271" width="22" height="14" rx="3"/><text x="242" y="1282">partial</text>
+<rect class="box planned" x="312" y="1271" width="22" height="14" rx="3"/><text x="342" y="1282">planned</text>
+<path class="ln" d="M418 1271v8"/><path class="ah" d="M418 1285l-4 -6h8z"/><text x="432" y="1282">Depends on</text>
+<rect class="exists" x="112" y="1295" width="22" height="14" rx="7"/><text x="142" y="1306">Entity</text>
+<rect class="exists" x="212" y="1295" width="22" height="14" rx="0"/><text x="242" y="1306">Field</text>
+<rect class="exists" x="312" y="1295" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1295" width="4" height="14"/><text x="342" y="1306">Dangling field, kept after its entity</text>
+<rect class="exists" x="585" y="1295" width="22" height="14" rx="0"/><rect class="ln" x="588" y="1298" width="16" height="8"/><text x="615" y="1306">Relation</text>
 </svg>

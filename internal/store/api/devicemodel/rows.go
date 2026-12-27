@@ -1,0 +1,95 @@
+package devicemodelstore
+
+import (
+	"context"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+// deviceModelRows is the device_models table as the standard operations see it: standard.Rows
+// and standard.Searchable.
+type deviceModelRows struct {
+	s *Store
+}
+
+func (deviceModelRows) Type() entity.Type { return devicemodel.Type() }
+
+func (deviceModelRows) Ops() standard.Ops {
+	return standard.Ops{Get: devicemodel.GetOperation(), BulkGet: devicemodel.BulkGetOperation()}
+}
+
+func (deviceModelRows) ValidateIDs(op errcode.Operation, ids []devicemodelentity.DeviceModelID) error {
+	return devicemodel.ValidateBulkIDs(op, ids)
+}
+
+func (r deviceModelRows) Read(ctx context.Context, tx pgx.Tx, id devicemodelentity.DeviceModelID, op errcode.Operation) (devicemodel.DeviceModel, error) {
+	got, err := r.s.q.GetDeviceModel(ctx, tx, id)
+	if err != nil {
+		return devicemodel.DeviceModel{}, db.TranslateError(err, devicemodel.Type(), op)
+	}
+	memory, err := memoryText(got.Memory)
+	if err != nil {
+		return devicemodel.DeviceModel{}, db.TranslateError(err, devicemodel.Type(), op)
+	}
+	v := devicemodel.DeviceModel{
+		ID: got.ID, DisplayName: got.DisplayName, Memory: memory,
+		CreatedAt: got.CreatedAt.Time, UpdatedAt: got.UpdatedAt.Time,
+	}
+	if got.Vendor.Valid {
+		v.Vendor = &got.Vendor.String
+	}
+	if got.Generation.Valid {
+		v.Generation = &got.Generation.String
+	}
+	return v, nil
+}
+
+func (deviceModelRows) SearchOp() rbac.GlobalOp { return devicemodel.SearchOperation() }
+
+func (r deviceModelRows) Searcher() *search.Searcher[devicemodel.DeviceModel] { return r.s.searcher }
+
+func (r deviceModelRows) SearchQuery(in devicemodel.SearchInput) (search.Query, error) {
+	return r.s.searchQuery(in)
+}
+
+// scanner reads a row of device_models.
+type scanner struct{}
+
+func (scanner) Scan(r search.Row) (devicemodel.DeviceModel, error) {
+	var v devicemodel.DeviceModel
+	var memory pgtype.Numeric
+	if err := r.Scan(&v.ID, &v.Vendor, &v.DisplayName, &v.Generation, &memory, &v.CreatedAt, &v.UpdatedAt); err != nil {
+		return devicemodel.DeviceModel{}, err
+	}
+	text, err := memoryText(memory)
+	if err != nil {
+		return devicemodel.DeviceModel{}, err
+	}
+	v.Memory = text
+	return v, nil
+}
+
+// memoryText is the decimal text of the memory with no trailing zero fraction, as the agent
+// resources answer a quantity.
+func memoryText(n pgtype.Numeric) (string, error) {
+	b, err := n.MarshalJSON()
+	if err != nil {
+		return "", err
+	}
+	text := strings.Trim(string(b), `"`)
+	if strings.Contains(text, ".") {
+		text = strings.TrimRight(strings.TrimRight(text, "0"), ".")
+	}
+	return text, nil
+}

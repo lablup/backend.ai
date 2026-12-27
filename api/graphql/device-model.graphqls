@@ -1,0 +1,107 @@
+"""
+Added in 27.01.0. A device model, a kind of device such as a GPU of one name and memory.
+"""
+type DeviceModel implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the device model.
+  """
+  entityId: UUID!
+  """
+  Vendor of the device. `null` when no driver reports it.
+  """
+  vendor: String
+  """
+  Name shown to users. Two device models may have the same name with different memory.
+  """
+  displayName: String!
+  """
+  Generation of the device. `null` when it is not known.
+  """
+  generation: String
+  """
+  Memory of one device in bytes.
+  """
+  memory: Decimal!
+  """
+  Time the device model was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the device model was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of device models.
+"""
+type DeviceModelPage {
+  """
+  The device models of the page.
+  """
+  items: [DeviceModel!]!
+  """
+  Number of device models that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a device model. The conditions that are set apply together.
+"""
+input DeviceModelFilter {
+  entityId: UUIDFilter = null
+  displayName: StringFilter = null
+  vendor: StringFilter = null
+  generation: StringFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level device model search: the fields of `DeviceModelFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminDeviceModelFilter {
+  entityId: UUIDFilter = null
+  displayName: StringFilter = null
+  vendor: StringFilter = null
+  generation: StringFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDeviceModelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDeviceModelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDeviceModelFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the device model search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DeviceModelOrderBy @oneOf {
+  displayName: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DisplayName UpdatedAt,excluded_with=DisplayName UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt DisplayName,excluded_with=CreatedAt DisplayName")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a device model by its UUID. Every authenticated user may read it.
+  """
+  deviceModel(id: UUID!): DeviceModel
+  """
+  Added in 27.01.0. Search the device models every authenticated user may read. With no `limit` the page has 10 device models.
+  """
+  publicDeviceModels(filter: DeviceModelFilter = null, orderBy: [DeviceModelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeviceModelPage!
+  """
+  Added in 27.01.0. Search device models (a superadmin or a monitor). With no `limit` the page has 10 device models. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminDeviceModels(filter: AdminDeviceModelFilter = null, orderBy: [DeviceModelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeviceModelPage!
+}
