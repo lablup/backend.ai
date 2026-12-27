@@ -25,7 +25,8 @@ const nodeKind = "node"
 // from the agent, not from a user, so it is not an operation of the API server.
 //
 //   - A name no agent has registers the agent in the resource group the report names, or in
-//     the default one, with its runtime object and its permission graph node.
+//     the default one, with its runtime object and its permission graph node. A group with an
+//     execution environment is a Conflict.
 //   - The runtime object takes the status when the observation time is newer than the stored
 //     one. An older or equal report is dropped and changes nothing else.
 //   - A newer report updates the observed columns, the capacities and the images. It never
@@ -109,7 +110,7 @@ func (s *Store) register(ctx context.Context, tx pgx.Tx, r agent.Report, given *
 	var group entity.ResourceGroupID
 	if given != nil {
 		group = *given
-	} else if group, err = s.reportGroup(ctx, tx, r.ResourceGroup); err != nil {
+	} else if group, err = s.selfReportGroup(ctx, tx, r.ResourceGroup); err != nil {
 		return entity.AgentID{}, false, err
 	}
 	plugins, err := encodePlugins(r.ComputePlugins)
@@ -138,6 +139,25 @@ func (s *Store) register(ctx context.Context, tx pgx.Tx, r agent.Report, given *
 		return entity.AgentID{}, false, err
 	}
 	return id, true, nil
+}
+
+// selfReportGroup is the group an agent that reports itself registers in. The agents of a group
+// with an execution environment are its nodes, so such a group is a Conflict.
+func (s *Store) selfReportGroup(ctx context.Context, tx pgx.Tx, name string) (entity.ResourceGroupID, error) {
+	id, err := s.reportGroup(ctx, tx, name)
+	if err != nil {
+		return entity.ResourceGroupID{}, err
+	}
+	// A change of the environment of the group locks it FOR UPDATE, so it waits for this registration.
+	cluster, _, err := db.Optional(s.q.LockResourceGroupCluster(ctx, tx, id))
+	if err != nil {
+		return entity.ResourceGroupID{}, db.TranslateError(err, agent.Type(), errcode.Create)
+	}
+	if cluster != nil {
+		return entity.ResourceGroupID{}, errcode.NewEntity(agent.Type(), errcode.Create, errcode.Conflict).
+			WithMsg("the resource group has an execution environment, in which only its nodes register")
+	}
+	return id, nil
 }
 
 // reportGroup is the group named by name, else the default group.
