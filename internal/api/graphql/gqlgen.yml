@@ -684,6 +684,32 @@ models:
     fields:
       vfolder:
         resolver: true
+  Recipe:
+    fields:
+      project:
+        resolver: true
+      user:
+        resolver: true
+      creator:
+        resolver: true
+      currentRevision:
+        resolver: true
+  RecipeRevision:
+    fields:
+      configurations:
+        resolver: true
+      deviceSupports:
+        resolver: true
+  RecipeDeviceCondition:
+    fields:
+      deviceModels:
+        resolver: true
+  RecipeDeviceSupport:
+    fields:
+      deviceModel:
+        resolver: true
+      verifiedBy:
+        resolver: true
   SessionTemplate:
     fields:
       user:

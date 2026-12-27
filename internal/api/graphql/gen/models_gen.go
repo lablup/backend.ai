@@ -12176,6 +12176,150 @@ type PurgeVFolderInput struct {
 type Query struct {
 }
 
+// Added in 27.01.0. Saved settings a session, a deployment or a model deployment starts from.
+type Recipe struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the recipe.
+	EntityID uuid.UUID `json:"entityId"`
+	// Name of the recipe. At most 128 characters.
+	Name string `json:"name"`
+	// Description of the recipe.
+	Description *string `json:"description,omitempty"`
+	// What the recipe starts.
+	Kind RecipeKind `json:"kind"`
+	// Scope the recipe belongs to.
+	ScopeType RecipeScopeType `json:"scopeType"`
+	// The project of a project recipe.
+	Project *Project `json:"project,omitempty"`
+	// The user of a user recipe.
+	User *User `json:"user,omitempty"`
+	// The user that created the recipe. `null` after the user is purged.
+	Creator *User `json:"creator,omitempty"`
+	// State of the recipe.
+	State RecipeState `json:"state"`
+	// Time the recipe was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the recipe was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Time the recipe was soft deleted.
+	DeletedAt *time.Time `json:"deletedAt,omitempty"`
+	// The current revision.
+	CurrentRevision *RecipeRevision `json:"currentRevision"`
+}
+
+func (Recipe) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this Recipe) GetID() string { return this.ID }
+
+// Added in 27.01.0. One run configuration of a recipe revision.
+type RecipeConfiguration struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the configuration.
+	FieldID uuid.UUID `json:"fieldId"`
+	// Name of the configuration.
+	Name string `json:"name"`
+	// Order of the configuration. A lower value comes first.
+	Order int `json:"order"`
+	// Settings of this configuration over the common settings, in the form of the create input of the kind of the recipe. The images they refer to are left out. A runtime variant or preset that was purged is `null`.
+	Settings any `json:"settings"`
+	// The devices the configuration is for.
+	DeviceCondition *RecipeDeviceCondition `json:"deviceCondition"`
+}
+
+func (RecipeConfiguration) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this RecipeConfiguration) GetID() string { return this.ID }
+
+// Added in 27.01.0. The devices a run configuration is for.
+type RecipeDeviceCondition struct {
+	// Kind of the condition.
+	Type RecipeDeviceConditionType `json:"type"`
+	// The device models of a `NAMED` condition. Empty after all of them are purged, and for another type.
+	DeviceModels []*DeviceModel `json:"deviceModels"`
+	// Least memory of a device of a `GENERIC` condition.
+	MinMemory *BinarySizeInfo `json:"minMemory,omitempty"`
+}
+
+// Added in 27.01.0. The status of a device in a recipe revision.
+type RecipeDeviceSupport struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the device support.
+	FieldID uuid.UUID `json:"fieldId"`
+	// Status of the device.
+	Status RecipeDeviceSupportStatus `json:"status"`
+	// `fieldId` of the configuration. `null` for an unsupported device.
+	ConfigurationID *uuid.UUID `json:"configurationId,omitempty"`
+	// The device model. `null` for a CPU configuration.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
+	// Why the device is not supported.
+	Reason *string `json:"reason,omitempty"`
+	// The user that verified the device.
+	VerifiedBy *User `json:"verifiedBy,omitempty"`
+	// Time the device was verified.
+	VerifiedAt *time.Time `json:"verifiedAt,omitempty"`
+}
+
+func (RecipeDeviceSupport) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this RecipeDeviceSupport) GetID() string { return this.ID }
+
+// Added in 27.01.0. A value of a recipe that differs from user to user.
+type RecipeInputItem struct {
+	// Name of the input.
+	Name string `json:"name"`
+	// Form of the value.
+	Type RecipeInputType `json:"type"`
+	// Whether a value must be given.
+	Required bool `json:"required"`
+	// Choices of a `SELECT` input. Empty for another type.
+	Options []string `json:"options"`
+	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input.
+	Default any `json:"default,omitempty"`
+	// Where the value goes.
+	Target *RecipeInputTarget `json:"target"`
+}
+
+// Added in 27.01.0. Where the value of an input goes: exactly one field is set, unless the runtime variant preset was deleted.
+type RecipeInputTarget struct {
+	// Name of an environment variable.
+	Environ *string `json:"environ,omitempty"`
+	// Path a folder is mounted at.
+	MountDestination *string `json:"mountDestination,omitempty"`
+	// UUID of the runtime variant preset. `null` after the preset is purged.
+	RuntimeVariantPresetID *uuid.UUID `json:"runtimeVariantPresetId,omitempty"`
+}
+
+// Added in 27.01.0. One revision of a recipe.
+type RecipeRevision struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the revision.
+	FieldID uuid.UUID `json:"fieldId"`
+	// Number of the revision, from 1.
+	RevisionNumber int `json:"revisionNumber"`
+	// Time the revision was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Settings every configuration starts from, in the form of the create input of the kind of the recipe. The images they refer to are left out. A runtime variant or preset that was purged is `null`.
+	CommonSettings any `json:"commonSettings"`
+	// The values that differ from user to user.
+	Inputs []*RecipeInputItem `json:"inputs"`
+	// The run configurations, in their order.
+	Configurations []*RecipeConfiguration `json:"configurations"`
+	// The status of each device of the configurations, and the unsupported devices.
+	DeviceSupports []*RecipeDeviceSupport `json:"deviceSupports"`
+}
+
+func (RecipeRevision) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this RecipeRevision) GetID() string { return this.ID }
+
 // Added in 27.01.0. An alias a removal deleted.
 type RemovedImageAlias struct {
 	// The Globally Unique ID the alias had, for a client to delete it from its store.
@@ -22783,6 +22927,356 @@ func (e *ProjectType) UnmarshalJSON(b []byte) error {
 }
 
 func (e ProjectType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. What a run configuration runs on: the named device models, any device with enough memory, or the CPU.
+type RecipeDeviceConditionType string
+
+const (
+	RecipeDeviceConditionTypeNamed   RecipeDeviceConditionType = "NAMED"
+	RecipeDeviceConditionTypeGeneric RecipeDeviceConditionType = "GENERIC"
+	RecipeDeviceConditionTypeCPU     RecipeDeviceConditionType = "CPU"
+)
+
+var AllRecipeDeviceConditionType = []RecipeDeviceConditionType{
+	RecipeDeviceConditionTypeNamed,
+	RecipeDeviceConditionTypeGeneric,
+	RecipeDeviceConditionTypeCPU,
+}
+
+func (e RecipeDeviceConditionType) IsValid() bool {
+	switch e {
+	case RecipeDeviceConditionTypeNamed, RecipeDeviceConditionTypeGeneric, RecipeDeviceConditionTypeCPU:
+		return true
+	}
+	return false
+}
+
+func (e RecipeDeviceConditionType) String() string {
+	return string(e)
+}
+
+func (e *RecipeDeviceConditionType) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RecipeDeviceConditionType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RecipeDeviceConditionType", str)
+	}
+	return nil
+}
+
+func (e RecipeDeviceConditionType) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RecipeDeviceConditionType) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RecipeDeviceConditionType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Whether a revision was checked on a device.
+type RecipeDeviceSupportStatus string
+
+const (
+	RecipeDeviceSupportStatusUnverified  RecipeDeviceSupportStatus = "UNVERIFIED"
+	RecipeDeviceSupportStatusVerified    RecipeDeviceSupportStatus = "VERIFIED"
+	RecipeDeviceSupportStatusUnsupported RecipeDeviceSupportStatus = "UNSUPPORTED"
+)
+
+var AllRecipeDeviceSupportStatus = []RecipeDeviceSupportStatus{
+	RecipeDeviceSupportStatusUnverified,
+	RecipeDeviceSupportStatusVerified,
+	RecipeDeviceSupportStatusUnsupported,
+}
+
+func (e RecipeDeviceSupportStatus) IsValid() bool {
+	switch e {
+	case RecipeDeviceSupportStatusUnverified, RecipeDeviceSupportStatusVerified, RecipeDeviceSupportStatusUnsupported:
+		return true
+	}
+	return false
+}
+
+func (e RecipeDeviceSupportStatus) String() string {
+	return string(e)
+}
+
+func (e *RecipeDeviceSupportStatus) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RecipeDeviceSupportStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RecipeDeviceSupportStatus", str)
+	}
+	return nil
+}
+
+func (e RecipeDeviceSupportStatus) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RecipeDeviceSupportStatus) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RecipeDeviceSupportStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The form of the value of an input of a recipe.
+type RecipeInputType string
+
+const (
+	RecipeInputTypeText    RecipeInputType = "TEXT"
+	RecipeInputTypeNumber  RecipeInputType = "NUMBER"
+	RecipeInputTypeBoolean RecipeInputType = "BOOLEAN"
+	RecipeInputTypeSelect  RecipeInputType = "SELECT"
+	RecipeInputTypeVfolder RecipeInputType = "VFOLDER"
+)
+
+var AllRecipeInputType = []RecipeInputType{
+	RecipeInputTypeText,
+	RecipeInputTypeNumber,
+	RecipeInputTypeBoolean,
+	RecipeInputTypeSelect,
+	RecipeInputTypeVfolder,
+}
+
+func (e RecipeInputType) IsValid() bool {
+	switch e {
+	case RecipeInputTypeText, RecipeInputTypeNumber, RecipeInputTypeBoolean, RecipeInputTypeSelect, RecipeInputTypeVfolder:
+		return true
+	}
+	return false
+}
+
+func (e RecipeInputType) String() string {
+	return string(e)
+}
+
+func (e *RecipeInputType) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RecipeInputType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RecipeInputType", str)
+	}
+	return nil
+}
+
+func (e RecipeInputType) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RecipeInputType) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RecipeInputType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. What a recipe starts: a session, a deployment or a model deployment.
+type RecipeKind string
+
+const (
+	RecipeKindSession         RecipeKind = "SESSION"
+	RecipeKindDeployment      RecipeKind = "DEPLOYMENT"
+	RecipeKindModelDeployment RecipeKind = "MODEL_DEPLOYMENT"
+)
+
+var AllRecipeKind = []RecipeKind{
+	RecipeKindSession,
+	RecipeKindDeployment,
+	RecipeKindModelDeployment,
+}
+
+func (e RecipeKind) IsValid() bool {
+	switch e {
+	case RecipeKindSession, RecipeKindDeployment, RecipeKindModelDeployment:
+		return true
+	}
+	return false
+}
+
+func (e RecipeKind) String() string {
+	return string(e)
+}
+
+func (e *RecipeKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RecipeKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RecipeKind", str)
+	}
+	return nil
+}
+
+func (e RecipeKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RecipeKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RecipeKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The scope a recipe belongs to.
+type RecipeScopeType string
+
+const (
+	RecipeScopeTypePublic  RecipeScopeType = "PUBLIC"
+	RecipeScopeTypeProject RecipeScopeType = "PROJECT"
+	RecipeScopeTypeUser    RecipeScopeType = "USER"
+)
+
+var AllRecipeScopeType = []RecipeScopeType{
+	RecipeScopeTypePublic,
+	RecipeScopeTypeProject,
+	RecipeScopeTypeUser,
+}
+
+func (e RecipeScopeType) IsValid() bool {
+	switch e {
+	case RecipeScopeTypePublic, RecipeScopeTypeProject, RecipeScopeTypeUser:
+		return true
+	}
+	return false
+}
+
+func (e RecipeScopeType) String() string {
+	return string(e)
+}
+
+func (e *RecipeScopeType) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RecipeScopeType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RecipeScopeType", str)
+	}
+	return nil
+}
+
+func (e RecipeScopeType) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RecipeScopeType) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RecipeScopeType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The state of a recipe: `READY` or `DELETED` (soft deleted, restorable).
+type RecipeState string
+
+const (
+	RecipeStateReady   RecipeState = "READY"
+	RecipeStateDeleted RecipeState = "DELETED"
+)
+
+var AllRecipeState = []RecipeState{
+	RecipeStateReady,
+	RecipeStateDeleted,
+}
+
+func (e RecipeState) IsValid() bool {
+	switch e {
+	case RecipeStateReady, RecipeStateDeleted:
+		return true
+	}
+	return false
+}
+
+func (e RecipeState) String() string {
+	return string(e)
+}
+
+func (e *RecipeState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RecipeState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RecipeState", str)
+	}
+	return nil
+}
+
+func (e RecipeState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RecipeState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RecipeState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -368,7 +368,7 @@ func modelInput(t *testing.T, e *env, variant uuid.UUID, presets [2]uuid.UUID) r
 			"initialRevision":{"runtimeVariantId":"` + variant.String() + `","environ":{"AB":"1","C":"2"},
 			"presetValues":[{"runtimeVariantPresetId":"` + presets[0].String() + `","value":"fast"},
 				{"runtimeVariantPresetId":"` + presets[1].String() + `","value":"10"}],
-			"modelDefinition":{"models":[{"name":"m","model_path":"/models"}]}}}`),
+			"modelDefinition":{"models":[{"name":"m","model_path":"/models"}],"big":1e21,"zero":-0}}}`),
 		Configurations: []recipe.Configuration{{Name: "any", Order: 1, Settings: model(`{"initialRevision":{"environ":{"LONG_NAME":"1","Z":"2"},
 			"resourceSlots":[{"slotName":"cuda.device","quantity":"1"}]}}`),
 			Condition: recipe.DeviceCondition{Type: recipe.ConditionGeneric, MinMemory: &recipe.Size{Expr: "16g"}}}},
@@ -578,4 +578,55 @@ func TestCreateAndTheSoftDeleteOfItsScopeTakeTurns(t *testing.T) {
 			require.Equal(t, 1, e.recipes(t))
 		})
 	}
+}
+
+// A purge of a user locks the user and then writes its personal project. A create of that
+// user waits for it before it holds the project.
+func TestCreateHoldsItsCreatorBeforeItsScope(t *testing.T) {
+	e := newEnv(t)
+	acting, ok := requestctx.ActingUser(e.admin)
+	require.True(t, ok)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	purge, err := e.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = purge.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = purge.Exec(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, acting.ID)
+	require.NoError(t, err)
+
+	in := e.input(t, "purged")
+	in.ScopeType, in.ProjectID = recipe.ScopeProject, &e.project
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.store.Create(e.admin, in)
+		done <- err
+	}()
+	e.waiting(ctx, t)
+	_, err = purge.Exec(ctx, `SELECT id FROM projects WHERE id = $1 FOR NO KEY UPDATE NOWAIT`, e.project)
+	require.NoError(t, err, "the create holds the project")
+	require.NoError(t, purge.Commit(ctx))
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-ctx.Done():
+		t.Fatal("the create did not end")
+	}
+}
+
+func TestAProjectRecipeIsReadWithItsProjectRole(t *testing.T) {
+	e := newEnv(t)
+	in := e.input(t, "shared")
+	in.ScopeType, in.ProjectID = recipe.ScopeProject, &e.project
+	made, err := e.store.Create(e.admin, in)
+	require.NoError(t, err)
+	seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
+		{On: recipe.Type(), Perm: rbac.PermissionRead},
+	}})
+	_, err = e.store.Get(e.member, made.ID)
+	require.NoError(t, err)
+
+	_, refused := e.store.Get(e.outsider, made.ID)
+	require.ErrorIs(t, refused, errcode.Forbidden)
+	_, missing := e.store.Get(e.outsider, entity.NewID[recipeentity.Kind](uuid.Must(uuid.NewV7())))
+	require.EqualError(t, missing, refused.Error(), "a missing recipe is refused as an unreadable one")
 }

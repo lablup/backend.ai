@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 )
 
 // inputRule is what a recipe does not take of one create input.
@@ -157,8 +159,8 @@ func Marshal(s Settings) ([]byte, error) {
 	return raw, nil
 }
 
-// Equal reports whether two settings say the same. The order of the keys of a JSON value does
-// not count: the database does not keep it.
+// Equal reports whether two settings say the same. The order of the keys of a JSON value and
+// the way a number is written do not count: the database keeps neither.
 func Equal(a, b Settings) (bool, error) {
 	x, err := compared(a)
 	if err != nil {
@@ -171,7 +173,7 @@ func Equal(a, b Settings) (bool, error) {
 	return bytes.Equal(x, y), nil
 }
 
-// compared is Marshal with the keys of every object in one order.
+// compared is Marshal with the keys of every object in one order and every number in one form.
 func compared(s Settings) ([]byte, error) {
 	raw, err := Marshal(s)
 	if err != nil {
@@ -181,5 +183,53 @@ func compared(s Settings) ([]byte, error) {
 	if err := v.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
 		return nil, fmt.Errorf("write recipe settings: %w", err)
 	}
-	return v, nil
+	return exactNumbers(v)
+}
+
+// exactNumbers writes each number of v as its digits and exponent, so that a number is one
+// text however it was written and keeps every digit.
+func exactNumbers(v jsontext.Value) ([]byte, error) {
+	var out bytes.Buffer
+	dec, enc := jsontext.NewDecoder(bytes.NewReader(v)), jsontext.NewEncoder(&out)
+	for dec.PeekKind() != 0 {
+		token, err := dec.ReadToken()
+		if err != nil {
+			return nil, fmt.Errorf("read recipe settings: %w", err)
+		}
+		if token.Kind() == '0' {
+			err = enc.WriteValue(jsontext.Value(exactNumber(token.String())))
+		} else {
+			err = enc.WriteToken(token)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("write recipe settings: %w", err)
+		}
+	}
+	return out.Bytes(), nil
+}
+
+// exactNumber is a JSON number as its digits without zeros at either end and the power of ten
+// they are multiplied by; zero is "0", with no sign.
+func exactNumber(number string) string {
+	digits, negative := strings.CutPrefix(number, "-")
+	power := 0
+	if i := strings.IndexAny(digits, "eE"); i >= 0 {
+		// A JSON exponent that does not fit an int is left as written.
+		n, err := strconv.Atoi(digits[i+1:])
+		if err != nil {
+			return number
+		}
+		digits, power = digits[:i], n
+	}
+	whole, fraction, _ := strings.Cut(digits, ".")
+	digits = strings.TrimLeft(whole+fraction, "0")
+	if digits == "" {
+		return "0"
+	}
+	trimmed := strings.TrimRight(digits, "0")
+	power += len(digits) - len(trimmed) - len(fraction)
+	if negative {
+		trimmed = "-" + trimmed
+	}
+	return trimmed + "e" + strconv.Itoa(power)
 }

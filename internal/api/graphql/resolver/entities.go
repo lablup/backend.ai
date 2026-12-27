@@ -68,6 +68,7 @@ type entityResolvers struct {
 	sessionMetricResolvers
 	sessionProfileResolvers
 	sessionResolvers
+	recipeResolvers
 	sessionTemplateResolvers
 	sshKeyResolvers
 	storageBackendResolvers
@@ -147,6 +148,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.sessionMetricResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionProfileResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionResolvers.addNodeLoaders(r, opts, nodes)
+	e.recipeResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionTemplateResolvers.addNodeLoaders(r, opts, nodes)
 	e.sshKeyResolvers.addNodeLoaders(r, opts, nodes)
 	e.storageBackendResolvers.addNodeLoaders(r, opts, nodes)

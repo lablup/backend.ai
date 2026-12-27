@@ -30,6 +30,12 @@ INSERT INTO recipe_references (revision_id, configuration_id, location, kind, im
 VALUES (@revision_id, sqlc.narg(configuration_id), @location, @kind, sqlc.narg(image_id), sqlc.narg(runtime_variant_id),
     sqlc.narg(runtime_variant_preset_id), sqlc.narg(vfolder_id));
 
+-- The user that creates is held before the scope: a purge of that user locks the user and
+-- then writes its personal project.
+
+-- name: LockRecipeCreator :one
+SELECT id FROM users WHERE id = @id FOR KEY SHARE;
+
 -- The row of the scope is held to the end of the create, so that its soft delete waits for
 -- the recipe, or the create reads the state the soft delete wrote.
 
