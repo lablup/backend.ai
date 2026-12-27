@@ -264,3 +264,98 @@ func TestAGivenVariableIsNotReplacedByItsDefault(t *testing.T) {
 		t.Errorf("null common settings: %q", got)
 	}
 }
+
+// A number of a variable inside a JSON literal is written as the same number in the query is.
+func TestTheNumbersOfAVariableInsideAJSONAreThoseOfTheQuery(t *testing.T) {
+	const (
+		// An integer a float64 does not hold, one over int64 and a long decimal.
+		big  = `9007199254740993`
+		over = `12345678901234567890123`
+		long = `0.12345678901234567890123`
+		// The settings keep a decimal of a model definition as a float64.
+		rounded = `0.12345678901234568`
+	)
+	settings := func(kind, variables, common, sent string) string {
+		ops := &createdRecipe{}
+		root := &resolver.Resolver{}
+		root.UseRecipes(ops)
+		h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), nil)
+		q := `mutation ` + variables + `{ createRecipe(input: {name: "r", kind: ` + kind + `, scope: {public: true},
+			commonSettings: ` + common + `,
+			configurations: [{name: "cpu", deviceCondition: {type: CPU}}]}) { name } }`
+		body, err := json.Marshal(map[string]any{"query": q, "variables": json.RawMessage(sent)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/gql", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if ops.in.Common == nil {
+			t.Fatalf("%s: %s", common, rec.Body)
+		}
+		raw, err := recipe.Marshal(ops.in.Common)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	for name, c := range map[string]struct{ kind, declared, inVariables, written, sent, want string }{
+		"a list of numbers": {
+			kind: "SESSION", declared: `($p: JSON) `,
+			inVariables: `{preopenPorts: $p}`, written: `{preopenPorts: [8080, 8081]}`,
+			sent: `{"p":[8080,8081]}`, want: `{"preopenPorts":[8080,8081]}`,
+		},
+		"numbers a float64 does not hold": {
+			kind: "MODEL_DEPLOYMENT", declared: `($b: JSON, $l: JSON, $o: JSON) `,
+			inVariables: `{initialRevision: {modelDefinition: {a: $b, b: $l, c: $o}}}`,
+			written:     `{initialRevision: {modelDefinition: {a: ` + big + `, b: ` + long + `, c: {d: [` + big + `, ` + long + `]}}}}`,
+			sent:        `{"b":` + big + `,"l":` + long + `,"o":{"d":[` + big + `,` + long + `]}}`,
+			want: `{"initialRevision":{"modelDefinition":{"a":` + big + `,"b":` + rounded +
+				`,"c":{"d":[` + big + `,` + rounded + `]}}}}`,
+		},
+		// The GraphQL validation rejects such an integer written in the query.
+		"an integer over int64 in a variable": {
+			kind: "MODEL_DEPLOYMENT", declared: `($b: JSON) `,
+			inVariables: `{initialRevision: {modelDefinition: {a: $b}}}`,
+			sent:        `{"b":` + over + `}`,
+			want:        `{"initialRevision":{"modelDefinition":{"a":` + over + `}}}`,
+		},
+	} {
+		sent := settings(c.kind, c.declared, c.inVariables, c.sent)
+		t.Logf("%s: %s", name, sent)
+		if sent != c.want {
+			t.Errorf("%s: in variables %s, want %s", name, sent, c.want)
+		}
+		if c.written == "" {
+			continue
+		}
+		if written := settings(c.kind, "", c.written, `{}`); written != c.want {
+			t.Errorf("%s: in the query %s, want %s", name, written, c.want)
+		}
+	}
+}
+
+func TestAnEmptyTargetOfAnInputIsRejected(t *testing.T) {
+	for field, typ := range map[string]string{"environ": "TEXT", "mountDestination": "VFOLDER"} {
+		ops := &createdRecipe{}
+		root := &resolver.Resolver{}
+		root.UseRecipes(ops)
+		h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), nil)
+		body, err := json.Marshal(map[string]any{"query": `mutation { createRecipe(input: {name: "r", kind: SESSION,
+			scope: {public: true}, commonSettings: {},
+			inputs: [{name: "a", type: ` + typ + `, target: {` + field + `: ""}}],
+			configurations: [{name: "cpu", deviceCondition: {type: CPU}}]}) { name } }`})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/gql", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		t.Logf("%s: %s", field, rec.Body)
+		if ops.in.Common != nil || !strings.Contains(rec.Body.String(), `"errors"`) || !strings.Contains(rec.Body.String(), "min") {
+			t.Errorf("%s: %s", field, rec.Body)
+		}
+	}
+}
