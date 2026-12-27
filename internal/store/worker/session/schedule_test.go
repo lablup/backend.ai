@@ -31,7 +31,7 @@ func newStore(t *testing.T, e *sessiontest.Env) *workersession.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := workersession.New(e.Pool, wake, secrets)
+	s, err := workersession.New(e.Pool, wake, secrets, workersession.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

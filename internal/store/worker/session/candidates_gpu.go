@@ -55,7 +55,7 @@ func (c scheduleCursor) before(o scheduleCursor) bool {
 func (s *Store) scheduleCandidates(ctx context.Context, t session.Transition, sc session.Scan) ([]entity.SessionID, error) {
 	var out []entity.SessionID
 	var next *scheduleCursor
-	scan := gpuScan{q: s.q, devices: s.devices, db: s.pool, nodes: map[entity.AgentID]gpufit.Node{}, seen: map[string]bool{}}
+	scan := gpuScan{q: s.q, devices: s.devices, agentPage: s.agentPage, db: s.pool, nodes: map[entity.AgentID]gpufit.Node{}, seen: map[string]bool{}}
 	params := scheduleParams(t, sc)
 	saved := s.resume.Load()
 	for page := range maxSchedulePages {
@@ -95,9 +95,11 @@ func (s *Store) scheduleCandidates(ctx context.Context, t session.Transition, sc
 type gpuScan struct {
 	q       *sqlgen.Queries
 	devices *devicecount.Store
-	db      sqlgen.DBTX
-	nodes   map[entity.AgentID]gpufit.Node
-	seen    map[string]bool
+	// agentPage is Options.AgentPage.
+	agentPage int
+	db        sqlgen.DBTX
+	nodes     map[entity.AgentID]gpufit.Node
+	seen      map[string]bool
 }
 
 // scanKernel is a pending kernel of a session of a page.
@@ -176,15 +178,7 @@ func (g gpuScan) session(ctx context.Context, row sqlgen.ScheduleCandidatesRow, 
 		if err != nil {
 			return false, fmt.Errorf("find an agent: %w", err)
 		}
-		if err := g.read(ctx, agents); err != nil {
-			return false, err
-		}
-		for _, a := range agents {
-			if _, ok := state.nodes[a.ID]; !ok {
-				state.nodes[a.ID] = g.nodes[a.ID]
-			}
-		}
-		picked, ok, err := fitNodes(agents, state, reqs)
+		picked, ok, err := g.fit(ctx, agents, state, reqs)
 		if err != nil || !ok {
 			return false, err
 		}
@@ -198,6 +192,26 @@ func (g gpuScan) session(ctx context.Context, row sqlgen.ScheduleCandidatesRow, 
 		}
 	}
 	return true, nil
+}
+
+// fit is placing.fit over the devices this scan reads, with what the earlier kernels of the
+// session take.
+func (g gpuScan) fit(ctx context.Context, found []sqlgen.FindAgentsRow, state fitState, reqs []gpufit.Request) (pick, bool, error) {
+	for page := range slices.Chunk(found, g.agentPage) {
+		if err := g.read(ctx, page); err != nil {
+			return pick{}, false, err
+		}
+		for _, a := range page {
+			if _, ok := state.nodes[a.ID]; !ok {
+				state.nodes[a.ID] = g.nodes[a.ID]
+			}
+		}
+		picked, ok, err := fitNodes(page, state, reqs)
+		if err != nil || ok {
+			return picked, ok, err
+		}
+	}
+	return pick{}, false, nil
 }
 
 // read reads the devices of the agents that are not read yet.

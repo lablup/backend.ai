@@ -94,7 +94,7 @@ func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (s
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	store, err := workersession.New(e.pool, wake, secrets)
+	store, err := workersession.New(e.pool, wake, secrets, workersession.Options{})
 	if err != nil {
 		e.t.Fatal(err)
 	}

@@ -33,7 +33,7 @@ func (e *env) assigner(t *testing.T, ids ...uuid.UUID) func() error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := workersession.New(e.pool, wake, secrets)
+	store, err := workersession.New(e.pool, wake, secrets, workersession.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

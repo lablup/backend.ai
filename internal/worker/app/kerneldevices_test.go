@@ -35,7 +35,7 @@ func TestAKernelGetsTheDevicesTheNodeReportRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions, err := workersession.New(e.Pool, wake, secrets)
+	sessions, err := workersession.New(e.Pool, wake, secrets, workersession.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

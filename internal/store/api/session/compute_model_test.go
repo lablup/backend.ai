@@ -57,7 +57,7 @@ func (e *env) createAndPlace(t *testing.T, name string, in session.ComputeInput)
 	if err != nil {
 		t.Fatal(err)
 	}
-	worker, err := workersession.New(e.Pool, wake, secrets)
+	worker, err := workersession.New(e.Pool, wake, secrets, workersession.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
