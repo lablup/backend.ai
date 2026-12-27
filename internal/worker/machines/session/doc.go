@@ -22,7 +22,9 @@
 //   - observe of a kernel (preparing, creating, running, terminating) reads the report of the
 //     runtime. Applied when an observed state changed, Done otherwise. A running or terminating
 //     kernel the runtime does not know is observed as terminated. In preparing and creating, an
-//     absent report is recorded only when it carries a wait reason.
+//     absent report is recorded only when it carries a wait reason. A kernel observed failed
+//     is observed again only once it is terminating, so a rejected request keeps its reason until
+//     the session ends it. The reason stays in the history row of `fail` and in the observations.
 //   - release_kernels of a kernel that is terminated and whose release is not recorded
 //     (`kernels.released_at`) deletes, through `ReleaseKernel`, what the kernel left (the Job,
 //     the Pod, the Secret, the claim) once its session ends or the kernel is of an earlier
