@@ -152,9 +152,25 @@ jobs:
         env:
           SCHEMA_DIR: ${{ runner.temp }}/api-schema
         run: cp "$SCHEMA_DIR/graphql-reference/supergraph.graphql" docs/manager/graphql-reference/supergraph.graphql
+      # Compared with the tip of the base branch, a change made there after the
+      # pull request forked would show up as removed by the pull request.
+      - name: Find the merge base
+        id: merge-base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          sha=$(gh api "repos/$REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq .merge_base_commit.sha)
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::No merge base of $BASE_SHA and $HEAD_SHA"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: graphql-hive/graphql-inspector@c0ecb19ad21de709b80ed897041a4976c079c718  # v4.0.0
         with:
-          schema: '${{ github.base_ref }}:docs/manager/graphql-reference/supergraph.graphql'
+          schema: '${{ steps.merge-base.outputs.sha }}:docs/manager/graphql-reference/supergraph.graphql'
           # With the merge (the default), the action reads the new schema from the
           # pull request's merge ref on GitHub instead of the workspace.
           experimental_merge: false

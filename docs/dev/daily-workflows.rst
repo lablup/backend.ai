@@ -920,7 +920,8 @@ Required status checks:
      - A news fragment exists (``release:`` pull requests are exempt)
    * - ``GraphQL Inspector``
      - ``update-api-schema.yml``
-     - The additive-only schema rule.  This is the check run the
+     - The additive-only schema rule, comparing the supergraph generated from the
+       pull request with the one committed at its merge base.  This is the check run the
        ``graphql-hive/graphql-inspector`` action publishes, which carries the
        verdict -- not the ``graphql-inspector`` job that hosts it.  Its escape
        hatch is the action's built-in ``approved-breaking-change`` label, which
