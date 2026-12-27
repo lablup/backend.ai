@@ -73,19 +73,40 @@ func TestReadsNeedALoginAndARole(t *testing.T) {
 	}
 }
 
+// A negative condition on a column that may be NULL keeps the rows with no value.
+func TestNegativeFiltersKeepTheRowsWithNoValue(t *testing.T) {
+	e := newEnv(t)
+	vendor, generation := "nvidia", "Hopper"
+	e.add(t, deviceModelRow{vendor: &vendor, generation: &generation, name: "H100", memory: 1})
+	bare := e.add(t, deviceModelRow{name: "A100", memory: 1})
+
+	for name, filter := range map[string]devicemodel.Filter{
+		"vendor notEquals":     {Vendor: &query.StringFilter{NotEquals: &vendor}},
+		"vendor notIn":         {Vendor: &query.StringFilter{NotIn: []string{vendor}}},
+		"generation notEquals": {Generation: &query.StringFilter{NotEquals: &generation}},
+		"generation notIn":     {Generation: &query.StringFilter{NotIn: []string{generation}}},
+	} {
+		page, err := e.store.PublicSearch(e.reader, devicemodel.SearchInput{Filter: filter})
+		if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != bare {
+			t.Errorf("%s = %+v, %v, want the row with no value", name, page, err)
+		}
+	}
+}
+
 func TestFilterColumns(t *testing.T) {
 	spec, _ := devicemodelstore.SpecOf(buildStore(t, nil, rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})))
 	id := uuid.Must(uuid.NewV7())
 	text := "a"
 	name := &query.StringFilter{Equals: &text}
+	notName := &query.StringFilter{NotEquals: &text}
 	searchtest.CheckFilterColumns(t, spec, devicemodelstore.NewFilters(), map[string]searchtest.FilterCase[devicemodel.Filter]{
 		"EntityID": {
 			Filter: devicemodel.Filter{EntityID: &query.UUIDFilter{Equals: &id}},
 			Want:   search.Eq(schema.DeviceModelsID, newID(id)),
 		},
 		"DisplayName": {Filter: devicemodel.Filter{DisplayName: name}, Want: search.Match(schema.DeviceModelsDisplayName, *name)},
-		"Vendor":      {Filter: devicemodel.Filter{Vendor: name}, Want: search.Match(schema.DeviceModelsVendor, *name)},
-		"Generation":  {Filter: devicemodel.Filter{Generation: name}, Want: search.Match(schema.DeviceModelsGeneration, *name)},
+		"Vendor":      {Filter: devicemodel.Filter{Vendor: notName}, Want: search.MatchNullable(schema.DeviceModelsVendor, *notName)},
+		"Generation":  {Filter: devicemodel.Filter{Generation: notName}, Want: search.MatchNullable(schema.DeviceModelsGeneration, *notName)},
 	})
 }
 

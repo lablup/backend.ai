@@ -22,8 +22,8 @@ func newFilters() search.FilterSpec[devicemodel.Filter] {
 		Fields: []search.Field[F]{
 			search.UUIDField(schema.DeviceModelsID, func(f F) *query.UUIDFilter { return f.EntityID }),
 			search.StringField(schema.DeviceModelsDisplayName, func(f F) *query.StringFilter { return f.DisplayName }),
-			search.StringField(schema.DeviceModelsVendor, func(f F) *query.StringFilter { return f.Vendor }),
-			search.StringField(schema.DeviceModelsGeneration, func(f F) *query.StringFilter { return f.Generation }),
+			search.NullableStringField(schema.DeviceModelsVendor, func(f F) *query.StringFilter { return f.Vendor }),
+			search.NullableStringField(schema.DeviceModelsGeneration, func(f F) *query.StringFilter { return f.Generation }),
 		},
 		Nested: func(f F) search.Nested[F] {
 			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
