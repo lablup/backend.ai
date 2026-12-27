@@ -2,12 +2,16 @@
 -- devices of a node, the devices a kernel got, the device model and the memory of one device of a
 -- kernel, and the three GPU attribute names of an execution environment. It adds tables and
 -- nullable columns only and changes no row.
+--
+-- Apply it with the manager and the worker stopped: it holds an ACCESS EXCLUSIVE lock on kernels,
+-- a large table, until the commit, the build of its index included.
 
 -- +goose Up
 
 CREATE TABLE public.device_models (
     id uuid DEFAULT public.uuid_generate_v7() NOT NULL,
-    vendor text NOT NULL,
+    -- NULL is unknown: a driver does not report it.
+    vendor text,
     -- Not unique: a MIG device has the name of its GPU and another memory.
     display_name text NOT NULL,
     generation text,
@@ -15,7 +19,9 @@ CREATE TABLE public.device_models (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT pk_device_models PRIMARY KEY (id),
-    CONSTRAINT ck_device_models_vendor CHECK (vendor <> ''),
+    -- The target of the foreign keys that hold the memory too.
+    CONSTRAINT uq_device_models_id_memory UNIQUE (id, memory),
+    CONSTRAINT ck_device_models_vendor CHECK (vendor IS NULL OR vendor <> ''),
     CONSTRAINT ck_device_models_display_name CHECK (display_name <> ''),
     CONSTRAINT ck_device_models_generation CHECK (generation IS NULL OR generation <> ''),
     CONSTRAINT ck_device_models_memory CHECK (memory > 0)
@@ -32,8 +38,8 @@ CREATE TABLE public.device_model_names (
     device_model_id uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT pk_device_model_names PRIMARY KEY (driver, model_name, memory),
-    CONSTRAINT fk_device_model_names_device_model_id_device_models FOREIGN KEY (device_model_id)
-        REFERENCES public.device_models(id) ON DELETE CASCADE,
+    CONSTRAINT fk_device_model_names_device_model_id_device_models FOREIGN KEY (device_model_id, memory)
+        REFERENCES public.device_models(id, memory) ON DELETE CASCADE,
     CONSTRAINT ck_device_model_names_driver CHECK (driver <> ''),
     CONSTRAINT ck_device_model_names_model_name CHECK (model_name <> ''),
     CONSTRAINT ck_device_model_names_memory CHECK (memory > 0)
@@ -63,8 +69,8 @@ CREATE TABLE public.agent_devices (
     CONSTRAINT uq_agent_devices_agent_id_device_uuid UNIQUE (agent_id, device_uuid),
     CONSTRAINT fk_agent_devices_agent_id_agents FOREIGN KEY (agent_id)
         REFERENCES public.agents(id) ON DELETE CASCADE,
-    CONSTRAINT fk_agent_devices_device_model_id_device_models FOREIGN KEY (device_model_id)
-        REFERENCES public.device_models(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_agent_devices_device_model_id_device_models FOREIGN KEY (device_model_id, memory)
+        REFERENCES public.device_models(id, memory) ON DELETE RESTRICT,
     CONSTRAINT ck_agent_devices_device_uuid CHECK (device_uuid IS NULL OR device_uuid <> ''),
     CONSTRAINT ck_agent_devices_driver CHECK (driver <> ''),
     CONSTRAINT ck_agent_devices_pool CHECK (pool <> ''),
@@ -102,9 +108,11 @@ ALTER TABLE public.kernels
     ADD COLUMN device_model_id uuid,
     -- The memory of one device.
     ADD COLUMN device_memory numeric(24,6),
-    ADD CONSTRAINT fk_kernels_device_model_id_device_models FOREIGN KEY (device_model_id)
-        REFERENCES public.device_models(id) ON DELETE RESTRICT,
-    ADD CONSTRAINT ck_kernels_device_memory CHECK (device_memory IS NULL OR device_memory > 0);
+    ADD CONSTRAINT fk_kernels_device_model_id_device_models FOREIGN KEY (device_model_id, device_memory)
+        REFERENCES public.device_models(id, memory) ON DELETE RESTRICT,
+    ADD CONSTRAINT ck_kernels_device_memory CHECK (device_memory IS NULL OR device_memory > 0),
+    -- A kernel with a memory and no device model got a device with no model name.
+    ADD CONSTRAINT ck_kernels_device_model_memory CHECK (device_model_id IS NULL OR device_memory IS NOT NULL);
 
 CREATE INDEX ix_kernels_device_model_id ON public.kernels USING btree (device_model_id) WHERE device_model_id IS NOT NULL;
 

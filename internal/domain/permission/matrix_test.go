@@ -14,6 +14,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/datasource"
+	"github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -147,6 +148,7 @@ func TestEntityTypesAreTheDeclaredEntityKinds(t *testing.T) {
 	unnamed := []string{
 		string(entity.StorageBackendTypeKind{}.Type()), string(datasource.Kind{}.Type()),
 		string(entity.MetricPresetKind{}.Type()), string(entity.MetricPresetCategoryKind{}.Type()),
+		string(devicemodel.Kind{}.Type()),
 	}
 	want := slices.DeleteFunc(slices.Clone(d.entities), func(s string) bool { return slices.Contains(unnamed, s) })
 	if got := permission.EntityTypes(); !slices.Equal(got, want) {

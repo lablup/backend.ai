@@ -21,6 +21,7 @@ const (
 	dGroup   = "0192a1b2-0000-7000-8000-000000000904"
 	dKernel  = "0192a1b2-0000-7000-8000-000000000905"
 	dModel   = "0192a1b2-0000-7000-8000-000000000906"
+	dMIG     = "0192a1b2-0000-7000-8000-000000000907"
 )
 
 // seedKernel inserts a fake execution environment, two agents and a session with one kernel on
@@ -144,15 +145,21 @@ func TestOneDeviceModelForADriverNameAndMemory(t *testing.T) {
 	db := deviceDB(t)
 	const insert = `INSERT INTO public.device_model_names (driver, model_name, memory, device_model_id) VALUES ('gpu.nvidia.com', 'H100', $1, $2)`
 	exec(t, db, insert, 80, dModel)
-	exec(t, db, insert, 10, dModel) // a MIG device of the same name
+	// A MIG device of the same name is another model, of another memory.
+	exec(t, db, `INSERT INTO public.device_models (id, vendor, display_name, memory) VALUES ($1, 'NVIDIA', 'H100', 10)`, dMIG)
+	exec(t, db, insert, 10, dMIG)
 	_, err := db.ExecContext(t.Context(), insert, 80, dModel)
 	wantRefused(t, err, "pk_device_model_names")
+
+	// The memory of a name is that of its model.
+	_, err = db.ExecContext(t.Context(), insert, 40, dModel)
+	wantRefused(t, err, "fk_device_model_names_device_model_id_device_models")
 
 	// The names go with their model.
 	if err := deleteRow(t, db, "device_models", dModel); err != nil {
 		t.Fatal(err)
 	}
-	wantText(t, db, "0", `SELECT count(*)::text FROM public.device_model_names`)
+	wantText(t, db, "10", `SELECT string_agg(trim_scale(memory)::text, ',') FROM public.device_model_names`)
 }
 
 func TestADeviceModelInUseIsNotDeleted(t *testing.T) {
@@ -168,6 +175,34 @@ func TestADeviceModelInUseIsNotDeleted(t *testing.T) {
 	wantRefused(t, deleteRow(t, db, "device_models", dModel), "fk_kernels_device_model_id_device_models")
 }
 
+func TestTheMemoryOfADeviceAndAKernelIsThatOfTheModel(t *testing.T) {
+	t.Parallel()
+	db := deviceDB(t)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO public.agent_devices (agent_id, device_model_id, driver, pool, device_name, memory)
+		VALUES ($1, $2, 'd', 'p', 'n', 40)`, dAgent, dModel)
+	wantRefused(t, err, "fk_agent_devices_device_model_id_device_models")
+	_, err = db.ExecContext(t.Context(), `UPDATE public.kernels SET device_model_id = $1, device_memory = 40 WHERE id = $2`, dModel, dKernel)
+	wantRefused(t, err, "fk_kernels_device_model_id_device_models")
+}
+
+func TestTheVendorOfADeviceModelMayBeUnknown(t *testing.T) {
+	t.Parallel()
+	db := deviceDB(t)
+	const insert = `INSERT INTO public.device_models (vendor, display_name, memory) VALUES ($1, 'A100', 40)`
+	exec(t, db, insert, nil)
+	_, err := db.ExecContext(t.Context(), insert, "")
+	wantRefused(t, err, "ck_device_models_vendor")
+}
+
+func TestAKernelWithADeviceModelHasADeviceMemory(t *testing.T) {
+	t.Parallel()
+	db := deviceDB(t)
+	_, err := db.ExecContext(t.Context(), `UPDATE public.kernels SET device_model_id = $1 WHERE id = $2`, dModel, dKernel)
+	wantRefused(t, err, "ck_kernels_device_model_memory")
+	// A device with no model name has a memory only.
+	exec(t, db, `UPDATE public.kernels SET device_memory = 80 WHERE id = $1`, dKernel)
+}
+
 func TestTheRecordsOfAKernelGoWithItAndKeepTheirDevice(t *testing.T) {
 	t.Parallel()
 	db := deviceDB(t)
@@ -177,7 +212,10 @@ func TestTheRecordsOfAKernelGoWithItAndKeepTheirDevice(t *testing.T) {
 		}
 	}
 	addKernelDevice(t, db, "GPU-1")
-	_, err := db.ExecContext(t.Context(), `DELETE FROM public.agent_devices WHERE device_uuid = 'GPU-1'`)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO public.kernel_devices (kernel_id, agent_device_id, memory)
+		SELECT kernel_id, agent_device_id, memory FROM public.kernel_devices`)
+	wantRefused(t, err, "uq_kernel_devices_kernel_id_agent_device_id")
+	_, err = db.ExecContext(t.Context(), `DELETE FROM public.agent_devices WHERE device_uuid = 'GPU-1'`)
 	wantRefused(t, err, "fk_kernel_devices_agent_device_id_agent_devices")
 
 	// An agent without a record goes with its devices.
