@@ -174,6 +174,27 @@ type ownPolicies struct {
 	project, domain *entity.ResourcePolicyID
 }
 
+// checkDeviceModels refuses a device model that no device of an agent of the resource group has.
+func (s *Store) checkDeviceModels(ctx context.Context, tx pgx.Tx, c created) error {
+	var models []uuid.UUID
+	for _, g := range c.plan.Groups {
+		if g.DeviceModelID != nil {
+			models = append(models, g.DeviceModelID.UUID())
+		}
+	}
+	if len(models) == 0 {
+		return nil
+	}
+	n, err := s.q.CountDeviceModelsOfResourceGroup(ctx, tx, sqlgen.CountDeviceModelsOfResourceGroupParams{ResourceGroupID: c.resourceGroup, Ids: uniqueUUIDs(models)})
+	if err != nil {
+		return db.TranslateError(err, session.Type(), errcode.Create)
+	}
+	if int(n) != len(uniqueUUIDs(models)) {
+		return errcode.NewEntity(session.Type(), errcode.Create, errcode.InvalidInput).WithMsg("a device model is not of a device of the resource group")
+	}
+	return nil
+}
+
 // settleRefs reads the policies and the references of the settled plan.
 func (s *Store) settleRefs(ctx context.Context, tx pgx.Tx, in session.CreateInput, c *created) error {
 	if err := s.checkPolicies(ctx, tx, *c, c.refs(c.own, c.assigns)); err != nil {
@@ -603,20 +624,8 @@ func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.Crea
 			return bad("an agent is not an agent of the resource group")
 		}
 	}
-	var models []uuid.UUID
-	for _, g := range c.plan.Groups {
-		if g.DeviceModelID != nil {
-			models = append(models, g.DeviceModelID.UUID())
-		}
-	}
-	if len(models) > 0 {
-		n, err := s.q.CountDeviceModelsOfResourceGroup(ctx, tx, sqlgen.CountDeviceModelsOfResourceGroupParams{ResourceGroupID: c.resourceGroup, Ids: uniqueUUIDs(models)})
-		if err != nil {
-			return wrap(err)
-		}
-		if int(n) != len(uniqueUUIDs(models)) {
-			return bad("a device model is not of a device of the resource group")
-		}
+	if err := s.checkDeviceModels(ctx, tx, *c); err != nil {
+		return err
 	}
 	var folders []uuid.UUID
 	for _, g := range c.plan.Groups {

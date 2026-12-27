@@ -188,3 +188,39 @@ func TestInfoReadsAllGroupsAtOnce(t *testing.T) {
 		t.Errorf("queries = %d for one group and %d for three", single, all)
 	}
 }
+
+// The devices of two groups read in one call are counted apart, and the memory of one device is
+// not rounded.
+func TestInfoCountsTheDevicesOfEachGroupApart(t *testing.T) {
+	e := newEnv(t)
+	one, two := e.create(t, "apart-one"), e.create(t, "apart-two")
+	model := e.devicesOf(t, one)
+	agent := e.addAgent(t, two, "apart-agent", agentKind{schedulable: true, alive: true})
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		f := &deviceFixture{t: t, tx: tx}
+		for range 3 {
+			id := f.device(agent, uuid.Nil, smallDevice, false)
+			f.exec(`UPDATE agent_devices SET memory = 1.5 WHERE id = @id`, pgx.NamedArgs{"id": id})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.Info(e.admin, []entity.ResourceGroupID{one.ID, two.ID})
+	if err != nil || len(got.Successes) != 2 {
+		t.Fatalf("info = %+v, %v", got, err)
+	}
+	for _, info := range got.Successes {
+		switch d := info.Devices; info.ID {
+		case one.ID:
+			if len(d) != 2 || d[1].DeviceModelID == nil || d[1].DeviceModelID.UUID() != model || d[1].Total != 6 {
+				t.Errorf("first group = %+v, want its own devices", d)
+			}
+		case two.ID:
+			if len(d) != 1 || d[0].Memory != "1.5" || d[0].Total != 3 || d[0].Free != 3 {
+				t.Errorf("second group = %+v, want 3 devices of 1.5 bytes", d)
+			}
+		}
+	}
+}

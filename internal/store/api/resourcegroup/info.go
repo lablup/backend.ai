@@ -133,7 +133,7 @@ func (s *Store) countDevices(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, in
 	for group, info := range infos {
 		for _, c := range gpufit.Sum(nodes[group]) {
 			info.Devices = append(info.Devices, resourcegroup.DeviceCount{
-				DeviceModelID: c.Model, Memory: c.Memory.FloatString(0), Total: c.Total, Free: c.Free,
+				DeviceModelID: c.Model, Memory: db.TrimDecimal(c.Memory.FloatString(6)), Total: c.Total, Free: c.Free,
 			})
 		}
 	}

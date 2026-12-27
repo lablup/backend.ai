@@ -45,13 +45,25 @@ func (r computeRead) Requirement() rbac.Requirement {
 func (computeRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r computeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]session.KernelFit, error) {
+	res, err := r.compute(ctx, tx)
+	return res.kernels, err
+}
+
+// computation is the answer of a schedule computation and the outcomes of the fit behind it.
+type computation struct {
+	kernels  []session.KernelFit
+	outcomes []session.FitOutcome
+}
+
+func (r computeRead) compute(ctx context.Context, tx pgx.Tx) (computation, error) {
+	var none computation
 	user, ok := requestctx.ActingUser(ctx)
 	if !ok {
-		return nil, errcode.NewEntity(session.Type(), errcode.Read, errcode.Unauthorized)
+		return none, errcode.NewEntity(session.Type(), errcode.Read, errcode.Unauthorized)
 	}
 	groups := make([]session.KernelGroupInput, len(r.in.Kernels))
 	for i, k := range r.in.Kernels {
-		groups[i] = session.KernelGroupInput{Role: session.MainRole, ImageID: k.ImageID, Resources: k.Resources}
+		groups[i] = session.KernelGroupInput{Role: session.MainRole, ImageID: k.ImageID, Resources: k.Resources, DeviceModelID: k.DeviceModelID}
 		if i > 0 {
 			groups[i].Role = fmt.Sprintf("sub%d", i)
 		}
@@ -61,14 +73,17 @@ func (r computeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([
 		ResourceGroupID: &r.in.ResourceGroupID, AgentSelectionPolicy: r.in.AgentSelectionPolicy,
 	}})
 	if err != nil {
-		return nil, asRead(err)
+		return none, asRead(err)
+	}
+	if err := r.s.checkDeviceModels(ctx, tx, c); err != nil {
+		return none, asRead(err)
 	}
 	if err := r.s.checkDesignated(ctx, tx, r.in); err != nil {
-		return nil, err
+		return none, err
 	}
 	placement, err := r.s.placement(ctx, tx, r.in)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	kernels := make([]session.FitKernel, len(c.plan.Groups))
 	out := make([]session.KernelFit, len(c.plan.Groups))
@@ -77,24 +92,25 @@ func (r computeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([
 		for _, slot := range g.Resources {
 			q, ok := new(big.Rat).SetString(slot.Quantity)
 			if !ok {
-				return nil, errcode.NewEntity(session.Type(), errcode.Read, errcode.InvalidInput).WithMsg(fmt.Sprintf("the quantity of %s is not a decimal number", slot.SlotName))
+				return none, errcode.NewEntity(session.Type(), errcode.Read, errcode.InvalidInput).WithMsg(fmt.Sprintf("the quantity of %s is not a decimal number", slot.SlotName))
 			}
 			demand[slot.SlotName] = roundToScale(q)
 		}
 		arch := c.images[g.ImageID].Architecture
-		kernels[i] = session.FitKernel{Demand: demand, Architecture: arch, Devices: g.CudaDevices}
+		kernels[i] = session.FitKernel{Demand: demand, Architecture: arch, Devices: g.CudaDevices, DeviceModelID: g.DeviceModelID}
 		out[i] = session.KernelFit{Resources: g.Resources, Architecture: arch}
 	}
 	only := c.plan.AgentSelectionPolicy == session.AgentStrict && len(r.in.DesignatedAgents) > 0
 	fits, err := session.Fit(placement, r.in.ClusterMode, only, kernels)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	for i, f := range fits {
 		out[i].Success = f.Success
+		out[i].DeviceModelID, out[i].RequiredDeviceReduction = f.DeviceModelID, f.DeviceShort
 		out[i].RequiredReduction = slotOrder(c.plan.Groups[i].Resources, f.Shortfall)
 	}
-	return out, nil
+	return computation{kernels: out, outcomes: fits}, nil
 }
 
 // slotOrder lists the shortfall in the order of the slots the kernel asked.
@@ -152,8 +168,8 @@ func (s *Store) checkDesignated(ctx context.Context, tx pgx.Tx, in session.Compu
 	return nil
 }
 
-// placement reads the agents of the resource group and their free quantity, keyed by the name of
-// the slot.
+// placement reads the agents of the resource group, their free quantity, keyed by the name of
+// the slot, and their devices.
 func (s *Store) placement(ctx context.Context, tx pgx.Tx, in session.ComputeInput) (session.Placement, error) {
 	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Read) }
 	agents, err := s.q.ComputeAgents(ctx, tx, in.ResourceGroupID)
@@ -165,26 +181,25 @@ func (s *Store) placement(ctx context.Context, tx pgx.Tx, in session.ComputeInpu
 		designated[id] = true
 	}
 	ids := make([]uuid.UUID, len(agents))
+	agentIDs := make([]entity.AgentID, len(agents))
 	nodes := make([]session.PlacementNode, len(agents))
 	at := make(map[entity.AgentID]int, len(agents))
 	for i, a := range agents {
-		ids[i], at[a.ID] = a.ID.UUID(), i
+		ids[i], agentIDs[i], at[a.ID] = a.ID.UUID(), a.ID, i
 		nodes[i] = session.PlacementNode{ID: a.ID.UUID(), Architecture: a.Architecture, Designated: designated[a.ID], Free: session.Quantities{}}
 	}
 	free, err := s.q.ComputeAgentFree(ctx, tx, ids)
 	if err != nil {
 		return session.Placement{}, wrap(err)
 	}
-	devices, err := s.q.ComputeAgentDevices(ctx, tx, ids)
+	devices, err := s.devices.Agents(ctx, tx, agentIDs)
 	if err != nil {
-		return session.Placement{}, wrap(err)
+		return session.Placement{}, asRead(err)
 	}
-	for _, d := range devices {
-		mem, ok := new(big.Rat).SetString(d.DeviceMemory)
-		if !ok {
-			return session.Placement{}, fmt.Errorf("the device memory %q is not a decimal number", d.DeviceMemory)
+	for _, a := range devices {
+		if len(a.Devices) > 0 {
+			nodes[at[a.ID]].GPU = newNodeGPU(a)
 		}
-		nodes[at[d.AgentID]].Devices = &session.PlacementDevices{Memory: mem, Shareable: d.ShareableDevices, Free: d.FreeDevices}
 	}
 	for _, f := range free {
 		q, ok := new(big.Rat).SetString(f.Free)

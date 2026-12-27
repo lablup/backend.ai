@@ -314,7 +314,7 @@ components:
           nullable: true
           type: string
         free:
-          description: 'Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.'
+          description: 'Number of devices that can be placed on now: not held by a kernel. An agent with a kernel that records neither a chosen group nor a device counts none.'
           type: integer
         memory:
           $ref: '#/components/schemas/Decimal'

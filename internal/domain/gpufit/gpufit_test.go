@@ -210,3 +210,31 @@ func TestSumAddsTheNodesInAFixedOrder(t *testing.T) {
 		t.Errorf("counts = %+v", got)
 	}
 }
+
+func TestMeasureCountsWhatTheNodeLacks(t *testing.T) {
+	// 2 of the 4 H100 are held; the A100 cannot be shared.
+	n := node([]gpufit.Hold{{Devices: 2, Memory: gib(160), Model: h100().UUID(), DeviceMemory: gib(80)}},
+		shareable(devices(0, 4, h100(), 80)), devices(4, 1, a100(), 40))
+	for name, tc := range map[string]struct {
+		target       *devicemodel.DeviceModelID
+		reqs         []gpufit.Request
+		h100, a100   int32
+		memory, over int64
+	}{
+		"whole devices over the free ones":   {h100(), []gpufit.Request{of(h100(), whole(4))}, 2, 0, 320, 0},
+		"two kernels do not count one twice": {h100(), []gpufit.Request{whole(2), whole(2)}, 2, 0, 320, 0},
+		"a kernel of no model takes another": {h100(), []gpufit.Request{of(h100(), whole(4)), whole(1)}, 2, 0, 360, 0},
+		"it is short of the target else":     {a100(), []gpufit.Request{whole(3)}, 0, 2, 120, 0},
+		"a share no device holds":            {h100(), []gpufit.Request{share(90)}, 1, 0, 90, 10},
+		"a share with no shareable device":   {a100(), []gpufit.Request{of(a100(), share(10))}, 0, 1, 10, 10},
+	} {
+		got := gpufit.Measure(n, tc.target, tc.reqs)
+		short := map[devicemodel.DeviceModelID]int32{}
+		for _, s := range got.Short {
+			short[*s.Model] = s.Devices
+		}
+		if short[*h100()] != tc.h100 || short[*a100()] != tc.a100 || got.Memory.Cmp(gib(tc.memory)) != 0 || got.Over.Cmp(gib(tc.over)) != 0 {
+			t.Errorf("%s: Measure() = %+v, memory %s, over %s", name, got, got.Memory, got.Over)
+		}
+	}
+}

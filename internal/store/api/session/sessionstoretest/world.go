@@ -166,6 +166,9 @@ func (w *World) GPUAgent(t *testing.T, group uuid.UUID, devices int, memory stri
 	id := w.Agent(t, group, "x86_64", map[uuid.UUID]string{w.CPU: "64"})
 	w.Exec(t, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, device_count, device_memory, device_shareable)
 		VALUES (@p1, @p2, @p3::numeric * @p4::numeric, @p3, @p4, @p3)`, pgx.NamedArgs{"p1": id, "p2": w.CudaMem, "p3": devices, "p4": memory})
+	w.Exec(t, `INSERT INTO agent_devices (agent_id, driver, pool, device_name, memory, shareable)
+		SELECT @p1, 'gpu.nvidia.com', 'p', uuid_generate_v7()::text, @p3, true FROM generate_series(1, @p2::int)`,
+		pgx.NamedArgs{"p1": id, "p2": devices, "p3": memory})
 	return id
 }
 

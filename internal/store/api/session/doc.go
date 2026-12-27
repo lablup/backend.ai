@@ -23,10 +23,10 @@
 //     The gate is that of ScopedSearch, but a parent scope in which the acting user lacks the READ
 //     of the child type has an empty page, not Forbidden.
 //   - GlobalAggregate and ScopedAggregates count the sessions in total and for each group.
-//   - ComputeSchedule reads the agents of a resource group and decides with session.Placement,
-//     whether each kernel of a session that would be created
-//     fits. It is the rule of FindAgents of the worker (placement_parity_test) for a request with no
-//     GPU; its GPU rule differs from the placement of the worker. It checks no resource policy.
+//   - ComputeSchedule reads the agents of a resource group, their devices and holds, and decides
+//     with session.Placement whether each kernel of a session that would be created fits, and on
+//     which device model. It follows the placement of the worker (FindAgents and domain/gpufit)
+//     and checks no resource policy.
 //   - KernelGroups and Kernels read the fields of one session under its READ.
 //   - KernelDevicesOf and BulkGetKernelDevices read `kernel_devices` under the READ of the
 //     session. The identity and the location of a device (agent device id, UUID, driver, pool,

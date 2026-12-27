@@ -693,7 +693,7 @@ type DeviceModelCount struct {
 	// DeviceModelId UUID of the device model. null for the devices with no model name.
 	DeviceModelId *openapi_types.UUID `json:"device_model_id"`
 
-	// Free Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+	// Free Number of devices that can be placed on now: not held by a kernel. An agent with a kernel that records neither a chosen group nor a device counts none.
 	Free int `json:"free"`
 
 	// Memory Decimal (fixed-point), written as a string.

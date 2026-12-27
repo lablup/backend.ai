@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -46,6 +47,15 @@ func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator)
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,
 	})
+}
+
+// modelUUID is the id of a device model in a response, nil for none.
+func modelUUID(id *devicemodelentity.DeviceModelID) *openapi_types.UUID {
+	if id == nil {
+		return nil
+	}
+	out := id.UUID()
+	return &out
 }
 
 func sessionID(id openapi_types.UUID) entity.SessionID { return entity.NewID[entity.SessionKind](id) }
@@ -258,12 +268,20 @@ func (h *Handler) ComputeSchedule(ctx context.Context, req gen.ComputeScheduleRe
 	for i, f := range fits {
 		out.Results[i] = gen.ComputeScheduleKernelResult{
 			RequestedSlots: slotQuantities(f.Resources), RequestedArchitecture: f.Architecture, Success: f.Success,
+			DeviceModelId: modelUUID(f.DeviceModelID),
 		}
 		if !f.Success {
 			reduction := slotQuantities(f.RequiredReduction)
 			out.Results[i].ReasonHint = &gen.UnschedulableReasonHint{}
 			if len(reduction) > 0 {
 				out.Results[i].ReasonHint.RequiredReduction = &reduction
+			}
+			if len(f.RequiredDeviceReduction) > 0 {
+				devices := make([]gen.DeviceModelReduction, len(f.RequiredDeviceReduction))
+				for j, d := range f.RequiredDeviceReduction {
+					devices[j] = gen.DeviceModelReduction{DeviceModelId: modelUUID(d.DeviceModelID), Count: int(d.Devices)}
+				}
+				out.Results[i].ReasonHint.RequiredDeviceReduction = &devices
 			}
 		}
 	}
@@ -289,6 +307,7 @@ func computeInput(b gen.ComputeScheduleInput) (session.ComputeInput, error) {
 	}
 	for i, k := range b.Kernels {
 		in.Kernels[i].ImageID = idPtr[entity.ImageKind](k.ImageId)
+		in.Kernels[i].DeviceModelID = idPtr[devicemodelentity.Kind](k.DeviceModelId)
 		if k.Resources != nil {
 			for _, r := range *k.Resources {
 				in.Kernels[i].Resources = append(in.Kernels[i].Resources, session.SlotInput{SlotName: r.SlotName, Quantity: r.Quantity})

@@ -1221,10 +1221,17 @@ WHERE a.resource_group_id = $1 AND a.schedulable
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
-        WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
+        WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0)
+            - COALESCE((SELECT sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN 0 ELSE al.requested END)
+                FROM (SELECT unnest($5::uuid[]) AS kernel_id, unnest($6::uuid[]) AS agent_id) p
+                JOIN kernels k ON k.id = p.kernel_id
+                JOIN kernel_groups g ON g.id = k.kernel_group_id
+                JOIN resource_allocations al ON al.kernel_id = p.kernel_id AND al.freed_at IS NULL AND al.resource_slot_type_id = d.resource_slot_type_id
+                JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
+                WHERE p.agent_id = a.id), 0) < d.demand
     )
 ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4 AND d.agent_id = a.id) DESC, a.id
-LIMIT $5::integer
+LIMIT $7::integer
 `
 
 type FindAgentsParams struct {
@@ -1232,6 +1239,8 @@ type FindAgentsParams struct {
 	KernelIds       []uuid.UUID
 	Strict          bool
 	SessionID       entity.SessionID
+	PlacedKernelIds []uuid.UUID
+	PlacedAgentIds  []uuid.UUID
 	MaxAgents       pgtype.Int4
 }
 
@@ -1242,7 +1251,9 @@ type FindAgentsRow struct {
 
 // The agents of the resource group whose free quantity covers the requested quantity of the
 // kernels, a designated agent first, at most max_agents of them (all with NULL), each with its
-// free cuda.mem. A strict policy takes only the designated agents. The GPU devices and the
+// free cuda.mem. placed_kernel_ids and placed_agent_ids are kernels placed on agents and not
+// reserved yet, whose quantities count as taken; a placement reserves each kernel and gives none.
+// A strict policy takes only the designated agents. The GPU devices and the
 // cuda.mem of whole devices are not looked at: the placement picks among these by the devices of
 // each (domain/gpufit).
 func (q *Queries) FindAgents(ctx context.Context, db DBTX, arg FindAgentsParams) ([]FindAgentsRow, error) {
@@ -1251,6 +1262,8 @@ func (q *Queries) FindAgents(ctx context.Context, db DBTX, arg FindAgentsParams)
 		arg.KernelIds,
 		arg.Strict,
 		arg.SessionID,
+		arg.PlacedKernelIds,
+		arg.PlacedAgentIds,
 		arg.MaxAgents,
 	)
 	if err != nil {

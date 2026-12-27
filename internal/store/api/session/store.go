@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
@@ -44,6 +45,7 @@ type Store struct {
 	graph    *graph.Writer
 	history  *history.Writer
 	objects  *runtimeobject.Writer
+	devices  *devicecount.Store
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[session.Session]
@@ -88,6 +90,7 @@ func New(d Deps) (*Store, error) {
 		graph:    d.Graph,
 		history:  d.History,
 		objects:  runtimeobject.New(),
+		devices:  devicecount.New(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, sessionScanner{}),
