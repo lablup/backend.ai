@@ -336,45 +336,46 @@ func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Op
 	return rbac.Operation{EntityType: entity.UserKind{}.Type(), Permission: p, ActionName: action, CodeOperation: code}
 }
 
-// CreateOperation is the create of a chart: an update of the user.
+// ownerOperation is an operation that answers the content of a chart: only the user of the chart
+// and a superadmin pass it.
+func ownerOperation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
+	op := operation(p, action, code)
+	op.SelfOnly = true
+	return op
+}
+
+// CreateOperation is the create of a chart: an update of the user. It is not limited to the user
+// itself: its answer is what the request gave.
 func CreateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "create_metric_chart", errcode.Create)}
 }
 
-// GetOperation is the read of a chart: a read of its user.
+// GetOperation is the read of a chart: the user of the chart reads it.
 func GetOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_metric_chart", errcode.Read)}
+	return rbac.SingleOp{Operation: ownerOperation(rbac.PermissionRead, "get_metric_chart", errcode.Read)}
 }
 
-// BulkGetOperation is the partial bulk get of charts by id: a read of the user of each chart.
+// BulkGetOperation is the partial bulk get of charts by id: the user of each chart reads it.
 func BulkGetOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_metric_charts", errcode.Read)}
+	return rbac.BulkOp{Operation: ownerOperation(rbac.PermissionRead, "bulk_get_metric_charts", errcode.Read)}
 }
 
-// ScopedSearchOperation is the read of the charts of a user: a read of the user.
+// ScopedSearchOperation is the read of the charts of a user: the user itself reads them.
 func ScopedSearchOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_metric_charts", errcode.Search)}
+	return rbac.SingleOp{Operation: ownerOperation(rbac.PermissionRead, "search_metric_charts", errcode.Search)}
 }
 
-// SearchOperation is the global read of the charts of every user. Only the field requirement of
-// the scoped search names it, as the fallback of a caller that may read every user.
-func SearchOperation() rbac.GlobalOp {
-	return rbac.GlobalOp{Operation: rbac.Operation{
-		EntityType: Type(), Permission: rbac.PermissionRead, ActionName: "search_metric_charts", CodeOperation: errcode.Search,
-	}}
-}
-
-// UpdateOperation is the change of a chart: an update of its user.
+// UpdateOperation is the change of a chart: an update by its user.
 func UpdateOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_metric_chart", errcode.Update)}
+	return rbac.SingleOp{Operation: ownerOperation(rbac.PermissionUpdate, "update_metric_chart", errcode.Update)}
 }
 
-// PurgeOperation is the delete of a chart: an update of its user.
+// PurgeOperation is the delete of a chart: an update by its user.
 func PurgeOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "purge_metric_chart", errcode.Purge)}
+	return rbac.SingleOp{Operation: ownerOperation(rbac.PermissionUpdate, "purge_metric_chart", errcode.Purge)}
 }
 
-// BulkPurgeOperation is the partial bulk delete of charts: an update of the user of each chart.
+// BulkPurgeOperation is the partial bulk delete of charts: an update by the user of each chart.
 func BulkPurgeOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "bulk_purge_metric_charts", errcode.Purge)}
+	return rbac.BulkOp{Operation: ownerOperation(rbac.PermissionUpdate, "bulk_purge_metric_charts", errcode.Purge)}
 }

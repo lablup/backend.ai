@@ -1164,6 +1164,29 @@ func (q *Queries) FailedReasons(ctx context.Context, db DBTX, sessionIds []uuid.
 	return items, nil
 }
 
+const fillKernelDeviceModels = `-- name: FillKernelDeviceModels :exec
+WITH got AS (
+    SELECT kd.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
+    FROM kernel_devices kd
+    JOIN agent_devices d ON d.id = kd.agent_device_id
+    WHERE kd.kernel_id = ANY($1::uuid[])
+    GROUP BY kd.kernel_id
+    HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) <= 1
+        AND count(d.device_model_id) IN (0, count(*))
+)
+UPDATE kernels k
+SET device_model_id = got.device_model_id, device_memory = got.memory, updated_at = now()
+FROM got
+WHERE k.id = got.kernel_id AND k.device_model_id IS NULL AND k.device_memory IS NULL
+`
+
+// Fills the empty device model and device memory of the kernels from their devices. A kernel with
+// devices of several models or memories stays empty; devices with no model give the memory only.
+func (q *Queries) FillKernelDeviceModels(ctx context.Context, db DBTX, kernelIds []uuid.UUID) error {
+	_, err := db.Exec(ctx, fillKernelDeviceModels, kernelIds)
+	return err
+}
+
 const findAgent = `-- name: FindAgent :one
 SELECT a.id
 FROM agents a
@@ -3169,6 +3192,67 @@ func (q *Queries) ProjectExceeds(ctx context.Context, db DBTX, arg ProjectExceed
 	var exceeded bool
 	err := row.Scan(&exceeded)
 	return exceeded, err
+}
+
+const recordKernelDevices = `-- name: RecordKernelDevices :many
+WITH reported AS (
+    SELECT k.id AS kernel_id, COALESCE((e.value->>'agent_id')::uuid, k.agent_id) AS agent_id, e.value->>'driver' AS driver,
+        e.value->>'pool' AS pool, e.value->>'device_name' AS device_name, (e.value->>'memory')::numeric AS memory
+    FROM jsonb_array_elements($1::jsonb) AS e
+    JOIN kernels k ON k.id = (e.value->>'kernel_id')::uuid
+),
+found AS (
+    SELECT r.kernel_id, r.agent_id, d.id AS agent_device_id, COALESCE(r.memory, d.memory) AS memory
+    FROM reported r
+    LEFT JOIN agent_devices d ON d.agent_id = r.agent_id AND d.driver = r.driver AND d.pool = r.pool
+        AND d.device_name = r.device_name AND d.gone_at IS NULL
+),
+writable AS (
+    SELECT f.kernel_id
+    FROM found f
+    GROUP BY f.kernel_id, f.agent_id
+    HAVING bool_and(f.agent_device_id IS NOT NULL)
+        AND NOT EXISTS (
+            SELECT 1 FROM kernel_devices kd JOIN agent_devices d ON d.id = kd.agent_device_id
+            WHERE kd.kernel_id = f.kernel_id AND d.agent_id = f.agent_id
+        )
+),
+replaced AS (
+    DELETE FROM kernel_devices kd USING writable w WHERE kd.kernel_id = w.kernel_id
+),
+recorded AS (
+    INSERT INTO kernel_devices (kernel_id, agent_device_id, memory)
+    SELECT f.kernel_id, f.agent_device_id, f.memory
+    FROM found f
+    JOIN writable w ON w.kernel_id = f.kernel_id
+    ON CONFLICT (kernel_id, agent_device_id) DO NOTHING
+    RETURNING kernel_id
+)
+SELECT DISTINCT kernel_id FROM recorded
+`
+
+// Records the reported devices of each kernel: all of them or none, so nothing is written while
+// the agent of the kernel lacks one. A kernel that has a record of a device of that agent keeps
+// it, a replaced device included; a record of another agent is replaced. It returns the kernels
+// it recorded.
+func (q *Queries) RecordKernelDevices(ctx context.Context, db DBTX, devices []byte) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, recordKernelDevices, devices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var kernel_id uuid.UUID
+		if err := rows.Scan(&kernel_id); err != nil {
+			return nil, err
+		}
+		items = append(items, kernel_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recordUserDirectories = `-- name: RecordUserDirectories :many

@@ -47,11 +47,11 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 
 ![Entity, field and permission type](BEP-1102/fields.svg)
 
-The entity list (`entityTypes`) holds only the entity types declared in the entity package, and fields have no permission type. A field with an owner is decided by the owner's bit, and a dangling field by READ on the parent entity, except node logs, which mix other projects' content and are decided by superadmin and monitor. The permission type list is the entity types (without `storage_backend_type`) and `scope_admin`, and a dangling field follows the same rule even when it lives outside the DB (metric store, log store).
+The entity list (`entityTypes`) holds only the entity types declared in the entity package, and fields have no permission type. A field with an owner is decided by the owner's bit (`metric_chart` is an exception), and a dangling field by READ on the parent entity, except node logs, which mix other projects' content and are decided by superadmin and monitor. The permission type list is the entity types (without `storage_backend_type`) and `scope_admin`, and a dangling field follows the same rule even when it lives outside the DB (metric store, log store).
 
 | Kind | Class | Permission type | Decision |
 |---|---|---|---|
-| `error_log`, `entity_label`, `kernel_group`, `metric_chart` | Field with an owner (reporting user, labeled entity, session, creating user) | None | Owner's bit |
+| `error_log`, `entity_label`, `kernel_group`, `metric_chart` | Field with an owner (reporting user, labeled entity, session, creating user) | None | Owner's bit. Read, update and delete of `metric_chart`: the creating user and superadmin |
 | `audit_log`, `transition_history` | Dangling field (the recorded entity) | None | READ on the entity type of a candidate owner |
 | `session_metric`, `session_log` | Dangling field (session, BEP-1097, BEP-1103) | None | session READ. superadmin, monitor in agent, resource group and global scopes |
 | `agent_metric` | Dangling field (agent, BEP-1097) | None | agent READ |

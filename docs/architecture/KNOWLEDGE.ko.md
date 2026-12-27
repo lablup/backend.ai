@@ -72,7 +72,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 | dangling field | 대상 엔티티가 삭제돼도 남아야 하는가 | 대상 엔티티의 READ | 유지 | 왼쪽에 굵은 선이 있는 각진 상자 |
 | 연결 | 두 엔티티를 잇기만 하는가 | 양쪽 엔티티의 권한 | 함께 삭제 | 두 줄 상자 |
 
-field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)). 스토리지 장비 종류, 지표 프리셋, 지표 프리셋 분류, data source 는 다른 엔티티에 속하지 않아 그림에 엔티티로 그리지만, 예외로 권한 타입이 없고 전역 권한으로 관리합니다. 새 엔티티는 권한 타입을 가집니다. dangling field 는 다음과 같습니다.
+field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)). 스토리지 장비 종류, 지표 프리셋, 지표 프리셋 분류, data source 는 다른 엔티티에 속하지 않아 그림에 엔티티로 그리지만, 예외로 권한 타입이 없고 전역 권한으로 관리합니다. 새 엔티티는 권한 타입을 가집니다. field 중 `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin 만 통과합니다. dangling field 는 다음과 같습니다.
 
 | dangling field | 대상 | 저장하는 곳 | 상태 |
 |---|---|---|---|

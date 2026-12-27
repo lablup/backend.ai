@@ -344,6 +344,7 @@ func (s *Store) MarkReleased(ctx context.Context, ids []entity.KernelID) error {
 func (s *Store) RecordObservations(ctx context.Context, reports []session.KernelReport) ([]entity.KernelID, error) {
 	var changed []entity.KernelID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var devices []deviceRow
 		for _, r := range reports {
 			obs := session.KernelObserved{ExitCode: r.ExitCode, WaitReason: r.WaitReason}
 			if r.AgentID != nil {
@@ -362,8 +363,11 @@ func (s *Store) RecordObservations(ctx context.Context, reports []session.Kernel
 			if res.Changed {
 				changed = append(changed, entity.NewFieldID[entity.KernelKind](res.Target.UUID))
 			}
+			if res.Applied {
+				devices = append(devices, deviceRows(res.Target.UUID, r)...)
+			}
 		}
-		return nil
+		return s.recordDevices(ctx, tx, devices)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("record the observations: %w", err)

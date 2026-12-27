@@ -48,6 +48,10 @@ type Operation struct {
 	// CodeOperation is the operation segment of the error_code `{domain}_{operation}_{detail}`
 	// of an error that refuses or rejects the operation.
 	CodeOperation errcode.Operation
+	// SelfOnly narrows a Single or Bulk decision whose entity is the owner of a field: it passes
+	// only for the acting user itself, decided by the bits as usual, and for a superadmin. A
+	// monitor passes no other user's read. The other shapes do not read it.
+	SelfOnly bool
 }
 
 // The operation types name the access form of an operation. A Gate method takes the type

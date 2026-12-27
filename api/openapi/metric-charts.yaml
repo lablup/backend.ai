@@ -549,6 +549,7 @@ paths:
   /v2/metric-charts/partial-bulk-purge:
     post:
       operationId: partialBulkPurgeMetricChart
+      description: "A chart of another user fails, unless the caller is a superadmin."
       requestBody:
         content:
           application/json:
@@ -574,6 +575,7 @@ paths:
   /v2/metric-charts/scoped/search:
     post:
       operationId: scopedSearchMetricCharts
+      description: "A caller other than a superadmin names itself only."
       requestBody:
         content:
           application/json:
@@ -605,6 +607,7 @@ paths:
   "/v2/metric-charts/{metric_chart_id}":
     get:
       operationId: getMetricChart
+      description: "The caller is the user of the chart or a superadmin."
       parameters:
       - in: path
         name: metric_chart_id
@@ -636,6 +639,7 @@ paths:
       - metric-charts
     patch:
       operationId: updateMetricChart
+      description: "The caller is the user of the chart or a superadmin."
       parameters:
       - in: path
         name: metric_chart_id
@@ -686,6 +690,7 @@ paths:
   "/v2/metric-charts/{metric_chart_id}/purge":
     post:
       operationId: purgeMetricChart
+      description: "The caller is the user of the chart or a superadmin."
       parameters:
       - in: path
         name: metric_chart_id

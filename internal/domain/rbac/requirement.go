@@ -40,9 +40,10 @@ type RelationRequirement struct {
 	Ends []entity.RuntimeID
 }
 
-// FieldRequirement reads the dangling field rows of the owners: rows that outlive their
-// owner. It passes when the acting user may read every owner, or else when it passes Global,
-// the read of the field rows as a whole. No owner is invalid input.
+// FieldRequirement reads the field rows of the owners named by the request. It passes when the
+// acting user may read every owner, or else when it passes Global, the read of the field rows
+// as a whole, which rows that outlive their owner need. A zero Global is no such read. No owner
+// is invalid input.
 type FieldRequirement struct {
 	Owners []SingleRequirement
 	Global GlobalOp
