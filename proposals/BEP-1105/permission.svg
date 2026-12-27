@@ -27,7 +27,7 @@
 <text class="s" x="378" y="167">Model and memory</text>
 <rect class="box" x="539" y="20" width="160" height="70" rx="10"/>
 <text class="t" x="551" y="43">READ of the agent</text>
-<text class="s" x="551" y="62">Administrators</text>
+<text class="s" x="551" y="62">Users of a project</text>
 <path class="ln" d="M619 90V119"/><path class="ah" d="M619 125l-4 -6h8z"/>
 <rect class="acc" x="539" y="125" width="160" height="65" rx="10"/>
 <text class="t" x="551" y="148">Each device</text>

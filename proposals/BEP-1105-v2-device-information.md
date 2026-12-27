@@ -19,7 +19,7 @@ Record each GPU of a node and group the GPUs by device model, so that a user can
 | Device model | Does not exist yet (`api/graphql/`) | Connecting a node with a new model makes its device model | (no issue yet) |
 | Placement by device model | Does not exist yet (`internal/store/worker/session/queries.sql`) | A session that chose H100 gets an H100 and is not placed on an A100 node | (no issue yet) |
 | Devices of a resource group | Does not exist yet (`api/graphql/resource-group.graphqls`) | A user reads the device models of a resource group and how many are free | (no issue yet) |
-| Devices a kernel got | Does not exist yet (`internal/runtime/kubernetes/kernels.go`) | An administrator lists the sessions that used one device | (no issue yet) |
+| Devices a kernel got | Does not exist yet (`internal/runtime/kubernetes/kernels.go`) | A user with the READ of the agent lists the sessions that used one device | (no issue yet) |
 
 ## Non-goals
 
@@ -105,7 +105,7 @@ Rejected: writing the model name in the request as text. Names differ by driver,
 
 ![Who reads the device information](BEP-1105/permission.svg)
 
-A user reads only the device models and counts of a resource group, and an administrator with the READ of the agent reads each device. The devices a kernel got are read with the session READ, and the answer holds the UUID, the position and the attributes only with the READ of the agent.
+The device models and counts of a resource group are read with the READ of the resource group, and each device with the READ of the agent. In a default installation the role presets `domain_admin`, `project_admin`, `project_member` and `user_owner` have the READ of the agent, so the users of a project read each device too. The devices a kernel got are read with the session READ, and the answer holds the UUID, the position and the attributes only with the READ of the agent.
 
 | Read or change | Decided by |
 |---|---|
