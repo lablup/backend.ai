@@ -126,13 +126,13 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	return out, nil
 }
 
-// inherit writes the verifications the configurations of the new revision keep.
+// inherit writes the statuses the configurations of the new revision keep.
 func (w addRevisionWrite) inherit(ctx context.Context, tx pgx.Tx, made writtenRevision, inherited map[string][]recipe.DeviceSupport) error {
 	for i, g := range w.revision.Configurations {
 		for _, d := range inherited[g.Name] {
 			p := sqlgen.InheritDeviceSupportParams{
 				RevisionID: made.id, ConfigurationID: &made.configurations[i],
-				DeviceModelID: d.DeviceModelID, VerifiedBy: d.VerifiedBy,
+				DeviceModelID: d.DeviceModelID, Status: string(d.Status), VerifiedBy: d.VerifiedBy,
 			}
 			if d.VerifiedAt != nil {
 				p.VerifiedAt.Time, p.VerifiedAt.Valid = *d.VerifiedAt, true

@@ -169,6 +169,23 @@ func TestAGenericAndACPUConfigurationKeepTheirVerification(t *testing.T) {
 			VALUES ($1, $2, $3, 'verified', now())`, made.Revision.ID, made.Revision.Configurations[1].ID, m)
 		require.NoError(t, err)
 	}
+	got, err := e.store.Get(e.admin, made.ID)
+	require.NoError(t, err)
+	require.Empty(t, got.Revision.Configurations[1].Condition.DeviceModelIDs)
+	marked := func(v recipe.SavedRevision, model devicemodelentity.DeviceModelID) recipe.DeviceSupport {
+		i := slices.IndexFunc(v.Supports, func(s recipe.DeviceSupport) bool {
+			return s.DeviceModelID != nil && *s.DeviceModelID == model
+		})
+		require.GreaterOrEqual(t, i, 0)
+		return v.Supports[i]
+	}
+	same, err := e.store.AddRevision(e.admin, made.ID, revision(t, in))
+	require.NoError(t, err)
+	before, after := marked(got.Revision, e.h100), marked(same, e.h100)
+	require.Equal(t, recipe.StatusVerified, after.Status)
+	require.Equal(t, before.VerifiedBy, after.VerifiedBy)
+	require.Equal(t, before.VerifiedAt, after.VerifiedAt)
+
 	in.Unsupported = []recipe.UnsupportedDevice{{DeviceModelID: e.a100, Reason: "too old"}}
 	next, err := e.store.AddRevision(e.admin, made.ID, revision(t, in))
 	require.NoError(t, err)
@@ -185,6 +202,15 @@ func TestAGenericAndACPUConfigurationKeepTheirVerification(t *testing.T) {
 	}
 	slices.Sort(kept)
 	require.Equal(t, []string{"cpu", "h100"}, kept)
+
+	in.Configurations[1].Condition.MinMemory = &recipe.Size{Expr: "2147483648"}
+	changed, err := e.store.AddRevision(e.admin, made.ID, revision(t, in))
+	require.NoError(t, err)
+	for _, s := range changed.Supports {
+		if s.ConfigurationID != nil && *s.ConfigurationID == changed.Configurations[1].ID {
+			require.Equal(t, recipe.StatusUnverified, s.Status)
+		}
+	}
 }
 
 func TestActivateBringsBackTheSettingsAndTheStatuses(t *testing.T) {

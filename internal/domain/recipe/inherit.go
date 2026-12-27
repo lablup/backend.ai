@@ -6,10 +6,11 @@ import (
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
-// Inherited are the verified supports of previous, the revision of the number before, that
+// Inherited are the supports of previous, the revision of the number before, that
 // each configuration of the checked r keeps, by its name. A configuration keeps them when the
 // common settings, the inputs and its own settings say what those of the configuration of the
-// same name in previous say, for the devices its condition takes.
+// same name in previous say, for the devices its condition takes. A generic condition also has
+// to be the same, the least memory included.
 func (r Revision) Inherited(previous SavedRevision) (map[string][]DeviceSupport, error) {
 	out := map[string][]DeviceSupport{}
 	if same, err := Equal(r.Common, previous.Common); err != nil || !same {
@@ -28,12 +29,12 @@ func (r Revision) Inherited(previous SavedRevision) (map[string][]DeviceSupport,
 		if err != nil {
 			return nil, err
 		}
-		if !same {
+		generic := g.Condition.Type == ConditionGeneric || p.Condition.Type == ConditionGeneric
+		if !same || (generic && !g.Condition.Equal(p.Condition)) {
 			continue
 		}
 		for _, s := range previous.Supports {
-			if s.Status == StatusVerified && s.ConfigurationID != nil && *s.ConfigurationID == p.ID &&
-				r.takes(g.Condition, s.DeviceModelID) {
+			if s.ConfigurationID != nil && *s.ConfigurationID == p.ID && r.takes(g.Condition, s.DeviceModelID) {
 				out[g.Name] = append(out[g.Name], s)
 			}
 		}

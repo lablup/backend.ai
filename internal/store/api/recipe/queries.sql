@@ -121,11 +121,12 @@ SELECT id, number FROM recipe_revisions WHERE recipe_id = @recipe_id ORDER BY nu
 -- name: RevisionOfRecipe :one
 SELECT id FROM recipe_revisions WHERE id = @id AND recipe_id = @recipe_id;
 
--- A verification kept from the revision before. A generic configuration has no support row.
+-- A status kept from the revision before. A generic configuration gets its rows only here
+-- and when a device is marked.
 
 -- name: InheritDeviceSupport :exec
 INSERT INTO recipe_device_supports (revision_id, configuration_id, device_model_id, status, verified_by, verified_at)
-VALUES (@revision_id, @configuration_id, sqlc.narg(device_model_id), 'verified', sqlc.narg(verified_by), @verified_at)
+VALUES (@revision_id, @configuration_id, sqlc.narg(device_model_id), @status, sqlc.narg(verified_by), sqlc.narg(verified_at))
 ON CONFLICT (configuration_id, device_model_id) WHERE configuration_id IS NOT NULL
 DO UPDATE SET status = excluded.status, verified_by = excluded.verified_by, verified_at = excluded.verified_at;
 

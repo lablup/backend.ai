@@ -293,7 +293,7 @@ func (q *Queries) GetRecipes(ctx context.Context, db DBTX, ids []uuid.UUID) ([]G
 const inheritDeviceSupport = `-- name: InheritDeviceSupport :exec
 
 INSERT INTO recipe_device_supports (revision_id, configuration_id, device_model_id, status, verified_by, verified_at)
-VALUES ($1, $2, $3, 'verified', $4, $5)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (configuration_id, device_model_id) WHERE configuration_id IS NOT NULL
 DO UPDATE SET status = excluded.status, verified_by = excluded.verified_by, verified_at = excluded.verified_at
 `
@@ -302,16 +302,19 @@ type InheritDeviceSupportParams struct {
 	RevisionID      recipe.RevisionID
 	ConfigurationID *recipe.ConfigurationID
 	DeviceModelID   *devicemodel.DeviceModelID
+	Status          string
 	VerifiedBy      *entity.UserID
 	VerifiedAt      pgtype.Timestamptz
 }
 
-// A verification kept from the revision before. A generic configuration has no support row.
+// A status kept from the revision before. A generic configuration gets its rows only here
+// and when a device is marked.
 func (q *Queries) InheritDeviceSupport(ctx context.Context, db DBTX, arg InheritDeviceSupportParams) error {
 	_, err := db.Exec(ctx, inheritDeviceSupport,
 		arg.RevisionID,
 		arg.ConfigurationID,
 		arg.DeviceModelID,
+		arg.Status,
 		arg.VerifiedBy,
 		arg.VerifiedAt,
 	)
