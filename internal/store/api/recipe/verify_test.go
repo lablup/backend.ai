@@ -169,6 +169,32 @@ func TestVerifyAGenericAndACPUConfiguration(t *testing.T) {
 	require.Nil(t, marked.DeviceModelID)
 }
 
+// A support that a generic configuration has for a device another configuration names by now:
+// it is not marked again, and its mark is removed.
+func TestVerifyChecksTheSupportAGenericConfigurationAlreadyHas(t *testing.T) {
+	e := newEnv(t)
+	in := e.input(t, "named later")
+	in.Configurations[1] = recipe.Configuration{Name: "any", Order: 2,
+		Condition: recipe.DeviceCondition{Type: recipe.ConditionGeneric, MinMemory: &recipe.Size{Expr: "50"}}}
+	made, err := e.store.Create(e.member, in)
+	require.NoError(t, err)
+	device := mark(made, 1, &e.a100)
+	_, err = e.store.VerifyDevice(e.admin, device)
+	require.NoError(t, err)
+	_, err = e.pool.Exec(t.Context(), `UPDATE recipe_device_supports SET device_model_id = $2 WHERE configuration_id = $1`,
+		made.Revision.Configurations[0].ID, e.a100)
+	require.NoError(t, err)
+
+	_, err = e.store.VerifyDevice(e.admin, device)
+	require.ErrorIs(t, err, errcode.InvalidInput, "a verified support")
+	removed, err := e.store.UnverifyDevice(e.admin, device)
+	require.NoError(t, err)
+	require.Equal(t, recipe.StatusUnverified, removed.Status)
+	_, err = e.store.VerifyDevice(e.admin, device)
+	require.ErrorIs(t, err, errcode.InvalidInput, "an unverified support")
+	require.Zero(t, e.verifiedRows(t))
+}
+
 func TestVerifyRefusesADeletedRecipeAndAnotherRevision(t *testing.T) {
 	e := newEnv(t)
 	made, err := e.store.Create(e.member, e.input(t, "vllm"))
