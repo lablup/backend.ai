@@ -17,6 +17,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for OrderDirection.
+const (
+	Asc  OrderDirection = "asc"
+	Desc OrderDirection = "desc"
+)
+
+// Valid indicates whether the value is a known member of the OrderDirection enum.
+func (e OrderDirection) Valid() bool {
+	switch e {
+	case Asc:
+		return true
+	case Desc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RecipeDeviceConditionType.
 const (
 	Cpu     RecipeDeviceConditionType = "cpu"
@@ -146,6 +164,27 @@ func (e RecipeState) Valid() bool {
 	}
 }
 
+// ActivateRecipeRevisionInput The revision to make current.
+type ActivateRecipeRevisionInput struct {
+	// RevisionId UUID of a revision of the recipe.
+	RevisionId openapi_types.UUID `json:"revision_id" validate:"required"`
+}
+
+// AddRecipeRevisionInput A new revision of a recipe. It holds every setting of the revision: a value left out is not taken from the revision before.
+type AddRecipeRevisionInput struct {
+	// CommonSettings Settings every configuration starts from, in the form and with the limits of `common_settings` of `CreateRecipeInput`.
+	CommonSettings json.RawMessage `json:"common_settings" validate:"required"`
+
+	// Configurations The run configurations, 1 to 20. Their order here is their order in the recipe.
+	Configurations []RecipeConfigurationInput `json:"configurations" validate:"min=1,max=20,dive"`
+
+	// Inputs The values that differ from user to user, at most 100.
+	Inputs *[]RecipeInputItemInput `json:"inputs,omitempty" validate:"omitnil,max=100,dive"`
+
+	// UnsupportedDevices The device models the recipe does not run on, at most 100.
+	UnsupportedDevices *[]UnsupportedRecipeDeviceInput `json:"unsupported_devices,omitempty" validate:"omitnil,max=100,dive"`
+}
+
 // BinarySizeInfo Binary size with both raw bytes and human-readable format.
 type BinarySizeInfo struct {
 	// Display Size in human-readable format (e.g., '1g', '512m').
@@ -188,6 +227,21 @@ type CreateRecipeInput struct {
 	UnsupportedDevices *[]UnsupportedRecipeDeviceInput `json:"unsupported_devices,omitempty" validate:"omitnil,max=100,dive"`
 }
 
+// DateTimeFilter Filter for datetime fields supporting range and equality operations.
+type DateTimeFilter struct {
+	// After After this datetime (exclusive)
+	After *time.Time `json:"after,omitempty"`
+
+	// Before Before this datetime (exclusive)
+	Before *time.Time `json:"before,omitempty"`
+
+	// Equals Exact datetime match
+	Equals *time.Time `json:"equals,omitempty"`
+
+	// NotEquals Not equal to this datetime
+	NotEquals *time.Time `json:"not_equals,omitempty"`
+}
+
 // FieldError An input field that broke a rule.
 type FieldError struct {
 	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
@@ -200,8 +254,41 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
+// IntFilter Filter for integer fields supporting equality and comparison operations.
+type IntFilter struct {
+	// Equals Exact match
+	Equals *int `json:"equals,omitempty"`
+
+	// GreaterThan Greater than this value
+	GreaterThan *int `json:"greater_than,omitempty"`
+
+	// GreaterThanOrEqual Greater than or equal to this value
+	GreaterThanOrEqual *int `json:"greater_than_or_equal,omitempty"`
+
+	// LessThan Less than this value
+	LessThan *int `json:"less_than,omitempty"`
+
+	// LessThanOrEqual Less than or equal to this value
+	LessThanOrEqual *int `json:"less_than_or_equal,omitempty"`
+
+	// NotEquals Not equal to this value
+	NotEquals *int `json:"not_equals,omitempty"`
+}
+
 // JSON Any JSON value.
 type JSON = any
+
+// OrderDirection Order direction for sorting.
+type OrderDirection string
+
+// PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.
+type PageInput struct {
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+}
 
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
@@ -479,6 +566,30 @@ type RecipeRevision struct {
 	RevisionNumber int `json:"revision_number"`
 }
 
+// RecipeRevisionFilter Condition of a search on the revisions of a recipe. The operators that are set apply together.
+type RecipeRevisionFilter struct {
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// RevisionNumber Filter for integer fields supporting equality and comparison operations.
+	RevisionNumber *IntFilter `json:"revision_number,omitempty"`
+}
+
+// RecipeRevisionOrderBy Order of the revision search.
+type RecipeRevisionOrderBy struct {
+	// RevisionNumber Order direction for sorting.
+	RevisionNumber *OrderDirection `json:"revision_number,omitempty" validate:"required"`
+}
+
+// RecipeRevisionPage One page of the revisions of a recipe.
+type RecipeRevisionPage struct {
+	// Items The revisions of the page.
+	Items []RecipeRevision `json:"items"`
+
+	// TotalCount Number of revisions that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
 // RecipeScopeInput The scope of a new recipe: exactly one property is set.
 type RecipeScopeInput struct {
 	// ProjectId UUID of the project of a project recipe.
@@ -497,6 +608,21 @@ type RecipeScopeType string
 // RecipeState The state of a recipe: `ready` or `deleted` (soft deleted, restorable).
 type RecipeState string
 
+// SearchRecipeRevisionsOfRecipeInput The filter, the order and the page of the search of the revisions of one recipe. The page arguments are those of PageInput.
+type SearchRecipeRevisionsOfRecipeInput struct {
+	// Filter Condition of a search on the revisions of a recipe. The operators that are set apply together.
+	Filter *RecipeRevisionFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order, the newest first.
+	OrderBy *[]RecipeRevisionOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // UnsupportedRecipeDeviceInput A device model a new recipe does not run on.
 type UnsupportedRecipeDeviceInput struct {
 	// DeviceModelId UUID of the device model. No configuration names it.
@@ -508,6 +634,15 @@ type UnsupportedRecipeDeviceInput struct {
 
 // CreateRecipeJSONRequestBody defines body for CreateRecipe for application/json ContentType.
 type CreateRecipeJSONRequestBody = CreateRecipeInput
+
+// ActivateRecipeRevisionJSONRequestBody defines body for ActivateRecipeRevision for application/json ContentType.
+type ActivateRecipeRevisionJSONRequestBody = ActivateRecipeRevisionInput
+
+// AddRecipeRevisionJSONRequestBody defines body for AddRecipeRevision for application/json ContentType.
+type AddRecipeRevisionJSONRequestBody = AddRecipeRevisionInput
+
+// SearchRecipeRevisionsOfRecipeJSONRequestBody defines body for SearchRecipeRevisionsOfRecipe for application/json ContentType.
+type SearchRecipeRevisionsOfRecipeJSONRequestBody = SearchRecipeRevisionsOfRecipeInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -526,6 +661,15 @@ type ServerInterface interface {
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
 	// (GET /v2/recipes/{recipe_id})
 	GetRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
+	// ActivateRecipeRevision Make a saved revision of a recipe current. Its settings are not checked again. It needs the update permission of the recipe.
+	// (POST /v2/recipes/{recipe_id}/activate-revision)
+	ActivateRecipeRevision(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
+	// AddRecipeRevision Add a revision to a recipe and make it current. It needs the update permission of the recipe and the read permission of the images and folders named. A configuration keeps the verified devices of the revision with the previous number when the common settings, the inputs and its own settings are the same.
+	// (POST /v2/recipes/{recipe_id}/revisions)
+	AddRecipeRevision(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
+	// SearchRecipeRevisionsOfRecipe Search the revisions of the recipe. The caller needs the read permission of the recipe.
+	// (POST /v2/recipes/{recipe_id}/revisions/search)
+	SearchRecipeRevisionsOfRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -646,6 +790,84 @@ func (siw *ServerInterfaceWrapper) GetRecipe(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRecipe(w, r, recipeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ActivateRecipeRevision operation middleware
+func (siw *ServerInterfaceWrapper) ActivateRecipeRevision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipe_id" -------------
+	var recipeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipe_id", r.PathValue("recipe_id"), &recipeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipe_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ActivateRecipeRevision(w, r, recipeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddRecipeRevision operation middleware
+func (siw *ServerInterfaceWrapper) AddRecipeRevision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipe_id" -------------
+	var recipeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipe_id", r.PathValue("recipe_id"), &recipeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipe_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRecipeRevision(w, r, recipeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchRecipeRevisionsOfRecipe operation middleware
+func (siw *ServerInterfaceWrapper) SearchRecipeRevisionsOfRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipe_id" -------------
+	var recipeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipe_id", r.PathValue("recipe_id"), &recipeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipe_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchRecipeRevisionsOfRecipe(w, r, recipeId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -780,6 +1002,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/recipe-revisions/{recipe_revision_id}/device-supports", wrapper.GetRecipeRevisionDeviceSupports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes", wrapper.CreateRecipe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/recipes/{recipe_id}", wrapper.GetRecipe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/activate-revision", wrapper.ActivateRecipeRevision)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/revisions", wrapper.AddRecipeRevision)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/recipes/{recipe_id}/revisions/search", wrapper.SearchRecipeRevisionsOfRecipe)
 
 	return m
 }
@@ -1062,6 +1287,229 @@ func (response GetRecipe404ApplicationProblemPlusJSONResponse) VisitGetRecipeRes
 	return err
 }
 
+type ActivateRecipeRevisionRequestObject struct {
+	RecipeId openapi_types.UUID `json:"recipe_id"`
+	Body     *ActivateRecipeRevisionJSONRequestBody
+}
+
+type ActivateRecipeRevisionResponseObject interface {
+	VisitActivateRecipeRevisionResponse(w http.ResponseWriter) error
+}
+
+type ActivateRecipeRevision200JSONResponse Recipe
+
+func (response ActivateRecipeRevision200JSONResponse) VisitActivateRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateRecipeRevision400ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateRecipeRevision400ApplicationProblemPlusJSONResponse) VisitActivateRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateRecipeRevision403ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateRecipeRevision403ApplicationProblemPlusJSONResponse) VisitActivateRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateRecipeRevision404ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateRecipeRevision404ApplicationProblemPlusJSONResponse) VisitActivateRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateRecipeRevision409ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateRecipeRevision409ApplicationProblemPlusJSONResponse) VisitActivateRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecipeRevisionRequestObject struct {
+	RecipeId openapi_types.UUID `json:"recipe_id"`
+	Body     *AddRecipeRevisionJSONRequestBody
+}
+
+type AddRecipeRevisionResponseObject interface {
+	VisitAddRecipeRevisionResponse(w http.ResponseWriter) error
+}
+
+type AddRecipeRevision201JSONResponse RecipeRevision
+
+func (response AddRecipeRevision201JSONResponse) VisitAddRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecipeRevision400ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecipeRevision400ApplicationProblemPlusJSONResponse) VisitAddRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecipeRevision403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecipeRevision403ApplicationProblemPlusJSONResponse) VisitAddRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecipeRevision404ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecipeRevision404ApplicationProblemPlusJSONResponse) VisitAddRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecipeRevision409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecipeRevision409ApplicationProblemPlusJSONResponse) VisitAddRecipeRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchRecipeRevisionsOfRecipeRequestObject struct {
+	RecipeId openapi_types.UUID `json:"recipe_id"`
+	Body     *SearchRecipeRevisionsOfRecipeJSONRequestBody
+}
+
+type SearchRecipeRevisionsOfRecipeResponseObject interface {
+	VisitSearchRecipeRevisionsOfRecipeResponse(w http.ResponseWriter) error
+}
+
+type SearchRecipeRevisionsOfRecipe200JSONResponse RecipeRevisionPage
+
+func (response SearchRecipeRevisionsOfRecipe200JSONResponse) VisitSearchRecipeRevisionsOfRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchRecipeRevisionsOfRecipe400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchRecipeRevisionsOfRecipe400ApplicationProblemPlusJSONResponse) VisitSearchRecipeRevisionsOfRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchRecipeRevisionsOfRecipe403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchRecipeRevisionsOfRecipe403ApplicationProblemPlusJSONResponse) VisitSearchRecipeRevisionsOfRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchRecipeRevisionsOfRecipe404ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchRecipeRevisionsOfRecipe404ApplicationProblemPlusJSONResponse) VisitSearchRecipeRevisionsOfRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetRecipeRevision Get a revision of a recipe, the current one or an earlier one. The caller needs the read permission of the recipe.
@@ -1079,6 +1527,15 @@ type StrictServerInterface interface {
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
 	// (GET /v2/recipes/{recipe_id})
 	GetRecipe(ctx context.Context, request GetRecipeRequestObject) (GetRecipeResponseObject, error)
+	// ActivateRecipeRevision Make a saved revision of a recipe current. Its settings are not checked again. It needs the update permission of the recipe.
+	// (POST /v2/recipes/{recipe_id}/activate-revision)
+	ActivateRecipeRevision(ctx context.Context, request ActivateRecipeRevisionRequestObject) (ActivateRecipeRevisionResponseObject, error)
+	// AddRecipeRevision Add a revision to a recipe and make it current. It needs the update permission of the recipe and the read permission of the images and folders named. A configuration keeps the verified devices of the revision with the previous number when the common settings, the inputs and its own settings are the same.
+	// (POST /v2/recipes/{recipe_id}/revisions)
+	AddRecipeRevision(ctx context.Context, request AddRecipeRevisionRequestObject) (AddRecipeRevisionResponseObject, error)
+	// SearchRecipeRevisionsOfRecipe Search the revisions of the recipe. The caller needs the read permission of the recipe.
+	// (POST /v2/recipes/{recipe_id}/revisions/search)
+	SearchRecipeRevisionsOfRecipe(ctx context.Context, request SearchRecipeRevisionsOfRecipeRequestObject) (SearchRecipeRevisionsOfRecipeResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1251,6 +1708,105 @@ func (sh *strictHandler) GetRecipe(w http.ResponseWriter, r *http.Request, recip
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRecipeResponseObject); ok {
 		if err := validResponse.VisitGetRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ActivateRecipeRevision operation middleware
+func (sh *strictHandler) ActivateRecipeRevision(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
+	var request ActivateRecipeRevisionRequestObject
+
+	request.RecipeId = recipeId
+
+	var body ActivateRecipeRevisionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ActivateRecipeRevision(ctx, request.(ActivateRecipeRevisionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ActivateRecipeRevision")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ActivateRecipeRevisionResponseObject); ok {
+		if err := validResponse.VisitActivateRecipeRevisionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddRecipeRevision operation middleware
+func (sh *strictHandler) AddRecipeRevision(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
+	var request AddRecipeRevisionRequestObject
+
+	request.RecipeId = recipeId
+
+	var body AddRecipeRevisionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddRecipeRevision(ctx, request.(AddRecipeRevisionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRecipeRevision")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRecipeRevisionResponseObject); ok {
+		if err := validResponse.VisitAddRecipeRevisionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchRecipeRevisionsOfRecipe operation middleware
+func (sh *strictHandler) SearchRecipeRevisionsOfRecipe(w http.ResponseWriter, r *http.Request, recipeId openapi_types.UUID) {
+	var request SearchRecipeRevisionsOfRecipeRequestObject
+
+	request.RecipeId = recipeId
+
+	var body SearchRecipeRevisionsOfRecipeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchRecipeRevisionsOfRecipe(ctx, request.(SearchRecipeRevisionsOfRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchRecipeRevisionsOfRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchRecipeRevisionsOfRecipeResponseObject); ok {
+		if err := validResponse.VisitSearchRecipeRevisionsOfRecipeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
