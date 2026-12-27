@@ -29,7 +29,7 @@ func recipeSuggestInput(in gen.RecipeSuggestionsInput) (recipe.SuggestInput, err
 // recipeSuggestions converts the suggestions of a revision. The configurations and the revision
 // are made from what the suggestions were computed from; the resource groups and the device
 // models are the stubs that carry the id.
-func recipeSuggestions(id recipeentity.RecipeID, v recipe.SuggestResult) (*gen.RecipeSuggestionsPayload, error) {
+func recipeSuggestions(id recipeentity.RecipeID, v recipe.SuggestResult) (*gen.RecipeSuggestionResult, error) {
 	revision, err := recipeRevisionNode(id, v.Revision)
 	if err != nil {
 		return nil, err
@@ -38,7 +38,7 @@ func recipeSuggestions(id recipeentity.RecipeID, v recipe.SuggestResult) (*gen.R
 	for _, c := range revision.Configurations {
 		configurations[c.Name] = c
 	}
-	out := &gen.RecipeSuggestionsPayload{
+	out := &gen.RecipeSuggestionResult{
 		Revision:    revision,
 		Suggestions: []*gen.RecipeSuggestion{},
 		Exclusions:  []*gen.RecipeExclusion{},

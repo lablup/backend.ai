@@ -12,7 +12,7 @@ import (
 )
 
 // RecipeSuggestions is the resolver for the recipeSuggestions field.
-func (r *queryResolver) RecipeSuggestions(ctx context.Context, input gen.RecipeSuggestionsInput) (*gen.RecipeSuggestionsPayload, error) {
+func (r *queryResolver) RecipeSuggestions(ctx context.Context, input gen.RecipeSuggestionsInput) (*gen.RecipeSuggestionResult, error) {
 	ops, err := r.recipes()
 	if err != nil {
 		return nil, err
@@ -33,6 +33,12 @@ func (r *recipeExclusionResolver) ResourceGroup(ctx context.Context, obj *gen.Re
 	return r.recipeResourceGroup(ctx, obj.ResourceGroup)
 }
 
+// Configuration is the resolver for the configuration field.
+func (r *recipeExclusionResolver) Configuration(ctx context.Context, obj *gen.RecipeExclusion) (*gen.RecipeConfiguration, error) {
+	// Made from what the suggestions were computed from, under the READ of the recipe.
+	return obj.Configuration, nil
+}
+
 // DeviceModel is the resolver for the deviceModel field.
 func (r *recipeExclusionResolver) DeviceModel(ctx context.Context, obj *gen.RecipeExclusion) (*gen.DeviceModel, error) {
 	return r.recipeDeviceModel(ctx, obj.DeviceModel)
@@ -43,9 +49,21 @@ func (r *recipeSuggestionResolver) ResourceGroup(ctx context.Context, obj *gen.R
 	return r.recipeResourceGroup(ctx, obj.ResourceGroup)
 }
 
+// Configuration is the resolver for the configuration field.
+func (r *recipeSuggestionResolver) Configuration(ctx context.Context, obj *gen.RecipeSuggestion) (*gen.RecipeConfiguration, error) {
+	// Made from what the suggestions were computed from, under the READ of the recipe.
+	return obj.Configuration, nil
+}
+
 // DeviceModel is the resolver for the deviceModel field.
 func (r *recipeSuggestionResolver) DeviceModel(ctx context.Context, obj *gen.RecipeSuggestion) (*gen.DeviceModel, error) {
 	return r.recipeDeviceModel(ctx, obj.DeviceModel)
+}
+
+// Revision is the resolver for the revision field.
+func (r *recipeSuggestionResultResolver) Revision(ctx context.Context, obj *gen.RecipeSuggestionResult) (*gen.RecipeRevision, error) {
+	// Made from what the suggestions were computed from, under the READ of the recipe.
+	return obj.Revision, nil
 }
 
 // RecipeExclusion returns gen.RecipeExclusionResolver implementation.
@@ -56,7 +74,13 @@ func (r *Resolver) RecipeSuggestion() gen.RecipeSuggestionResolver {
 	return &recipeSuggestionResolver{r}
 }
 
+// RecipeSuggestionResult returns gen.RecipeSuggestionResultResolver implementation.
+func (r *Resolver) RecipeSuggestionResult() gen.RecipeSuggestionResultResolver {
+	return &recipeSuggestionResultResolver{r}
+}
+
 type (
-	recipeExclusionResolver  struct{ *Resolver }
-	recipeSuggestionResolver struct{ *Resolver }
+	recipeExclusionResolver        struct{ *Resolver }
+	recipeSuggestionResolver       struct{ *Resolver }
+	recipeSuggestionResultResolver struct{ *Resolver }
 )

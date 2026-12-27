@@ -22,6 +22,12 @@
 //
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     recipeRows. They read any number of recipes with the same number of statements.
+//   - Suggest computes what a revision can start with, without reserving anything. It needs the
+//     READ of the recipe and the CREATE of its kind in the project, or the UPDATE of the
+//     deployment. Only resource groups the caller may read are told. A group that does not
+//     allow the session type of a configuration is left out; a deployment on a group that does
+//     not allow inference sessions is InvalidInput. It reads with a number of statements that
+//     does not grow with the groups or the configurations.
 //
 //   - GlobalSearch, ScopedSearch, MySearch and PublicSearch select the ids of a page under the
 //     condition of their scope and read the recipes of the page as BulkGet does, so the count,
