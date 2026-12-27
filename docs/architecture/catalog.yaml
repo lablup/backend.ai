@@ -40,7 +40,7 @@ panels:
         state: exists
         with: [RecipeRevision, RecipeConfiguration, RecipeDeviceSupport, RecipeInputItem]
         label: {en: "Recipe", ko: "레시피"}
-        note: {en: "Settings per device. Create, read, search by scope, rename, delete, restore, purge, verify", ko: "장치별 설정. 생성, 조회, 범위별 검색, 이름 변경, 삭제, 복원, 영구 삭제, 검증 표시"}
+        note: {en: "Settings per device. Create, read, search by scope, rename, delete, restore, purge, verify, revisions", ko: "장치별 설정. 생성, 조회, 범위별 검색, 이름 변경, 삭제, 복원, 영구 삭제, 검증 표시, 리비전"}
         tables: [recipes, recipe_revisions, recipe_configurations, recipe_device_supports, recipe_references]
   - id: automatic
     group: catalog

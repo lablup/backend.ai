@@ -7,11 +7,13 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
@@ -39,17 +41,27 @@ type recorder struct{}
 func (recorder) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
 // statements counts the statements that read a recipe table.
-type statements struct{ n, total int }
+type statements struct {
+	n     int
+	total atomic.Int64
+	// deadlocks counts the statements a deadlock ended, which a write runs again.
+	deadlocks atomic.Int32
+}
 
 func (s *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
-	s.total++
+	s.total.Add(1)
 	if strings.Contains(d.SQL, "FROM recipe") {
 		s.n++
 	}
 	return ctx
 }
 
-func (*statements) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (s *statements) TraceQueryEnd(_ context.Context, _ *pgx.Conn, d pgx.TraceQueryEndData) {
+	var failed *pgconn.PgError
+	if errors.As(d.Err, &failed) && failed.Code == "40P01" {
+		s.deadlocks.Add(1)
+	}
+}
 
 type env struct {
 	pool       *pgxpool.Pool

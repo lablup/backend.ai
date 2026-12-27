@@ -10,3 +10,8 @@ func SpecOf(s *Store) (*search.Spec, search.OrderMap[recipe.OrderField]) { retur
 
 // NewFilters exposes the filter declaration to the tests.
 func NewFilters() search.FilterSpec[recipe.Filter] { return newFilters() }
+
+// RevisionSpecOf exposes the search Spec and the order map of the revision search.
+func RevisionSpecOf(s *Store) (*search.Spec, search.OrderMap[recipe.RevisionOrderField]) {
+	return s.revisionSpec, s.revisionOrders
+}

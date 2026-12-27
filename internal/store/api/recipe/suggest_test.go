@@ -173,10 +173,10 @@ func TestSuggestReadsWithAFixedNumberOfStatements(t *testing.T) {
 	e.launcher(t)
 	e.group(t, "h", e.h100, nil)
 	count := func(made recipe.Recipe) int {
-		e.statements.total = 0
+		e.statements.total.Store(0)
 		got := e.suggest(t, made)
 		require.NotEmpty(t, got.Suggested)
-		return e.statements.total
+		return int(e.statements.total.Load())
 	}
 	small, err := e.store.Create(e.member, e.input(t, "small"))
 	require.NoError(t, err)

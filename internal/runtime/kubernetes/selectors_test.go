@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/google/cel-go/cel"
+	"github.com/google/cel-go/checker"
 	"github.com/google/cel-go/common/types"
 	"github.com/google/cel-go/common/types/ref"
+	resourcev1 "k8s.io/api/resource/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -36,9 +38,9 @@ func selects(t *testing.T, selector string, d gpu) bool {
 	return selectsAttributes(t, selector, attributes, d.memory)
 }
 
-// selectsAttributes evaluates the selector on a device of the attributes and the memory. quantity
-// and compareTo, which the cluster adds to CEL, are on integers here.
-func selectsAttributes(t *testing.T, selector string, attributes map[string]any, memory int64) bool {
+// selectorEnv is CEL with the device of a selector. quantity and compareTo, which the cluster adds
+// to CEL, are on integers here.
+func selectorEnv(t *testing.T) *cel.Env {
 	t.Helper()
 	env, err := cel.NewEnv(
 		cel.Variable("device", cel.MapType(cel.StringType, cel.DynType)),
@@ -61,6 +63,59 @@ func selectsAttributes(t *testing.T, selector string, attributes map[string]any,
 	if err != nil {
 		t.Fatal(err)
 	}
+	return env
+}
+
+// deviceSizes bounds the parts of a device as the cluster does: the names and the values by their
+// maximum length, the maps by the entries of a device. The path of a part is `device`, the field,
+// then `@keys` or `@values` for each map index.
+type deviceSizes struct{}
+
+func (deviceSizes) EstimateSize(node checker.AstNode) *checker.SizeEstimate {
+	path := node.Path()
+	var size uint64
+	switch {
+	case len(path) == 2 && path[1] == "driver":
+		size = resourcev1.DriverNameMaxLength
+	case len(path) == 2:
+		size = resourcev1.ResourceSliceMaxAttributesAndCapacitiesPerDevice
+	case len(path) == 3 && path[2] == "@values":
+		size = resourcev1.ResourceSliceMaxAttributesAndCapacitiesPerDevice
+	case len(path) == 3:
+		size = resourcev1.DeviceMaxDomainLength
+	case len(path) == 4 && path[3] == "@values":
+		size = resourcev1.DeviceAttributeMaxValueLength
+	case len(path) == 4:
+		size = resourcev1.DeviceMaxIDLength
+	default:
+		return nil
+	}
+	return &checker.SizeEstimate{Max: size}
+}
+
+func (deviceSizes) EstimateCallCost(string, string, *checker.AstNode, []checker.AstNode) *checker.CallEstimate {
+	return nil
+}
+
+// estimateCost is the worst-case cost of the selector, which the cluster limits.
+func estimateCost(t *testing.T, selector string) uint64 {
+	t.Helper()
+	env := selectorEnv(t)
+	ast, issues := env.Compile(selector)
+	if err := issues.Err(); err != nil {
+		t.Fatalf("compile %q: %v", selector, err)
+	}
+	cost, err := env.EstimateCost(ast, deviceSizes{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cost.Max
+}
+
+// selectsAttributes evaluates the selector on a device of the attributes and the memory.
+func selectsAttributes(t *testing.T, selector string, attributes map[string]any, memory int64) bool {
+	t.Helper()
+	env := selectorEnv(t)
 	ast, issues := env.Compile(selector)
 	if err := issues.Err(); err != nil {
 		t.Fatalf("compile %q: %v", selector, err)
@@ -160,11 +215,49 @@ func TestAClaimOfASettledMemorySelectsDevicesWithNoModelName(t *testing.T) {
 // A device whose model name is empty or not a string has no model name.
 func TestAClaimOfASettledMemorySelectsADeviceWhoseNameIsNoName(t *testing.T) {
 	selector, _ := claimRequest(t, memoryShare, settled(gib80))
-	for name, value := range map[string]any{"empty": "", "number": int64(1), "boolean": true} {
+	for name, value := range map[string]any{"empty": "", "number": int64(1), "boolean": true, "list": []string{"H100"}} {
 		attributes := map[string]any{nvidia: map[string]any{"productName": value}}
 		if !selectsAttributes(t, selector, attributes, gib80) {
 			t.Errorf("%s: selector %q does not select the device", name, selector)
 		}
+	}
+}
+
+// A cluster rejects a claim whose selector has an estimated cost over its limit.
+func TestTheSelectorsAreUnderTheCostLimitOfTheCluster(t *testing.T) {
+	// The names of a model that fill most of the length of a selector.
+	many := make([]session.DeviceModelName, 140)
+	for i := range many {
+		many[i] = named(nvidia, strings.Repeat("x", 60)+strconv.Itoa(i))
+	}
+	attributes := func(o *kubernetes.Options) {
+		o.GPUDeviceAttributes = map[string]string{"type": "gpu", "example.com/tier": "a"}
+	}
+	for name, c := range map[string]struct {
+		options func(*kubernetes.Options)
+		kernel  []kernelOpt
+	}{
+		"memory of whole devices":   {nil, []kernelOpt{wholeDevices(gib80)}},
+		"named, whole devices":      {nil, []kernelOpt{wholeDevices(gib80), settled(gib80, named(nvidia, "H100"))}},
+		"named, share":              {nil, []kernelOpt{memoryShare, settled(gib80, named(nvidia, "H100"))}},
+		"many names":                {nil, []kernelOpt{memoryShare, settled(gib80, many...)}},
+		"no name, whole devices":    {nil, []kernelOpt{wholeDevices(gib80), settled(gib80)}},
+		"no name, share":            {nil, []kernelOpt{memoryShare, settled(gib80)}},
+		"named, device attributes":  {attributes, []kernelOpt{memoryShare, settled(gib80, named(nvidia, "H100"))}},
+		"no name, whole attributes": {attributes, []kernelOpt{wholeDevices(gib80), settled(gib80)}},
+		"no name, share attributes": {attributes, []kernelOpt{memoryShare, settled(gib80)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, c.options)
+			req := newKernel(e.dir.add("node-a"), c.kernel...)
+			if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+				t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+			}
+			selector := claimOf(t, e, req).Spec.Devices.Requests[0].Exactly.Selectors[0].CEL.Expression
+			if cost := estimateCost(t, selector); cost > resourcev1.CELSelectorExpressionMaxCost {
+				t.Errorf("estimated cost of %q = %d, over %d", selector, cost, resourcev1.CELSelectorExpressionMaxCost)
+			}
+		})
 	}
 }
 

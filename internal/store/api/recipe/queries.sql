@@ -9,7 +9,7 @@ VALUES (@recipe_id, @number, @common_settings, @inputs)
 RETURNING id;
 
 -- name: SetCurrentRevision :exec
-UPDATE recipes SET current_revision_id = @revision_id WHERE id = @id;
+UPDATE recipes SET current_revision_id = @revision_id, updated_at = now() WHERE id = @id;
 
 -- name: CreateConfiguration :one
 INSERT INTO recipe_configurations (revision_id, name, rank, settings, device_condition, min_device_memory)
@@ -47,6 +47,11 @@ SELECT state FROM users WHERE id = @id FOR SHARE;
 
 -- The rows a create refers to are locked in the order of their ids before they are written,
 -- as the writes that lock several of them take them.
+
+-- The users an added revision keeps as the verifiers of a device.
+
+-- name: LockRecipeUsers :many
+SELECT id FROM users WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 
 -- name: LockRecipeImages :many
 SELECT id FROM images WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
@@ -103,6 +108,32 @@ SELECT s.id, v.id AS revision_id, v.recipe_id
 FROM recipe_device_supports s
 JOIN recipe_revisions v ON v.id = s.revision_id
 WHERE s.id = ANY(@ids::uuid[]);
+
+-- The kind and the scope of a recipe do not change, so they are read before the write.
+
+-- name: GetRecipeShape :one
+SELECT kind, scope_type FROM recipes WHERE id = @id;
+
+-- The writes of the revisions of one recipe take turns on its row, so that the numbers
+-- neither repeat nor skip and a soft delete waits.
+
+-- name: LockRecipeForRevision :one
+SELECT kind, state, current_revision_id FROM recipes WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: GetLatestRevision :one
+SELECT id, number FROM recipe_revisions WHERE recipe_id = @recipe_id ORDER BY number DESC LIMIT 1;
+
+-- name: RevisionOfRecipe :one
+SELECT id FROM recipe_revisions WHERE id = @id AND recipe_id = @recipe_id;
+
+-- A status kept from the revision before. A generic configuration gets its rows only here
+-- and when a device is marked.
+
+-- name: InheritDeviceSupport :exec
+INSERT INTO recipe_device_supports (revision_id, configuration_id, device_model_id, status, verified_by, verified_at)
+VALUES (@revision_id, @configuration_id, sqlc.narg(device_model_id), @status, sqlc.narg(verified_by), sqlc.narg(verified_at))
+ON CONFLICT (configuration_id, device_model_id) WHERE configuration_id IS NOT NULL
+DO UPDATE SET status = excluded.status, verified_by = excluded.verified_by, verified_at = excluded.verified_at;
 
 -- name: ListRevisions :many
 SELECT id, recipe_id, number, common_settings, inputs, created_at
