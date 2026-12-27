@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -41,6 +42,7 @@ type Store struct {
 	global   entity.RuntimeID
 	q        *sqlgen.Queries
 	groups   *groupcluster.Writer
+	devices  *devicecount.Store
 	spec     *search.Spec
 	searcher *search.Searcher[resourcegroup.ResourceGroup]
 	orders   search.OrderMap[resourcegroup.OrderField]
@@ -102,6 +104,7 @@ func New(d Deps) (*Store, error) {
 		global:   d.Gate.GlobalID(),
 		q:        sqlgen.New(),
 		groups:   groupcluster.New(),
+		devices:  devicecount.New(),
 		spec:     spec,
 		searcher: search.New(spec, resourceGroupScanner{}),
 		orders: search.OrderMap[resourcegroup.OrderField]{
