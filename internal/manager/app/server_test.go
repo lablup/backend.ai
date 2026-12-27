@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -47,6 +48,15 @@ func startedServer(t *testing.T) string {
 // startedServerOn is startedServer on the database of pool.
 func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
+	return startedServerWith(t, pool, bearerAuth{
+		admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
+		user:  entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
+	})
+}
+
+// startedServerWith is startedServerOn with the authenticator of the test.
+func startedServerWith(t *testing.T, pool *pgxpool.Pool, auth middleware.Authenticator) string {
+	t.Helper()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
 		Postgres: db.Options{
@@ -55,10 +65,7 @@ func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 			StandbyApplicationName: "standby-1",
 			StandbyProbeInterval:   time.Second,
 		},
-		Authenticator: bearerAuth{
-			admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
-			user:  entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
-		},
+		Authenticator: auth,
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
