@@ -192,3 +192,42 @@ func TestRecipeFilterColumns(t *testing.T) {
 		"Labels":    {Filter: recipe.Filter{Labels: labels}, Want: search.Labels(recipe.Type(), *labels)},
 	})
 }
+
+// An enum filter with no operator is refused, so that it does not drop the default state.
+func TestSearchesRefuseAnEnumFilterWithNoOperator(t *testing.T) {
+	e := newEnv(t)
+	e.searched(t)
+	project := []recipe.SearchScope{recipe.ProjectSearchScope(e.project)}
+	searches := map[string]func(recipe.SearchInput) (query.Result[recipe.Recipe], error){
+		"all": func(in recipe.SearchInput) (query.Result[recipe.Recipe], error) {
+			return e.store.GlobalSearch(e.admin, in)
+		},
+		"scoped": func(in recipe.SearchInput) (query.Result[recipe.Recipe], error) {
+			return e.store.ScopedSearch(e.member, project, in)
+		},
+		"my": func(in recipe.SearchInput) (query.Result[recipe.Recipe], error) {
+			return e.store.MySearch(e.member, in)
+		},
+		"public": func(in recipe.SearchInput) (query.Result[recipe.Recipe], error) {
+			return e.store.PublicSearch(e.member, in)
+		},
+	}
+	filters := map[string]recipe.Filter{
+		"state":     {State: &query.EnumFilter[lifecycle.State]{}},
+		"kind":      {Kind: &query.EnumFilter[recipe.Kind]{}},
+		"scopeType": {ScopeType: &query.EnumFilter[recipe.ScopeType]{}},
+	}
+	for searchName, find := range searches {
+		for field, f := range filters {
+			for nesting, nested := range map[string]recipe.Filter{
+				"alone": f,
+				"AND":   {And: []recipe.Filter{f}},
+				"OR":    {Or: []recipe.Filter{f}},
+				"NOT":   {Not: []recipe.Filter{f}},
+			} {
+				_, err := find(recipe.SearchInput{Filter: nested})
+				require.ErrorIs(t, err, errcode.InvalidInput, "%s: %s %s", searchName, field, nesting)
+			}
+		}
+	}
+}

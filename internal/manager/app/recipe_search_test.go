@@ -163,6 +163,25 @@ func TestServerSearchesRecipesOverRESTAsOverGraphQL(t *testing.T) {
 		}
 	}
 
+	for path, field := range map[string]string{
+		"/search": "adminRecipes(", "/scoped/search": "scopedRecipes(" + scope + ", ",
+		"/my/search": "myRecipes(", "/public/search": "publicRecipes(",
+	} {
+		body := map[string]any{"filter": map[string]any{"state": map[string]any{}}}
+		if path == "/scoped/search" {
+			body["scope"] = map[string]any{"project_ids": []any{project.String()}}
+		}
+		token := "user"
+		if path == "/search" {
+			token = "admin"
+		}
+		got := rest(token, path, body)
+		require.Equal(t, http.StatusBadRequest, got.status, "%s: %v", path, got.body)
+		answer := text(graphql(token, `{ `+field+`filter: {state: {}}) { totalCount } }`).body)
+		require.Contains(t, answer, text(got.body["error_code"]), path)
+		require.Contains(t, answer, text(got.body["msg"]), path)
+	}
+
 	// The revisions of a search show the image the member reads and neither of the others.
 	answer := graphql("user", `{ scopedRecipes(`+scope+`) { items { currentRevision { images { path image { entityId } }
 		configurations { images { path image { entityId } } } inputs { defaultVfolder { entityId } } } } } }`)

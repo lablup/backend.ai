@@ -187,7 +187,8 @@ func hasState(f recipe.Filter) bool {
 	return false
 }
 
-// enumField is the field of an enum filter on a column that is never NULL.
+// enumField is the field of an enum filter on a column that is never NULL. A filter with no
+// operator is refused, as in the search of session templates.
 func enumField[F any, T ~string](col schema.Col[string], get func(F) *query.EnumFilter[T]) search.Field[F] {
 	return func(f F) search.Cond {
 		v := get(f)
@@ -213,6 +214,9 @@ func enumField[F any, T ~string](col schema.Col[string], get func(F) *query.Enum
 		}
 		if v.NotIn != nil {
 			cs = append(cs, search.Not(anyOf(v.NotIn)))
+		}
+		if len(cs) == 0 {
+			return search.Or()
 		}
 		return search.And(cs...)
 	}
