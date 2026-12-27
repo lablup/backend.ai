@@ -11,7 +11,7 @@ tags:
 
 Fixes a backport pull request whose CI fails. Runs five phases: find the cause → classify the conflicts → fix → verify → commit and push.
 
-`.github/workflows/backport.yml` cherry-picks the merged commit onto each target release branch. When the cherry-pick conflicts, the workflow:
+The backport workflow on `main` cherry-picks the merged commit onto each target release branch. When the cherry-pick conflicts, the workflow:
 
 - commits the conflict markers as they are
 - creates the pull request without auto-merge
@@ -124,5 +124,5 @@ Run every check inside the worktree.
 ## Related documents
 
 - `/submit` - choosing the backport targets (`Backport:` trailer) when creating the original pull request
-- `.github/workflows/backport.yml` - the cherry-pick and conflict handling
+- The backport workflow on `main` - the cherry-pick and conflict handling
 - `.github/maintained-versions.yml` - the maintained release branches

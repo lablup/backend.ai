@@ -83,10 +83,7 @@ scripts/release.sh --lts {target_version} [webui_version]
 7. Generates API docs (OpenAPI, GraphQL schema)
 8. Commits everything as `release: {target_version}`
 **Advancing NEXT_RELEASE_VERSION:**
-- `release.sh` does not advance it. When an `X.Y.0rc1` release PR merges and cuts `X.Y`, `create-version-branch.yml` opens a `release: freeze X.Y.0 and bump NEXT_RELEASE_VERSION to X.(Y+1).0` PR against `main`
-- That PR also freezes `main`'s `NEXT_RELEASE_VERSION` references to `X.Y.0`, the same value the version branch freezes them to at its final release. When it rewrites a migration's `# Part of:` marker, it carries the `allow:migration-edit` label
-- No PR is opened when `main` is already at that version or past it
-- For a year rollover or a sprint skip, set the `NEXT_DEV_VERSION` repository variable (for example `27.1.0`) before the rc1 merges, and clear it afterwards
+- `release.sh` does not advance it. An `X.Y.0rc1` cuts a release line and is released on `main`, not on a version branch
 
 **Error handling:**
 - If towncrier fails, check `pyproject.toml` towncrier config and `changes/` directory
@@ -206,6 +203,35 @@ Release Prepared
   Changelog:   {N} entries across {M} categories
   RC Merged:   {list of merged RC versions, or "N/A"}
 ```
+
+### Phase 5: After the Release PR Merges
+
+No workflow does these steps. The release manager runs them with their own `gh` login. Ask the user before running a command that pushes.
+
+**Requirements:**
+- `gh auth login` is done
+- `origin` is `lablup/backend.ai`, and the user can push tags to it
+- The working tree is clean
+
+Tag the merge commit and push the tag. The tag push publishes the release:
+
+```bash
+git fetch origin
+git tag {version} $(gh pr view {release_pr_number} --json mergeCommit --jq .mergeCommit.oid)
+git push origin {version}
+```
+
+**For a final release (`X.Y.Z`), carry its changelog back to `main`:**
+
+```bash
+git switch main && git pull --ff-only
+git fetch --tags origin
+.github/scripts/sync-changelog-to-main.sh {version} --dry-run
+.github/scripts/sync-changelog-to-main.sh {version}
+```
+
+- It opens `release: sync CHANGELOG/X.Y.md of {version} to main`, or prints why there is nothing to carry over
+- Running it again revises the same PR
 
 ## Error Handling
 
