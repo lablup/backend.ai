@@ -7,5 +7,12 @@
 //   - Marshal and Equal write and compare settings.
 //   - Split takes the references out of settings and Join puts them back, so that the store
 //     keeps them as foreign keys: no entity id stays in the stored JSON. A reference is named
-//     by its path, which names a kernel group by its role and any other list item by its index.
+//     by its path, which names a kernel group by its role, an input by its name and any other
+//     list item by its index.
+//   - Revision.Check checks the common settings, the inputs, the run configurations and the
+//     unsupported devices together, and writes each value in one form. An error names the item.
+//   - SplitInputs and JoinInputs do for the inputs what Split and Join do for settings. The
+//     device models of a configuration are not written in JSON.
+//   - EqualInputs and DeviceCondition.Equal compare without regard to order. The settings of a
+//     configuration are compared with Equal: its name, order and device condition are not part.
 package recipe
