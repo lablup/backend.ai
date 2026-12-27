@@ -1,9 +1,7 @@
 package datasourcestore
 
 import (
-	"bytes"
 	"context"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -38,8 +36,9 @@ func (s *Store) Unlink(ctx context.Context, p datasource.AgentPair) (datasource.
 type AgentLinkResults = query.Partial[datasource.AgentPair, datasource.AgentLink]
 
 // PartialBulkLink links each pair. A pair that fails is in Failed and does not undo the others.
-// The pairs are processed in the order of the agent id and then the data source id, so that
-// two requests take their locks in the same order, and answered in the order given.
+// The pairs are processed in the order of the agent id and then the data source id
+// (pipeline.WriteBulk), so that two requests take their locks in the same order, and answered in
+// the order given.
 func (s *Store) PartialBulkLink(ctx context.Context, pairs []datasource.AgentPair) (AgentLinkResults, error) {
 	return s.bulkLink(ctx, bulkLinkWrite{s: s, pairs: pairs, link: true})
 }
@@ -53,28 +52,7 @@ func (s *Store) bulkLink(ctx context.Context, w bulkLinkWrite) (AgentLinkResults
 	if err := datasource.ValidatePairs(errcode.Update, w.pairs); err != nil {
 		return AgentLinkResults{}, err
 	}
-	given := make(map[datasource.AgentPair]int, len(w.pairs))
-	for i, p := range w.pairs {
-		given[p] = i
-	}
-	w.pairs = slices.Clone(w.pairs)
-	slices.SortFunc(w.pairs, comparePairs)
-	res, err := pipeline.WriteBulk(ctx, s.env, w)
-	if err != nil {
-		return AgentLinkResults{}, err
-	}
-	slices.SortFunc(res.Successes, func(a, b datasource.AgentLink) int { return given[a.AgentPair] - given[b.AgentPair] })
-	slices.SortFunc(res.Failed, func(a, b query.Failure[datasource.AgentPair]) int { return given[a.ID] - given[b.ID] })
-	return res, nil
-}
-
-func comparePairs(a, b datasource.AgentPair) int {
-	x, y := a.AgentID.UUID(), b.AgentID.UUID()
-	if c := bytes.Compare(x[:], y[:]); c != 0 {
-		return c
-	}
-	x, y = a.DataSourceID.UUID(), b.DataSourceID.UUID()
-	return bytes.Compare(x[:], y[:])
+	return pipeline.WriteBulk(ctx, s.env, w)
 }
 
 // SearchAgents searches the links of the whole table (a superadmin or a monitor).

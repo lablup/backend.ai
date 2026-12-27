@@ -38,7 +38,7 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-27
+  at: 2026-12-28
 status: draft
 ---
 
@@ -179,6 +179,11 @@ The store is split by the server that uses it. A package only the Manager api us
 - The step list is fixed inside pipeline.
 - A write that changed the permission graph raises the global permission position, so the next read of another user does not go to a standby that has not seen the change.
 - In a read transaction the gate and the body see one snapshot. A write settles contention with a row lock and a conditional update.
+- `WriteBulk` runs its items in the order of their ids (`lockOrder`): the printed form of the item, so a struct item orders by its fields in turn. A field row orders by its owner first. Two bulk writes lock the items they share in the same order.
+  - The answer keeps the request order, and the audit entries are recorded in it after every item ran. The time of an entry is when its item ran, so a list by time shows the entries in the order the items ran.
+  - An item type whose body locks what one of its ids names puts that id first (`datasource.AgentPair` has the agent first: a link change locks its agent).
+  - An item sees the writes of the items before it in this order, not in request order: a body does not rely on where its item is in the request.
+  - The order covers the items and the owner of a field row only. Another row an item locks, and the writes inside one item, keep their own order.
 
 ```go
 func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
@@ -308,6 +313,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - A scoped search checks the permission first and then that every namespace of the request exists (not found otherwise), so a rejected request does not tell whether a namespace exists.
 - An entity with no soft delete (the container registry server) implements `Rows`, `Edit` and `Searchable` and not `Lifetime`. Its purge request has no `standard` function, so the store does not provide it yet.
 - A create of a child row whose parent has a state (a container registry namespace under a server) reads the parent under a share lock in a `row.Precondition`: a missing parent is not found, and one whose purge is requested or under way is a conflict.
+- A recipe create reads the state of its project or user `FOR SHARE` in a `row.Precondition`, so a soft delete of the scope and the create take turns. It then locks the rows the revision names `FOR KEY SHARE`, table by table in the order of their ids (runtime variants, runtime variant presets, images, vfolders, device models), before it writes the rows that refer to them.
 - A check that needs a value of another row (the type of the server for a namespace) runs in the `row.Precondition` of the create, and in `Update` of the `row.Updater` for an update, which reads that row in the same transaction.
 - `searchtest.CheckOrderIndexes` checks the order fields of an entity store; the order by `url` of the container registry server is served by `container_registries(url, id)`.
 - The default search of an entity with a purge request (`state = ready` when the filter names no state) still returns a row whose `desired_state` is `purged` and whose `state` is `ready`. It drops out of the result when the worker sets `purging`.
@@ -350,6 +356,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - A table that reaches the worker store through a foreign key of another table is not named by the domain purge query. The `networks` table belongs to a project, so the domain purge reads its projects only.
 - A user and a project have an owner: the purge of the domain (and of the owner of a personal project, the user) writes `desired_state` `purged` to a child in `ready` or `deleted`. The Machine moves a `ready` child with the Step `begin_purge` from `ready` (`lifecycle.OwnedTransitions`), which also sets `deleted_at`. The Action `request_children` of the domain and of the user writes that request, with a `desired_state` history row for each child, while the purge waits for the children it names (`WithChildren`). `request_children` wakes the Machine of the requested child type through `wakeup.Notifier` after the commit (the loop of a Machine wakes its own type only).
 - A recipe has the scope `public`, `project` or `user` (`scope_type`). The purge of a user deletes the recipes of the user scope; a public or project recipe the user made stays with no `creator_id` (`migrations/0101_recipes.sql`).
+- A reference of a recipe does not reject a purge. The foreign keys of `recipe_references` are `ON DELETE SET NULL`, so deleting an image, runtime variant, preset or vfolder keeps the row and its kind and empties the reference, and `updated_at` and the device supports of the recipe stay. An empty reference is a deleted reference; for a vfolder it is an input with no default.
 - A purge deletes the children it owns: the session groups, session templates, recipes, vfolder auto mounts and auto generated files of the user or the project, each with its node (`graph.Teardown`), and the app config fragments of a user (the foreign key to `virtual_entities` is not CASCADE), its keypairs and its error logs. The bootstrap scripts go with the row by foreign key. `WithChildren` names the children another entity purges (deployments, sessions, vfolders, model cards, networks, the personal project) and a user or a project whose session group a replica group of another deployment names (`replica_groups.session_group_id` is RESTRICT).
 - A user create runs in one transaction: the row, the node, the preset roles, the auto_assign roles of the user, domain and public scopes, the personal project (name `project.PersonalName`, then `-2` to `-999`, then the user id) with the user as owner, the join of every model-store project of the domain and `projectIds` (duplicates once, a personal project left out; order: project not found 404, the gate `project.JoinOperation` on `projectIds` only, other domain 400, `project.CheckJoin` 409; `ProvisionGlobal` of the project node before the join), and the READ share of the resource policy and storage policy of the user and of its personal project. A project create shares the policies of the project the same way. An update that changes a policy moves that share, and one that sets a password deletes the `login_sessions` of the user. A non-superadmin that updates itself gets 403 (`updateMyUser`).
 - Follow-up: an update of `domainId` is rejected with 400, and a domain create does not create its model-store project, so a user create in such a domain joins no model-store project.

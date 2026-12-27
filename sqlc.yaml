@@ -231,14 +231,23 @@ overrides:
       - {column: projects.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
       - {column: projects.storage_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID, pointer: true}}
       - {column: projects.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
+      - {column: recipe_configurations.id, go_type: &recipe_configuration_id {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: ConfigurationID, package: recipe}}
+      - {column: recipe_configurations.revision_id, go_type: &recipe_revision_id {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: RevisionID, package: recipe}}
+      - {column: recipe_device_supports.configuration_id, go_type: &recipe_configuration_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: ConfigurationID, package: recipe, pointer: true}}
+      - {column: recipe_device_supports.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: DeviceSupportID, package: recipe}}
+      - {column: recipe_device_supports.revision_id, go_type: *recipe_revision_id}
       - {column: recipe_device_supports.device_model_id, go_type: *device_model_id_ptr}
       - {column: recipe_device_supports.verified_by, go_type: *user_id_ptr}
+      - {column: recipe_references.configuration_id, go_type: *recipe_configuration_id_ptr}
       - {column: recipe_references.image_id, go_type: *image_id_ptr}
       - {column: recipe_references.runtime_variant_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantID, pointer: true}}
       - {column: recipe_references.runtime_variant_preset_id, go_type: *runtime_variant_preset_id_ptr}
+      - {column: recipe_references.revision_id, go_type: *recipe_revision_id}
       - {column: recipe_references.vfolder_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderID, pointer: true}}
+      - {column: recipe_revisions.id, go_type: *recipe_revision_id}
       - {column: recipe_revisions.recipe_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: RecipeID, package: recipe}}
       - {column: recipes.creator_id, go_type: *user_id_ptr}
+      - {column: recipes.current_revision_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: RevisionID, package: recipe, pointer: true}}
       - {column: recipes.id, go_type: &recipe_id {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: RecipeID, package: recipe}}
       - {column: recipes.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID, pointer: true}}
       - {column: recipes.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID, pointer: true}}
@@ -727,6 +736,8 @@ sql:
   # - {<<: *store, queries: internal/store/api/projectusagebucket/queries.sql, gen: {go: {<<: *go, out: internal/store/api/projectusagebucket/internal/sqlgen}}}
   # resourceallocation
   - {<<: *store, queries: internal/store/api/resourceallocation/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourceallocation/internal/sqlgen}}}
+  # recipe
+  - {<<: *store, queries: internal/store/api/recipe/queries.sql, gen: {go: {<<: *go, out: internal/store/api/recipe/internal/sqlgen}}}
   # resourcegroup
   # - {<<: *store, queries: internal/store/api/resourcegroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/resourcegroup/internal/sqlgen}}}
   # resourcepolicy

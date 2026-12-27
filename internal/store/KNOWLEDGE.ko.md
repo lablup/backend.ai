@@ -38,7 +38,7 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-27
+  at: 2026-12-28
 status: draft
 ---
 
@@ -179,6 +179,11 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 단계 목록은 pipeline 안에 고정합니다.
 - 권한 graph 를 변경한 쓰기는 전역 permission position 을 올립니다. 그래서 다른 사용자의 다음 읽기가 그 변경을 보지 못한 standby 로 가지 않습니다.
 - 읽기 트랜잭션은 gate 와 본문이 같은 snapshot 을 봅니다. 쓰기는 행 lock 과 조건부 update 로 경합을 정합니다.
+- `WriteBulk` 는 item 을 id 순서(`lockOrder`)로 실행합니다. 순서는 item 을 출력한 글이라 struct item 은 field 를 차례로 비교하고, field row 는 owner 를 먼저 비교합니다. bulk write 두 개는 함께 담은 item 을 같은 순서로 잠급니다.
+  - 응답은 요청 순서를 유지하고, audit 기록은 모든 item 을 실행한 후 요청 순서로 남깁니다. 기록의 시각은 item 을 실행한 때라서, 시각순 목록에는 item 을 실행한 순서로 나옵니다.
+  - body 가 id 하나가 참조하는 것을 잠그는 item type 은 그 id 를 첫 field 로 둡니다(`datasource.AgentPair` 는 agent 가 먼저입니다. link 변경이 agent 를 잠급니다).
+  - item 은 요청 순서가 아니라 이 순서에서 앞선 item 이 변경한 것을 봅니다. body 는 요청 안에서의 자기 위치에 기대지 않습니다.
+  - 순서는 item 과 field row 의 owner 에만 적용합니다. item 이 잠그는 그 밖의 row 와 item 하나 안의 변경은 각자의 순서를 따릅니다.
 
 ```go
 func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
@@ -308,6 +313,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - scoped search 는 권한을 먼저 확인한 뒤 요청의 namespace 가 모두 있는지 확인합니다(없으면 not found). 거부된 요청은 namespace 가 있는지 드러내지 않습니다.
 - soft delete 가 없는 entity(container registry 서버)는 `Lifetime` 없이 `Rows`, `Edit`, `Searchable` 만 구현합니다. 이 entity 의 purge 요청은 `standard` 에 함수가 없어 store 가 아직 제공하지 않습니다.
 - 상태가 있는 부모 아래의 자식 row(서버 아래의 container registry namespace)를 생성할 때는 `row.Precondition` 이 부모를 공유 잠금으로 읽는다. 부모가 없으면 not found 이고, purge 가 요청되었거나 진행 중이면 conflict 다.
+- 레시피 생성은 프로젝트나 사용자의 state 를 `row.Precondition` 에서 `FOR SHARE` 로 읽습니다. scope 의 soft delete 와 생성은 순서대로 처리됩니다. 그다음 리비전이 참조하는 row 를, 그 row 의 id 를 담는 row 를 저장하기 전에 table 별로 id 순서대로 `FOR KEY SHARE` 로 잠급니다(실행 엔진, 실행 엔진 옵션, 이미지, vfolder, 장치 종류).
 - 다른 row 의 값(namespace 의 서버 종류)이 필요한 검사는 생성에서는 `row.Precondition` 에서, 수정에서는 `row.Updater` 의 `Update` 에서 같은 트랜잭션으로 그 row 를 읽어 실행한다.
 - `searchtest.CheckOrderIndexes` 는 entity store 의 정렬 field 를 검사한다. container registry 서버의 `url` 정렬은 `container_registries(url, id)` index 가 처리한다.
 - purge 요청이 있는 entity 의 기본 검색(filter 에 state 가 없으면 `state = ready`)은 `desired_state` 가 `purged` 이고 `state` 가 `ready` 인 row 도 반환한다. worker 가 `purging` 으로 변경하면 결과에서 빠진다.
@@ -350,6 +356,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - 다른 table 의 외래 키로 도메인에 이어지는 table 은 도메인 purge 조회에서 따로 읽지 않는다. `networks` 는 project 에 속하므로 도메인 purge 는 project 만 읽는다.
 - 사용자와 project 는 소유자가 있다. 도메인의 purge(개인 project 는 소유자인 사용자의 purge)가 `ready` 나 `deleted` 인 하위에 `desired_state` `purged` 를 쓴다. Machine 은 `ready` 인 하위를 `ready` 에서 시작하는 Step `begin_purge` 로 옮기고(`lifecycle.OwnedTransitions`) `deleted_at` 도 기록한다. 도메인과 사용자의 Action `request_children` 이 그 요청을 쓰며 하위마다 `desired_state` history 행을 남기고, purge 는 이름을 가진 하위(`WithChildren`)가 남은 동안 기다린다. `request_children` 는 커밋 후 `wakeup.Notifier` 로 요청을 받은 하위 type 의 Machine 을 깨운다(Machine 의 loop 는 자기 type 만 깨운다).
 - recipe 의 범위는 `public`, `project`, `user`(`scope_type`)이다. 사용자 purge 는 사용자 범위의 recipe 를 삭제하고, 그 사용자가 만든 공용, 프로젝트 recipe 는 `creator_id` 가 빈 채로 남는다(`migrations/0101_recipes.sql`).
+- purge 는 recipe 의 참조를 이유로 거부하지 않는다. `recipe_references` 의 외래 키가 `ON DELETE SET NULL` 이라 이미지, runtime variant, preset, vfolder 를 삭제하면 row 와 종류가 남고 참조만 비며, recipe 의 `updated_at` 과 device 지원 상태는 그대로다. 빈 참조는 삭제된 참조이고, vfolder 는 기본값 없는 input 이다.
 - purge 는 소유한 하위를 직접 삭제한다: 사용자나 project 의 session group, session template, recipe, vfolder auto mount, auto generated file 은 각자의 node 와 함께(`graph.Teardown`), 사용자의 app config fragment(`virtual_entities` 로 가는 외래 키가 CASCADE 가 아니다)와 keypair, error log 도 삭제한다. bootstrap script 는 외래 키로 행과 함께 사라진다. `WithChildren` 은 다른 엔티티가 purge 하는 하위(deployment, session, vfolder, model card, network, 개인 project)와, 다른 deployment 의 replica group 이 session group 을 참조하는 사용자와 project 를 이름으로 가진다(`replica_groups.session_group_id` 는 RESTRICT).
 - 사용자 create 는 한 트랜잭션에서 행, node, preset 역할, 사용자, 도메인, public 범위의 auto_assign 역할, 개인 project(이름은 `project.PersonalName`, 이어서 `-2` 에서 `-999`, 그다음 사용자 id)와 그 소유자 가입, 도메인의 model-store project 전부와 `projectIds` 가입(중복은 한 번, 개인 project 는 뺀다. 순서는 project 없음 404, `projectIds` 에만 거는 gate `project.JoinOperation`, 다른 도메인 400, `project.CheckJoin` 409이고 가입 전에 project node 의 `ProvisionGlobal` 을 호출한다), 사용자와 그 개인 project 의 자원 정책, 스토리지 정책 READ 공유를 처리한다. project create 도 같은 방식으로 정책을 공유한다. 정책을 변경하는 update 는 그 공유를 변경하고, 비밀번호를 설정하는 update 는 사용자의 `login_sessions` 를 삭제한다. superadmin 이 아닌 사용자가 자신을 update 하면 403 이다(`updateMyUser` 사용).
 - 후속: `domainId` update 는 400 으로 거부하고, 도메인 create 는 그 도메인의 model-store project 를 만들지 않으므로 그런 도메인의 사용자 create 는 model-store project 에 가입시키지 않는다.

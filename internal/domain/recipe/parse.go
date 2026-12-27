@@ -157,15 +157,29 @@ func Marshal(s Settings) ([]byte, error) {
 	return raw, nil
 }
 
-// Equal reports whether two settings say the same.
+// Equal reports whether two settings say the same. The order of the keys of a JSON value does
+// not count: the database does not keep it.
 func Equal(a, b Settings) (bool, error) {
-	x, err := Marshal(a)
+	x, err := compared(a)
 	if err != nil {
 		return false, err
 	}
-	y, err := Marshal(b)
+	y, err := compared(b)
 	if err != nil {
 		return false, err
 	}
 	return bytes.Equal(x, y), nil
+}
+
+// compared is Marshal with the keys of every object in one order.
+func compared(s Settings) ([]byte, error) {
+	raw, err := Marshal(s)
+	if err != nil {
+		return nil, err
+	}
+	v := jsontext.Value(raw)
+	if err := v.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
+		return nil, fmt.Errorf("write recipe settings: %w", err)
+	}
+	return v, nil
 }

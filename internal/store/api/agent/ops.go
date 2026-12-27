@@ -62,7 +62,8 @@ func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.AgentID) (que
 // resource group designates, is a conflict that names the sessions, unless Force is set: then
 // those sessions are set to be terminated and the designations are deleted in the same
 // transaction. The policy RESCHEDULE is invalid input. An agent with a node label value is a
-// conflict: its group follows the label of its node.
+// conflict: its group follows the label of its node. A move to a group of another execution
+// environment, or of one while the agent has none and the reverse, is a conflict, forced or not.
 func (s *Store) Move(ctx context.Context, in agent.MoveInput) (agent.MoveResult, error) {
 	if err := in.Validate(); err != nil {
 		return agent.MoveResult{}, err
@@ -94,22 +95,31 @@ func (w moveWrite) References() []rbac.Requirement {
 
 func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (agent.MoveResult, error) {
 	s, in := w.s, w.in
+	// The group is locked before the agent, the order of a node report. A missing group is
+	// answered after the checks of the agent.
+	cluster, found, err := db.Optional(s.q.LockResourceGroupCluster(ctx, tx, in.ResourceGroupID))
+	if err != nil {
+		return agent.MoveResult{}, db.TranslateError(err, agent.Type(), errcode.Update)
+	}
 	cur, err := s.rows.Lock(ctx, tx, in.ID, errcode.Update)
 	if err != nil {
 		return agent.MoveResult{}, err
 	}
-	label, err := s.q.AgentNodeLabelValue(ctx, tx, in.ID)
+	placed, err := s.q.AgentPlacement(ctx, tx, in.ID)
 	if err != nil {
 		return agent.MoveResult{}, db.TranslateError(err, agent.Type(), errcode.Update)
 	}
-	if label.Valid {
-		return agent.MoveResult{}, agent.MoveLabeled(label.String)
+	if placed.NodeLabelValue.Valid {
+		return agent.MoveResult{}, agent.MoveLabeled(placed.NodeLabelValue.String)
 	}
 	if cur.ResourceGroupID == in.ResourceGroupID {
 		return agent.MoveResult{Agent: cur, ConflictingSessionIDs: []uuid.UUID{}, TerminatingSessionIDs: []uuid.UUID{}}, nil
 	}
-	if err := s.groupExists(ctx, tx, in.ResourceGroupID); err != nil {
-		return agent.MoveResult{}, err
+	if !found {
+		return agent.MoveResult{}, errcode.NewEntity(entity.ResourceGroupKind{}.Type(), errcode.Update, errcode.NotFound)
+	}
+	if !sameCluster(placed.ExecutionEnvironmentID, cluster) {
+		return agent.MoveResult{}, agent.MoveOtherCluster()
 	}
 	held, err := s.holders(ctx, tx, in)
 	if err != nil {
@@ -142,15 +152,12 @@ func (w moveWrite) AuditTargets(agent.MoveResult) []entity.RuntimeID {
 	return []entity.RuntimeID{w.in.ID.Runtime()}
 }
 
-func (s *Store) groupExists(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID) error {
-	found, err := s.q.ExistingResourceGroups(ctx, tx, []uuid.UUID{id.UUID()})
-	if err != nil {
-		return db.TranslateError(err, agent.Type(), errcode.Update)
+// sameCluster reports whether a and b are the same execution environment, or both none.
+func sameCluster(a, b *entity.ExecutionEnvironmentID) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
 	}
-	if len(found) == 0 {
-		return errcode.NewEntity(entity.ResourceGroupKind{}.Type(), errcode.Update, errcode.NotFound)
-	}
-	return nil
+	return *a == *b
 }
 
 // held are the unfinished sessions and the deployments that block the move of an agent.

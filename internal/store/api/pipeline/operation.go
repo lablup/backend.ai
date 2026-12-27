@@ -3,6 +3,8 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -131,8 +133,10 @@ func ReadSignedInBulk[K comparable, T any](ctx context.Context, env Env, r Signe
 // WriteBulk runs a partial bulk write as one transaction. Gate.Bulk decides the targets of
 // every item first; an item with a denied end is a failure with a Forbidden error and its
 // body does not run. Each other item runs the audit and body steps in its own savepoint,
-// so its failure undoes only its own writes. Every item gets an entry, and the entries
-// share the action id. The description of an entry ends with the AuditDetail of the writer
+// so its failure undoes only its own writes. The items run in the order of their ids
+// (lockOrder), so two writes lock the items they share in the same order; the answer keeps the
+// order of the request, and the entries are recorded in it. The time of an entry is when its
+// item ran. Every item gets an entry, and the entries share the action id. The description of an entry ends with the AuditDetail of the writer
 // and the AuditItemDetail of its item, when it has them. A failure of an item is not an error of the call. No item is an
 // empty result with no entry; an item named twice is InvalidInput with no entry.
 func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error) {
@@ -334,13 +338,17 @@ func (s *bulkWrite[K, T]) around(ctx context.Context, c *call, _ chain) error {
 	}
 	runDetail := c.detail
 	itemDetailer, _ := s.w.(ItemAuditDetailer[K])
-	for i, item := range items {
+	recorder := c.env.Audit
+	results := make([]itemResult[T], len(items))
+	for _, i := range lockOrder(s.req.Kind, items, targets) {
+		item, r := items[i], &results[i]
 		shape := itemShape(s.req.Kind, targets[i])
 		c.targets, c.scopes, c.failed = shape.targets, shape.scopes, nil
 		c.detail = runDetail
 		if itemDetailer != nil {
 			c.detail = joinDetail(runDetail, itemDetailer.AuditItemDetail(item))
 		}
+		c.env.Audit = &r.entries
 		body := &itemWrite[K, T]{w: s.w, item: item}
 		if anyDenied(denied, targets[i]) {
 			c.failed = forbidden(s.req.Op.Operation)
@@ -351,13 +359,55 @@ func (s *bulkWrite[K, T]) around(ctx context.Context, c *call, _ chain) error {
 		} else if err := (chain{auditStep{}, body}).run(ctx, c); err != nil {
 			return err
 		}
-		if c.failed != nil {
-			s.out.Failed = append(s.out.Failed, query.Failure[K]{ID: item, Err: c.failed})
+		r.value, r.failed = body.value, c.failed
+	}
+	c.env.Audit = recorder
+	for i, r := range results {
+		for _, e := range r.entries {
+			if err := recorder.Record(ctx, c.tx, e); err != nil {
+				return err
+			}
+		}
+		if r.failed != nil {
+			s.out.Failed = append(s.out.Failed, query.Failure[K]{ID: items[i], Err: r.failed})
 			continue
 		}
-		s.out.Successes = append(s.out.Successes, body.value)
+		s.out.Successes = append(s.out.Successes, r.value)
 	}
 	return nil
+}
+
+// itemResult is how one item of a bulk write ended, with the entries to record.
+type itemResult[T any] struct {
+	value   T
+	failed  error
+	entries heldEntries
+}
+
+// heldEntries is an audit.Recorder that keeps the entries of an item until every item ran.
+type heldEntries []audit.Entry
+
+func (h *heldEntries) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
+	*h = append(*h, e)
+	return nil
+}
+
+// lockOrder is the positions of items in the order of their ids. An item is an id or a struct
+// of ids, and its printed form orders it the same in every request: by the first field of a
+// struct, then the next. An item type whose body locks what one of its ids names puts that id
+// first. A field row is ordered by its owner first, so a body that locks the owner does so in
+// the order of the owners.
+func lockOrder[K comparable](kind rbac.BulkKind, items []K, targets [][]entity.RuntimeID) []int {
+	keys := make([]string, len(items))
+	order := make([]int, len(items))
+	for i, item := range items {
+		keys[i], order[i] = fmt.Sprint(item), i
+		if kind == rbac.BulkFieldOwners {
+			keys[i] = fmt.Sprint(targets[i]) + keys[i]
+		}
+	}
+	slices.SortFunc(order, func(a, b int) int { return strings.Compare(keys[a], keys[b]) })
+	return order
 }
 
 // itemWrite runs the body of one item of a bulk write.

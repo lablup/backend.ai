@@ -12,8 +12,10 @@
 //   - Move changes the resource group and the owner scope in one transaction. It refuses an
 //     agent that holds an active kernel, or that an unfinished session or deployment of another
 //     group designates, unless force is set; then those sessions are set to be terminated and
-//     the designations are deleted in the same transaction. An agent with a node label value is
-//     refused as a conflict, forced or not.
+//     the designations are deleted in the same transaction. An agent with a node label value,
+//     and a group whose execution environment is not the one of the agent (none counts as a
+//     value), are refused as a conflict, forced or not. The group is locked FOR SHARE before the
+//     agent, the order of a node report, so its cluster does not change until the commit.
 //   - GlobalSearch is a standard.GlobalSearch with agentRows, a standard.Filler that reads the
 //     status and the resources of the page. ScopedSearch reads the agents of the resource groups
 //     of the scope (a domain, a project or a user reads the groups related to it), and

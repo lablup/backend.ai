@@ -1,0 +1,38 @@
+package recipe
+
+import (
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+)
+
+// The operations of a recipe the gate decides and the audit record names.
+
+// CreateOperation is the create of a recipe in a project or a user scope.
+func CreateOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "create_recipe", errcode.Create)}
+}
+
+// PublicCreateOperation is the create of a public recipe.
+func PublicCreateOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionCreate, "create_public_recipe", errcode.Create)}
+}
+
+// GetOperation is the get of one recipe.
+func GetOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_recipe", errcode.Read)}
+}
+
+// BulkGetOperation is the partial bulk get.
+func BulkGetOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_recipes", errcode.Read)}
+}
+
+// ReferenceReadOperation is the READ of the images and virtual folders a recipe refers to,
+// decided for all of them at once.
+func ReferenceReadOperation() rbac.RelationOp {
+	return rbac.RelationOp{Operation: operation(rbac.PermissionRead, "read_references_for_recipe", errcode.Create)}
+}
+
+func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
+	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
+}

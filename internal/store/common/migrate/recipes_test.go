@@ -2,14 +2,18 @@ package migrate_test
 
 import (
 	"database/sql"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
-
-	"github.com/lablup/backend.ai/internal/domain/recipe"
 )
 
 const recipesStep = "recipes"
@@ -133,28 +137,75 @@ func TestADeletedEntityLeavesTheReferenceOfARecipe(t *testing.T) {
 	wantText(t, db, "0", `SELECT count(*)::text FROM public.recipe_device_supports`)
 }
 
-// The presets of an existing installation and their roles get the bits of `recipe` that the
-// seed files give a new installation.
-func TestEveryRecipeValueOfTheDomainPassesItsCheck(t *testing.T) {
+// The values a CHECK of the recipe tables lists are the constants of their type in the domain,
+// so a value added on one side only fails.
+func TestTheRecipeChecksHoldTheValuesOfTheDomain(t *testing.T) {
 	t.Parallel()
-	db := recipeDB(t)
-	for _, kind := range []recipe.Kind{recipe.KindSession, recipe.KindDeployment, recipe.KindModelDeployment} {
-		mustExec(t, db, `INSERT INTO public.recipes (name, kind, scope_type) VALUES ($1::text, $1::text, 'public')`, string(kind))
-	}
-	conditions := []recipe.ConditionType{recipe.ConditionNamed, recipe.ConditionGeneric, recipe.ConditionCPU}
-	for i, condition := range conditions {
-		mustExec(t, db, `INSERT INTO public.recipe_configurations (revision_id, name, rank, device_condition, min_device_memory)
-			VALUES ($1, $2::text, $3, $2::text, CASE WHEN $2::text = $4::text THEN 1 END)`,
-			rcRevision, string(condition), i+10, string(recipe.ConditionGeneric))
-	}
-	for _, kind := range []recipe.ReferenceKind{
-		recipe.ReferenceImage, recipe.ReferenceRuntimeVariant, recipe.ReferenceRuntimeVariantPreset, recipe.ReferenceVFolder,
+	db := openThrough(t, recipesStep)
+	constants := domainConstants(t, "../../../domain/recipe")
+	quoted := regexp.MustCompile(`'([^']*)'`)
+	for constraint, typ := range map[string]string{
+		"ck_recipes_kind":                           "Kind",
+		"ck_recipes_scope_type":                     "ScopeType",
+		"ck_recipe_configurations_device_condition": "ConditionType",
+		"ck_recipe_device_supports_status":          "SupportStatus",
+		"ck_recipe_references_kind":                 "ReferenceKind",
 	} {
-		mustExec(t, db, `INSERT INTO public.recipe_references (revision_id, location, kind) VALUES ($1, $2::text, $2::text)`,
-			rcRevision, string(kind))
+		var definition string
+		if err := db.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = $1`, constraint).Scan(&definition); err != nil {
+			t.Fatal(err)
+		}
+		var values []string
+		for _, m := range quoted.FindAllStringSubmatch(definition, -1) {
+			values = append(values, m[1])
+		}
+		slices.Sort(values)
+		if want := slices.Sorted(slices.Values(constants[typ])); !slices.Equal(values, want) {
+			t.Errorf("%s holds %v, the domain constants of %s are %v", constraint, values, typ, want)
+		}
 	}
 }
 
+// domainConstants are the string constants declared with a type in the Go files of dir, by the
+// name of the type.
+func domainConstants(t *testing.T, dir string) map[string][]string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string][]string{}
+	for _, file := range files {
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(parsed, func(n ast.Node) bool {
+			spec, ok := n.(*ast.ValueSpec)
+			if !ok {
+				return true
+			}
+			typ, ok := spec.Type.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			for _, v := range spec.Values {
+				if lit, ok := v.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					value, err := strconv.Unquote(lit.Value)
+					if err != nil {
+						t.Fatal(err)
+					}
+					out[typ.Name] = append(out[typ.Name], value)
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// The presets of an existing installation and their roles get the bits of `recipe` that the
+// seed files give a new installation.
 func TestRecipePermissionsAreThoseOfTheSeedFiles(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, recipesStep)
