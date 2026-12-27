@@ -137,7 +137,7 @@ A `candidate` is not confirmed by a request. When the permission cannot be settl
 
 ![Catalog](catalog.svg)
 
-GraphQL reads one recipe; there is no create, no search and no REST yet. The "Recipe" box of the overview sums up the deployment preset and the model card of today, which stay entities of their own.
+GraphQL creates a recipe and reads one by id; there is no search and no REST yet. The "Recipe" box of the overview sums up the deployment preset and the model card of today, which stay entities of their own.
 
 ### Organization
 

@@ -47,6 +47,15 @@ func startedServer(t *testing.T) string {
 // startedServerOn is startedServer on the database of pool.
 func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
+	return startedServerAs(t, pool, bearerAuth{
+		admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
+		user:  entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
+	})
+}
+
+// startedServerAs is startedServerOn with the users of auth.
+func startedServerAs(t *testing.T, pool *pgxpool.Pool, auth bearerAuth) string {
+	t.Helper()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
 		Postgres: db.Options{
@@ -55,10 +64,7 @@ func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 			StandbyApplicationName: "standby-1",
 			StandbyProbeInterval:   time.Second,
 		},
-		Authenticator: bearerAuth{
-			admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
-			user:  entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
-		},
+		Authenticator: auth,
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
