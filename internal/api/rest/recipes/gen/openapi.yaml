@@ -858,7 +858,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such revision (a superadmin).
+          description: No such revision (a superadmin or a monitor).
       summary: Get a revision of a recipe, the current one or an earlier one. The caller needs the read permission of the recipe.
       tags:
         - recipes
@@ -890,7 +890,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such revision (a superadmin).
+          description: No such revision (a superadmin or a monitor).
       summary: Get the run configurations of a recipe revision. The caller needs the read permission of the recipe.
       tags:
         - recipes
@@ -922,7 +922,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such revision (a superadmin).
+          description: No such revision (a superadmin or a monitor).
       summary: Get the device statuses of a recipe revision. The caller needs the read permission of the recipe.
       tags:
         - recipes
@@ -1035,13 +1035,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission.
+          description: No such recipe, or the caller lacks the permission. The answer does not tell the two apart.
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such entity.
+          description: The revision is not one of the recipe, or no such recipe (a superadmin).
         "409":
           content:
             application/problem+json:
@@ -1079,19 +1079,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule.
+          description: A field or a setting broke an input rule, or an entity the revision names does not exist.
         "403":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission.
+          description: No such recipe, or the caller lacks the update permission of the recipe or the read permission of an image or a folder named. The answer does not tell a missing one from one the caller may not use.
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such entity.
+          description: No such recipe (a superadmin).
         "409":
           content:
             application/problem+json:
@@ -1135,13 +1135,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission.
+          description: No such recipe, or the caller lacks the permission. The answer does not tell the two apart.
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such entity.
+          description: No such recipe (a superadmin or a monitor).
       summary: Search the revisions of the recipe. The caller needs the read permission of the recipe.
       tags:
         - recipes
