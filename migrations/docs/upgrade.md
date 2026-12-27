@@ -11,6 +11,7 @@ What an operator needs to know that the header comment of the SQL file does not 
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
 - `0102` locks `deployment_revisions` and `model_revisions` until it commits: it adds a column, a foreign key and an index to each.
 - `0103`: stop the manager and the worker. An old worker writes and reads the `agent_resources` GPU columns that `0103` drops. Start only the new ones after the run.
+- `0103` from a database before `0097`: stop the manager and the worker when no session that asks for whole GPU devices is `preparing`. One that is left may end as failed; create it again.
 - `0024` to `0031` change table names, columns and permission graph entity types.
 - An old binary reads `auth_providers.role_cap` and `create_role`, which `0079` drops.
 - `0094`: stop the manager. An old one registers or changes an execution environment without the relation of `0094`, so the two disagree. Start only the new manager after the run.
