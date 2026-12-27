@@ -1033,7 +1033,7 @@ components:
           format: uuid
           type: string
         starts_now:
-          description: Whether all the replicas can start now.
+          description: Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at.
           type: boolean
         verified:
           description: Whether the configuration is verified on the device model.
@@ -1827,6 +1827,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The recipe is deleted.
-      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them, or where its shared memory is not smaller than its memory. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
+      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
       tags:
         - recipes

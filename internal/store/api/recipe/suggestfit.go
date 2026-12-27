@@ -129,14 +129,18 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 		}
 	case *recipe.DeploymentSettings:
 		written = s.ReplicaCount
+		var values recipe.RevisionValues
 		if r := s.InitialRevision; r != nil {
-			out.revision(r.RevisionValues, kernelGroup{slots: slots, shmem: shmem})
+			values = r.RevisionValues
 		}
+		out.revision(values, kernelGroup{slots: slots, shmem: shmem})
 	case *recipe.ModelDeploymentSettings:
 		written = s.ReplicaCount
+		var values recipe.RevisionValues
 		if r := s.InitialRevision; r != nil {
-			out.revision(r.RevisionValues, kernelGroup{slots: slots, shmem: shmem})
+			values = r.RevisionValues
 		}
+		out.revision(values, kernelGroup{slots: slots, shmem: shmem})
 	}
 	switch {
 	case f.target.replicas != nil:
@@ -181,12 +185,13 @@ type fitQuery struct {
 	place bool
 }
 
-// startable reports whether a create takes the request of each kernel group: it asks for slots,
+// startable reports whether a create takes the request of each kernel group: it has an image,
+// which no input can give, it asks for slots,
 // for the GPU in one way, for enabled ones only and for each required one, and its shared memory
 // is smaller than its memory. A create fails on the others whatever the free quantities are.
 func (f suggestFacts) startable(w workload, unit int64) bool {
 	for _, group := range w.groups {
-		if len(group.slots) == 0 {
+		if group.image == nil || len(group.slots) == 0 {
 			return false
 		}
 		gpu, err := session.ConvertGPUSlots(group.slots, unit)
@@ -224,8 +229,9 @@ func (f suggestFacts) overSize(g *groupFacts, kernels int64) bool {
 	return false
 }
 
+// imagesUsable reports whether the caller can use each image there is.
 func (f suggestFacts) imagesUsable(w workload) bool {
-	return !slices.ContainsFunc(w.groups, func(g kernelGroup) bool { return g.image == nil || f.images[*g.image] == "" })
+	return !slices.ContainsFunc(w.groups, func(g kernelGroup) bool { return g.image != nil && f.images[*g.image] == "" })
 }
 
 // fit computes how the workload fits. The slots of its groups have to be startable.
@@ -430,8 +436,9 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 	}
 	w := f.workload(settings, g)
 	usable := f.imagesUsable(w)
-	// So does an unusable image.
-	if usable && !f.startable(w, g.unit) {
+	// So does an unusable image. A group with no image is not startable either way.
+	missing := slices.ContainsFunc(w.groups, func(g kernelGroup) bool { return g.image == nil })
+	if missing || usable && !f.startable(w, g.unit) {
 		return true, nil
 	}
 	devices := g.devices

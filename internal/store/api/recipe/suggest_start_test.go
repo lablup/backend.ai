@@ -13,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -274,8 +275,7 @@ func TestSuggestFillsOnlyTheSlotsOfADeploymentFromTheProfile(t *testing.T) {
 	require.Equal(t, []recipe.ExclusionType{recipe.ExcludedOverNode},
 		reasons(t, suggest(e.cpuOnly(t, recipe.KindDeployment, `{"initialRevision":{"imageId":"`+e.image.String()+`"}}`))),
 		"the CPUs of the profile")
-	require.Equal(t, []recipe.ExclusionType{recipe.ExcludedImage},
-		reasons(t, suggest(e.public(t, recipe.KindDeployment, `{"initialRevision":{"resourceSlots":[`+slots("1")+`]}}`))),
+	require.Empty(t, suggest(e.public(t, recipe.KindDeployment, `{"initialRevision":{"resourceSlots":[`+slots("1")+`]}}`)).Suggestions,
 		"the image of the profile is not taken")
 }
 
@@ -425,4 +425,47 @@ func TestSuggestLeavesOutWhatOneProfileMakesUnstartable(t *testing.T) {
 			require.Empty(t, got.Excluded)
 		})
 	}
+}
+
+func TestSuggestNeedsAnImage(t *testing.T) {
+	e := newEnv(t)
+	e.deployer(t)
+	seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
+		{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionCreate},
+	}})
+	h := e.group(t, "h", e.h100, nil)
+	e.profile(t, h, 1)
+	e.exec(t, `UPDATE session_profiles SET kernel_image_id = NULL`)
+	suggest := func(t *testing.T, made recipe.Recipe) recipe.SuggestResult {
+		got, err := e.store.Suggest(e.member, recipe.SuggestInput{RecipeID: made.ID, ProjectID: &e.project})
+		require.NoError(t, err)
+		return got
+	}
+	resources := `{"resources":[{"slotName":"cpu","quantity":"1"},{"slotName":"mem","quantity":"1073741824"}]}`
+	cases := map[string]struct {
+		kind   recipe.Kind
+		common string
+	}{
+		"a session":                                   {kind: recipe.KindSession, common: resources},
+		"a deployment with no initial revision":       {kind: recipe.KindDeployment, common: `{}`},
+		"a model deployment with no initial revision": {kind: recipe.KindModelDeployment, common: `{}`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			made := e.cpuOnly(t, c.kind, c.common)
+			require.Empty(t, suggest(t, made).Suggestions)
+		})
+	}
+}
+
+func TestSuggestTellsNoMissingDeviceForGroupsThatRefuseInference(t *testing.T) {
+	e := newEnv(t)
+	e.deployer(t)
+	h := e.group(t, "h", e.h100, nil)
+	e.allow(t, h, "interactive")
+	made := e.public(t, recipe.KindDeployment, `{"initialRevision":{"imageId":"`+e.image.String()+`",
+		"resourceSlots":[`+slots("1")+`]}}`)
+	got, err := e.store.Suggest(e.member, recipe.SuggestInput{RecipeID: made.ID, ProjectID: &e.project})
+	require.NoError(t, err)
+	require.Empty(t, got.Suggestions)
 }

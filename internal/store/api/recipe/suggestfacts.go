@@ -207,13 +207,10 @@ func (s *Store) suggestGroups(ctx context.Context, tx pgx.Tx, target suggestTarg
 		if !readable[r.ID.UUID()] {
 			continue
 		}
-		// Every replica of a deployment is an inference session.
-		if target.kind != recipe.KindSession && !session.AllowsKind(r.AllowedSessionTypes, session.KindInference) {
-			if target.only != nil {
-				return nil, errcode.NewEntity(deployment.Type(), errcode.Read, errcode.InvalidInput).
-					WithMsg(session.KindRefusal(session.KindInference))
-			}
-			continue
+		// Every replica of a deployment is an inference session, and it stays in its group.
+		if target.only != nil && !session.AllowsKind(r.AllowedSessionTypes, session.KindInference) {
+			return nil, errcode.NewEntity(deployment.Type(), errcode.Read, errcode.InvalidInput).
+				WithMsg(session.KindRefusal(session.KindInference))
 		}
 		g := &groupFacts{
 			id: r.ID, name: r.Name, isDefault: r.IsDefault, unit: session.DefaultCudaShareUnitMemory, allowed: r.AllowedSessionTypes,

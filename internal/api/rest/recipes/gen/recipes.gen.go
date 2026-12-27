@@ -931,7 +931,7 @@ type RecipeSuggestion struct {
 	// ResourceGroupId UUID of the resource group.
 	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
 
-	// StartsNow Whether all the replicas can start now.
+	// StartsNow Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at.
 	StartsNow bool `json:"starts_now"`
 
 	// Verified Whether the configuration is verified on the device model.
@@ -1187,7 +1187,7 @@ type ServerInterface interface {
 	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/search)
 	AdminSearchRecipes(w http.ResponseWriter, r *http.Request)
-	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them, or where its shared memory is not smaller than its memory. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
+	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
 	// (POST /v2/recipes/suggestions)
 	RecipeSuggestions(w http.ResponseWriter, r *http.Request)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
@@ -2326,7 +2326,7 @@ type StrictServerInterface interface {
 	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/search)
 	AdminSearchRecipes(ctx context.Context, request AdminSearchRecipesRequestObject) (AdminSearchRecipesResponseObject, error)
-	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, or are empty with no session profile to fill them, or where its shared memory is not smaller than its memory. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
+	// RecipeSuggestions Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
 	// (POST /v2/recipes/suggestions)
 	RecipeSuggestions(ctx context.Context, request RecipeSuggestionsRequestObject) (RecipeSuggestionsResponseObject, error)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.

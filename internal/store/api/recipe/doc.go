@@ -26,8 +26,8 @@
 //   - Suggest computes what a revision can start with, without reserving anything. It needs the
 //     READ of the recipe and the CREATE of its kind in the project, or the UPDATE of the
 //     deployment. Only resource groups the caller may read are told. A configuration is in
-//     neither list for a group that does not allow its session type, or where its slots or
-//     shared memory are ones no create takes; a deployment on a group that does not allow
+//     neither list for a group that does not allow its session type, where it has no image, or
+//     where its slots or shared memory are ones no create takes; a deployment on a group that does not allow
 //     inference sessions is InvalidInput. It reads with a number of statements that does not
 //     grow with the groups or the configurations.
 //     What every combination shares is not judged, and the create refuses it: a value the

@@ -12580,7 +12580,7 @@ type RecipeSuggestion struct {
 	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
 	// Whether the configuration is verified on the device model.
 	Verified bool `json:"verified"`
-	// Whether all the replicas can start now.
+	// Whether the free resources and the limits of the resource policies on what runs let all the replicas start now. The pending limits are not looked at.
 	StartsNow bool `json:"startsNow"`
 	// Why it does not start now. Empty when `startsNow`.
 	Waits []RecipeWait `json:"waits"`
