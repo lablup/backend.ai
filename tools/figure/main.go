@@ -12,9 +12,11 @@
 //
 //	go run ./tools/figure structure [--root <dir>] [--dir <dir of the data files>]
 //
-// prints the entities, the relations between them and the permissions of the default roles as
-// JSON: the groups and the names from the data files, the tables and the foreign keys from the
-// migrations, the roles from the role preset seeds, without a database.
+// prints the entities, the relations between them, the operations of the APIs and the permissions
+// of the default roles as JSON: the groups and the names from the data files, the tables and the
+// foreign keys from the migrations, the roles from the role preset seeds, without a database, and
+// the operations from `api/schema.graphql` and `api/openapi.yaml`. An operation is classified by
+// its name, or by `api/operations.yaml` in the directory of the data files.
 package main
 
 import (
@@ -77,7 +79,7 @@ func run(args []string) error {
 		for _, p := range append(api.schema.undrawn(figures), groups(figures, api.refs)...) {
 			problems = append(problems, errors.New(p))
 		}
-		if _, err := readStructure(*root, files); err != nil {
+		if _, err := readStructure(*root, filepath.Join(*root, *dir), files); err != nil {
 			problems = append(problems, err)
 		}
 	}

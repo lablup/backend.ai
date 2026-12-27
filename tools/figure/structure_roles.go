@@ -51,7 +51,5 @@ func addRoles(s *structure, presets []rolepreset.CreateInput) {
 			Source: "role", Name: name, Reason: "a role preset seed gives it a bit and no box of the data files is the entity",
 		})
 	}
-	slices.SortFunc(s.Unclassified, func(a, b unclassified) int {
-		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Source, b.Source))
-	})
+	sortUnclassified(s.Unclassified)
 }
