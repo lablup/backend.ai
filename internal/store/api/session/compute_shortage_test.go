@@ -124,3 +124,16 @@ func TestShortageOfAKernelOfNoModelBesideAChosenOne(t *testing.T) {
 		t.Errorf("slots = %+v, want %+v", slots, want)
 	}
 }
+
+// A kernel of no model has no model to list on nodes with no device.
+func TestShortageOfAKernelOfNoModelOnANodeWithNoGPU(t *testing.T) {
+	e := newEnv(t)
+	h100 := e.newModel(t, "H100", 80)
+	off := e.devicesAgent(t, "64", deviceSet{h100, 1, 80})
+	e.Exec(t, `UPDATE agents SET schedulable = false WHERE id = @p1`, pgx.NamedArgs{"p1": off})
+	e.devicesAgent(t, "64")
+	slots, devices := e.shortage(t, "1", askedKernel{gpu: devicesOf("1")})
+	if want := []session.SlotInput{slot("cuda_devices", "1.000000")}; !reflect.DeepEqual(slots, want) || devices != nil {
+		t.Errorf("reduction = %+v, %+v, want the devices and no model", slots, devices)
+	}
+}

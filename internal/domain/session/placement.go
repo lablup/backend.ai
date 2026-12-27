@@ -161,8 +161,9 @@ func (n PlacementNode) fits(req PlacementRequest) (GPUPlaced, bool) {
 // larger of the memory of the request over the free cuda.mem and of the shares over one device,
 // and its ShortCudaDevices is the sum of its whole devices short, which the reductions list with
 // one device for each share no device holds. When it lists devices and a kernel asks for no model,
-// each other model is listed with its count in the measurement of that model. It lists none when
-// it is short of no device.
+// each other model is listed with its count in the first measurement for that model, and left out
+// when that count is none. It lists none when it is short of no device. A kernel of no model on a
+// node with no device has no model to list.
 func (p Placement) Shortfall(req PlacementRequest) (Quantities, []DeviceShortage) {
 	anyModel := slices.ContainsFunc(req.Kernels, func(k FitKernel) bool { return k.asksGPU() && k.DeviceModelID == nil })
 	var all []shortfall
@@ -173,7 +174,7 @@ func (p Placement) Shortfall(req PlacementRequest) (Quantities, []DeviceShortage
 		}
 		for _, target := range targets {
 			s := n.shortfall(req, target)
-			s.listed = !anyModel || n.GPU != nil
+			s.listed = !anyModel || n.GPU != nil && len(n.GPU.Models()) > 0
 			all = append(all, s)
 		}
 	}
@@ -187,22 +188,25 @@ func (p Placement) Shortfall(req PlacementRequest) (Quantities, []DeviceShortage
 	}
 	var devices []DeviceShortage
 	for _, d := range best.lack.Short {
-		// A kernel of no model on a node with no GPU has no model to list.
-		if best.listed || slices.ContainsFunc(req.Kernels, func(k FitKernel) bool { return sameModel(k.DeviceModelID, d.DeviceModelID) }) {
+		if best.listed || d.DeviceModelID != nil {
 			devices = append(devices, d)
 		}
 	}
 	if !anyModel {
 		return best.slots, devices
 	}
-	has := func(m *devicemodelentity.DeviceModelID) bool {
-		return slices.ContainsFunc(devices, func(d DeviceShortage) bool { return sameModel(d.DeviceModelID, m) })
+	// The models seen, the listed ones of the best measurement among them.
+	var seen []*devicemodelentity.DeviceModelID
+	for _, d := range devices {
+		seen = append(seen, d.DeviceModelID)
 	}
 	for _, s := range all {
-		for _, d := range s.lack.Short {
-			if s.listed && sameModel(d.DeviceModelID, s.target) && !has(d.DeviceModelID) {
-				devices = append(devices, d)
-			}
+		if !s.listed || slices.ContainsFunc(seen, func(m *devicemodelentity.DeviceModelID) bool { return sameModel(m, s.target) }) {
+			continue
+		}
+		seen = append(seen, s.target)
+		if i := slices.IndexFunc(s.lack.Short, func(d DeviceShortage) bool { return sameModel(d.DeviceModelID, s.target) }); i >= 0 {
+			devices = append(devices, s.lack.Short[i])
 		}
 	}
 	return best.slots, devices

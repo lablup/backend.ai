@@ -60,6 +60,26 @@ func Pick(nodes []Node, reqs []Request) (Placed, bool) {
 func Place(n Node, reqs []Request) (Placed, bool) {
 	left := n
 	left.Groups = slices.Clone(n.Groups)
+	choices := make([]Choice, len(reqs))
+	for _, i := range placingOrder(n, reqs) {
+		best := -1
+		for j, g := range left.Groups {
+			if g.meets(reqs[i]) && (best < 0 || compareGroups(g, left.Groups[best]) < 0) {
+				best = j
+			}
+		}
+		if best < 0 {
+			return Placed{}, false
+		}
+		choices[i] = Choice{Model: left.Groups[best].Model, Memory: left.Groups[best].Memory}
+		left.Groups[best] = left.Groups[best].take(reqs[i])
+	}
+	return Placed{Choices: choices, Left: left, Memory: takenMemory(reqs, choices)}, true
+}
+
+// placingOrder is the order the requests that ask for a GPU are placed in: the one fewer groups
+// of the node can take first, then the larger one.
+func placingOrder(n Node, reqs []Request) []int {
 	var order []int
 	options := make([]int, len(reqs))
 	for i, r := range reqs {
@@ -76,21 +96,7 @@ func Place(n Node, reqs []Request) (Placed, bool) {
 	slices.SortStableFunc(order, func(a, b int) int {
 		return cmp.Or(cmp.Compare(options[a], options[b]), cmp.Compare(reqs[b].Devices, reqs[a].Devices), compareShare(reqs[b], reqs[a]))
 	})
-	choices := make([]Choice, len(reqs))
-	for _, i := range order {
-		best := -1
-		for j, g := range left.Groups {
-			if g.meets(reqs[i]) && (best < 0 || compareGroups(g, left.Groups[best]) < 0) {
-				best = j
-			}
-		}
-		if best < 0 {
-			return Placed{}, false
-		}
-		choices[i] = Choice{Model: left.Groups[best].Model, Memory: left.Groups[best].Memory}
-		left.Groups[best] = left.Groups[best].take(reqs[i])
-	}
-	return Placed{Choices: choices, Left: left, Memory: takenMemory(reqs, choices)}, true
+	return order
 }
 
 // Within reports whether the free cuda.mem of the node covers what the choices take. It is not
@@ -137,31 +143,16 @@ type Shortage struct {
 	Devices int32
 }
 
-// Measure returns what the node lacks for the requests. They are placed on its groups as far as
-// they go, those that choose a model first, then the larger ones. What a request of no model does
-// not get from any group is counted on the target model.
+// Measure returns what the node lacks for the requests. They are placed as Place does, in the
+// same order, going on past a request no group meets, so it lacks nothing exactly when Place
+// succeeds. What a request of no model does not get from any group is counted on the target
+// model.
 func Measure(n Node, target *devicemodel.DeviceModelID, reqs []Request) Lack {
-	var order []int
-	for i, r := range reqs {
-		if r.asksGPU() {
-			order = append(order, i)
-		}
-	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		return cmp.Or(cmp.Compare(anyModel(reqs[a]), anyModel(reqs[b])), cmp.Compare(reqs[b].Devices, reqs[a].Devices), compareShare(reqs[b], reqs[a]))
-	})
 	m := measure{lack: Lack{Memory: new(big.Rat), Over: new(big.Rat)}, groups: slices.Clone(n.Groups)}
-	for _, i := range order {
+	for _, i := range placingOrder(n, reqs) {
 		m.add(reqs[i], target)
 	}
 	return m.lack
-}
-
-func anyModel(r Request) int {
-	if r.Model == nil {
-		return 1
-	}
-	return 0
 }
 
 // measure is a Measure in progress: what is lacking and the groups with what is taken.
