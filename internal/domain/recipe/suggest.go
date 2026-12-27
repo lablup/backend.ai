@@ -18,7 +18,8 @@ type SuggestionRequest struct {
 	Unsupported    []UnsupportedDevice
 	// Verified holds the supports marked verified; any other one is unverified.
 	Verified map[SupportKey]bool
-	// Fits holds the fit of each combination. A combination without one waits.
+	// Fits holds the fit of each combination. One the configuration does not exclude by itself
+	// has to be in it.
 	Fits map[Combination]Fit
 }
 
@@ -46,8 +47,6 @@ type SuggestionConfiguration struct {
 	Name      string
 	Order     int32
 	Condition DeviceCondition
-	// ImageUnusable is true when the image cannot be used.
-	ImageUnusable bool
 	// DeletedReferences are the paths of the references to deleted entities that are used.
 	DeletedReferences []string
 	// EmptyInputs are the required inputs without a value.
@@ -97,6 +96,9 @@ const (
 type Fit struct {
 	Placement Placement
 	Limit     Limit
+	// ImageUnusable is true when an image of the combination cannot be used. It is of a
+	// combination as a resource group may fill in the image.
+	ImageUnusable bool
 }
 
 // WaitType is why a suggestion does not start now.
@@ -246,13 +248,17 @@ func (s *suggester) configuration(g SuggestionConfiguration) error {
 	for _, group := range s.request.Groups {
 		if g.Condition.Type == ConditionCPU {
 			hasDevice = true
-			s.add(g, group, SuggestionDevice{}, nil)
+			if err := s.add(g, group, SuggestionDevice{}, nil); err != nil {
+				return err
+			}
 			continue
 		}
 		for _, d := range group.Devices {
 			named := slices.Contains(g.Condition.DeviceModelIDs, d.ModelID)
 			hasDevice = hasDevice || named || g.Condition.Type == ConditionGeneric
-			s.add(g, group, d, s.device(g, d, minMemory))
+			if err := s.add(g, group, d, s.device(g, d, minMemory)); err != nil {
+				return err
+			}
 		}
 	}
 	if !hasDevice {
@@ -272,17 +278,19 @@ func (s *suggester) device(g SuggestionConfiguration, d SuggestionDevice, minMem
 	if d.ModelID == (devicemodelentity.DeviceModelID{}) {
 		return []ExclusionReason{{Type: ExcludedNoDeviceModel}}
 	}
-	if g.Condition.Type == ConditionNamed && !slices.Contains(g.Condition.DeviceModelIDs, d.ModelID) {
-		return []ExclusionReason{{Type: ExcludedNotNamed}}
-	}
-	if g.Condition.Type == ConditionGeneric && s.named[d.ModelID] {
-		return []ExclusionReason{{Type: ExcludedNamedElsewhere}}
-	}
+	// An unsupported device is told first: its reason holds whatever the condition of the
+	// configuration says.
 	var out []ExclusionReason
 	for _, u := range s.request.Unsupported {
 		if u.DeviceModelID == d.ModelID {
 			out = append(out, ExclusionReason{Type: ExcludedUnsupported, Text: u.Reason})
 		}
+	}
+	if g.Condition.Type == ConditionNamed && !slices.Contains(g.Condition.DeviceModelIDs, d.ModelID) {
+		return append(out, ExclusionReason{Type: ExcludedNotNamed})
+	}
+	if g.Condition.Type == ConditionGeneric && s.named[d.ModelID] {
+		return append(out, ExclusionReason{Type: ExcludedNamedElsewhere})
 	}
 	if d.Memory < minMemory {
 		out = append(out, ExclusionReason{Type: ExcludedMemory, MinMemory: minMemory, Memory: d.Memory})
@@ -298,46 +306,54 @@ func matches(reasons []ExclusionReason) bool {
 	})
 }
 
-// fit returns the reasons and the waits of a configuration that matches the device.
-func (s *suggester) fit(g SuggestionConfiguration, key Combination) ([]ExclusionReason, []WaitType) {
+// fit returns the reasons and the waits of a configuration that matches the device. A
+// combination the configuration does not exclude by itself has to have a fit.
+func (s *suggester) fit(g SuggestionConfiguration, key Combination) ([]ExclusionReason, []WaitType, error) {
 	var reasons []ExclusionReason
 	var waits []WaitType
-	fit := s.request.Fits[key]
+	fit, ok := s.request.Fits[key]
+	broken := fit.ImageUnusable || len(g.DeletedReferences) > 0
+	if (!ok || fit.Placement == "" || fit.Limit == "") && !broken {
+		return nil, nil, fmt.Errorf("configuration %s: a combination has no fit", g.Name)
+	}
 	switch fit.Placement {
 	case PlacementNow:
 	case PlacementOverNode:
 		reasons = append(reasons, ExclusionReason{Type: ExcludedOverNode})
-	case PlacementWait, "":
+	case PlacementWait:
 		waits = append(waits, WaitResources)
 	}
 	switch fit.Limit {
 	case LimitWithin:
 	case LimitOver:
 		reasons = append(reasons, ExclusionReason{Type: ExcludedOverLimit})
-	case LimitShort, "":
+	case LimitShort:
 		waits = append(waits, WaitLimit)
 	}
-	if g.ImageUnusable {
+	if fit.ImageUnusable {
 		reasons = append(reasons, ExclusionReason{Type: ExcludedImage})
 	}
 	if len(g.DeletedReferences) > 0 {
 		refs := slices.Sorted(slices.Values(g.DeletedReferences))
 		reasons = append(reasons, ExclusionReason{Type: ExcludedDeletedReference, References: refs})
 	}
-	return reasons, waits
+	return reasons, waits, nil
 }
 
-func (s *suggester) add(g SuggestionConfiguration, group SuggestionGroup, d SuggestionDevice, reasons []ExclusionReason) {
+func (s *suggester) add(g SuggestionConfiguration, group SuggestionGroup, d SuggestionDevice, reasons []ExclusionReason) error {
 	key := Combination{ResourceGroupID: group.ID, Configuration: g.Name, DeviceModelID: d.ModelID}
 	at := position{order: g.Order, otherGroup: !group.Default, group: group.Name, device: d.Name, deviceID: d.ModelID}
 	var waits []WaitType
 	if matches(reasons) {
-		more, w := s.fit(g, key)
+		more, w, err := s.fit(g, key)
+		if err != nil {
+			return err
+		}
 		reasons, waits = append(reasons, more...), w
 	}
 	if len(reasons) > 0 {
 		s.excluded = append(s.excluded, excluded{position: at, exclusion: Exclusion{Combination: key, Reasons: reasons}})
-		return
+		return nil
 	}
 	inputs := slices.Concat(g.EmptyInputs, g.UnreadableInputs)
 	slices.Sort(inputs)
@@ -347,6 +363,7 @@ func (s *suggester) add(g SuggestionConfiguration, group SuggestionGroup, d Sugg
 		Waits:          waits,
 		InputsToChoose: slices.Compact(inputs),
 	}})
+	return nil
 }
 
 func (s *suggester) sorted() Suggestions {

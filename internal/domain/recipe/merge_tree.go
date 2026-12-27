@@ -309,7 +309,8 @@ func changedFields(recipe, merged, request tree) []string {
 }
 
 // groupChanges compares the kernel groups of the two merges by role. A difference is named by
-// the top level value of the request that writes it, else kernelGroups.
+// the top level value of the request that writes it when the group ends with that value, else
+// kernelGroups.
 func groupChanges(before, after []tree, top tree) []string {
 	var out []string
 	written := changes("", tree{}, top)
@@ -324,7 +325,7 @@ func groupChanges(before, after []tree, top tree) []string {
 			continue
 		}
 		for _, path := range append(changes("", old, group), changes("", group, old)...) {
-			if !slices.Contains(written, path) {
+			if !slices.Contains(written, path) || slices.Contains(changes("", group, top), path) {
 				path = "kernelGroups"
 			}
 			out = append(out, path)
@@ -371,7 +372,9 @@ func project(merged, request tree) tree {
 
 func same(a, b jsontext.Value) bool {
 	x, y := a.Clone(), b.Clone()
-	return x.Canonicalize() == nil && y.Canonicalize() == nil && string(x) == string(y)
+	// An integer keeps every digit: the canonical form of a number is a float64.
+	exact := jsontext.CanonicalizeRawInts(false)
+	return x.Canonicalize(exact) == nil && y.Canonicalize(exact) == nil && string(x) == string(y)
 }
 
 func changes(path string, recipe, written tree) []string {
@@ -392,7 +395,10 @@ func changes(path string, recipe, written tree) []string {
 					before, ok := findItem(readList(old), by, item.text(by))
 					switch {
 					case item.text(by) == "":
-						out = append(out, name)
+						// An item without a key is one of its own: it is compared as a whole.
+						if !slices.ContainsFunc(readList(old), func(o tree) bool { return same(o.raw(), item.raw()) }) {
+							out = append(out, name)
+						}
 					case !ok || len(changes("", before, item)) > 0:
 						out = append(out, name+"."+item.text(by))
 					}
