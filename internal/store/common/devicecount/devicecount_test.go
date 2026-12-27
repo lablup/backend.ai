@@ -100,8 +100,8 @@ func TestNodesCountsTheDevicesAndTheHolds(t *testing.T) {
 	if len(nodes) != 3 || nodes[0].ID != ids[0] || nodes[1].ID != ids[1] || len(nodes[2].Groups) != 0 {
 		t.Fatalf("nodes = %+v, want the three agents in the order of the ids", nodes)
 	}
-	if first := nodes[0]; !first.Unrecorded || len(first.Groups) != 1 || first.Groups[0].Model != nil || first.Groups[0].Free() != 1 {
-		t.Errorf("the old agent = %+v, want an unrecorded hold and 1 unnamed device free", first)
+	if first := nodes[0]; !first.Unrecorded || len(first.Groups) != 1 || first.Groups[0].Model != nil || first.Groups[0].Total != 1 || first.Groups[0].Free() != 0 {
+		t.Errorf("the old agent = %+v, want an unrecorded hold and 1 unnamed device, not free", first)
 	}
 	got := nodes[1]
 	if got.Unrecorded || len(got.Groups) != 1 {

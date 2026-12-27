@@ -93,14 +93,19 @@ func TestReceivedDevicesCountInTheirOwnGroup(t *testing.T) {
 
 func TestAHoldWithNoRecordMarksTheNode(t *testing.T) {
 	n := node([]gpufit.Hold{{Devices: 1, Memory: gib(80)}}, devices(0, 2, h100(), 80))
-	if !n.Unrecorded || n.Groups[0].Free() != 2 {
-		t.Errorf("node = %+v, want unrecorded with 2 free", n)
+	if g := n.Groups[0]; !n.Unrecorded || g.Total != 2 || g.Free() != 0 || g.ShareableFree.Sign() != 0 {
+		t.Errorf("node = %+v, want unrecorded with 2 devices and nothing free", n)
 	}
 }
 
 // One group of 80 GiB with a device that cannot be shared and one that can.
 func mixedSharing(holds ...gpufit.Hold) gpufit.Node {
 	return node(holds, devices(0, 1, h100(), 80), shareable(devices(1, 1, h100(), 80)))
+}
+
+// A node with a GPU held by a kernel with no record of its group or devices.
+func unrecorded(lists ...[]gpufit.Device) gpufit.Node {
+	return node([]gpufit.Hold{{Devices: 1, Memory: gib(80)}}, lists...)
 }
 
 func TestPlace(t *testing.T) {
@@ -132,6 +137,15 @@ func TestPlace(t *testing.T) {
 		"a share beside an unrecorded device":          {held, []gpufit.Request{share(80)}, []*devicemodel.DeviceModelID{h100()}},
 		"a device beside an unrecorded device":         {held, []gpufit.Request{whole(1)}, []*devicemodel.DeviceModelID{h100()}},
 		"no room for both beside an unrecorded device": {held, []gpufit.Request{whole(1), share(80)}, nil},
+		"no whole device on an unrecorded node":        {unrecorded(devices(0, 1, h100(), 80)), []gpufit.Request{whole(1)}, nil},
+		"no share on an unrecorded node":               {unrecorded(shareable(devices(0, 1, h100(), 80))), []gpufit.Request{share(1)}, nil},
+		"nothing of a mixed group on an unrecorded node": {
+			unrecorded(devices(0, 2, h100(), 80), shareable(devices(2, 2, h100(), 80))),
+			[]gpufit.Request{whole(1), share(1)}, nil,
+		},
+		"a kernel with no GPU on an unrecorded node": {
+			unrecorded(devices(0, 1, h100(), 80)), []gpufit.Request{{}}, []*devicemodel.DeviceModelID{nil},
+		},
 		"kernels of two models": {
 			mixed, []gpufit.Request{of(a100(), whole(1)), of(h100(), whole(1))},
 			[]*devicemodel.DeviceModelID{a100(), h100()},
@@ -166,6 +180,13 @@ func TestPlace(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPickPassesOverAnUnrecordedNode(t *testing.T) {
+	nodes := []gpufit.Node{unrecorded(devices(0, 2, h100(), 80)), node(nil, devices(0, 1, h100(), 80))}
+	if got, ok := gpufit.Pick(nodes, []gpufit.Request{whole(1)}); !ok || got.Index != 1 {
+		t.Errorf("Pick() = %+v, %v, want node 1", got, ok)
 	}
 }
 

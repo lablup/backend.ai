@@ -57,12 +57,14 @@ type Group struct {
 	ShareableFree *big.Rat
 	// Exclusive is the number of devices that cannot be shared and that no kernel holds.
 	Exclusive int32
+	// Unrecorded is that of the node: no device of the group is free then.
+	Unrecorded bool
 }
 
 // Free is the number of devices no kernel holds: the total less the whole devices and the
-// devices the shares take at least.
+// devices the shares take at least. It is 0 on an unrecorded node, where nothing can be placed.
 func (g Group) Free() int32 {
-	if g.Memory.Sign() <= 0 {
+	if g.Unrecorded || g.Memory.Sign() <= 0 {
 		return 0
 	}
 	q := new(big.Rat).Quo(g.Shared, g.Memory)
@@ -82,7 +84,8 @@ type Node struct {
 	ID     entity.AgentID
 	Groups []Group
 	// Unrecorded is true when a kernel holds a GPU of the agent with no group and no device
-	// recorded, so the free counts do not include it.
+	// recorded. Which devices are left is unknown then, so no group has a free device or
+	// shareable memory and no GPU is placed on the agent (BEP-1105).
 	Unrecorded bool
 }
 
@@ -178,6 +181,9 @@ func NewNode(id entity.AgentID, devices []Device, holds []Hold) Node {
 		g.Exclusive = max(0, open-t.unreceived)
 		spill := t.wholeShareable + max(0, t.unreceived-open)
 		g.ShareableFree = less(new(big.Rat).Sub(devicesMemory(g.Shareable, g.Memory), g.Shared), devicesMemory(spill, g.Memory))
+		if n.Unrecorded {
+			g.Unrecorded, g.ShareableFree = true, new(big.Rat)
+		}
 	}
 	return n
 }
