@@ -42,6 +42,7 @@ type ResolverRoot interface {
 	Deployment() DeploymentResolver
 	DeploymentRevision() DeploymentRevisionResolver
 	DeploymentRevisionPreset() DeploymentRevisionPresetResolver
+	DeviceModelCount() DeviceModelCountResolver
 	Domain() DomainResolver
 	DomainFairShare() DomainFairShareResolver
 	DomainResourceGroupAssignment() DomainResourceGroupAssignmentResolver
@@ -1178,6 +1179,14 @@ type ComplexityRoot struct {
 		Memory      func(childComplexity int) int
 		UpdatedAt   func(childComplexity int) int
 		Vendor      func(childComplexity int) int
+	}
+
+	DeviceModelCount struct {
+		DeviceModel   func(childComplexity int) int
+		DeviceModelID func(childComplexity int) int
+		Free          func(childComplexity int) int
+		Memory        func(childComplexity int) int
+		Total         func(childComplexity int) int
 	}
 
 	DeviceModelPage struct {
@@ -3856,6 +3865,7 @@ type ComplexityRoot struct {
 
 	ResourceInfo struct {
 		Capacity   func(childComplexity int) int
+		Devices    func(childComplexity int) int
 		Free       func(childComplexity int) int
 		MaxPerNode func(childComplexity int) int
 		Used       func(childComplexity int) int
@@ -9549,6 +9559,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeviceModel.Vendor(childComplexity), true
+
+	case "DeviceModelCount.deviceModel":
+		if e.ComplexityRoot.DeviceModelCount.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelCount.DeviceModel(childComplexity), true
+	case "DeviceModelCount.deviceModelId":
+		if e.ComplexityRoot.DeviceModelCount.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelCount.DeviceModelID(childComplexity), true
+	case "DeviceModelCount.free":
+		if e.ComplexityRoot.DeviceModelCount.Free == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelCount.Free(childComplexity), true
+	case "DeviceModelCount.memory":
+		if e.ComplexityRoot.DeviceModelCount.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelCount.Memory(childComplexity), true
+	case "DeviceModelCount.total":
+		if e.ComplexityRoot.DeviceModelCount.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelCount.Total(childComplexity), true
 
 	case "DeviceModelPage.items":
 		if e.ComplexityRoot.DeviceModelPage.Items == nil {
@@ -24945,6 +24986,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ResourceInfo.Capacity(childComplexity), true
+	case "ResourceInfo.devices":
+		if e.ComplexityRoot.ResourceInfo.Devices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ResourceInfo.Devices(childComplexity), true
 	case "ResourceInfo.free":
 		if e.ComplexityRoot.ResourceInfo.Free == nil {
 			break
@@ -53106,6 +53153,36 @@ type ResourceInfo {
   The largest amount one agent has.
   """
   maxPerNode: [ResourceSlotQuantity!]!
+  """
+  The GPU devices per device model and memory, of the agents that are ` + "`" + `ALIVE` + "`" + ` and schedulable and whose node label value the group selects. Devices that are gone are not counted. In the order of the memory, then the named device models first.
+  """
+  devices: [DeviceModelCount!]!
+}
+
+"""
+Added in 27.01.0. The GPU devices of one device model and memory in a resource group.
+"""
+type DeviceModelCount {
+  """
+  UUID of the device model. ` + "`" + `null` + "`" + ` for the devices with no model name.
+  """
+  deviceModelId: UUID
+  """
+  The device model. ` + "`" + `null` + "`" + ` for the devices with no model name.
+  """
+  deviceModel: DeviceModel
+  """
+  Memory of one device in bytes.
+  """
+  memory: Decimal!
+  """
+  Number of devices.
+  """
+  total: Int!
+  """
+  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+  """
+  free: Int!
 }
 
 """
@@ -69319,6 +69396,22 @@ func (ec *executionContext) childFields_DeviceModel(ctx context.Context, field g
 	return nil, fmt.Errorf("no field named %q was found under type DeviceModel", field.Name)
 }
 
+func (ec *executionContext) childFields_DeviceModelCount(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "deviceModelId":
+		return ec.fieldContext_DeviceModelCount_deviceModelId(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_DeviceModelCount_deviceModel(ctx, field)
+	case "memory":
+		return ec.fieldContext_DeviceModelCount_memory(ctx, field)
+	case "total":
+		return ec.fieldContext_DeviceModelCount_total(ctx, field)
+	case "free":
+		return ec.fieldContext_DeviceModelCount_free(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeviceModelCount", field.Name)
+}
+
 func (ec *executionContext) childFields_DeviceModelPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "items":
@@ -73143,6 +73236,8 @@ func (ec *executionContext) childFields_ResourceInfo(ctx context.Context, field 
 		return ec.fieldContext_ResourceInfo_free(ctx, field)
 	case "maxPerNode":
 		return ec.fieldContext_ResourceInfo_maxPerNode(ctx, field)
+	case "devices":
+		return ec.fieldContext_ResourceInfo_devices(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ResourceInfo", field.Name)
 }

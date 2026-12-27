@@ -16,7 +16,9 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi/resourcegroupapitest"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
@@ -194,5 +196,32 @@ func TestTheClusterAndTheNodeLabelValuesAreTaken(t *testing.T) {
 	update(`{nodeLabelValues: ["a"]}`)
 	if in := f.Updated; !in.ExecutionEnvironmentID.IsOmitted() || !slices.Equal(in.NodeLabelValues, []string{"a"}) {
 		t.Errorf("update input = %+v, want the cluster omitted", in)
+	}
+}
+
+func TestResourceInfoAnswersTheDevicesPerModel(t *testing.T) {
+	f := resourcegroupapitest.New()
+	model := entity.NewID[devicemodelentity.Kind](uuid.Must(uuid.NewV7()))
+	f.InfoDevices = []resourcegroup.DeviceCount{{Memory: "40", Total: 1, Free: 1}, {DeviceModelID: &model, Memory: "80", Total: 6, Free: 2}}
+	root := &resolver.Resolver{}
+	root.UseResourceGroups(f.Stores())
+	root.UseDeviceModels(&deviceModels{item: devicemodel.DeviceModel{ID: model, DisplayName: "H100", Memory: "80"}})
+	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), root)
+	body, err := json.Marshal(map[string]any{"query": `mutation { adminCreateResourceGroup(input: {name: "gpu"}) { resourceInfo { devices { deviceModelId deviceModel { displayName } memory total free } } } }`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/admin/gql", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	want := `{"resourceInfo":{"devices":[{"deviceModelId":null,"deviceModel":null,"memory":"40","total":1,"free":1},` +
+		`{"deviceModelId":"` + model.UUID().String() + `","deviceModel":{"displayName":"H100"},"memory":"80","total":6,"free":2}]}}`
+	var out response
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("body %q: %v", rec.Body, err)
+	}
+	if got := string(out.Data["adminCreateResourceGroup"]); len(out.Errors) != 0 || got != want {
+		t.Errorf("errors = %+v, data = %s, want %s", out.Errors, got, want)
 	}
 }

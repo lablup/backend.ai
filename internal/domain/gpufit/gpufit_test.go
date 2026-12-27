@@ -200,3 +200,13 @@ func TestPickTakesTheFirstNodeThatMeetsAndLeavesTheNodesAsTheyAre(t *testing.T) 
 		t.Errorf("left = %d, node = %d, want 0 and 2", got.Left.Groups[0].Free(), nodes[1].Groups[0].Free())
 	}
 }
+
+// Of one memory the named models come first, and a count adds the groups of the nodes.
+func TestSumAddsTheNodesInAFixedOrder(t *testing.T) {
+	one := node(nil, devices(0, 2, nil, 80), devices(10, 1, a100(), 80))
+	two := node(nil, devices(20, 3, a100(), 80), devices(30, 1, h100(), 40))
+	got := gpufit.Sum([]gpufit.Node{one, two})
+	if len(got) != 3 || *got[0].Model != *h100() || *got[1].Model != *a100() || got[1].Total != 4 || got[1].Free != 4 || got[2].Model != nil {
+		t.Errorf("counts = %+v", got)
+	}
+}

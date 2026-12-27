@@ -6083,6 +6083,20 @@ func (DeviceModel) IsNode() {}
 // The Globally Unique ID of this object
 func (this DeviceModel) GetID() string { return this.ID }
 
+// Added in 27.01.0. The GPU devices of one device model and memory in a resource group.
+type DeviceModelCount struct {
+	// UUID of the device model. `null` for the devices with no model name.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// The device model. `null` for the devices with no model name.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
+	// Memory of one device in bytes.
+	Memory scalar.Decimal `json:"memory"`
+	// Number of devices.
+	Total int `json:"total"`
+	// Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+	Free int `json:"free"`
+}
+
 // Added in 27.01.0. Filter on the fields of a device model. The conditions that are set apply together.
 type DeviceModelFilter struct {
 	EntityID    *UUIDFilter   `json:"entityId,omitempty"`
@@ -12725,6 +12739,8 @@ type ResourceInfo struct {
 	Free []*ResourceSlotQuantity `json:"free"`
 	// The largest amount one agent has.
 	MaxPerNode []*ResourceSlotQuantity `json:"maxPerNode"`
+	// The GPU devices per device model and memory, of the agents that are `ALIVE` and schedulable and whose node label value the group selects. Devices that are gone are not counted. In the order of the memory, then the named device models first.
+	Devices []*DeviceModelCount `json:"devices"`
 }
 
 // Added in 27.01.0. A limit on one resource slot. A slot with no limit has a null `quantity`.

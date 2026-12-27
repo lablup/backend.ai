@@ -490,6 +490,10 @@ models:
         resolver: true
       replicas:
         resolver: true
+  DeviceModelCount:
+    fields:
+      deviceModel:
+        resolver: true
   ResourceGroup:
     fields:
       schedulingProfile:

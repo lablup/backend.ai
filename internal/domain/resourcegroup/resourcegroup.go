@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
 // SessionType is a session type a resource group takes, as the database stores it.
@@ -59,6 +60,20 @@ type Info struct {
 	Free []Slot
 	// MaxPerNode is the largest capacity minus used one of the same agents has, for each slot.
 	MaxPerNode []Slot
+	// Devices is the GPU devices of the same agents per device model and memory.
+	Devices []DeviceCount
+}
+
+// DeviceCount is the GPU devices of one device model and memory in a resource group.
+type DeviceCount struct {
+	// DeviceModelID is nil for the devices with no model name.
+	DeviceModelID *devicemodel.DeviceModelID
+	// Memory is the memory of one device in bytes, as decimal text.
+	Memory string
+	// Total counts the devices that are not gone.
+	Total int32
+	// Free counts the devices that can be placed on now.
+	Free int32
 }
 
 // Type is the entity type of a resource group.

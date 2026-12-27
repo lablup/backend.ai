@@ -107,6 +107,17 @@ WHERE a.resource_group_id = ANY(@ids::uuid[])
 GROUP BY a.resource_group_id, t.rank, t.slot_name
 ORDER BY a.resource_group_id, t.rank, t.slot_name;
 
+-- name: ListResourceGroupDeviceAgents :many
+-- The agents whose devices count, the same agents as ListResourceGroupSlots: alive, schedulable
+-- and with no node label value the group does not select.
+SELECT a.resource_group_id AS resource_group_id, a.id AS agent_id
+FROM agents a
+WHERE a.resource_group_id = ANY(@ids::uuid[])
+    AND a.schedulable
+    AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+ORDER BY a.resource_group_id, a.id;
+
 -- name: InsertDomainResourceGroupRelation :execrows
 INSERT INTO domain_resource_group_relations (domain_id, resource_group_id)
 VALUES (@domain_id, @resource_group_id)

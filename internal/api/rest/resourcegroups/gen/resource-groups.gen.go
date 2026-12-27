@@ -688,6 +688,21 @@ type DeploymentStateEnumFilter struct {
 	NotIn *[]DeploymentState `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
+// DeviceModelCount The GPU devices of one device model and memory in a resource group.
+type DeviceModelCount struct {
+	// DeviceModelId UUID of the device model. null for the devices with no model name.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id"`
+
+	// Free Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+	Free int `json:"free"`
+
+	// Memory Decimal (fixed-point), written as a string.
+	Memory Decimal `json:"memory"`
+
+	// Total Number of devices.
+	Total int `json:"total"`
+}
+
 // DomainResourceGroup A relation between one domain and one resource group. The pair of both ends identifies it.
 type DomainResourceGroup struct {
 	// DomainId UUID of the domain.
@@ -1326,6 +1341,9 @@ type ResourceGroupStorageVolumePairInput struct {
 type ResourceInfo struct {
 	// Capacity The sum of the agents that are ALIVE and schedulable. An agent whose node label value the group does not select is left out, here and in used, free and max_per_node.
 	Capacity []ResourceSlotQuantity `json:"capacity"`
+
+	// Devices The GPU devices per device model and memory, of the agents that are ALIVE and schedulable and whose node label value the group selects. Devices that are gone are not counted. In the order of the memory, then the named device models first.
+	Devices []DeviceModelCount `json:"devices"`
 
 	// Free capacity minus used.
 	Free []ResourceSlotQuantity `json:"free"`

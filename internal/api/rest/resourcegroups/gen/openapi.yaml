@@ -507,6 +507,28 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
       type: object
+    DeviceModelCount:
+      description: The GPU devices of one device model and memory in a resource group.
+      properties:
+        device_model_id:
+          description: UUID of the device model. null for the devices with no model name.
+          format: uuid
+          nullable: true
+          type: string
+        free:
+          description: 'Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.'
+          type: integer
+        memory:
+          $ref: '#/components/schemas/Decimal'
+          description: Memory of one device in bytes.
+        total:
+          description: Number of devices.
+          type: integer
+      required:
+        - memory
+        - total
+        - free
+      type: object
     DomainResourceGroup:
       description: A relation between one domain and one resource group. The pair of both ends identifies it.
       properties:
@@ -1469,6 +1491,11 @@ components:
           items:
             $ref: '#/components/schemas/ResourceSlotQuantity'
           type: array
+        devices:
+          description: The GPU devices per device model and memory, of the agents that are ALIVE and schedulable and whose node label value the group selects. Devices that are gone are not counted. In the order of the memory, then the named device models first.
+          items:
+            $ref: '#/components/schemas/DeviceModelCount'
+          type: array
         free:
           description: capacity minus used.
           items:
@@ -1489,6 +1516,7 @@ components:
         - used
         - free
         - max_per_node
+        - devices
       type: object
     ResourceSlotQuantity:
       description: An amount of one resource slot, such as cpu, mem or cuda.mem.

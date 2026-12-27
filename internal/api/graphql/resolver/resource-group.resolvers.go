@@ -15,6 +15,19 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
+// DeviceModel is the resolver for the deviceModel field.
+func (r *deviceModelCountResolver) DeviceModel(ctx context.Context, obj *gen.DeviceModelCount) (*gen.DeviceModel, error) {
+	if obj.DeviceModelID == nil {
+		return nil, nil
+	}
+	n, err := r.loadNode(ctx, deviceModelTypeName, *obj.DeviceModelID)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.DeviceModel)
+	return v, nil
+}
+
 // AdminCreateResourceGroup is the resolver for the adminCreateResourceGroup field.
 func (r *mutationResolver) AdminCreateResourceGroup(ctx context.Context, input gen.CreateResourceGroupInput) (*gen.ResourceGroup, error) {
 	rg, err := r.ResourceGroups.Create(ctx, resourceGroupCreateInput(input))
@@ -369,7 +382,15 @@ func (r *resourceGroupResolver) EntityLabels(ctx context.Context, obj *gen.Resou
 	return r.entityLabelsOf(ctx, resourcegroup.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
+// DeviceModelCount returns gen.DeviceModelCountResolver implementation.
+func (r *Resolver) DeviceModelCount() gen.DeviceModelCountResolver {
+	return &deviceModelCountResolver{r}
+}
+
 // ResourceGroup returns gen.ResourceGroupResolver implementation.
 func (r *Resolver) ResourceGroup() gen.ResourceGroupResolver { return &resourceGroupResolver{r} }
 
-type resourceGroupResolver struct{ *Resolver }
+type (
+	deviceModelCountResolver struct{ *Resolver }
+	resourceGroupResolver    struct{ *Resolver }
+)
