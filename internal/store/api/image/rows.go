@@ -15,7 +15,7 @@ import (
 )
 
 // imageRows is the images table as the standard operations see it: standard.Lifetime,
-// standard.Edit and standard.Searchable. It is a standard.Filler: the resource limits of the
+// standard.Edit, standard.Searchable and standard.BulkRows. It is a standard.Filler: the resource limits of the
 // images of a page come from one more statement.
 type imageRows struct {
 	s *Store
@@ -44,6 +44,11 @@ func (imageRows) ValidateIDs(op errcode.Operation, ids []entity.ImageID) error {
 
 func (r imageRows) Read(ctx context.Context, tx pgx.Tx, id entity.ImageID, op errcode.Operation) (image.Image, error) {
 	return r.s.get(ctx, tx, id, op)
+}
+
+// ReadMany reads the images of ids with one statement for each table.
+func (r imageRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []entity.ImageID, op errcode.Operation) (map[entity.ImageID]image.Image, error) {
+	return r.s.getMany(ctx, tx, ids, op)
 }
 
 func (imageRows) Updatable(cur image.Image) error {

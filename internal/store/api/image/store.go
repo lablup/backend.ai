@@ -268,6 +268,35 @@ func (s *Store) get(ctx context.Context, tx pgx.Tx, id entity.ImageID, op errcod
 	return list[0], nil
 }
 
+// getMany reads the images of ids that exist, with their resource limits, in one statement
+// for each table. An image whose row does not convert is left out.
+func (s *Store) getMany(ctx context.Context, tx pgx.Tx, ids []entity.ImageID, op errcode.Operation) (map[entity.ImageID]image.Image, error) {
+	raw := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		raw[i] = id.UUID()
+	}
+	rows, err := s.q.ListImagesByID(ctx, tx, raw)
+	if err != nil {
+		return nil, db.TranslateError(err, image.EntityType(), op)
+	}
+	list := make([]image.Image, 0, len(rows))
+	for _, r := range rows {
+		// The single read of an image that is left out answers its error, so one bad row
+		// does not fail the others.
+		if img, err := toImage(sqlgen.GetImageRow(r)); err == nil {
+			list = append(list, img)
+		}
+	}
+	if err := s.fillLimits(ctx, tx, list); err != nil {
+		return nil, err
+	}
+	out := make(map[entity.ImageID]image.Image, len(list))
+	for _, img := range list {
+		out[img.ID] = img
+	}
+	return out, nil
+}
+
 // searchColumns are the columns imageScanner reads, in order.
 func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{

@@ -174,6 +174,7 @@ func recipeRevisionNode(id recipeentity.RecipeID, v recipe.SavedRevision) (*gen.
 		Inputs:         make([]*gen.RecipeInputItem, len(v.Inputs)),
 		Configurations: make([]*gen.RecipeConfiguration, len(v.Configurations)),
 		DeviceSupports: make([]*gen.RecipeDeviceSupport, len(v.Supports)),
+		Images:         recipeImageReferences(v.Common),
 	}
 	common, err := recipeapi.Settings(v.Common)
 	if err != nil {
@@ -199,6 +200,8 @@ func recipeInputNode(in recipe.Input) *gen.RecipeInputItem {
 		Name: in.Name, Type: templateEnum[gen.RecipeInputType](string(in.Type)), Required: in.Required,
 		Options: append([]string{}, in.Options...),
 		Target:  &gen.RecipeInputTarget{Environ: in.Target.Environ, MountDestination: in.Target.MountDestination},
+
+		DefaultVfolder: recipeDefaultFolder(in),
 	}
 	if in.Default != nil {
 		out.Default = json.RawMessage(in.Default)
@@ -237,6 +240,7 @@ func recipeConfigurationNode(id recipeentity.RecipeID, c recipe.SavedConfigurati
 		Order:           int(c.Order),
 		Settings:        json.RawMessage(settings),
 		DeviceCondition: condition,
+		Images:          recipeImageReferences(c.Settings),
 	}, nil
 }
 

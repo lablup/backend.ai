@@ -69,6 +69,7 @@ Decide the group of a new entity with the questions above. When two questions fi
 | Project, user, resource group → session profile. Project, user → storage profile | The defaults given to them. A link by nature, stored as a column |
 | Model card → vfolder | To be settled when it joins the recipe |
 | VFolder auto mount, mount of a session profile, mount of a session template → vfolder | It names the vfolder to mount |
+| Input item of a recipe → vfolder | Names the default folder of an input |
 | Idle checker, auto scaling rule of a deployment → metric preset | The query that the decision reads |
 | Credential → container registry | The credential reads the relation, which is in its own table (`container_registry_credentials`) |
 

@@ -23,6 +23,9 @@ type RecipeResolver interface {
 
 	CurrentRevision(ctx context.Context, obj *Recipe) (*RecipeRevision, error)
 }
+type RecipeConfigurationResolver interface {
+	Images(ctx context.Context, obj *RecipeConfiguration) ([]*RecipeImageReference, error)
+}
 type RecipeDeviceConditionResolver interface {
 	DeviceModels(ctx context.Context, obj *RecipeDeviceCondition) ([]*DeviceModel, error)
 }
@@ -31,9 +34,17 @@ type RecipeDeviceSupportResolver interface {
 
 	VerifiedBy(ctx context.Context, obj *RecipeDeviceSupport) (*User, error)
 }
+type RecipeImageReferenceResolver interface {
+	Image(ctx context.Context, obj *RecipeImageReference) (*Image, error)
+}
+type RecipeInputItemResolver interface {
+	DefaultVfolder(ctx context.Context, obj *RecipeInputItem) (*VFolder, error)
+}
 type RecipeRevisionResolver interface {
+	Inputs(ctx context.Context, obj *RecipeRevision) ([]*RecipeInputItem, error)
 	Configurations(ctx context.Context, obj *RecipeRevision) ([]*RecipeConfiguration, error)
 	DeviceSupports(ctx context.Context, obj *RecipeRevision) ([]*RecipeDeviceSupport, error)
+	Images(ctx context.Context, obj *RecipeRevision) ([]*RecipeImageReference, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -549,6 +560,38 @@ func (ec *executionContext) fieldContext_RecipeConfiguration_deviceCondition(_ c
 	return fc, nil
 }
 
+func (ec *executionContext) _RecipeConfiguration_images(ctx context.Context, field graphql.CollectedField, obj *RecipeConfiguration) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RecipeConfiguration_images(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.RecipeConfiguration().Images(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*RecipeImageReference) graphql.Marshaler {
+			return ec.marshalNRecipeImageReference2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeImageReferenceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RecipeConfiguration_images(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecipeConfiguration",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RecipeImageReference(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _RecipeDeviceCondition_type(ctx context.Context, field graphql.CollectedField, obj *RecipeDeviceCondition) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -838,6 +881,84 @@ func (ec *executionContext) fieldContext_RecipeDeviceSupport_verifiedAt(_ contex
 	return graphql.NewScalarFieldContext("RecipeDeviceSupport", field, false, false, "DateTime")
 }
 
+func (ec *executionContext) _RecipeImageReference_path(ctx context.Context, field graphql.CollectedField, obj *RecipeImageReference) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RecipeImageReference_path(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RecipeImageReference_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RecipeImageReference", field, false, false, "String")
+}
+
+func (ec *executionContext) _RecipeImageReference_deleted(ctx context.Context, field graphql.CollectedField, obj *RecipeImageReference) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RecipeImageReference_deleted(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Deleted, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RecipeImageReference_deleted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RecipeImageReference", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _RecipeImageReference_image(ctx context.Context, field graphql.CollectedField, obj *RecipeImageReference) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RecipeImageReference_image(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.RecipeImageReference().Image(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Image) graphql.Marshaler {
+			return ec.marshalOImage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐImage(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RecipeImageReference_image(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecipeImageReference",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Image(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _RecipeInputItem_name(ctx context.Context, field graphql.CollectedField, obj *RecipeInputItem) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -980,6 +1101,38 @@ func (ec *executionContext) fieldContext_RecipeInputItem_target(_ context.Contex
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RecipeInputTarget(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecipeInputItem_defaultVfolder(ctx context.Context, field graphql.CollectedField, obj *RecipeInputItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RecipeInputItem_defaultVfolder(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.RecipeInputItem().DefaultVfolder(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *VFolder) graphql.Marshaler {
+			return ec.marshalOVFolder2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐVFolder(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RecipeInputItem_defaultVfolder(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecipeInputItem",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_VFolder(ctx, field)
 		},
 	}
 	return fc, nil
@@ -1178,7 +1331,7 @@ func (ec *executionContext) _RecipeRevision_inputs(ctx context.Context, field gr
 			return ec.fieldContext_RecipeRevision_inputs(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Inputs, nil
+			return ec.Resolvers.RecipeRevision().Inputs(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*RecipeInputItem) graphql.Marshaler {
@@ -1192,8 +1345,8 @@ func (ec *executionContext) fieldContext_RecipeRevision_inputs(_ context.Context
 	fc = &graphql.FieldContext{
 		Object:     "RecipeRevision",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RecipeInputItem(ctx, field)
 		},
@@ -1260,6 +1413,38 @@ func (ec *executionContext) fieldContext_RecipeRevision_deviceSupports(_ context
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RecipeDeviceSupport(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecipeRevision_images(ctx context.Context, field graphql.CollectedField, obj *RecipeRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RecipeRevision_images(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.RecipeRevision().Images(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*RecipeImageReference) graphql.Marshaler {
+			return ec.marshalNRecipeImageReference2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeImageReferenceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RecipeRevision_images(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecipeRevision",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RecipeImageReference(ctx, field)
 		},
 	}
 	return fc, nil
@@ -1845,33 +2030,39 @@ func (ec *executionContext) _RecipeConfiguration(ctx context.Context, sel ast.Se
 		case "id":
 			out.Values[i] = ec._RecipeConfiguration_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "fieldId":
 			out.Values[i] = ec._RecipeConfiguration_fieldId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._RecipeConfiguration_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "order":
 			out.Values[i] = ec._RecipeConfiguration_order(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "settings":
 			out.Values[i] = ec._RecipeConfiguration_settings(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "deviceCondition":
 			out.Values[i] = ec._RecipeConfiguration_deviceCondition(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "images":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RecipeConfiguration_images(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -2003,6 +2194,50 @@ func (ec *executionContext) _RecipeDeviceSupport(ctx context.Context, sel ast.Se
 	return out
 }
 
+var recipeImageReferenceImplementors = []string{"RecipeImageReference"}
+
+func (ec *executionContext) _RecipeImageReference(ctx context.Context, sel ast.SelectionSet, obj *RecipeImageReference) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, recipeImageReferenceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RecipeImageReference")
+		case "path":
+			out.Values[i] = ec._RecipeImageReference_path(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "deleted":
+			out.Values[i] = ec._RecipeImageReference_deleted(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "image":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RecipeImageReference_image(ctx, field, obj)
+				})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var recipeInputItemImplementors = []string{"RecipeInputItem"}
 
 func (ec *executionContext) _RecipeInputItem(ctx context.Context, sel ast.SelectionSet, obj *RecipeInputItem) graphql.Marshaler {
@@ -2017,33 +2252,39 @@ func (ec *executionContext) _RecipeInputItem(ctx context.Context, sel ast.Select
 		case "name":
 			out.Values[i] = ec._RecipeInputItem_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "type":
 			out.Values[i] = ec._RecipeInputItem_type(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "required":
 			out.Values[i] = ec._RecipeInputItem_required(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "options":
 			out.Values[i] = ec._RecipeInputItem_options(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "default":
 			out.Values[i] = ec._RecipeInputItem_default(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "target":
 			out.Values[i] = ec._RecipeInputItem_target(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "defaultVfolder":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RecipeInputItem_defaultVfolder(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -2141,10 +2382,11 @@ func (ec *executionContext) _RecipeRevision(ctx context.Context, sel ast.Selecti
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "inputs":
-			out.Values[i] = ec._RecipeRevision_inputs(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RecipeRevision_inputs(ctx, field, obj)
+				})
 		case "configurations":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -2156,6 +2398,12 @@ func (ec *executionContext) _RecipeRevision(ctx context.Context, sel ast.Selecti
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._RecipeRevision_deviceSupports(ctx, field, obj)
+				})
+		case "images":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RecipeRevision_images(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -2289,6 +2537,30 @@ func (ec *executionContext) unmarshalNRecipeDeviceSupportStatus2githubᚗcomᚋl
 
 func (ec *executionContext) marshalNRecipeDeviceSupportStatus2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeDeviceSupportStatus(ctx context.Context, sel ast.SelectionSet, v RecipeDeviceSupportStatus) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNRecipeImageReference2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeImageReferenceᚄ(ctx context.Context, sel ast.SelectionSet, v []*RecipeImageReference) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRecipeImageReference2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeImageReference(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRecipeImageReference2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeImageReference(ctx context.Context, sel ast.SelectionSet, v *RecipeImageReference) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "RecipeImageReference!")
+		return graphql.Null
+	}
+	return ec._RecipeImageReference(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNRecipeInputItem2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeInputItemᚄ(ctx context.Context, sel ast.SelectionSet, v []*RecipeInputItem) graphql.Marshaler {

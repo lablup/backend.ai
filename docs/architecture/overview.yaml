@@ -283,4 +283,5 @@ exceptions:
   - {type: SessionProfileMount, field: vfolder, why: {en: "A mount names the vfolder", ko: "마운트할 vfolder 를 가리킴"}}
   - {type: SessionTemplateVFolderMount, field: vfolder, why: {en: "A mount names the vfolder", ko: "마운트할 vfolder 를 가리킴"}}
   - {type: ModelCard, field: vfolder, why: {en: "To be settled with the recipe", ko: "레시피로 통합할 때 정리"}}
+  - {type: RecipeInputItem, field: defaultVfolder, why: {en: "Names the default folder of an input", ko: "입력 항목의 기본 vfolder 를 가리킴"}}
   - {type: VFolderAutoMount, field: vfolder, why: {en: "A mount names a vfolder of its owner", ko: "마운트할 vfolder 를 가리킴"}}

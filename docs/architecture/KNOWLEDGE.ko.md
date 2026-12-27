@@ -44,6 +44,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 | 프로젝트, 사용자, 자원 그룹 → 세션 기본값. 프로젝트, 사용자 → 저장 기본값 | 기본값 지정. 성격은 연결이고 필드로 저장 |
 | 모델 카드 → vfolder | 레시피로 통합할 때 정리 |
 | vfolder 자동 마운트, 세션 기본값의 마운트, 세션 템플릿의 마운트 → vfolder | 마운트할 vfolder 를 가리킴 |
+| 레시피의 입력 항목 → vfolder | 입력 항목의 기본 vfolder 를 가리킴 |
 | idle checker, 배포의 자동 확장 규칙 → 지표 프리셋 | 판단에 사용하는 쿼리 |
 | credential → 컨테이너 레지스트리 | 별도 테이블(`container_registry_credentials`)에 있는 연결을 credential 에서 조회 |
 

@@ -20952,6 +20952,10 @@ type RecipeConfiguration implements Node {
   The devices the configuration is for.
   """
   deviceCondition: RecipeDeviceCondition!
+  """
+  The images the settings of this configuration refer to.
+  """
+  images: [RecipeImageReference!]!
 }
 
 """
@@ -21065,6 +21069,24 @@ enum RecipeDeviceSupportStatus {
 }
 
 """
+Added in 27.01.0. An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
+"""
+type RecipeImageReference {
+  """
+  Field of the settings that refers to the image, such as `imageId` or `kernelGroups.<role>.imageId`.
+  """
+  path: String!
+  """
+  Whether the image was purged.
+  """
+  deleted: Boolean!
+  """
+  The image. `null` after the image is purged or when the caller may not read it.
+  """
+  image: Image
+}
+
+"""
 Added in 27.01.0. A value of a recipe that differs from user to user.
 """
 type RecipeInputItem {
@@ -21092,6 +21114,10 @@ type RecipeInputItem {
   Where the value goes.
   """
   target: RecipeInputTarget!
+  """
+  Default folder of a `VFOLDER` input. `null` for no default, after the folder is purged or when the caller may not read it.
+  """
+  defaultVfolder: VFolder
 }
 
 """
@@ -21220,6 +21246,10 @@ type RecipeRevision implements Node {
   The status of each device of the configurations, and the unsupported devices.
   """
   deviceSupports: [RecipeDeviceSupport!]!
+  """
+  The images the common settings refer to.
+  """
+  images: [RecipeImageReference!]!
 }
 
 """

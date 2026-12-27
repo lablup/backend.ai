@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -53,8 +54,8 @@ func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 	})
 }
 
-// startedServerAs is startedServerOn with the users of auth.
-func startedServerAs(t *testing.T, pool *pgxpool.Pool, auth bearerAuth) string {
+// startedServerAs is startedServerOn with the authenticator of the test.
+func startedServerAs(t *testing.T, pool *pgxpool.Pool, auth middleware.Authenticator) string {
 	t.Helper()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",

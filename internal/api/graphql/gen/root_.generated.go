@@ -80,8 +80,11 @@ type ResolverRoot interface {
 	ProjectUsageBucket() ProjectUsageBucketResolver
 	Query() QueryResolver
 	Recipe() RecipeResolver
+	RecipeConfiguration() RecipeConfigurationResolver
 	RecipeDeviceCondition() RecipeDeviceConditionResolver
 	RecipeDeviceSupport() RecipeDeviceSupportResolver
+	RecipeImageReference() RecipeImageReferenceResolver
+	RecipeInputItem() RecipeInputItemResolver
 	RecipeRevision() RecipeRevisionResolver
 	Replica() ReplicaResolver
 	ReplicaGroup() ReplicaGroupResolver
@@ -3728,6 +3731,7 @@ type ComplexityRoot struct {
 		DeviceCondition func(childComplexity int) int
 		FieldID         func(childComplexity int) int
 		ID              func(childComplexity int) int
+		Images          func(childComplexity int) int
 		Name            func(childComplexity int) int
 		Order           func(childComplexity int) int
 		Settings        func(childComplexity int) int
@@ -3750,13 +3754,20 @@ type ComplexityRoot struct {
 		VerifiedBy      func(childComplexity int) int
 	}
 
+	RecipeImageReference struct {
+		Deleted func(childComplexity int) int
+		Image   func(childComplexity int) int
+		Path    func(childComplexity int) int
+	}
+
 	RecipeInputItem struct {
-		Default  func(childComplexity int) int
-		Name     func(childComplexity int) int
-		Options  func(childComplexity int) int
-		Required func(childComplexity int) int
-		Target   func(childComplexity int) int
-		Type     func(childComplexity int) int
+		Default        func(childComplexity int) int
+		DefaultVfolder func(childComplexity int) int
+		Name           func(childComplexity int) int
+		Options        func(childComplexity int) int
+		Required       func(childComplexity int) int
+		Target         func(childComplexity int) int
+		Type           func(childComplexity int) int
 	}
 
 	RecipeInputTarget struct {
@@ -3772,6 +3783,7 @@ type ComplexityRoot struct {
 		DeviceSupports func(childComplexity int) int
 		FieldID        func(childComplexity int) int
 		ID             func(childComplexity int) int
+		Images         func(childComplexity int) int
 		Inputs         func(childComplexity int) int
 		RevisionNumber func(childComplexity int) int
 	}
@@ -24492,6 +24504,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RecipeConfiguration.ID(childComplexity), true
+	case "RecipeConfiguration.images":
+		if e.ComplexityRoot.RecipeConfiguration.Images == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeConfiguration.Images(childComplexity), true
 	case "RecipeConfiguration.name":
 		if e.ComplexityRoot.RecipeConfiguration.Name == nil {
 			break
@@ -24579,12 +24597,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RecipeDeviceSupport.VerifiedBy(childComplexity), true
 
+	case "RecipeImageReference.deleted":
+		if e.ComplexityRoot.RecipeImageReference.Deleted == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeImageReference.Deleted(childComplexity), true
+	case "RecipeImageReference.image":
+		if e.ComplexityRoot.RecipeImageReference.Image == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeImageReference.Image(childComplexity), true
+	case "RecipeImageReference.path":
+		if e.ComplexityRoot.RecipeImageReference.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeImageReference.Path(childComplexity), true
+
 	case "RecipeInputItem.default":
 		if e.ComplexityRoot.RecipeInputItem.Default == nil {
 			break
 		}
 
 		return e.ComplexityRoot.RecipeInputItem.Default(childComplexity), true
+	case "RecipeInputItem.defaultVfolder":
+		if e.ComplexityRoot.RecipeInputItem.DefaultVfolder == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeInputItem.DefaultVfolder(childComplexity), true
 	case "RecipeInputItem.name":
 		if e.ComplexityRoot.RecipeInputItem.Name == nil {
 			break
@@ -24671,6 +24714,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RecipeRevision.ID(childComplexity), true
+	case "RecipeRevision.images":
+		if e.ComplexityRoot.RecipeRevision.Images == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipeRevision.Images(childComplexity), true
 	case "RecipeRevision.inputs":
 		if e.ComplexityRoot.RecipeRevision.Inputs == nil {
 			break
@@ -53061,6 +53110,24 @@ type RecipeInputTarget {
 }
 
 """
+Added in 27.01.0. An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
+"""
+type RecipeImageReference {
+  """
+  Field of the settings that refers to the image, such as ` + "`" + `imageId` + "`" + ` or ` + "`" + `kernelGroups.<role>.imageId` + "`" + `.
+  """
+  path: String!
+  """
+  Whether the image was purged.
+  """
+  deleted: Boolean!
+  """
+  The image. ` + "`" + `null` + "`" + ` after the image is purged or when the caller may not read it.
+  """
+  image: Image
+}
+
+"""
 Added in 27.01.0. A value of a recipe that differs from user to user.
 """
 type RecipeInputItem {
@@ -53088,6 +53155,10 @@ type RecipeInputItem {
   Where the value goes.
   """
   target: RecipeInputTarget!
+  """
+  Default folder of a ` + "`" + `VFOLDER` + "`" + ` input. ` + "`" + `null` + "`" + ` for no default, after the folder is purged or when the caller may not read it.
+  """
+  defaultVfolder: VFolder
 }
 
 """
@@ -53136,6 +53207,10 @@ type RecipeConfiguration implements Node {
   The devices the configuration is for.
   """
   deviceCondition: RecipeDeviceCondition!
+  """
+  The images the settings of this configuration refer to.
+  """
+  images: [RecipeImageReference!]!
 }
 
 """
@@ -53212,6 +53287,10 @@ type RecipeRevision implements Node {
   The status of each device of the configurations, and the unsupported devices.
   """
   deviceSupports: [RecipeDeviceSupport!]!
+  """
+  The images the common settings refer to.
+  """
+  images: [RecipeImageReference!]!
 }
 
 """
@@ -74108,6 +74187,8 @@ func (ec *executionContext) childFields_RecipeConfiguration(ctx context.Context,
 		return ec.fieldContext_RecipeConfiguration_settings(ctx, field)
 	case "deviceCondition":
 		return ec.fieldContext_RecipeConfiguration_deviceCondition(ctx, field)
+	case "images":
+		return ec.fieldContext_RecipeConfiguration_images(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RecipeConfiguration", field.Name)
 }
@@ -74146,6 +74227,18 @@ func (ec *executionContext) childFields_RecipeDeviceSupport(ctx context.Context,
 	return nil, fmt.Errorf("no field named %q was found under type RecipeDeviceSupport", field.Name)
 }
 
+func (ec *executionContext) childFields_RecipeImageReference(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "path":
+		return ec.fieldContext_RecipeImageReference_path(ctx, field)
+	case "deleted":
+		return ec.fieldContext_RecipeImageReference_deleted(ctx, field)
+	case "image":
+		return ec.fieldContext_RecipeImageReference_image(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipeImageReference", field.Name)
+}
+
 func (ec *executionContext) childFields_RecipeInputItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "name":
@@ -74160,6 +74253,8 @@ func (ec *executionContext) childFields_RecipeInputItem(ctx context.Context, fie
 		return ec.fieldContext_RecipeInputItem_default(ctx, field)
 	case "target":
 		return ec.fieldContext_RecipeInputItem_target(ctx, field)
+	case "defaultVfolder":
+		return ec.fieldContext_RecipeInputItem_defaultVfolder(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RecipeInputItem", field.Name)
 }
@@ -74194,6 +74289,8 @@ func (ec *executionContext) childFields_RecipeRevision(ctx context.Context, fiel
 		return ec.fieldContext_RecipeRevision_configurations(ctx, field)
 	case "deviceSupports":
 		return ec.fieldContext_RecipeRevision_deviceSupports(ctx, field)
+	case "images":
+		return ec.fieldContext_RecipeRevision_images(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RecipeRevision", field.Name)
 }
