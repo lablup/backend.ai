@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -48,6 +49,27 @@ func (r deviceModelRows) Read(ctx context.Context, tx pgx.Tx, id devicemodelenti
 		return devicemodel.DeviceModel{}, db.TranslateError(err, devicemodel.Type(), op)
 	}
 	return toDeviceModel(got, op)
+}
+
+// ReadMany reads the device models of ids in one statement.
+func (r deviceModelRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []devicemodelentity.DeviceModelID, op errcode.Operation) (map[devicemodelentity.DeviceModelID]devicemodel.DeviceModel, error) {
+	raw := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		raw[i] = id.UUID()
+	}
+	rows, err := r.s.q.ListDeviceModelsByID(ctx, tx, raw)
+	if err != nil {
+		return nil, db.TranslateError(err, devicemodel.Type(), op)
+	}
+	out := make(map[devicemodelentity.DeviceModelID]devicemodel.DeviceModel, len(rows))
+	for _, got := range rows {
+		// The single read of a row that does not convert answers its error, so one bad row
+		// does not fail the others.
+		if v, err := toDeviceModel(sqlgen.DeviceModel(got), op); err == nil {
+			out[v.ID] = v
+		}
+	}
+	return out, nil
 }
 
 // Lock reads the row of id and holds its lock until the end of the transaction.

@@ -48,6 +48,23 @@ func (r resourceGroupRows) Read(ctx context.Context, tx pgx.Tx, id entity.Resour
 	return toResourceGroup(got), nil
 }
 
+// ReadMany reads the resource groups of ids in one statement.
+func (r resourceGroupRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []entity.ResourceGroupID, op errcode.Operation) (map[entity.ResourceGroupID]resourcegroup.ResourceGroup, error) {
+	raw := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		raw[i] = id.UUID()
+	}
+	rows, err := r.s.q.ListResourceGroupsByID(ctx, tx, raw)
+	if err != nil {
+		return nil, db.TranslateError(err, resourcegroup.Type(), op)
+	}
+	out := make(map[entity.ResourceGroupID]resourcegroup.ResourceGroup, len(rows))
+	for _, got := range rows {
+		out[got.ID] = toResourceGroup(sqlgen.GetResourceGroupRow(got))
+	}
+	return out, nil
+}
+
 // Lock reads the row of id and holds its lock until the end of the transaction.
 func (r resourceGroupRows) Lock(ctx context.Context, tx pgx.Tx, id entity.ResourceGroupID, op errcode.Operation) (resourcegroup.ResourceGroup, error) {
 	cur, err := r.s.q.LockResourceGroup(ctx, tx, id)

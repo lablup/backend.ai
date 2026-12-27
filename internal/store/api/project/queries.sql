@@ -15,6 +15,12 @@ SELECT id, name, description, integration_name, type, domain_id, creator_id, res
 FROM projects
 WHERE id = @id;
 
+-- name: ListProjectsByID :many
+SELECT id, name, description, integration_name, type, domain_id, creator_id, resource_policy_id,
+       storage_policy_id, storage_profile_id, session_profile_id, desired_state, state, created_at, updated_at
+FROM projects
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: LockProject :one
 SELECT id, name, description, integration_name, type, domain_id, creator_id, resource_policy_id,
        storage_policy_id, storage_profile_id, session_profile_id, desired_state, state, created_at, updated_at

@@ -112,6 +112,40 @@ func (q *Queries) KernelWaitsForDevice(ctx context.Context, db DBTX, arg KernelW
 	return exists, err
 }
 
+const listDeviceModelsByID = `-- name: ListDeviceModelsByID :many
+SELECT id, vendor, display_name, generation, memory, created_at, updated_at
+FROM device_models
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListDeviceModelsByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]DeviceModel, error) {
+	rows, err := db.Query(ctx, listDeviceModelsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeviceModel{}
+	for rows.Next() {
+		var i DeviceModel
+		if err := rows.Scan(
+			&i.ID,
+			&i.Vendor,
+			&i.DisplayName,
+			&i.Generation,
+			&i.Memory,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDeviceModel = `-- name: LockDeviceModel :one
 SELECT id, vendor, display_name, generation, memory, created_at, updated_at
 FROM device_models

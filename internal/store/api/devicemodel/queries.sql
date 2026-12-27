@@ -3,6 +3,11 @@ SELECT id, vendor, display_name, generation, memory, created_at, updated_at
 FROM device_models
 WHERE id = @id;
 
+-- name: ListDeviceModelsByID :many
+SELECT id, vendor, display_name, generation, memory, created_at, updated_at
+FROM device_models
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: LockDeviceModel :one
 SELECT id, vendor, display_name, generation, memory, created_at, updated_at
 FROM device_models
