@@ -563,7 +563,7 @@ func pairProblems(gql, rest map[string]*shapeType) []string {
 				want = append(want, shape{Name: ids, Type: "[UUID]", Required: f.Required})
 				continue
 			}
-			if f.Ref != "" && !isOwnRevision(f, names, inREST) {
+			if f.Ref != "" && !isOwnRevision(name, f, inREST, names) {
 				want = append(want, refShapes(f, names)...)
 				continue
 			}
@@ -626,8 +626,8 @@ func refNullableProblems(gql map[string]*shapeType) []string {
 
 // isOwnRevision reports a reference to a revision of the entity itself that REST holds as the
 // object: non-null, with no id field beside it, and a REST property of its name.
-func isOwnRevision(f shape, names, inREST map[string]bool) bool {
-	return f.Required && strings.HasSuffix(f.Type, "Revision") && !hasRefID(f.Name, names) && inREST[strcase.ToSnake(f.Name)]
+func isOwnRevision(parent string, f shape, inREST, names map[string]bool) bool {
+	return f.Required && f.Type == parent+"Revision" && !hasRefID(f.Name, names) && inREST[strcase.ToSnake(f.Name)]
 }
 
 // refShapes returns the REST fields of a to-one reference: none where the type has the

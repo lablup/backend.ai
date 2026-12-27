@@ -153,7 +153,7 @@ A permission every request is checked for that only such code checks is declared
 
 ![Catalog](catalog.svg)
 
-GraphQL creates a recipe and reads one by id; there is no search and no REST yet. The "Recipe" box of the overview sums up the deployment preset and the model card of today, which stay entities of their own.
+GraphQL and REST create a recipe and read one by id; there is no search yet. The "Recipe" box of the overview sums up the deployment preset and the model card of today, which stay entities of their own.
 
 ### Organization
 

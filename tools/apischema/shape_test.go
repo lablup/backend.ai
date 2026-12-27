@@ -481,6 +481,25 @@ type Recipe implements Node {
 	wantProblem(t, pairProblems(gql, rest("current_revision_id", "device_models")), "")
 }
 
+func TestOnlyANonNullRevisionOfTheEntityIsNested(t *testing.T) {
+	for name, c := range map[string]struct{ fields, held string }{
+		"a revision of another entity":  {"currentRevision: DeploymentRevision!", "DeploymentRevision"},
+		"a nullable revision":           {"currentRevision: SessionRevision", "SessionRevision"},
+		"a revision with its id beside": {"currentRevision: SessionRevision! currentRevisionId: UUID!", "SessionRevision"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gql := gqlShapesOf(t, `
+scalar UUID
+interface Node { id: ID! }
+type SessionRevision implements Node { id: ID! }
+type DeploymentRevision implements Node { id: ID! }
+type Session implements Node { id: ID! `+c.fields+` }`)
+			rest := restShapesOf(t, "Session: {type: object, required: [current_revision], properties: {current_revision: {$ref: '#/components/schemas/"+c.held+"'}}}")
+			wantProblem(t, pairProblems(gql, rest), "Session.current_revision: REST only")
+		})
+	}
+}
+
 func TestOneIDPerReference(t *testing.T) {
 	gql := gqlShapesOf(t, `
 scalar UUID
