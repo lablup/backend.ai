@@ -28,6 +28,7 @@ type agentResolvers struct {
 
 func (*agentResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[agentTypeName] = dataloadgen.NewLoader(r.agentNodes, opts...)
+	nodes[agentDeviceTypeName] = dataloadgen.NewLoader(r.agentDeviceNodes, opts...)
 }
 
 // UseAgents gives the resolver the Ops of the Agents.

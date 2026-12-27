@@ -170,4 +170,5 @@ func (r *Resolver) UseKernels(ops kernelapi.Ops) { r.Kernels = ops }
 
 func (*kernelResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
 	nodes[kernelTypeName] = dataloadgen.NewLoader(r.kernelNodeBatch, opts...)
+	nodes[kernelDeviceTypeName] = dataloadgen.NewLoader(r.kernelDeviceNodes, opts...)
 }

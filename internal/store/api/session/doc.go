@@ -27,4 +27,9 @@
 //     the rule of FindAgent of the worker (placement_parity_test), whether each kernel of a session that would be created
 //     fits. It checks no resource policy.
 //   - KernelGroups and Kernels read the fields of one session under its READ.
+//   - KernelDevicesOf and BulkGetKernelDevices read `kernel_devices` under the READ of the
+//     session. The identity and the location of a device (agent device id, UUID, driver, pool,
+//     name, attributes) are filled only when the acting user may read its agent, decided in one
+//     Gate.Bulk for all agents. A kernel with unknown devices (session.KernelDeviceRecord) has a
+//     nil list.
 package sessionstore

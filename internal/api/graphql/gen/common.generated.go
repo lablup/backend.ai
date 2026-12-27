@@ -24121,6 +24121,13 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._KernelGroup(ctx, sel, obj)
+	case KernelDevice:
+		return ec._KernelDevice(ctx, sel, &obj)
+	case *KernelDevice:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._KernelDevice(ctx, sel, obj)
 	case Kernel:
 		return ec._Kernel(ctx, sel, &obj)
 	case *Kernel:

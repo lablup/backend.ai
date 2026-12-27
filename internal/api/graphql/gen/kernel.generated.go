@@ -20,6 +20,7 @@ type KernelResolver interface {
 	Session(ctx context.Context, obj *Kernel) (*Session, error)
 	KernelGroup(ctx context.Context, obj *Kernel) (*KernelGroup, error)
 	Agent(ctx context.Context, obj *Kernel) (*Agent, error)
+	Devices(ctx context.Context, obj *Kernel) ([]*KernelDevice, error)
 	ResourceAllocations(ctx context.Context, obj *Kernel, filter *ResourceAllocationFilter, orderBy []*ResourceAllocationOrderBy, limit *int, offset *int) (*ResourceAllocationPage, error)
 }
 
@@ -551,6 +552,38 @@ func (ec *executionContext) fieldContext_Kernel_agent(_ context.Context, field g
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Agent(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Kernel_devices(ctx context.Context, field graphql.CollectedField, obj *Kernel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Kernel_devices(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Kernel().Devices(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*KernelDevice) graphql.Marshaler {
+			return ec.marshalOKernelDevice2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKernelDeviceᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Kernel_devices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Kernel",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_KernelDevice(ctx, field)
 		},
 	}
 	return fc, nil
@@ -1186,6 +1219,12 @@ func (ec *executionContext) _Kernel(ctx context.Context, sel ast.SelectionSet, o
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Kernel_agent(ctx, field, obj)
+				})
+		case "devices":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Kernel_devices(ctx, field, obj)
 				})
 		case "resourceAllocations":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,

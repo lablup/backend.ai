@@ -33,6 +33,8 @@ type Ops interface {
 	SearchSessions(ctx context.Context, agents []entity.AgentID, in session.SearchInput) (query.Result[session.Session], error)
 	// SearchDevices reads one page of the devices of the node of an agent.
 	SearchDevices(ctx context.Context, id entity.AgentID, in agent.NodeDeviceSearchInput) (query.Result[agent.NodeDevice], error)
+	// BulkGetDevices reads devices of nodes by their own id under the READ of the agent of each.
+	BulkGetDevices(ctx context.Context, ids []agent.NodeDeviceID) (query.Partial[agent.NodeDeviceID, agent.NodeDevice], error)
 	// ListDeviceSessions reads one page of the sessions that used a device of the node of an
 	// agent, under the READ of the agent.
 	ListDeviceSessions(ctx context.Context, id entity.AgentID, device agent.NodeDeviceID, in session.SearchInput) (query.Result[session.Session], error)

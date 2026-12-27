@@ -1051,6 +1051,148 @@ func (q *Queries) ListExistingVFolders(ctx context.Context, db DBTX, ids []uuid.
 	return items, nil
 }
 
+const listKernelDeviceOwners = `-- name: ListKernelDeviceOwners :many
+SELECT kd.id, kd.kernel_id, k.session_id
+FROM kernel_devices kd
+JOIN kernels k ON k.id = kd.kernel_id
+WHERE kd.id = ANY($1::uuid[])
+`
+
+type ListKernelDeviceOwnersRow struct {
+	ID        uuid.UUID
+	KernelID  uuid.UUID
+	SessionID entity.SessionID
+}
+
+func (q *Queries) ListKernelDeviceOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListKernelDeviceOwnersRow, error) {
+	rows, err := db.Query(ctx, listKernelDeviceOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKernelDeviceOwnersRow{}
+	for rows.Next() {
+		var i ListKernelDeviceOwnersRow
+		if err := rows.Scan(&i.ID, &i.KernelID, &i.SessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKernelDeviceRecords = `-- name: ListKernelDeviceRecords :many
+SELECT k.id, k.session_id, k.state, (k.started_at IS NOT NULL)::bool AS started, (k.exit_code IS NOT NULL)::bool AS exited,
+    (g.cuda_devices > 0 OR EXISTS (
+        SELECT 1 FROM resource_allocations al
+        JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
+        WHERE al.kernel_id = k.id AND t.slot_name = ANY($1::text[]) AND al.requested > 0
+    ))::bool AS gpu
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.id = ANY($2::uuid[])
+`
+
+type ListKernelDeviceRecordsParams struct {
+	GpuSlots []string
+	Ids      []uuid.UUID
+}
+
+type ListKernelDeviceRecordsRow struct {
+	ID        uuid.UUID
+	SessionID entity.SessionID
+	State     string
+	Started   bool
+	Exited    bool
+	Gpu       bool
+}
+
+// What session.KernelDeviceRecord reads of each kernel.
+func (q *Queries) ListKernelDeviceRecords(ctx context.Context, db DBTX, arg ListKernelDeviceRecordsParams) ([]ListKernelDeviceRecordsRow, error) {
+	rows, err := db.Query(ctx, listKernelDeviceRecords, arg.GpuSlots, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKernelDeviceRecordsRow{}
+	for rows.Next() {
+		var i ListKernelDeviceRecordsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.State,
+			&i.Started,
+			&i.Exited,
+			&i.Gpu,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKernelDevices = `-- name: ListKernelDevices :many
+SELECT kd.id, kd.kernel_id, trim_scale(kd.memory)::text AS memory, kd.agent_device_id, d.agent_id, d.device_model_id,
+    d.device_uuid, d.driver, d.pool, d.device_name, d.attributes
+FROM kernel_devices kd
+JOIN agent_devices d ON d.id = kd.agent_device_id
+WHERE kd.kernel_id = ANY($1::uuid[])
+ORDER BY kd.kernel_id, d.driver, d.pool, d.device_name, kd.id
+`
+
+type ListKernelDevicesRow struct {
+	ID            uuid.UUID
+	KernelID      uuid.UUID
+	Memory        string
+	AgentDeviceID uuid.UUID
+	AgentID       entity.AgentID
+	DeviceModelID *devicemodel.DeviceModelID
+	DeviceUuid    pgtype.Text
+	Driver        string
+	Pool          string
+	DeviceName    string
+	Attributes    []byte
+}
+
+func (q *Queries) ListKernelDevices(ctx context.Context, db DBTX, kernelIds []uuid.UUID) ([]ListKernelDevicesRow, error) {
+	rows, err := db.Query(ctx, listKernelDevices, kernelIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKernelDevicesRow{}
+	for rows.Next() {
+		var i ListKernelDevicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.KernelID,
+			&i.Memory,
+			&i.AgentDeviceID,
+			&i.AgentID,
+			&i.DeviceModelID,
+			&i.DeviceUuid,
+			&i.Driver,
+			&i.Pool,
+			&i.DeviceName,
+			&i.Attributes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKernelGroupOwners = `-- name: ListKernelGroupOwners :many
 SELECT id, session_id
 FROM kernel_groups

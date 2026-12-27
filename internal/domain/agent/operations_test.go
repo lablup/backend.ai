@@ -40,6 +40,9 @@ func TestOperations(t *testing.T) {
 		{agent.ResourceSearchOperation().Operation, own, rbac.PermissionRead, "search_agent_resources", errcode.Search},
 		{agent.ResourceScopedSearchOperation().Operation, own, rbac.PermissionRead, "scoped_search_agent_resources", errcode.Search},
 		{agent.ResourceScopedGroupOperation().Operation, own, rbac.PermissionRead, "scoped_aggregate_agent_resources", errcode.Search},
+		{agent.SearchNodeDevicesOperation().Operation, own, rbac.PermissionRead, "search_agent_devices", errcode.Search},
+		{agent.KernelDeviceAgentsOperation().Operation, own, rbac.PermissionRead, "read_kernel_device_agents", errcode.Read},
+		{agent.BulkGetNodeDevicesOperation().Operation, own, rbac.PermissionRead, "bulk_get_agent_devices", errcode.Read},
 	}
 	for _, c := range cases {
 		want := rbac.Operation{EntityType: c.entity, Permission: c.perm, ActionName: c.action, CodeOperation: c.code}

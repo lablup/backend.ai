@@ -15488,6 +15488,64 @@ components:
         - created_at
         - updated_at
       type: object
+    KernelDevice:
+      description: One GPU a kernel got. The identity and the location of the device are `null` unless the caller may read the agent, and `attributes` is left out then.
+      properties:
+        agent_device_id:
+          description: UUID of the device of the node. `null` unless the caller may read the agent.
+          format: uuid
+          nullable: true
+          type: string
+        attributes:
+          $ref: '#/components/schemas/JSON'
+        device_model_id:
+          description: UUID of the device model. `null` when the driver reports no model name.
+          format: uuid
+          nullable: true
+          type: string
+        device_name:
+          description: Name of the device in its pool. `null` unless the caller may read the agent.
+          nullable: true
+          type: string
+        device_uuid:
+          description: UUID the driver gives the device. Also `null` when the driver gives none. `null` unless the caller may read the agent.
+          nullable: true
+          type: string
+        driver:
+          description: Name of the driver that publishes the device. `null` unless the caller may read the agent.
+          nullable: true
+          type: string
+        id:
+          description: UUID of the received device.
+          format: uuid
+          type: string
+        kernel_id:
+          description: UUID of the kernel.
+          format: uuid
+          type: string
+        memory:
+          $ref: '#/components/schemas/Decimal'
+        pool:
+          description: Name of the resource pool of the device. `null` unless the caller may read the agent.
+          nullable: true
+          type: string
+      required:
+        - id
+        - kernel_id
+        - memory
+      type: object
+    KernelDeviceList:
+      description: The GPUs of a kernel.
+      properties:
+        devices:
+          description: The GPUs the kernel got. Empty for a kernel that got none and `null` when they are unknown. A kernel that asked for a GPU also answers an empty list until it ends or they are recorded.
+          items:
+            $ref: '#/components/schemas/KernelDevice'
+          nullable: true
+          type: array
+      required:
+        - devices
+      type: object
     KernelFilter:
       description: Filter on the fields of a kernel. The conditions that are set apply together.
       properties:
@@ -50097,6 +50155,38 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: No such entity.
       summary: Get a kernel. The caller needs the read permission of the session of the kernel.
+      tags:
+        - kernels
+  /v2/kernels/{kernel_id}/devices:
+    get:
+      operationId: getKernelDevices
+      parameters:
+        - in: path
+          name: kernel_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KernelDeviceList'
+          description: The GPUs of the kernel.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: Get the GPUs a kernel got. The caller needs the read permission of the session of the kernel.
       tags:
         - kernels
   /v2/kernels/search:

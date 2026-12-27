@@ -96,6 +96,16 @@ func TestSearchDevicesOfAnAgent(t *testing.T) {
 	if _, err := e.store.SearchDevices(e.user, a.ID, agent.NodeDeviceSearchInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("without READ of the agent: %v", err)
 	}
+
+	ids := []agent.NodeDeviceID{entity.NewFieldID[agent.NodeDeviceKind](kept), entity.NewFieldID[agent.NodeDeviceKind](gone)}
+	bulk, err := e.store.BulkGetDevices(e.admin, ids)
+	if err != nil || len(bulk.Successes) != 2 || bulk.Successes[0].ID != ids[0] || bulk.Successes[0].DeviceName != "gpu-0" {
+		t.Errorf("BulkGetDevices = %+v, %v", bulk, err)
+	}
+	bulk, err = e.store.BulkGetDevices(e.user, ids)
+	if err != nil || len(bulk.Successes) != 0 || len(bulk.Failed) != 2 {
+		t.Errorf("BulkGetDevices without READ of the agent = %+v, %v", bulk, err)
+	}
 }
 
 // The devices have no order field, so searchtest.CheckOrderIndexes does not reach the default order.
