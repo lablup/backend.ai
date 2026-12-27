@@ -533,6 +533,18 @@ func (q *Queries) LockGoneAgentDevices(ctx context.Context, db DBTX, arg LockGon
 	return items, nil
 }
 
+const lockResourceGroupCluster = `-- name: LockResourceGroupCluster :one
+SELECT execution_environment_id FROM resource_groups WHERE id = $1 FOR SHARE
+`
+
+// The execution environment of the group, which FOR SHARE keeps from changing until the commit.
+func (q *Queries) LockResourceGroupCluster(ctx context.Context, db DBTX, id entity.ResourceGroupID) (*entity.ExecutionEnvironmentID, error) {
+	row := db.QueryRow(ctx, lockResourceGroupCluster, id)
+	var execution_environment_id *entity.ExecutionEnvironmentID
+	err := row.Scan(&execution_environment_id)
+	return execution_environment_id, err
+}
+
 const markGoneAgentDevices = `-- name: MarkGoneAgentDevices :exec
 UPDATE agent_devices d
 SET gone_at = now(), updated_at = now()

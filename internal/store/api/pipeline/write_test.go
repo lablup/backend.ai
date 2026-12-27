@@ -169,7 +169,6 @@ func requestOnly() context.Context {
 	return requestctx.WithClientIP(ctx, netip.MustParseAddr(testClientIP))
 }
 
-// The detail of an AuditDetailer is in the description of a success, a refusal and a failure.
 // An AuditTargeter that names the entity of the requirement adds it once.
 func TestWriteAuditTargetsNameEachEntityOnce(t *testing.T) {
 	h := newHarness(t)
@@ -190,6 +189,7 @@ func TestWriteAuditTargetsNameEachEntityOnce(t *testing.T) {
 	wantLogCount(t, h, 2)
 }
 
+// The detail of an AuditDetailer is in the description of a success, a refusal and a failure.
 func TestWriteAuditDetail(t *testing.T) {
 	tdb := newTestDB(t)
 	for name, tc := range map[string]struct {
