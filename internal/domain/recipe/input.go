@@ -17,6 +17,9 @@ import (
 // sessiontemplate.MaxNameLength.
 const maxNameLength = 128
 
+// maxOptions is the number of choices of a select input at most.
+const maxOptions = 100
+
 // InputType is the form of the value of an input.
 type InputType string
 
@@ -78,9 +81,13 @@ func (c *checker) inputValue(in *Input) {
 	types := []InputType{InputText, InputNumber, InputBoolean, InputSelect, InputVFolder}
 	c.require(slices.Contains(types, in.Type), fmt.Sprintf("%q is not an input type", string(in.Type)))
 	if in.Type == InputSelect {
-		c.require(len(in.Options) > 0, "a select input has options")
-		for i, o := range in.Options {
-			c.require(o != "" && !slices.Contains(in.Options[:i], o), "the options are different texts")
+		c.require(len(in.Options) > 0 && len(in.Options) <= maxOptions,
+			fmt.Sprintf("a select input has 1 to %d options", maxOptions))
+		seen := make(map[string]struct{}, len(in.Options))
+		for _, o := range in.Options {
+			_, twice := seen[o]
+			c.require(o != "" && !twice, "the options are different texts")
+			seen[o] = struct{}{}
 		}
 	} else {
 		c.require(in.Options == nil, "only a select input has options")

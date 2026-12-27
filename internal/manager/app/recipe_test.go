@@ -123,3 +123,119 @@ func TestServerServesARecipe(t *testing.T) {
 	got = query("admin", read)
 	require.Contains(t, text(got), `"deviceModels":[],`)
 }
+
+// A project member with the CREATE of recipes creates one over GraphQL and reads it back.
+func TestServerCreatesARecipe(t *testing.T) {
+	pool := dbtest.New(t)
+	domain := seed.NewDomain(t, pool, seed.Domain{})
+	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
+	member := seed.NewUser(t, pool, seed.User{Domain: domain})
+	admin := seed.NewUser(t, pool, seed.User{Domain: domain})
+	other := seed.NewUser(t, pool, seed.User{Domain: domain})
+	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member}, Grants: []seed.Grant{
+		{On: recipe.Type(), Perm: rbac.PermissionRead}, {On: recipe.Type(), Perm: rbac.PermissionCreate},
+	}})
+	base := startedServerAs(t, pool, bearerAuth{admin: admin, user: member})
+
+	model := func(name string) string {
+		var id uuid.UUID
+		require.NoError(t, pool.QueryRow(t.Context(),
+			`INSERT INTO device_models (vendor, display_name, memory) VALUES ('NVIDIA', $1, 80) RETURNING id`, name).Scan(&id))
+		return id.String()
+	}
+	h100, a100 := model("H100"), model("A100")
+	query := func(token, q string, variables map[string]any) string {
+		b, err := json.Marshal(map[string]any{"query": q, "variables": variables})
+		require.NoError(t, err)
+		r := as(t, token).do(http.MethodPost, base+app.APIPrefix+"/admin/gql", string(b))
+		wantStatus(t, q, r, http.StatusOK)
+		out, err := json.Marshal(r.body, json.Deterministic(true))
+		require.NoError(t, err)
+		return string(out)
+	}
+	const create = `mutation ($input: CreateRecipeInput!) { createRecipe(input: $input) { entityId scopeType
+		currentRevision { configurations { name order } deviceSupports { status } } } }`
+	// input is a recipe of the scope with a configuration for H100 and one for A100.
+	input := func(name string, scope map[string]any) map[string]any {
+		configuration := func(name, tag, id string) map[string]any {
+			return map[string]any{"name": name, "settings": map[string]any{"tag": tag},
+				"deviceCondition": map[string]any{"type": "NAMED", "deviceModelIds": []string{id}}}
+		}
+		return map[string]any{"input": map[string]any{
+			"name": name, "kind": "SESSION", "scope": scope,
+			"commonSettings": map[string]any{"resources": []any{map[string]any{"slotName": "cuda.device", "quantity": "1"}}},
+			"inputs":         []any{map[string]any{"name": "mode", "type": "TEXT", "default": "fast", "target": map[string]any{"environ": "MODE"}}},
+			"configurations": []any{configuration("h100", "fp8", h100), configuration("a100", "bf16", a100)},
+		}}
+	}
+	inProject := map[string]any{"projectId": project.String()}
+
+	got := query("user", create, input("vllm", inProject))
+	require.NotContains(t, got, `"errors"`)
+	require.Contains(t, got, `"scopeType":"PROJECT"`)
+	var recipeID uuid.UUID
+	require.NoError(t, pool.QueryRow(t.Context(), `SELECT id FROM recipes`).Scan(&recipeID))
+	read := query("user", `{ recipe(id: "`+recipeID.String()+`") { currentRevision {
+		configurations { name order settings } deviceSupports { status } } } }`, nil)
+	require.Contains(t, read, `"configurations":[{"name":"h100","order":0,"settings":{"tag":"fp8"}},{"name":"a100","order":1,"settings":{"tag":"bf16"}}]`)
+	require.Contains(t, read, `"deviceSupports":[{"status":"UNVERIFIED"},{"status":"UNVERIFIED"}]`)
+
+	for name, c := range map[string]struct {
+		token string
+		scope map[string]any
+		want  string
+	}{
+		"a public recipe by a member":   {"user", map[string]any{"public": true}, "recipe_create_forbidden"},
+		"another project":               {"user", map[string]any{"projectId": uuid.Must(uuid.NewV7()).String()}, "recipe_create_forbidden"},
+		"the recipe of another user":    {"user", map[string]any{"userId": other.String()}, "recipe_create_forbidden"},
+		"a user that does not exist":    {"user", map[string]any{"userId": uuid.Must(uuid.NewV7()).String()}, "recipe_create_forbidden"},
+		"public false":                  {"admin", map[string]any{"public": false}, "scope: public is true"},
+		"two scopes":                    {"admin", map[string]any{"public": true, "projectId": project.String()}, "request_validate_bad-request"},
+		"no scope":                      {"admin", map[string]any{}, "request_validate_bad-request"},
+		"a public recipe by superadmin": {"admin", map[string]any{"public": true}, `"scopeType":"PUBLIC"`},
+	} {
+		require.Contains(t, query(c.token, create, input(name, c.scope)), c.want, name)
+	}
+
+	rejected := input("rejected", inProject)
+	rejected["input"].(map[string]any)["commonSettings"] = map[string]any{"name": "n"}
+	require.Contains(t, query("user", create, rejected), "common: name cannot be written")
+	rejected = input("rejected", inProject)
+	rejected["input"].(map[string]any)["configurations"].([]any)[1].(map[string]any)["settings"] = map[string]any{
+		"mounts": []any{map[string]any{"vfolderId": uuid.Must(uuid.NewV7()).String()}},
+	}
+	require.Contains(t, query("user", create, rejected), "configurations.a100: mounts.0.vfolderId cannot be written")
+	// A required object left out of a variable, or null in it, is refused before the resolver.
+	object := func(input map[string]any, field string) map[string]any {
+		switch field {
+		case "scope":
+			return input
+		case "target":
+			return input["inputs"].([]any)[0].(map[string]any)
+		}
+		return input["configurations"].([]any)[0].(map[string]any)
+	}
+	for _, field := range []string{"scope", "target", "deviceCondition"} {
+		for _, null := range []bool{false, true} {
+			rejected = input("rejected", inProject)
+			at := object(rejected["input"].(map[string]any), field)
+			if null {
+				at[field] = nil
+			} else {
+				delete(at, field)
+			}
+			b, err := json.Marshal(map[string]any{"query": create, "variables": rejected})
+			require.NoError(t, err)
+			r := as(t, "user").do(http.MethodPost, base+app.APIPrefix+"/admin/gql", string(b))
+			wantStatus(t, field, r, http.StatusUnprocessableEntity)
+			got, err := json.Marshal(r.body, json.Deterministic(true))
+			require.NoError(t, err)
+			require.Contains(t, string(got), "request_parse_bad-request", field)
+			require.Contains(t, string(got), field)
+		}
+	}
+	// The member reads no image, so it is not told whether one exists.
+	rejected = input("rejected", inProject)
+	rejected["input"].(map[string]any)["commonSettings"].(map[string]any)["imageId"] = uuid.Must(uuid.NewV7()).String()
+	require.Contains(t, query("user", create, rejected), "recipe_create_forbidden")
+}
