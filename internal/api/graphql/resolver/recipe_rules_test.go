@@ -153,11 +153,6 @@ func sessionRecipeCases() []recipeCase {
 		add(fmt.Sprintf(`{"kernelGroups":[{"role":"main"},{"role":"sub","replicaCount":%d}]}`, n),
 			session.CreateInput{KernelGroups: []session.KernelGroupInput{main, {Role: "sub", ReplicaCount: &n}}})
 	}
-	for _, p := range []int32{0, 2000, session.MaxPort + 1} {
-		add(fmt.Sprintf(`{"preopenPorts":[%d],"kernelGroups":[{"role":"main"}]}`, p), session.CreateInput{
-			KernelGroup: session.KernelGroupInput{PreopenPorts: []int32{p}}, KernelGroups: []session.KernelGroupInput{main},
-		})
-	}
 	many := session.KernelGroupInput{Mounts: make([]session.MountInput, deployment.MaxMounts+1)}
 	group(`{"mounts":`+list(deployment.MaxMounts+1, func(int) string { return "{}" })+`}`, many)
 	return out

@@ -211,3 +211,37 @@ func TestPurgeDeletesTheAppConfigFragmentsOfTheUser(t *testing.T) {
 		t.Fatalf("user rows = %d, fragments = %d, nodes = %d, want 0 each", users, fragments, nodes)
 	}
 }
+
+func TestPurgeDeletesTheRecipesOfAUserScopeAndKeepsTheOthersTheUserMade(t *testing.T) {
+	pool := dbtest.New(t)
+	s, err := workeruser.New(pool, notifier(t, pool))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	domain := newDomain(t, pool)
+	id, project := newUser(t, pool, domain), newProject(t, pool, domain)
+	own := scan(t, pool, `INSERT INTO recipes (name, kind, scope_type, user_id, creator_id) VALUES ('r', 'session', 'user', $1, $1) RETURNING id`, id)
+	public := scan(t, pool, `INSERT INTO recipes (name, kind, scope_type, creator_id) VALUES ('r', 'session', 'public', $1) RETURNING id`, id)
+	shared := scan(t, pool, `INSERT INTO recipes (name, kind, scope_type, project_id, creator_id) VALUES ('r', 'session', 'project', $1, $2) RETURNING id`, project, id)
+	exec(t, pool, `INSERT INTO virtual_entities (entity_type, entity_id) SELECT 'recipe', unnest($1::uuid[])`, []uuid.UUID{own, public, shared})
+	res, err := s.Purge(ctx, []entity.UserID{entity.NewID[entity.UserKind](id)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Purged) != 1 {
+		t.Fatalf("purged = %v, with children = %v", res.Purged, res.WithChildren)
+	}
+	var owned, ownNodes, kept, keptNodes int
+	err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM recipes WHERE id = $1),
+		(SELECT count(*) FROM virtual_entities WHERE entity_type = 'recipe' AND entity_id = $1),
+		(SELECT count(*) FROM recipes WHERE id = ANY($2) AND creator_id IS NULL),
+		(SELECT count(*) FROM virtual_entities WHERE entity_type = 'recipe' AND entity_id = ANY($2))`,
+		own, []uuid.UUID{public, shared}).Scan(&owned, &ownNodes, &kept, &keptNodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if owned != 0 || ownNodes != 0 || kept != 2 || keptNodes != 2 {
+		t.Fatalf("own recipe rows = %d, nodes = %d, kept without creator = %d, nodes = %d, want 0, 0, 2, 2", owned, ownNodes, kept, keptNodes)
+	}
+}

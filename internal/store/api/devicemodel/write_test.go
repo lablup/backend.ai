@@ -128,6 +128,12 @@ func referrers() map[string]func(*refs, *testing.T, devicemodelentity.DeviceMode
 		"kernels": func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) {
 			r.kernel(t, id, "terminated")
 		},
+		"recipe_device_supports": func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) {
+			r.exec(t, `WITH r AS (INSERT INTO recipes (name, kind, scope_type) VALUES ($1::text, 'session', 'public') RETURNING id),
+				v AS (INSERT INTO recipe_revisions (recipe_id, number) SELECT id, 1 FROM r RETURNING id)
+				INSERT INTO recipe_device_supports (revision_id, device_model_id, status, reason) SELECT id, $2, 'unsupported', 'x' FROM v`,
+				"r-"+id.String(), id.UUID())
+		},
 	}
 }
 
@@ -172,6 +178,63 @@ func TestMergeMovesEveryReference(t *testing.T) {
 	}
 	if n := r.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_id = $1`, source.UUID()); n != 0 {
 		t.Errorf("graph nodes of the source = %d, want 0", n)
+	}
+}
+
+func TestMergeKeepsOneRecipeDeviceSupport(t *testing.T) {
+	const (
+		none        = ""
+		unverified  = "unverified"
+		verified    = "verified"
+		unsupported = "unsupported"
+	)
+	cases := map[string]struct {
+		target, source, want string
+	}{
+		"one configuration":                   {target: verified, source: unverified, want: verified},
+		"both unsupported":                    {target: unsupported, source: unsupported, want: unsupported},
+		"target assigned, source unsupported": {target: unverified, source: unsupported, want: unverified},
+		"target unsupported, source assigned": {target: unsupported, source: verified, want: verified},
+		"only the source":                     {target: none, source: verified, want: verified},
+	}
+	e := newEnv(t)
+	r := newRefs(t, e)
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			target := e.add(t, deviceModelRow{name: name + " target", memory: 100})
+			source := e.add(t, deviceModelRow{name: name + " source", memory: 100})
+			recipe, revision, configuration := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+			r.exec(t, `INSERT INTO recipes (id, name, kind, scope_type) VALUES ($1, $2::text, 'session', 'public')`, recipe, name)
+			r.exec(t, `INSERT INTO recipe_revisions (id, recipe_id, number) VALUES ($1, $2, 1)`, revision, recipe)
+			r.exec(t, `INSERT INTO recipe_configurations (id, revision_id, name, rank, device_condition) VALUES ($1, $2, 'c', 1, 'named')`, configuration, revision)
+			support := func(device devicemodelentity.DeviceModelID, status string) {
+				if status == none {
+					return
+				}
+				r.exec(t, `INSERT INTO recipe_device_supports (revision_id, configuration_id, device_model_id, status, reason, verified_at)
+					VALUES ($1, CASE WHEN $4::text <> 'unsupported' THEN $2::uuid END, $3, $4::text, $5::text,
+						CASE WHEN $4::text = 'verified' THEN now() END)`,
+					revision, configuration, device.UUID(), status, device.String())
+			}
+			support(target, c.target)
+			support(source, c.source)
+
+			if _, err := e.store.Merge(e.admin, devicemodel.MergeInput{TargetID: target, SourceID: source}); err != nil {
+				t.Fatal(err)
+			}
+			// The reason names the device model the row was added with: the target keeps its row.
+			kept := target
+			if c.target == none || (c.target == unsupported && c.source != unsupported) {
+				kept = source
+			}
+			if n := r.count(t, `SELECT count(*) FROM recipe_device_supports WHERE revision_id = $1`, revision); n != 1 {
+				t.Fatalf("supports = %d, want 1", n)
+			}
+			if n := r.count(t, `SELECT count(*) FROM recipe_device_supports WHERE revision_id = $1
+				AND device_model_id = $2 AND status = $3 AND reason = $4`, revision, target.UUID(), c.want, kept.String()); n != 1 {
+				t.Errorf("support of the target with status %s from %s = %d rows, want 1", c.want, kept, n)
+			}
+		})
 	}
 }
 

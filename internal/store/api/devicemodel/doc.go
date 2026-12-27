@@ -11,9 +11,14 @@
 //     that refers to it is a Conflict.
 //   - Merge is the one non-standard write. It locks both rows FOR UPDATE in the order of their
 //     ids, so a concurrent report cannot add a reference to the removed one, moves every
-//     column that refers to device_models (TestMergeMovesEveryReference fails for a new
-//     foreign key) and purges the source. A kernel with a device model, not ended and with no
-//     recorded device waits for its claim, which names the model, so the merge is a Conflict.
+//     column that refers to device_models (the model names, the node devices, the kernels, the
+//     kernel group requests, the recipe device supports and the revisions of deployments and
+//     model deployments; TestMergeMovesEveryReference fails
+//     for a new foreign key) and purges the source. Where the recipe device supports of the two
+//     meet (one configuration, or one revision for "unsupported") the support of the target
+//     stays, and an assignment to a configuration wins over "unsupported", whichever of the two
+//     has it. A kernel with a device model, not ended and with no recorded device waits for its
+//     claim, which names the model, so the merge is a Conflict.
 //   - The names a driver reports (device_model_names) are not read.
 //
 // A new row of device_models (the node report of BAI-2820) has the graph node of its id, of the

@@ -117,6 +117,11 @@ DELETE FROM session_templates
 WHERE project_id = @project_id
 RETURNING id;
 
+-- name: DeleteProjectRecipes :many
+DELETE FROM recipes
+WHERE project_id = @project_id
+RETURNING id;
+
 -- name: DeleteProjectAutoMounts :many
 DELETE FROM vfolder_auto_mounts
 WHERE project_id = @project_id

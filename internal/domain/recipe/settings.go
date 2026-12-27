@@ -9,7 +9,7 @@ type Kind string
 const (
 	KindSession         Kind = "session"
 	KindDeployment      Kind = "deployment"
-	KindModelDeployment Kind = "model-deployment"
+	KindModelDeployment Kind = "model_deployment"
 )
 
 // Settings is the settings of a recipe: *SessionSettings, *DeploymentSettings or
@@ -39,16 +39,19 @@ type Environ struct {
 	Value *string `json:"value,omitzero"`
 }
 
-// Mount is where and how a folder is mounted. The folder itself is not part of the settings.
+// Mount is where and how a folder is mounted. A recipe keeps no folder: VFolderID is set only
+// in a request of Merge and in its result.
 type Mount struct {
-	Subpath          *string `json:"subpath,omitzero"`
-	MountDestination *string `json:"mountDestination,omitzero"`
-	MountPermission  *string `json:"mountPermission,omitzero"`
+	VFolderID        *Reference `json:"vfolderId,omitzero" recipe:"request"`
+	Subpath          *string    `json:"subpath,omitzero"`
+	MountDestination *string    `json:"mountDestination,omitzero"`
+	MountPermission  *string    `json:"mountPermission,omitzero"`
 }
 
 // GroupValues is what a kernel group and the top level of a session create both take.
 type GroupValues struct {
 	ImageID         *Reference `json:"imageId,omitzero"`
+	DeviceModelID   *Reference `json:"deviceModelId,omitzero" recipe:"request"`
 	Resources       []Slot     `json:"resources,omitzero"`
 	Shmem           *Size      `json:"shmem,omitzero"`
 	Environ         []Environ  `json:"environ,omitzero"`
@@ -110,6 +113,7 @@ type DeploymentValues struct {
 // RevisionValues is what both first revisions take.
 type RevisionValues struct {
 	ImageID       *Reference     `json:"imageId,omitzero"`
+	DeviceModelID *Reference     `json:"deviceModelId,omitzero" recipe:"request"`
 	ClusterMode   *string        `json:"clusterMode,omitzero"`
 	ClusterSize   *int32         `json:"clusterSize,omitzero"`
 	ResourceSlots []Slot         `json:"resourceSlots,omitzero"`
@@ -164,12 +168,13 @@ type PresetValue struct {
 	Value                  *string    `json:"value,omitzero"`
 }
 
-// ModelMount is a part of ModelMountConfigInput.
+// ModelMount is a part of ModelMountConfigInput. VFolderID is as in Mount.
 type ModelMount struct {
-	MountDestination *string `json:"mountDestination,omitzero"`
-	Subpath          *string `json:"subpath,omitzero"`
-	Permission       *string `json:"permission,omitzero"`
-	DefinitionPath   *string `json:"definitionPath,omitzero"`
+	VFolderID        *Reference `json:"vfolderId,omitzero" recipe:"request"`
+	MountDestination *string    `json:"mountDestination,omitzero"`
+	Subpath          *string    `json:"subpath,omitzero"`
+	Permission       *string    `json:"permission,omitzero"`
+	DefinitionPath   *string    `json:"definitionPath,omitzero"`
 }
 
 // ModelRevision is a part of InitialModelRevisionInput.

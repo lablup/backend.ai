@@ -115,11 +115,16 @@ func (c *checker) textDefault(in *Input) {
 func (c *checker) numberDefault(in *Input) {
 	number := string(in.Default)
 	c.require(query.Decimal(number).Valid(), "the default is a number without an exponent")
+	in.Default = jsontext.Value(shortNumber(number))
+}
+
+// shortNumber is shortDecimal of a number that may be negative.
+func shortNumber(number string) string {
 	digits, negative := strings.CutPrefix(number, "-")
 	if digits = shortDecimal(digits); negative && digits != "0" {
-		digits = "-" + digits
+		return "-" + digits
 	}
-	in.Default = jsontext.Value(digits)
+	return digits
 }
 
 func (c *checker) target(in *Input, common Settings) {
@@ -208,6 +213,12 @@ func comparedInputs(inputs []Input) ([]byte, error) {
 	sorted := slices.Clone(inputs)
 	slices.SortFunc(sorted, func(x, y Input) int { return cmp.Compare(x.Name, y.Name) })
 	for i := range sorted {
+		// A deleted default folder is no default.
+		if f := sorted[i].DefaultVFolderID; f != nil {
+			if _, ok := f.ID(); !ok {
+				sorted[i].DefaultVFolderID = nil
+			}
+		}
 		sorted[i].Options = slices.Sorted(slices.Values(sorted[i].Options))
 	}
 	raw, err := json.Marshal(sorted, json.Deterministic(true))

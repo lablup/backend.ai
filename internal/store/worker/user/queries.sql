@@ -121,6 +121,13 @@ DELETE FROM session_templates
 WHERE user_id = @user_id
 RETURNING id;
 
+-- name: DeleteUserRecipes :many
+-- The recipes of the user scope. A public or a project recipe the user made stays with no
+-- creator.
+DELETE FROM recipes
+WHERE user_id = @user_id
+RETURNING id;
+
 -- name: DeleteUserAutoMounts :many
 DELETE FROM vfolder_auto_mounts
 WHERE user_id = @user_id

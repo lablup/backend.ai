@@ -19,4 +19,22 @@
 //     already read, and keeps those that cannot start with every reason (BEP-1106). A shortage of
 //     free resources or of a remaining limit is a wait, and an input still to choose is listed:
 //     neither excludes.
+//   - Merge makes the settings of one create from the recipe, the inputs and the request.
+//
+// Merge takes the first value in the order request, user input, run configuration, input
+// default, common settings. Environment variables merge per name and mounts per mount
+// destination; any other list is replaced as a whole. The value of an input replaces only its
+// own item of presetValues. A number is written in its shortest decimal form and a boolean as
+// true or false.
+//
+//   - Kernel groups replace clusterSize, imageId and resources of a lower layer. Over kernel
+//     groups, a layer that writes one of the three without kernelGroups is rejected. The other
+//     top level values go to every group.
+//   - deviceModelId is written by the request only. Over kernel groups it goes to those that
+//     request a GPU.
+//   - A strategy that differs from one below drops the strategySettings there, and a session type other than
+//     BATCH drops the batch setting below it, unless the same layer writes them.
+//   - A vfolder input whose destination is that of the model mount of the recipe sets the model
+//     folder. A mount that ends with no folder is left out.
+//   - A deleted reference left in the result is rejected.
 package recipe

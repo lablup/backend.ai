@@ -50,6 +50,7 @@ func typedRoots() typedColumns {
 		"notification_rules.id":            {Import: entityImport, Type: "NotificationRuleID"},
 		"projects.id":                      {Import: entityImport, Type: "ProjectID"},
 		"metric_preset_categories.id":      {Import: entityImport, Type: "MetricPresetCategoryID"},
+		"recipes.id":                       {Import: entityImport + "/recipe", Type: "RecipeID"},
 		"resource_groups.id":               {Import: entityImport, Type: "ResourceGroupID"},
 		"resource_policies.id":             {Import: entityImport, Type: "ResourcePolicyID"},
 		"resource_presets.id":              {Import: entityImport, Type: "ResourcePresetID"},

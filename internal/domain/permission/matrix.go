@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	"github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
@@ -31,7 +32,7 @@ func entityKinds() []entity.Kind {
 		entity.ExecutionEnvironmentKind{}, entity.IdleCheckerKind{}, entity.ImageKind{},
 		entity.LoginClientTypeKind{},
 		entity.ModelCardKind{}, modeldeployment.Kind{}, entity.NetworkKind{}, entity.NotificationChannelKind{},
-		entity.NotificationRuleKind{}, entity.ProjectKind{}, entity.ResourceGroupKind{},
+		entity.NotificationRuleKind{}, entity.ProjectKind{}, recipe.Kind{}, entity.ResourceGroupKind{},
 		entity.ResourcePolicyKind{}, entity.ResourcePresetKind{}, entity.ResourceSlotTypeKind{},
 		entity.RetentionPolicyKind{}, entity.RoleKind{}, entity.RolePresetKind{},
 		entity.RuntimeVariantKind{}, entity.RuntimeVariantPresetKind{}, entity.SchedulingProfileKind{},
