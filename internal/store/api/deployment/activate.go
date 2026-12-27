@@ -131,20 +131,28 @@ func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) 
 	if err := (deployment.Activation{Route: a.route, Serving: serving, Next: next[0]}).Check(errcode.Update); err != nil {
 		return err
 	}
-	missing, err := s.q.RevisionDeviceModelMissing(ctx, tx, sqlgen.RevisionDeviceModelMissingParams{ID: a.revision, ResourceGroupID: a.group})
+	rev, err := s.q.GetRevision(ctx, tx, a.revision)
 	if err != nil {
 		return db.TranslateError(err, deployment.Type(), errcode.Update)
 	}
-	if missing {
-		return deviceModelElsewhere(errcode.Update)
-	}
-	return nil
+	return s.checkDeviceModelOfGroup(ctx, tx, errcode.Update, sqlgen.DeviceModelOfResourceGroupParams{
+		ResourceGroupID: a.group, DeviceModelID: rev.DeviceModelID})
 }
 
-// deviceModelElsewhere refuses to activate a revision of a device model the resource group does
-// not have.
-func deviceModelElsewhere(op errcode.Operation) error {
-	return errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg("the device model is not of a device of the resource group")
+// checkDeviceModelOfGroup refuses the device model of a revision that is to be the target when
+// no device of the resource group has it. A revision with none passes.
+func (s *Store) checkDeviceModelOfGroup(ctx context.Context, tx pgx.Tx, op errcode.Operation, p sqlgen.DeviceModelOfResourceGroupParams) error {
+	if p.DeviceModelID == nil {
+		return nil
+	}
+	found, err := s.q.DeviceModelOfResourceGroup(ctx, tx, p)
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), op)
+	}
+	if !found {
+		return errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg("the device model is not of a device of the resource group")
+	}
+	return nil
 }
 
 // setTarget writes the target revision of a deployment whose termination is not requested.

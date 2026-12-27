@@ -528,12 +528,12 @@ SELECT EXISTS (
     SELECT 1
     FROM agent_devices d
     JOIN agents a ON a.id = d.agent_id
-    WHERE a.resource_group_id = $1 AND d.device_model_id = $2::uuid) AS found
+    WHERE a.resource_group_id = $1 AND d.device_model_id = $2) AS found
 `
 
 type DeviceModelOfResourceGroupParams struct {
 	ResourceGroupID entity.ResourceGroupID
-	DeviceModelID   uuid.UUID
+	DeviceModelID   *devicemodel.DeviceModelID
 }
 
 // A device that is gone counts too: a session of its model waits for it.
@@ -2959,31 +2959,6 @@ func (q *Queries) RevisionBelongsTo(ctx context.Context, db DBTX, arg RevisionBe
 	var belongs bool
 	err := row.Scan(&belongs)
 	return belongs, err
-}
-
-const revisionDeviceModelMissing = `-- name: RevisionDeviceModelMissing :one
-SELECT EXISTS (
-    SELECT 1
-    FROM deployment_revisions v
-    WHERE v.id = $1 AND v.device_model_id IS NOT NULL AND NOT EXISTS (
-        SELECT 1
-        FROM agent_devices d
-        JOIN agents a ON a.id = d.agent_id
-        WHERE a.resource_group_id = $2 AND d.device_model_id = v.device_model_id)) AS missing
-`
-
-type RevisionDeviceModelMissingParams struct {
-	ID              uuid.UUID
-	ResourceGroupID entity.ResourceGroupID
-}
-
-// Whether the revision asks for a device model that no device of an agent of the resource group,
-// gone or not, has.
-func (q *Queries) RevisionDeviceModelMissing(ctx context.Context, db DBTX, arg RevisionDeviceModelMissingParams) (bool, error) {
-	row := db.QueryRow(ctx, revisionDeviceModelMissing, arg.ID, arg.ResourceGroupID)
-	var missing bool
-	err := row.Scan(&missing)
-	return missing, err
 }
 
 const revisionOwners = `-- name: RevisionOwners :many

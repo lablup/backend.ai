@@ -250,19 +250,7 @@ SELECT EXISTS (
     SELECT 1
     FROM agent_devices d
     JOIN agents a ON a.id = d.agent_id
-    WHERE a.resource_group_id = @resource_group_id AND d.device_model_id = @device_model_id::uuid) AS found;
-
--- name: RevisionDeviceModelMissing :one
--- Whether the revision asks for a device model that no device of an agent of the resource group,
--- gone or not, has.
-SELECT EXISTS (
-    SELECT 1
-    FROM deployment_revisions v
-    WHERE v.id = @id AND v.device_model_id IS NOT NULL AND NOT EXISTS (
-        SELECT 1
-        FROM agent_devices d
-        JOIN agents a ON a.id = d.agent_id
-        WHERE a.resource_group_id = @resource_group_id AND d.device_model_id = v.device_model_id)) AS missing;
+    WHERE a.resource_group_id = @resource_group_id AND d.device_model_id = @device_model_id) AS found;
 
 -- name: ImageExists :one
 SELECT EXISTS (SELECT 1 FROM images i WHERE i.id = @id AND i.state = 'ready') AS found;
