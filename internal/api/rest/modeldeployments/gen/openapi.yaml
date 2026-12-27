@@ -28,6 +28,10 @@ components:
           type: integer
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
+        device_model_id:
+          description: UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+          format: uuid
+          type: string
         environ:
           $ref: '#/components/schemas/JSON'
           description: Environment variables, names and text values.
@@ -473,6 +477,10 @@ components:
           type: integer
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
+        device_model_id:
+          description: UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+          format: uuid
+          type: string
         environ:
           $ref: '#/components/schemas/JSON'
           description: Environment variables, names and text values.
@@ -936,6 +944,11 @@ components:
           type: string
         deployment_revision_id:
           description: UUID of the deployment revision made from it. `null` after the revision history limit removed that revision.
+          format: uuid
+          nullable: true
+          type: string
+        device_model_id:
+          description: UUID of the device model the revision asks for. `null` asks for no particular model.
           format: uuid
           nullable: true
           type: string

@@ -1085,6 +1085,8 @@ type ComplexityRoot struct {
 		CreatedAt              func(childComplexity int) int
 		Deployment             func(childComplexity int) int
 		DeploymentID           func(childComplexity int) int
+		DeviceModel            func(childComplexity int) int
+		DeviceModelID          func(childComplexity int) int
 		Environ                func(childComplexity int) int
 		FieldID                func(childComplexity int) int
 		HealthCheck            func(childComplexity int) int
@@ -1997,6 +1999,8 @@ type ComplexityRoot struct {
 		CreatedAt               func(childComplexity int) int
 		DeploymentRevision      func(childComplexity int) int
 		DeploymentRevisionID    func(childComplexity int) int
+		DeviceModel             func(childComplexity int) int
+		DeviceModelID           func(childComplexity int) int
 		Environ                 func(childComplexity int) int
 		FieldID                 func(childComplexity int) int
 		ID                      func(childComplexity int) int
@@ -9126,6 +9130,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevision.DeploymentID(childComplexity), true
+	case "DeploymentRevision.deviceModel":
+		if e.ComplexityRoot.DeploymentRevision.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.DeviceModel(childComplexity), true
+	case "DeploymentRevision.deviceModelId":
+		if e.ComplexityRoot.DeploymentRevision.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.DeviceModelID(childComplexity), true
 	case "DeploymentRevision.environ":
 		if e.ComplexityRoot.DeploymentRevision.Environ == nil {
 			break
@@ -12845,6 +12861,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ModelRevision.DeploymentRevisionID(childComplexity), true
+	case "ModelRevision.deviceModel":
+		if e.ComplexityRoot.ModelRevision.DeviceModel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelRevision.DeviceModel(childComplexity), true
+	case "ModelRevision.deviceModelId":
+		if e.ComplexityRoot.ModelRevision.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelRevision.DeviceModelID(childComplexity), true
 	case "ModelRevision.environ":
 		if e.ComplexityRoot.ModelRevision.Environ == nil {
 			break
@@ -40408,6 +40436,14 @@ type DeploymentRevision implements Node {
   """
   clusterSize: Int!
   """
+  Added in 27.01.0. UUID of the device model the revision asks for. ` + "`" + `null` + "`" + ` asks for no particular model.
+  """
+  deviceModelId: UUID
+  """
+  Added in 27.01.0. The device model the revision asks for.
+  """
+  deviceModel: DeviceModel
+  """
   Resource options. The only key is ` + "`" + `shmem` + "`" + `, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as ` + "`" + `64m` + "`" + `.
   """
   resourceOpts: JSON!
@@ -40612,6 +40648,10 @@ input AddDeploymentRevisionInput {
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
   """
+  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+  """
+  deviceModelId: UUID = null
+  """
   The resources of the revision.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
@@ -40697,6 +40737,10 @@ input InitialDeploymentRevisionInput {
   Number of nodes, 1 or more.
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+  """
+  deviceModelId: UUID = null
   """
   The resources of the revision.
   """
@@ -41449,7 +41493,7 @@ extend type Mutation {
   """
   updateDeviceModel(id: UUID!, input: UpdateDeviceModelInput!): DeviceModel!
   """
-  Added in 27.01.0. Purge a device model (superadmin only). The row and the model names drivers report for it are removed inside the request, and the answer is its value just before. A device of a node, a kernel or a kernel group that refers to it answers a conflict. The next report of a node with one of the names makes a new device model.
+  Added in 27.01.0. Purge a device model (superadmin only). The row and the model names drivers report for it are removed inside the request, and the answer is its value just before. A device of a node, a kernel, a kernel group or a revision that refers to it answers a conflict. The next report of a node with one of the names makes a new device model.
   """
   purgeDeviceModel(id: UUID!): DeviceModel!
   """
@@ -41461,7 +41505,7 @@ extend type Mutation {
   """
   partialBulkPurgeDeviceModel(input: PartialBulkPurgeDeviceModelInput!): PartialBulkDeviceModelPayload!
   """
-  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels and the kernel group requests of the source move to the target, the source is purged and the answer is the target. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
+  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests and the revisions of deployments and model deployments of the source move to the target, the source is purged and the answer is the target. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
   """
   mergeDeviceModels(input: MergeDeviceModelsInput!): DeviceModel!
 }
@@ -49023,6 +49067,14 @@ type ModelRevision implements Node {
   """
   clusterSize: Int!
   """
+  Added in 27.01.0. UUID of the device model the revision asks for. ` + "`" + `null` + "`" + ` asks for no particular model.
+  """
+  deviceModelId: UUID
+  """
+  Added in 27.01.0. The device model the revision asks for.
+  """
+  deviceModel: DeviceModel
+  """
   Resource options. The only key is ` + "`" + `shmem` + "`" + `.
   """
   resourceOpts: JSON!
@@ -49118,6 +49170,10 @@ input InitialModelRevisionInput {
   Number of nodes, 1 or more.
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+  """
+  deviceModelId: UUID = null
   """
   The resources of the revision.
   """
@@ -49551,6 +49607,10 @@ input AddModelRevisionInput {
   Number of nodes, 1 or more.
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+  """
+  deviceModelId: UUID = null
   """
   The resources of the revision.
   """
@@ -69206,6 +69266,10 @@ func (ec *executionContext) childFields_DeploymentRevision(ctx context.Context, 
 		return ec.fieldContext_DeploymentRevision_clusterMode(ctx, field)
 	case "clusterSize":
 		return ec.fieldContext_DeploymentRevision_clusterSize(ctx, field)
+	case "deviceModelId":
+		return ec.fieldContext_DeploymentRevision_deviceModelId(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_DeploymentRevision_deviceModel(ctx, field)
 	case "resourceOpts":
 		return ec.fieldContext_DeploymentRevision_resourceOpts(ctx, field)
 	case "resourceSlots":
@@ -71034,6 +71098,10 @@ func (ec *executionContext) childFields_ModelRevision(ctx context.Context, field
 		return ec.fieldContext_ModelRevision_clusterMode(ctx, field)
 	case "clusterSize":
 		return ec.fieldContext_ModelRevision_clusterSize(ctx, field)
+	case "deviceModelId":
+		return ec.fieldContext_ModelRevision_deviceModelId(ctx, field)
+	case "deviceModel":
+		return ec.fieldContext_ModelRevision_deviceModel(ctx, field)
 	case "resourceOpts":
 		return ec.fieldContext_ModelRevision_resourceOpts(ctx, field)
 	case "resourceSlots":

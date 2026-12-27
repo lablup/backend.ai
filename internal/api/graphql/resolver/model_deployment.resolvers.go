@@ -46,6 +46,14 @@ func (r *modelDeploymentResolver) Revisions(ctx context.Context, obj *gen.ModelD
 	return out, nil
 }
 
+// DeviceModel is the resolver for the deviceModel field.
+func (r *modelRevisionResolver) DeviceModel(ctx context.Context, obj *gen.ModelRevision) (*gen.DeviceModel, error) {
+	if obj.DeviceModelID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.DeviceModel](ctx, r.Resolver, deviceModelTypeName, *obj.DeviceModelID)
+}
+
 // DeploymentRevision is the resolver for the deploymentRevision field.
 func (r *modelRevisionResolver) DeploymentRevision(ctx context.Context, obj *gen.ModelRevision) (*gen.DeploymentRevision, error) {
 	if obj.DeploymentRevisionID == nil {

@@ -28,6 +28,8 @@ const deviceModelInUse = `-- name: DeviceModelInUse :one
 SELECT EXISTS (SELECT 1 FROM agent_devices a WHERE a.device_model_id = $1)
     OR EXISTS (SELECT 1 FROM kernels k WHERE k.device_model_id = $1)
     OR EXISTS (SELECT 1 FROM kernel_groups g WHERE g.device_model_id = $1)
+    OR EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.device_model_id = $1)
+    OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.device_model_id = $1)
 `
 
 func (q *Queries) DeviceModelInUse(ctx context.Context, db DBTX, id *devicemodel.DeviceModelID) (pgtype.Bool, error) {
@@ -116,6 +118,20 @@ func (q *Queries) MoveAgentDevices(ctx context.Context, db DBTX, arg MoveAgentDe
 	return err
 }
 
+const moveDeploymentRevisions = `-- name: MoveDeploymentRevisions :exec
+UPDATE deployment_revisions SET device_model_id = $1 WHERE device_model_id = $2
+`
+
+type MoveDeploymentRevisionsParams struct {
+	TargetID *devicemodel.DeviceModelID
+	SourceID *devicemodel.DeviceModelID
+}
+
+func (q *Queries) MoveDeploymentRevisions(ctx context.Context, db DBTX, arg MoveDeploymentRevisionsParams) error {
+	_, err := db.Exec(ctx, moveDeploymentRevisions, arg.TargetID, arg.SourceID)
+	return err
+}
+
 const moveDeviceModelNames = `-- name: MoveDeviceModelNames :exec
 UPDATE device_model_names SET device_model_id = $1 WHERE device_model_id = $2
 `
@@ -155,6 +171,20 @@ type MoveKernelsParams struct {
 
 func (q *Queries) MoveKernels(ctx context.Context, db DBTX, arg MoveKernelsParams) error {
 	_, err := db.Exec(ctx, moveKernels, arg.TargetID, arg.SourceID)
+	return err
+}
+
+const moveModelRevisions = `-- name: MoveModelRevisions :exec
+UPDATE model_revisions SET device_model_id = $1 WHERE device_model_id = $2
+`
+
+type MoveModelRevisionsParams struct {
+	TargetID *devicemodel.DeviceModelID
+	SourceID *devicemodel.DeviceModelID
+}
+
+func (q *Queries) MoveModelRevisions(ctx context.Context, db DBTX, arg MoveModelRevisionsParams) error {
+	_, err := db.Exec(ctx, moveModelRevisions, arg.TargetID, arg.SourceID)
 	return err
 }
 

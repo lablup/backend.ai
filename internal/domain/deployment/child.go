@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -178,7 +179,9 @@ type Revision struct {
 	Ports                  []Port
 	HealthCheck            *HealthCheck
 	MetricsEndpoint        *MetricsEndpoint
-	CreatedAt              time.Time
+	// DeviceModelID is the device model the revision asks for; nil asks for no particular one.
+	DeviceModelID *devicemodelentity.DeviceModelID
+	CreatedAt     time.Time
 }
 
 // SlotInput is a resource slot of a request: the name of a resource slot type and a quantity.
@@ -232,6 +235,9 @@ type RevisionInput struct {
 	BootstrapScript        *string
 	CallbackURL            *string
 	TerminationGracePeriod *float64
+	// DeviceModelID is the device model the sessions of the revision ask for. It is given with a
+	// GPU request only, of the request or of the preset.
+	DeviceModelID *devicemodelentity.DeviceModelID
 	// Activate makes the revision the target revision in the same transaction. The first
 	// revision of a deployment is always activated.
 	Activate bool

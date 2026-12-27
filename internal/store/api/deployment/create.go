@@ -214,6 +214,17 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 	if err != nil {
 		return none, err
 	}
+	// The first revision is the target revision, so the resource group has its device model.
+	if rv.deviceModel != nil {
+		found, err := s.q.DeviceModelOfResourceGroup(ctx, tx, sqlgen.DeviceModelOfResourceGroupParams{
+			ResourceGroupID: in.ResourceGroupID, DeviceModelID: rv.deviceModel.UUID()})
+		if err != nil {
+			return none, db.TranslateError(err, typ, op)
+		}
+		if !found {
+			return none, deviceModelElsewhere(op)
+		}
+	}
 	p, err := c.params(proj.DomainID, rv)
 	if err != nil {
 		return none, err

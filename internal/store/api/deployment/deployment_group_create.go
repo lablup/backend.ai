@@ -276,7 +276,7 @@ func revisionSpec(nr newRevision) deployment.DeploymentGroupRevisionSpec {
 		Mounts:         specMounts(nr.in.Mounts),
 		StartupCommand: textPtr(p.StartupCommand), BootstrapScript: textPtr(p.BootstrapScript),
 		CallbackURL: textPtr(p.CallbackUrl), TerminationGracePeriod: p.TerminationGracePeriod,
-		Ports: nr.in.Ports, MetricsEndpoint: nr.in.MetricsEndpoint,
+		Ports: nr.in.Ports, MetricsEndpoint: nr.in.MetricsEndpoint, DeviceModelID: p.DeviceModelID,
 	}
 	if h := nr.in.HealthCheck; h != nil {
 		check := h.Resolve()
@@ -294,7 +294,7 @@ func modelRevisionSpec(in deployment.RevisionInput, v revisionValues) (deploymen
 	return deployment.DeploymentGroupRevisionSpec{
 		ImageID: p.ImageID, ClusterMode: deployment.ClusterMode(p.ClusterMode), ClusterSize: p.ClusterSize,
 		ResourceOpts: p.ResourceOpts, Slots: v.slots, Environ: p.Environ, RuntimeVariantID: p.RuntimeVariantID,
-		PresetValues: v.presets, RevisionPresetID: p.RevisionPresetID,
+		PresetValues: v.presets, RevisionPresetID: p.RevisionPresetID, DeviceModelID: p.DeviceModelID,
 		ModelMount: deployment.ModelMount{
 			VFolderID: p.ModelVfolderID, Destination: p.ModelMountDestination, Subpath: textPtr(p.ModelMountSubpath),
 			Permission: p.ModelMountPermission, DefinitionPath: textPtr(p.ModelDefinitionPath),

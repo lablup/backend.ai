@@ -55,6 +55,32 @@ func (rejectSessions) Create(context.Context, pgx.Tx, deployment.ReplicaSession)
 	return deployment.SessionResult{Rejected: "the project is over its session quota", Code: "quota_exceeded"}, nil
 }
 
+// deviceSessions keeps the device model each replica asks for.
+type deviceSessions struct {
+	fakeSessions
+	asked *[]uuid.UUID
+}
+
+func (s deviceSessions) Create(ctx context.Context, tx pgx.Tx, in deployment.ReplicaSession) (deployment.SessionResult, error) {
+	if in.DeviceModelID != nil {
+		*s.asked = append(*s.asked, in.DeviceModelID.UUID())
+	}
+	return s.fakeSessions.Create(ctx, tx, in)
+}
+
+func TestReplicaSessionsTakeTheDeviceModelOfTheRevision(t *testing.T) {
+	var asked []uuid.UUID
+	h := newHarnessWith(t, deviceSessions{asked: &asked})
+	d := h.newDeployed("rolling", "{}", 0)
+	model := h.scan(`INSERT INTO device_models (display_name, memory) VALUES ('H100', 80) RETURNING id`)
+	h.exec(`UPDATE deployment_revisions SET device_model_id = $2 WHERE id = $1`, d.current, model)
+
+	h.settle(true, func() bool { return len(asked) > 0 })
+	if asked[0] != model {
+		t.Errorf("device model of the replica = %s, want %s", asked[0], model)
+	}
+}
+
 // harness runs the Steps and the Actions of the three Machines one pass at a time, as the
 // loop of the worker does, and plays the sessions.
 type harness struct {

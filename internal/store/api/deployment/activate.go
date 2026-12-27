@@ -89,7 +89,7 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 		if err := s.checkActivation(ctx, tx, activationOf{
 			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
 			serving:  []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID},
-			revision: in.RevisionID.UUID(),
+			revision: in.RevisionID.UUID(), group: cur.ResourceGroupID,
 		}); err != nil {
 			return activated{}, err
 		}
@@ -110,9 +110,12 @@ type activationOf struct {
 	route    deployment.RouteSettings
 	serving  []uuid.NullUUID
 	revision uuid.UUID
+	// group is the resource group of the deployment.
+	group entity.ResourceGroupID
 }
 
-// checkActivation refuses a revision the route of the deployment cannot take.
+// checkActivation refuses a revision the route of the deployment cannot take, and one that asks
+// for a device model the resource group does not have.
 func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) error {
 	serving, err := s.revisionPorts(ctx, tx, errcode.Update, a.serving...)
 	if err != nil {
@@ -125,7 +128,23 @@ func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) 
 	if len(next) == 0 {
 		return deployment.NotFound(errcode.Update)
 	}
-	return deployment.Activation{Route: a.route, Serving: serving, Next: next[0]}.Check(errcode.Update)
+	if err := (deployment.Activation{Route: a.route, Serving: serving, Next: next[0]}).Check(errcode.Update); err != nil {
+		return err
+	}
+	missing, err := s.q.RevisionDeviceModelMissing(ctx, tx, sqlgen.RevisionDeviceModelMissingParams{ID: a.revision, ResourceGroupID: a.group})
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), errcode.Update)
+	}
+	if missing {
+		return deviceModelElsewhere(errcode.Update)
+	}
+	return nil
+}
+
+// deviceModelElsewhere refuses to activate a revision of a device model the resource group does
+// not have.
+func deviceModelElsewhere(op errcode.Operation) error {
+	return errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg("the device model is not of a device of the resource group")
 }
 
 // setTarget writes the target revision of a deployment whose termination is not requested.

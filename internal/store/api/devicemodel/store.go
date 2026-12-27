@@ -106,7 +106,7 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []devicemodel.Updat
 }
 
 // Purge deletes a device model, its names and its graph node at once. It needs the
-// HARD_DELETE of the device model. A device model a node device, a kernel or a kernel group refers to is a
+// HARD_DELETE of the device model. A device model a node device, a kernel, a kernel group or a revision refers to is a
 // Conflict.
 func (s *Store) Purge(ctx context.Context, id devicemodelentity.DeviceModelID) (devicemodel.DeviceModel, error) {
 	return standard.PurgeNow(ctx, s.std, s.rows, id)

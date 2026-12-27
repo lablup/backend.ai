@@ -210,6 +210,9 @@ type AddModelRevisionInput struct {
 	// ClusterSize Number of nodes, 1 or more.
 	ClusterSize *int `json:"cluster_size,omitempty" validate:"omitnil,min=1"`
 
+	// DeviceModelId UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
 	// Environ Any JSON value.
 	Environ *JSON `json:"environ,omitempty"`
 
@@ -548,6 +551,9 @@ type InitialModelRevisionInput struct {
 	// ClusterSize Number of nodes, 1 or more.
 	ClusterSize *int `json:"cluster_size,omitempty" validate:"omitnil,min=1"`
 
+	// DeviceModelId UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
 	// Environ Any JSON value.
 	Environ *JSON `json:"environ,omitempty"`
 
@@ -878,6 +884,9 @@ type ModelRevision struct {
 
 	// DeploymentRevisionId UUID of the deployment revision made from it. `null` after the revision history limit removed that revision.
 	DeploymentRevisionId *openapi_types.UUID `json:"deployment_revision_id"`
+
+	// DeviceModelId UUID of the device model the revision asks for. `null` asks for no particular model.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id"`
 
 	// Environ Any JSON value.
 	Environ JSON `json:"environ"`

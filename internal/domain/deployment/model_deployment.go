@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -52,6 +53,7 @@ type ModelRevision struct {
 	Mounts                  []RevisionMount
 	ModelDefinitionOverride json.RawMessage
 	RevisionPresetID        *entity.DeploymentPresetID
+	DeviceModelID           *devicemodelentity.DeviceModelID
 	CreatedAt               time.Time
 }
 

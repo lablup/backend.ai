@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"slices"
 
 	"github.com/google/uuid"
@@ -12,8 +13,10 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -39,6 +42,7 @@ type revisionValues struct {
 	defaults    presetDefaults
 	hasPreset   bool
 	termination float64
+	deviceModel *devicemodelentity.DeviceModelID
 }
 
 // presetDefaults are the deployment values a preset sets.
@@ -240,12 +244,47 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 	if v.slots, err = s.resolveSlots(ctx, tx, op, slotRequest{fromPreset: slotByType, in: in.Slots}); err != nil {
 		return v, err
 	}
+	v.deviceModel = in.DeviceModelID
+	if err := s.checkDeviceModel(ctx, tx, op, v); err != nil {
+		return v, err
+	}
 	if v.variant != nil {
 		if v.presets, err = s.resolvePresetValues(ctx, tx, op, presetRequest{variant: *v.variant, fromPreset: values, in: in.PresetValues}); err != nil {
 			return v, err
 		}
 	}
 	return v, nil
+}
+
+// checkDeviceModel checks that the device model of a revision exists and that the slots, those of
+// the preset with those of the request over them, request a GPU.
+func (s *Store) checkDeviceModel(ctx context.Context, tx pgx.Tx, op errcode.Operation, v revisionValues) error {
+	id := v.deviceModel
+	if id == nil {
+		return nil
+	}
+	typ := deployment.Type()
+	if !slices.ContainsFunc(v.slots, requestsGPU) {
+		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("deviceModelId needs a GPU request")
+	}
+	found, err := s.q.DeviceModelExists(ctx, tx, *id)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	if !found {
+		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("the device model does not exist")
+	}
+	return nil
+}
+
+// requestsGPU reports whether the slot is a GPU slot of a quantity above 0.
+func requestsGPU(s deployment.SlotQuantity) bool {
+	switch s.SlotName {
+	case session.SlotCudaMem, session.SlotCudaShares, session.SlotCudaDevice:
+		q, ok := new(big.Rat).SetString(s.Quantity)
+		return ok && q.Sign() > 0
+	}
+	return false
 }
 
 // slotRequest is the slots of a preset and the slots of a request.
@@ -366,7 +405,7 @@ func revisionParams(nr newRevision) sqlgen.CreateRevisionParams {
 		DeploymentID: nr.dep, ImageID: &v.image, ResourceGroupID: &nr.group,
 		ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts,
 		Environ: v.environ, StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap),
-		CallbackUrl: text(in.CallbackURL), TerminationGracePeriod: v.termination,
+		CallbackUrl: text(in.CallbackURL), TerminationGracePeriod: v.termination, DeviceModelID: v.deviceModel,
 	}
 	if in.HealthCheck != nil {
 		h := in.HealthCheck.Resolve()

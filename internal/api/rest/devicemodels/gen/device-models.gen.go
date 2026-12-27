@@ -392,7 +392,7 @@ type UpdateDeviceModelJSONRequestBody = UpdateDeviceModelInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels and the kernel group requests of the source move to the target and the source is purged.
+	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests and the revisions of deployments and model deployments of the source move to the target and the source is purged.
 	// (POST /v2/device-models/merge)
 	MergeDeviceModels(w http.ResponseWriter, r *http.Request)
 	// PartialBulkPurgeDeviceModel Purge several device models (superadmin only). Each item is answered for separately.
@@ -1124,7 +1124,7 @@ func (response PurgeDeviceModel409ApplicationProblemPlusJSONResponse) VisitPurge
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels and the kernel group requests of the source move to the target and the source is purged.
+	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests and the revisions of deployments and model deployments of the source move to the target and the source is purged.
 	// (POST /v2/device-models/merge)
 	MergeDeviceModels(ctx context.Context, request MergeDeviceModelsRequestObject) (MergeDeviceModelsResponseObject, error)
 	// PartialBulkPurgeDeviceModel Purge several device models (superadmin only). Each item is answered for separately.

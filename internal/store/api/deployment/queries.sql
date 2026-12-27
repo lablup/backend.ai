@@ -241,6 +241,29 @@ SELECT t.id, t.slot_name
 FROM resource_slot_types t
 WHERE t.id = ANY(@ids::uuid[]);
 
+-- name: DeviceModelExists :one
+SELECT EXISTS (SELECT 1 FROM device_models m WHERE m.id = @id) AS found;
+
+-- name: DeviceModelOfResourceGroup :one
+-- A device that is gone counts too: a session of its model waits for it.
+SELECT EXISTS (
+    SELECT 1
+    FROM agent_devices d
+    JOIN agents a ON a.id = d.agent_id
+    WHERE a.resource_group_id = @resource_group_id AND d.device_model_id = @device_model_id::uuid) AS found;
+
+-- name: RevisionDeviceModelMissing :one
+-- Whether the revision asks for a device model that no device of an agent of the resource group,
+-- gone or not, has.
+SELECT EXISTS (
+    SELECT 1
+    FROM deployment_revisions v
+    WHERE v.id = @id AND v.device_model_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1
+        FROM agent_devices d
+        JOIN agents a ON a.id = d.agent_id
+        WHERE a.resource_group_id = @resource_group_id AND d.device_model_id = v.device_model_id)) AS missing;
+
 -- name: ImageExists :one
 SELECT EXISTS (SELECT 1 FROM images i WHERE i.id = @id AND i.state = 'ready') AS found;
 
@@ -268,13 +291,13 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     resource_opts, environ, startup_command,
     bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
-    health_check_expected_status_code, metrics_port, metrics_path)
+    health_check_expected_status_code, metrics_port, metrics_path, device_model_id)
 VALUES (@deployment_id, @revision_number, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @environ::jsonb, @startup_command, @bootstrap_script, @callback_url,
     @termination_grace_period, sqlc.narg(health_check_port), sqlc.narg(health_check_path),
     sqlc.narg(health_check_interval), sqlc.narg(health_check_max_retries), sqlc.narg(health_check_initial_delay),
     sqlc.narg(health_check_max_wait_time), sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port),
-    sqlc.narg(metrics_path))
+    sqlc.narg(metrics_path), sqlc.narg(device_model_id))
 RETURNING id;
 
 -- name: InsertRevisionSlots :exec
@@ -308,7 +331,7 @@ SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id
     v.model_mount_permission, v.model_definition_path, v.model_definition, v.startup_command, v.bootstrap_script,
     v.callback_url, v.termination_grace_period, v.revision_preset_id, v.health_check_port, v.health_check_path,
     v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
-    v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.created_at
+    v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at
 FROM deployment_revisions v
 WHERE v.id = @id;
 
@@ -558,11 +581,11 @@ INSERT INTO model_deployments (id) VALUES (@id) RETURNING id, created_at;
 -- name: InsertModelRevision :one
 INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
     resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
-    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id)
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id)
 VALUES (@model_deployment_id, @revision_number, @deployment_revision_id, @image_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @environ::jsonb, @model_vfolder_id, @model_mount_destination, @model_mount_subpath,
     @model_mount_permission, @runtime_variant_id, @model_definition_path, sqlc.narg(model_definition_override)::jsonb,
-    @revision_preset_id)
+    @revision_preset_id, sqlc.narg(device_model_id))
 RETURNING id;
 
 -- name: InsertModelRevisionSlot :exec

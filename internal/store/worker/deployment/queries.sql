@@ -865,7 +865,8 @@ ORDER BY a.agent_id;
 
 -- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission
+    v.callback_url, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission,
+    v.device_model_id
 FROM deployment_revisions v
 WHERE v.id = @id;
 
@@ -1111,12 +1112,12 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     resource_opts, environ, startup_command, bootstrap_script, callback_url,
     termination_grace_period, health_check_port, health_check_path, health_check_interval,
     health_check_max_retries, health_check_initial_delay, health_check_max_wait_time, health_check_expected_status_code,
-    metrics_port, metrics_path)
+    metrics_port, metrics_path, device_model_id)
 VALUES (@deployment_id, 1, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @environ::jsonb, @startup_command, @bootstrap_script, @callback_url, @termination_grace_period,
     sqlc.narg(health_check_port), sqlc.narg(health_check_path), sqlc.narg(health_check_interval),
     sqlc.narg(health_check_max_retries), sqlc.narg(health_check_initial_delay), sqlc.narg(health_check_max_wait_time),
-    sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port), sqlc.narg(metrics_path))
+    sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port), sqlc.narg(metrics_path), sqlc.narg(device_model_id))
 RETURNING id;
 
 -- name: InsertComponentRevisionSlot :exec
@@ -1147,11 +1148,11 @@ INSERT INTO model_deployments (id) VALUES (@id);
 -- name: InsertComponentModelRevision :one
 INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
     resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
-    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id)
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id)
 VALUES (@model_deployment_id, 1, @deployment_revision_id, @image_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @environ::jsonb, @model_vfolder_id, @model_mount_destination, @model_mount_subpath,
     @model_mount_permission, @runtime_variant_id, @model_definition_path, sqlc.narg(model_definition_override)::jsonb,
-    @revision_preset_id)
+    @revision_preset_id, sqlc.narg(device_model_id))
 RETURNING id;
 
 -- name: InsertComponentModelRevisionSlot :exec

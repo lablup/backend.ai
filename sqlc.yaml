@@ -96,6 +96,7 @@ overrides:
       - {column: deployment_revision_resource_slots.resource_slot_type_id, go_type: *resource_slot_type_id}
       - {column: deployment_revision_runtime_variant_preset_values.runtime_variant_preset_id, go_type: &runtime_variant_preset_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantPresetID, pointer: true}}
       - {column: deployment_revisions.deployment_id, go_type: *deployment_id}
+      - {column: deployment_revisions.device_model_id, go_type: *device_model_id_ptr}
       - {column: deployment_revisions.image_id, go_type: &image_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID, pointer: true}}
       - {column: deployment_revisions.model_vfolder_id, go_type: *v_folder_id_ptr}
       - {column: deployment_revisions.resource_group_id, go_type: &resource_group_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID, pointer: true}}
@@ -105,6 +106,7 @@ overrides:
       - {column: model_revision_mounts.vfolder_id, go_type: *v_folder_id_ptr}
       - {column: model_revision_preset_values.runtime_variant_preset_id, go_type: *runtime_variant_preset_id_ptr}
       - {column: model_revision_resource_slots.resource_slot_type_id, go_type: *resource_slot_type_id}
+      - {column: model_revisions.device_model_id, go_type: *device_model_id_ptr}
       - {column: model_revisions.image_id, go_type: *image_id_ptr}
       - {column: model_revisions.model_deployment_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/modeldeployment, type: ModelDeploymentID, package: modeldeployment}}
       - {column: model_revisions.model_vfolder_id, go_type: *v_folder_id_ptr}

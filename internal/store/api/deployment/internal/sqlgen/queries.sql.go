@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
@@ -244,13 +245,13 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     resource_opts, environ, startup_command,
     bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
-    health_check_expected_status_code, metrics_port, metrics_path)
+    health_check_expected_status_code, metrics_port, metrics_path, device_model_id)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7::jsonb, $8::jsonb, $9, $10, $11,
     $12, $13, $14,
     $15, $16, $17,
     $18, $19, $20,
-    $21)
+    $21, $22)
 RETURNING id
 `
 
@@ -276,6 +277,7 @@ type CreateRevisionParams struct {
 	HealthCheckExpectedStatusCode pgtype.Int4
 	MetricsPort                   pgtype.Int4
 	MetricsPath                   pgtype.Text
+	DeviceModelID                 *devicemodel.DeviceModelID
 }
 
 func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisionParams) (uuid.UUID, error) {
@@ -301,6 +303,7 @@ func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisio
 		arg.HealthCheckExpectedStatusCode,
 		arg.MetricsPort,
 		arg.MetricsPath,
+		arg.DeviceModelID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -507,6 +510,38 @@ func (q *Queries) DeploymentResourceGroup(ctx context.Context, db DBTX, id entit
 	var i DeploymentResourceGroupRow
 	err := row.Scan(&i.ResourceGroupID, &i.DesiredState)
 	return i, err
+}
+
+const deviceModelExists = `-- name: DeviceModelExists :one
+SELECT EXISTS (SELECT 1 FROM device_models m WHERE m.id = $1) AS found
+`
+
+func (q *Queries) DeviceModelExists(ctx context.Context, db DBTX, id devicemodel.DeviceModelID) (bool, error) {
+	row := db.QueryRow(ctx, deviceModelExists, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const deviceModelOfResourceGroup = `-- name: DeviceModelOfResourceGroup :one
+SELECT EXISTS (
+    SELECT 1
+    FROM agent_devices d
+    JOIN agents a ON a.id = d.agent_id
+    WHERE a.resource_group_id = $1 AND d.device_model_id = $2::uuid) AS found
+`
+
+type DeviceModelOfResourceGroupParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	DeviceModelID   uuid.UUID
+}
+
+// A device that is gone counts too: a session of its model waits for it.
+func (q *Queries) DeviceModelOfResourceGroup(ctx context.Context, db DBTX, arg DeviceModelOfResourceGroupParams) (bool, error) {
+	row := db.QueryRow(ctx, deviceModelOfResourceGroup, arg.ResourceGroupID, arg.DeviceModelID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const getAccessToken = `-- name: GetAccessToken :one
@@ -1001,7 +1036,7 @@ SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id
     v.model_mount_permission, v.model_definition_path, v.model_definition, v.startup_command, v.bootstrap_script,
     v.callback_url, v.termination_grace_period, v.revision_preset_id, v.health_check_port, v.health_check_path,
     v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
-    v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.created_at
+    v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at
 FROM deployment_revisions v
 WHERE v.id = $1
 `
@@ -1037,6 +1072,7 @@ type GetRevisionRow struct {
 	HealthCheckExpectedStatusCode pgtype.Int4
 	MetricsPort                   pgtype.Int4
 	MetricsPath                   pgtype.Text
+	DeviceModelID                 *devicemodel.DeviceModelID
 	CreatedAt                     pgtype.Timestamptz
 }
 
@@ -1074,6 +1110,7 @@ func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRe
 		&i.HealthCheckExpectedStatusCode,
 		&i.MetricsPort,
 		&i.MetricsPath,
+		&i.DeviceModelID,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -1360,11 +1397,11 @@ func (q *Queries) InsertModelDeployment(ctx context.Context, db DBTX, id modelde
 const insertModelRevision = `-- name: InsertModelRevision :one
 INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
     resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
-    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id)
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7::jsonb, $8::jsonb, $9, $10, $11,
     $12, $13, $14, $15::jsonb,
-    $16)
+    $16, $17)
 RETURNING id
 `
 
@@ -1385,6 +1422,7 @@ type InsertModelRevisionParams struct {
 	ModelDefinitionPath     pgtype.Text
 	ModelDefinitionOverride []byte
 	RevisionPresetID        *entity.DeploymentPresetID
+	DeviceModelID           *devicemodel.DeviceModelID
 }
 
 func (q *Queries) InsertModelRevision(ctx context.Context, db DBTX, arg InsertModelRevisionParams) (uuid.UUID, error) {
@@ -1405,6 +1443,7 @@ func (q *Queries) InsertModelRevision(ctx context.Context, db DBTX, arg InsertMo
 		arg.ModelDefinitionPath,
 		arg.ModelDefinitionOverride,
 		arg.RevisionPresetID,
+		arg.DeviceModelID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -2920,6 +2959,31 @@ func (q *Queries) RevisionBelongsTo(ctx context.Context, db DBTX, arg RevisionBe
 	var belongs bool
 	err := row.Scan(&belongs)
 	return belongs, err
+}
+
+const revisionDeviceModelMissing = `-- name: RevisionDeviceModelMissing :one
+SELECT EXISTS (
+    SELECT 1
+    FROM deployment_revisions v
+    WHERE v.id = $1 AND v.device_model_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1
+        FROM agent_devices d
+        JOIN agents a ON a.id = d.agent_id
+        WHERE a.resource_group_id = $2 AND d.device_model_id = v.device_model_id)) AS missing
+`
+
+type RevisionDeviceModelMissingParams struct {
+	ID              uuid.UUID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+// Whether the revision asks for a device model that no device of an agent of the resource group,
+// gone or not, has.
+func (q *Queries) RevisionDeviceModelMissing(ctx context.Context, db DBTX, arg RevisionDeviceModelMissingParams) (bool, error) {
+	row := db.QueryRow(ctx, revisionDeviceModelMissing, arg.ID, arg.ResourceGroupID)
+	var missing bool
+	err := row.Scan(&missing)
+	return missing, err
 }
 
 const revisionOwners = `-- name: RevisionOwners :many

@@ -74,7 +74,8 @@ func (purgeSpec) Guards() []row.Guard { return nil }
 
 func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse(p)} }
 
-// inUse holds while a device of a node, a kernel or a kernel group refers to the device model.
+// inUse holds while a device of a node, a kernel, a kernel group or a
+// revision refers to the device model.
 type inUse struct {
 	q  *sqlgen.Queries
 	id devicemodelentity.DeviceModelID

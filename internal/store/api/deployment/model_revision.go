@@ -28,7 +28,7 @@ func modelRevisionColumns() []schema.AnyCol {
 		schema.ModelRevisionsRuntimeVariantID, schema.ModelRevisionsModelVfolderID, schema.ModelRevisionsModelMountDestination,
 		schema.ModelRevisionsModelMountSubpath, schema.ModelRevisionsModelMountPermission,
 		schema.ModelRevisionsModelDefinitionPath, schema.ModelRevisionsModelDefinitionOverride,
-		schema.ModelRevisionsRevisionPresetID, schema.ModelRevisionsCreatedAt,
+		schema.ModelRevisionsRevisionPresetID, schema.ModelRevisionsDeviceModelID, schema.ModelRevisionsCreatedAt,
 	}
 }
 
@@ -44,7 +44,7 @@ func (modelRevisionScanner) Scan(r search.Row) (deployment.ModelRevision, error)
 	if err := r.Scan(
 		&id, &v.ModelDeploymentID, &v.RevisionNumber, &deploymentRevision, &v.ImageID, &mode, &v.ClusterSize, &opts, &environ,
 		&v.RuntimeVariantID, &m.VFolderID, &m.Destination, &m.Subpath, &m.Permission, &m.DefinitionPath, &override,
-		&v.RevisionPresetID, &v.CreatedAt,
+		&v.RevisionPresetID, &v.DeviceModelID, &v.CreatedAt,
 	); err != nil {
 		return deployment.ModelRevision{}, err
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/deployments/gen"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -97,6 +98,10 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 	if b.ImageId != nil {
 		id := entity.NewID[entity.ImageKind](*b.ImageId)
 		in.ImageID = &id
+	}
+	if b.DeviceModelId != nil {
+		id := entity.NewID[devicemodelentity.Kind](*b.DeviceModelId)
+		in.DeviceModelID = &id
 	}
 	if b.ClusterMode != nil {
 		m, ok := deployment.ClusterModeOf(string(*b.ClusterMode))

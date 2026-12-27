@@ -57,7 +57,7 @@ func inputRules() map[string]inputRule {
 		"InitialDeploymentRevisionInput": {
 			rejected: map[string]string{
 				"revisionPresetId": old, "runtimeVariantId": old, "presetValues": old,
-				"modelMountConfig": old, "modelDefinition": old, "callbackUrl": outward,
+				"modelMountConfig": old, "modelDefinition": old, "callbackUrl": outward, "deviceModelId": device,
 			},
 			children: map[string]string{"mounts": "DeploymentRevisionMountInput"},
 		},
@@ -66,7 +66,7 @@ func inputRules() map[string]inputRule {
 			children: map[string]string{"initialRevision": "InitialModelRevisionInput"},
 		},
 		"InitialModelRevisionInput": {
-			rejected: map[string]string{"revisionPresetId": template},
+			rejected: map[string]string{"revisionPresetId": template, "deviceModelId": device},
 			children: map[string]string{
 				"mounts": "DeploymentRevisionMountInput", "modelMountConfig": "ModelMountConfigInput",
 			},

@@ -4,6 +4,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
 // ReplicaGroupKind is the kind of a replica group, a field of a deployment. It has no node of
@@ -120,6 +121,7 @@ type ReplicaSession struct {
 	CallbackURL          *string
 	AgentIDs             []entity.AgentID
 	AgentSelectionPolicy AgentSelectionPolicy
+	DeviceModelID        *devicemodelentity.DeviceModelID
 }
 
 // RouteReplica is a replica of a route and the port of it that takes the traffic. Port is nil

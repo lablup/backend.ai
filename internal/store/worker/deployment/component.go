@@ -174,7 +174,7 @@ func (w *componentDeployment) insertRevision(ctx context.Context, tx pgx.Tx) err
 		DeploymentID: w.id, ImageID: r.ImageID, ResourceGroupID: &w.spec.Deployment.ResourceGroupID,
 		ClusterMode: string(r.ClusterMode), ClusterSize: r.ClusterSize, ResourceOpts: r.ResourceOpts,
 		Environ: r.Environ, StartupCommand: optional(r.StartupCommand), BootstrapScript: optional(r.BootstrapScript), CallbackUrl: optional(r.CallbackURL),
-		TerminationGracePeriod: r.TerminationGracePeriod,
+		TerminationGracePeriod: r.TerminationGracePeriod, DeviceModelID: r.DeviceModelID,
 	}
 	if h := r.HealthCheck; h != nil {
 		params.HealthCheckPort, params.HealthCheckPath = int4(&h.Port), optional(&h.Path)
@@ -254,7 +254,7 @@ func (m componentModel) Insert(ctx context.Context, tx pgx.Tx) (modeldeployment.
 		ModelVfolderID: mount.VFolderID, ModelMountDestination: mount.Destination, ModelMountSubpath: optional(mount.Subpath),
 		ModelMountPermission: mount.Permission, RuntimeVariantID: r.RuntimeVariantID,
 		ModelDefinitionPath: optional(mount.DefinitionPath), ModelDefinitionOverride: r.ModelDefinitionOverride,
-		RevisionPresetID: r.RevisionPresetID,
+		RevisionPresetID: r.RevisionPresetID, DeviceModelID: r.DeviceModelID,
 	})
 	if err != nil {
 		return id, fmt.Errorf("write the model revision: %w", err)

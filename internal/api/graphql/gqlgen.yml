@@ -24,6 +24,8 @@ models:
         resolver: true
   ModelRevision:
     fields:
+      deviceModel:
+        resolver: true
       deploymentRevision:
         resolver: true
       image:
@@ -196,6 +198,8 @@ models:
         resolver: true
   DeploymentRevision:
     fields:
+      deviceModel:
+        resolver: true
       deployment:
         resolver: true
       image:
