@@ -42,9 +42,55 @@ func reasonOrder() []string {
 	return []string{reasonUnlinked, reasonNoCheck, reasonSuperadmin, reasonSelf, reasonNoType, reasonRows, reasonSeveral, reasonStatic}
 }
 
+// The values of requirement.On. It is empty when the sources of a permission do not agree.
+const (
+	onGlobal = "global"
+	onScope  = "scope"
+	onTarget = "target"
+)
+
+// requirement is a permission with what its bit is required on.
+type requirement struct {
+	Permission string `json:"permission"`
+	On         string `json:"on"`
+	// ScopeType is the entity type of the scopes of onScope, empty when the code does not
+	// fix it.
+	ScopeType string `json:"scope_type"`
+}
+
+// mergeRequirements is one requirement for each permission of the lists, sorted. What differs
+// between two of one permission is emptied.
+func mergeRequirements(lists ...[]requirement) []requirement {
+	all := slices.Concat(lists...)
+	slices.SortStableFunc(all, func(a, b requirement) int { return strings.Compare(a.Permission, b.Permission) })
+	var out []requirement
+	for _, r := range all {
+		if len(out) == 0 || out[len(out)-1].Permission != r.Permission {
+			out = append(out, r)
+			continue
+		}
+		last := &out[len(out)-1]
+		if last.On != r.On {
+			last.On, last.ScopeType = "", ""
+		}
+		if last.ScopeType != r.ScopeType {
+			last.ScopeType = ""
+		}
+	}
+	return out
+}
+
+func permissionNames(reqs []requirement) []string {
+	out := make([]string, len(reqs))
+	for i, r := range reqs {
+		out[i] = r.Permission
+	}
+	return out
+}
+
 // check is what one call of the store asks: the permissions, or why they are unknown.
 type check struct {
-	perms  []string
+	reqs   []requirement
 	reason string
 	// filter is a read that leaves out what is refused and refuses no request.
 	filter bool
@@ -70,12 +116,14 @@ func combine(checks []check) check {
 			return unknownCheck(r)
 		}
 	}
-	for _, c := range checks[1:] {
-		if !slices.Equal(c.perms, checks[0].perms) {
+	lists := make([][]requirement, len(checks))
+	for i, c := range checks {
+		if !slices.Equal(permissionNames(c.reqs), permissionNames(checks[0].reqs)) {
 			return unknownCheck(reasonSeveral)
 		}
+		lists[i] = c.reqs
 	}
-	return check{perms: checks[0].perms}
+	return check{reqs: mergeRequirements(lists...)}
 }
 
 // linker finds the store methods an operation calls and reads what they ask.
@@ -105,9 +153,11 @@ func addPermissions(root string, ops []operation) error {
 		c := l.operationCheck(op.API, op.Name)
 		if c.reason != "" {
 			ops[i].Status, ops[i].Reason, ops[i].Permissions = statusUnknown, c.reason, []string{}
+			ops[i].Requirements = []requirement{}
 			continue
 		}
-		ops[i].Status, ops[i].Reason, ops[i].Permissions = statusCandidate, "", c.perms
+		ops[i].Status, ops[i].Reason, ops[i].Permissions = statusCandidate, "", permissionNames(c.reqs)
+		ops[i].Requirements = c.reqs
 	}
 	return nil
 }
@@ -450,7 +500,8 @@ func (l *linker) invoke(f *frame, v *value, name string) *value {
 }
 
 // requirementCheck is the check of a Writer or Reader: its Requirement, and the References
-// every request has.
+// every request has. A store method called directly keeps its candidate without the
+// References() that cannot be read statically (createSession also checks READ of the image).
 func (l *linker) requirementCheck(f *frame, w *value) check {
 	c := l.ofRequirement(f, w, l.invoke(f, w, "Requirement"))
 	if c.reason != "" {
@@ -465,10 +516,8 @@ func (l *linker) requirementCheck(f *frame, w *value) check {
 		if got.reason != "" {
 			return got
 		}
-		c.perms = append(c.perms, got.perms...)
+		c.reqs = mergeRequirements(c.reqs, got.reqs)
 	}
-	slices.Sort(c.perms)
-	c.perms = slices.Compact(c.perms)
 	return c
 }
 
@@ -621,20 +670,58 @@ func (l *linker) opCheck(req *value, ids []*value) check {
 		}
 		entities = append(entities, name)
 	}
-	var out check
+	on, scopeType := l.requiredOn(req)
+	var reqs []requirement
 	for _, name := range entities {
 		if !permission.Known(name) {
 			return unknownCheck(reasonNoType)
 		}
 		for _, b := range permission.Bits() {
 			if rbac.Permission(bits)&b != 0 {
-				out.perms = append(out.perms, name+":"+bitName(b))
+				reqs = append(reqs, requirement{Permission: name + ":" + bitName(b), On: on, ScopeType: scopeType})
 			}
 		}
 	}
-	slices.Sort(out.perms)
-	out.perms = slices.Compact(out.perms)
-	return out
+	return check{reqs: mergeRequirements(reqs)}
+}
+
+// requiredOn is what a requirement needs its bit on, and the entity type of the scopes.
+func (l *linker) requiredOn(req *value) (on, scopeType string) {
+	named := namedOf(req.typ)
+	if named == nil {
+		return "", ""
+	}
+	switch named.Obj().Name() {
+	case "GlobalRequirement":
+		return onGlobal, ""
+	case "SingleRequirement", "RelationRequirement", "BulkRequirement":
+		return onTarget, ""
+	case "ScopeRequirement", "ScopeEachRequirement":
+		scopes := req.fields["Scopes"]
+		if scopes == nil || !scopes.list || len(scopes.items) == 0 {
+			return onScope, ""
+		}
+		for i, item := range scopes.items {
+			name, ok := "", false
+			if item != nil {
+				name, ok = stringOf(item.fields["Type"])
+			}
+			if !ok || (i > 0 && name != scopeType) {
+				return onScope, ""
+			}
+			scopeType = name
+		}
+		return onScope, scopeType
+	case "MembershipRequirement":
+		// The scope is the project, a typed id rather than a RuntimeID.
+		if id := req.fields["Project"]; id != nil {
+			if v, ok := l.runtimeID(&frame{}, id, id.typ); ok {
+				scopeType, _ = stringOf(v.fields["Type"])
+			}
+		}
+		return onScope, scopeType
+	}
+	return "", ""
 }
 
 func intOf(v *value) (int64, bool) {
