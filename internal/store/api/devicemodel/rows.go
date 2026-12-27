@@ -21,7 +21,7 @@ import (
 )
 
 // deviceModelRows is the device_models table as the standard operations see it: standard.Rows,
-// standard.Edit, standard.Searchable and standard.Immediate.
+// standard.Edit, standard.Searchable, standard.Immediate and standard.BulkRows.
 type deviceModelRows struct {
 	s *Store
 }

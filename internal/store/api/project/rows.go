@@ -18,7 +18,7 @@ import (
 )
 
 // projectRows is the projects table as the standard operations see it: standard.Lifetime,
-// standard.Edit and standard.Searchable.
+// standard.Edit, standard.Searchable and standard.BulkRows.
 type projectRows struct {
 	s *Store
 }
