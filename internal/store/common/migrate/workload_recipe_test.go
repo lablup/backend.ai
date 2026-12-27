@@ -19,6 +19,8 @@ func workloadTables() []string {
 func workloadRecipeDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := openBefore(t, workloadRecipeStep)
+	// One connection, as session_replication_role is a setting of a connection. mustUpThrough
+	// does not wait for a second one: goose runs the lock and every migration on the one it takes.
 	db.SetMaxOpenConns(1)
 	mustExec(t, db, `INSERT INTO public.recipes (id, name, kind, scope_type) VALUES ($1, 'r1', 'session', 'public'), ($2, 'r2', 'session', 'public')`, rcRecipe, rcOther)
 	mustExec(t, db, `INSERT INTO public.recipe_revisions (id, recipe_id, number) VALUES ($1, $2, 1), ($3, $4, 1)`, rcRevision, rcRecipe, rcForeign, rcOther)
