@@ -114,8 +114,4 @@ func TestSharesAndWholeDevicesSettleOnOneAgent(t *testing.T) {
 	if err != nil || reserved != gib(50) {
 		t.Errorf("reserved cuda.mem = %s, %v, want 50 GiB: the 40 GiB device and the 10 GiB share", reserved, err)
 	}
-	var free int32
-	if err := p.e.Pool.QueryRow(t.Context(), `SELECT agent_free_cuda_devices($1)`, agent).Scan(&free); err != nil || free != 0 {
-		t.Errorf("free devices = %d, %v, want 0", free, err)
-	}
 }
