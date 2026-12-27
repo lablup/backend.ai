@@ -12,35 +12,8 @@ import (
 	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
 )
 
-// waitForLockWaiters returns when n transactions of the database wait on a lock.
-func (e *env) waitForLockWaiters(ctx context.Context, t *testing.T, n int) {
-	t.Helper()
-	for {
-		var waiting int
-		if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
-			t.Fatalf("waiting for %d lock waits: %v", n, err)
-		}
-		if waiting >= n {
-			return
-		}
-	}
-}
-
 func firstReport(group string) agent.Report {
 	return agent.Report{Name: "a1", ResourceGroup: group, ObservedAt: time.Now(), Status: agent.StatusAlive, Architecture: "x86_64", Version: "1"}
-}
-
-// receive is the error the goroutine sends, before the limit.
-func receive(ctx context.Context, t *testing.T, ch <-chan error) error {
-	t.Helper()
-	select {
-	case err := <-ch:
-		return err
-	case <-ctx.Done():
-		t.Fatal("the call did not end")
-		return nil
-	}
 }
 
 func TestARegistrationThatWaitsForAClusterChangeIsAConflict(t *testing.T) {
@@ -63,16 +36,15 @@ func TestARegistrationThatWaitsForAClusterChangeIsAConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reported := make(chan error, 1)
-	go func() {
+	reported := start(func() error {
 		_, err := reporter.Report(limit, firstReport("gpu"))
-		reported <- err
-	}()
-	e.waitForLockWaiters(limit, t, 1)
+		return err
+	})
+	e.waitLocked(t, 1, reported)
 	if err := change.Commit(limit); err != nil {
 		t.Fatal(err)
 	}
-	if err := receive(limit, t, reported); !errors.Is(err, errcode.Conflict) {
+	if err := <-reported; !errors.Is(err, errcode.Conflict) {
 		t.Errorf("Report = %v, want Conflict", err)
 	}
 	var agents int
@@ -94,7 +66,7 @@ func TestAClusterChangeThatWaitsForARegistrationIsAConflict(t *testing.T) {
 	defer cancel()
 	admin, cancelAdmin := context.WithTimeout(e.admin, 30*time.Second)
 	defer cancelAdmin()
-	reported, changed := make(chan error, 1), make(chan error, 1)
+	var reported, changed <-chan error
 	// The rollback at the return lets the registration go on.
 	func() {
 		name, err := e.pool.Begin(limit)
@@ -106,21 +78,21 @@ func TestAClusterChangeThatWaitsForARegistrationIsAConflict(t *testing.T) {
 			VALUES ('a1', $1, '1', 'x86_64')`, rg.ID.UUID()); err != nil {
 			t.Fatal(err)
 		}
-		go func() {
+		reported = start(func() error {
 			_, err := reporter.Report(limit, firstReport("gpu"))
-			reported <- err
-		}()
-		e.waitForLockWaiters(limit, t, 1)
-		go func() {
+			return err
+		})
+		e.waitLocked(t, 1, reported)
+		changed = start(func() error {
 			_, err := e.store.Update(admin, rg.ID, clusterInput(cluster, "a"))
-			changed <- err
-		}()
-		e.waitForLockWaiters(limit, t, 2)
+			return err
+		})
+		e.waitLocked(t, 2, changed)
 	}()
-	if err := receive(limit, t, reported); err != nil {
+	if err := <-reported; err != nil {
 		t.Errorf("Report = %v", err)
 	}
-	if err := receive(limit, t, changed); !errors.Is(err, errcode.Conflict) {
+	if err := <-changed; !errors.Is(err, errcode.Conflict) {
 		t.Errorf("Update = %v, want Conflict", err)
 	}
 	e.wantCluster(t, rg.ID, nil)
