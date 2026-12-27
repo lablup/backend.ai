@@ -159,6 +159,7 @@ panels:
         external: true
         with: [CredentialContainerRegistry]
         label: {en: "Container registry", ko: "컨테이너 레지스트리"}
+        tables: [container_registries, container_registry_credentials]
   - id: artifacts
     group: resource
     label: {en: "Artifact", ko: "artifact"}

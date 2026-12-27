@@ -7,6 +7,7 @@ import (
 	"testing/fstest"
 
 	"github.com/lablup/backend.ai/migrations"
+	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
 func TestGoTypeOf(t *testing.T) {
@@ -70,7 +71,7 @@ ALTER TABLE public.items ALTER COLUMN name TYPE text;
 ALTER TABLE public.items ALTER COLUMN price SET DATA TYPE bigint USING price::bigint;
 ALTER TABLE public.items RENAME COLUMN flag TO active;
 `)}}
-	got, err := parseDir(fsys)
+	got, err := migration.ParseTables(fsys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,13 +89,13 @@ ALTER TABLE public.items RENAME COLUMN flag TO active;
 	}
 
 	bad := fstest.MapFS{"0001_a.sql": {Data: []byte("-- +goose Up\nCREATE TABLE public.t (id int);\nALTER TABLE public.t ALTER COLUMN nope TYPE text;\n")}}
-	if _, err := parseDir(bad); err == nil {
+	if _, err := migration.ParseTables(bad); err == nil {
 		t.Error("ALTER COLUMN TYPE of an unknown column must be an error")
 	}
 }
 
 func TestRenderColumnTypes(t *testing.T) {
-	src, err := render("schema", tables{"items": {
+	src, err := render("schema", migration.Tables{"items": {
 		"id": "uuid", "name": "varchar", "at": "timestamptz",
 		"active": "bool", "price": "numeric", "kind": "enum", "owner": "uuid", "doc": "jsonb", "tags": "text[]",
 	}}, typedColumns{"items.owner": {Import: "example.com/entity", Type: "UserID"}, "items.kind": {Import: "example.com/entity", Type: "Kind"}})
@@ -113,12 +114,12 @@ func TestRenderColumnTypes(t *testing.T) {
 		t.Errorf("an override must win over the SQL type:\n%s", src)
 	}
 
-	_, err = render("schema", tables{"items": {"doc": "tsvector"}}, nil)
+	_, err = render("schema", migration.Tables{"items": {"doc": "tsvector"}}, nil)
 	if err == nil || !strings.Contains(err.Error(), "items.doc") || !strings.Contains(err.Error(), "tsvector") {
 		t.Errorf("an unknown SQL type must fail the generation: %v", err)
 	}
 	// An override covers a type goTypeOf does not know.
-	if _, err := render("schema", tables{"items": {"doc": "tsvector"}}, typedColumns{"items.doc": {Import: "example.com/e", Type: "Doc"}}); err != nil {
+	if _, err := render("schema", migration.Tables{"items": {"doc": "tsvector"}}, typedColumns{"items.doc": {Import: "example.com/e", Type: "Doc"}}); err != nil {
 		t.Errorf("a typed column needs no known SQL type: %v", err)
 	}
 }
@@ -127,7 +128,7 @@ func TestRenderColumnTypes(t *testing.T) {
 // generation of the real migrations and sqlc.yaml must give every column a concrete type,
 // and the committed tables.go must be that generation.
 func TestGeneratedColumnsHaveNoAny(t *testing.T) {
-	got, err := parseDir(migrations.Files)
+	got, err := migration.ParseTables(migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

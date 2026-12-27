@@ -117,6 +117,8 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 
 The figures have every entity and field of the API. The parts of an entity that the API does not identify on their own, such as the mounts of a session profile, are not drawn. A field in the same panel as its entity is drawn below it, set in. A field drawn in another panel or figure is named by a small box in the box of its entity. A field every entity has (label, audit log, transition history) is not repeated in each box.
 
+`go run ./tools/figure structure` prints these boxes with their tables and the foreign keys between them as JSON.
+
 ### Workloads
 
 ![Workloads](work.svg)

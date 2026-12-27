@@ -1,4 +1,4 @@
-package main
+package migration
 
 import (
 	"fmt"
@@ -8,20 +8,20 @@ import (
 	pg "github.com/pganalyze/pg_query_go/v6"
 )
 
-// tables maps a table name in schema public to its columns and their SQL types. A type is the
+// Tables maps a table name in schema public to its columns and their SQL types. A type is the
 // name Postgres gives it, without the schema, the length and the precision (`varchar`,
 // `timestamptz`, `int4[]`); an enum type is `enum`.
-type tables map[string]map[string]string
+type Tables map[string]map[string]string
 
-// parseDir applies the Up section of every `*.sql` file of fsys, in name order.
-func parseDir(fsys fs.FS) (tables, error) {
-	t := tables{}
+// ParseTables applies the Up section of every `*.sql` file of fsys, in name order.
+func ParseTables(fsys fs.FS) (Tables, error) {
+	t := Tables{}
 	enums := map[string]bool{}
 	err := upStatements(fsys, func(stmt *pg.Node) error { return t.apply(stmt, enums) })
 	return t, err
 }
 
-func (t tables) apply(stmt *pg.Node, enums map[string]bool) error {
+func (t Tables) apply(stmt *pg.Node, enums map[string]bool) error {
 	switch s := stmt.GetNode().(type) {
 	case *pg.Node_CreateStmt:
 		return t.create(s.CreateStmt, enums)
@@ -43,7 +43,7 @@ func (t tables) apply(stmt *pg.Node, enums map[string]bool) error {
 	return nil
 }
 
-func (t tables) create(stmt *pg.CreateStmt, enums map[string]bool) error {
+func (t Tables) create(stmt *pg.CreateStmt, enums map[string]bool) error {
 	name, ok := tableName(stmt.GetRelation())
 	if !ok || stmt.GetPartbound() != nil || stmt.GetOfTypename() != nil {
 		return nil // another schema, PARTITION OF or OF type: no column list
@@ -61,7 +61,7 @@ func (t tables) create(stmt *pg.CreateStmt, enums map[string]bool) error {
 	return nil
 }
 
-func (t tables) alter(stmt *pg.AlterTableStmt, enums map[string]bool) error {
+func (t Tables) alter(stmt *pg.AlterTableStmt, enums map[string]bool) error {
 	name, ok := tableName(stmt.GetRelation())
 	if !ok {
 		return nil
@@ -89,7 +89,7 @@ func (t tables) alter(stmt *pg.AlterTableStmt, enums map[string]bool) error {
 }
 
 // rename applies RENAME TO and RENAME COLUMN of a table.
-func (t tables) rename(stmt *pg.RenameStmt) error {
+func (t Tables) rename(stmt *pg.RenameStmt) error {
 	kind := stmt.GetRenameType()
 	if kind != pg.ObjectType_OBJECT_TABLE && kind != pg.ObjectType_OBJECT_COLUMN {
 		return nil

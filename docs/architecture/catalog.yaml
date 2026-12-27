@@ -34,6 +34,7 @@ panels:
         with: [SessionTemplateVFolderMount]
         owner: session_template
         label: {en: "Kernel group of the template", ko: "템플릿의 커널 그룹"}
+        tables: [session_template_kernel_groups, session_template_kernel_group_vfolder_mounts]
   - id: automatic
     group: catalog
     label: {en: "Filled in without a choice", ko: "선택하지 않아도 채움"}
@@ -49,6 +50,7 @@ panels:
         with: [SessionProfileKernel, SessionProfileMount]
         label: {en: "Session profile", ko: "세션 기본값"}
         note: {en: "Defaults an administrator set", ko: "관리자가 정한 기본값"}
+        tables: [session_profiles, session_profile_kernel_slots, session_profile_mounts]
       - id: storage_profile
         type: StorageProfile
         state: exists

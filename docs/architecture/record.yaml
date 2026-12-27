@@ -26,6 +26,7 @@ panels:
         of: [Session]
         label: {en: "Session metric", ko: "세션 지표"}
         note: {en: "Of a session, in the metric store. Not collected on Kubernetes yet", ko: "세션. 지표 저장소에 있음. Kubernetes 에서는 아직 수집하지 않음"}
+        tables: []
       - id: session_log
         state: planned
         kind: dangling
@@ -54,6 +55,7 @@ panels:
         of: [Agent]
         label: {en: "Node metric", ko: "노드 지표"}
         note: {en: "Of an agent, in the metric store. Not collected on Kubernetes yet", ko: "agent. 지표 저장소에 있음. Kubernetes 에서는 아직 수집하지 않음"}
+        tables: []
       - id: agent_log
         state: planned
         kind: dangling
@@ -97,6 +99,7 @@ panels:
         owner: data_source
         label: {en: "Data source of an agent", ko: "agent 의 저장소"}
         note: {en: "Where an agent sends a signal", ko: "agent 가 지표나 로그를 보내는 곳"}
+        tables: [agent_data_sources]
   - id: records
     group: record
     label: {en: "Records", ko: "기록"}
@@ -170,6 +173,7 @@ panels:
         label: {en: "App config allow list", ko: "앱 설정 허용 목록"}
         note: {en: "Which scope may store a value", ko: "값을 저장할 수 있는 범위"}
         refs: [{field: definitionId, to: config_definition}]
+        tables: [app_config_allow_list]
       - id: config_definition
         type: AppConfigDefinition
         state: exists

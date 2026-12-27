@@ -1,4 +1,6 @@
-package main
+// Package migration reads the tables, the columns and the foreign keys of the migration files
+// with the Postgres parser `go-pgquery`, without a database.
+package migration
 
 import (
 	"fmt"
