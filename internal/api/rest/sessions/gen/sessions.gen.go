@@ -611,7 +611,7 @@ type ComputeSchedulePayload struct {
 	Results []ComputeScheduleKernelResult `json:"results"`
 }
 
-// CreateSessionInput Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
+// CreateSessionInput Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `deviceModelId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
 type CreateSessionInput struct {
 	// AgentIds UUIDs of agents of the resource group to place the kernels on.
 	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty"`
