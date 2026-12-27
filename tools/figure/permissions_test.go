@@ -34,6 +34,13 @@ func checkPermissions(t *testing.T, s structure) {
 		{apiGraphQL, "adminDomainFairShares", unknown(reasonStatic)},
 		{apiGraphQL, "kernel", unknown(reasonRows)},
 		{apiGraphQL, "publicMetricPresets", unknown(reasonNoCheck)},
+		// The store is wrapped by a type that embeds it.
+		{apiGraphQL, "updateModelCard", is("model_card:update")},
+		{apiREST, "createModelCard", is("model_card:create", "vfolder:read")},
+		// The write goes through a service that calls two store methods with the same check.
+		{apiGraphQL, "createModelDeployment", is("model_deployment:create")},
+		// The service calls store methods that ask different checks.
+		{apiGraphQL, "createDeployment", unknown(reasonSeveral)},
 	} {
 		if have := got[[2]string{c.api, c.name}]; !reflect.DeepEqual(have, c.want) {
 			t.Errorf("%s %s = %+v, want %+v", c.api, c.name, have, c.want)
