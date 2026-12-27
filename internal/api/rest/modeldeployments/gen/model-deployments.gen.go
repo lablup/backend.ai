@@ -8,6 +8,7 @@ package gen
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -223,13 +224,16 @@ type AddModelRevisionInput struct {
 	ModelDefinition *JSON `json:"model_definition,omitempty"`
 
 	// ModelMountConfig The model folder of a revision and where it is mounted.
-	ModelMountConfig ModelMountConfigInput `json:"model_mount_config" validate:"required"`
+	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config,omitempty"`
 
 	// Mounts The extra folders to mount.
 	Mounts *[]DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
 
 	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.
 	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
+
+	// Recipe The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, ports or preset values replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+	Recipe *RecipeStartInput `json:"recipe,omitempty"`
 
 	// ResourceOpts Any JSON value.
 	ResourceOpts *JSON `json:"resource_opts,omitempty"`
@@ -381,7 +385,7 @@ type CreateModelDeploymentInput struct {
 	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty" validate:"omitnil,unique"`
 
 	// InitialRevision The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.
-	InitialRevision *InitialModelRevisionInput `json:"initial_revision" validate:"required"`
+	InitialRevision *InitialModelRevisionInput `json:"initial_revision,omitempty" validate:"required_without=Recipe"`
 
 	// Name Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
@@ -392,11 +396,14 @@ type CreateModelDeploymentInput struct {
 	// ProjectId UUID of the project.
 	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
 
+	// Recipe The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, ports or preset values replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+	Recipe *RecipeStartInput `json:"recipe,omitempty"`
+
 	// ReplicaCount Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replica_count,omitempty" validate:"omitnil,min=0"`
 
-	// ResourceGroupId UUID of the resource group.
-	ResourceGroupId openapi_types.UUID `json:"resource_group_id" validate:"required"`
+	// ResourceGroupId UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.
+	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty" validate:"required_without=Recipe"`
 
 	// RevisionHistoryLimit Number of revisions to keep, 1 or more.
 	RevisionHistoryLimit *int `json:"revision_history_limit,omitempty" validate:"omitnil,min=1"`
@@ -564,7 +571,7 @@ type InitialModelRevisionInput struct {
 	ModelDefinition *JSON `json:"model_definition,omitempty"`
 
 	// ModelMountConfig The model folder of a revision and where it is mounted.
-	ModelMountConfig ModelMountConfigInput `json:"model_mount_config" validate:"required"`
+	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config,omitempty"`
 
 	// Mounts The extra folders to mount.
 	Mounts *[]DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
@@ -1074,6 +1081,24 @@ type Problem struct {
 type ProblemData struct {
 	// Errors The fields that broke a rule, Present on an input validation error.
 	Errors *[]FieldError `json:"errors,omitempty"`
+}
+
+// RecipeStartInput The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, ports or preset values replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+type RecipeStartInput struct {
+	// ConfigurationId UUID of the run configuration of the revision.
+	ConfigurationId *openapi_types.UUID `json:"configuration_id,omitempty"`
+
+	// DeviceModelId UUID of the device model to request.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
+	// Inputs Values of the inputs of the recipe: an object from the name of an input to its value. A `vfolder` input takes the UUID of a folder.
+	Inputs *json.RawMessage `json:"inputs,omitempty"`
+
+	// RecipeId UUID of the recipe. It must be of the kind of the create and not deleted. The caller needs the read permission of the recipe.
+	RecipeId openapi_types.UUID `json:"recipe_id" validate:"required"`
+
+	// RevisionId UUID of the revision of the recipe. The current revision when left out.
+	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
 }
 
 // ResourceSlotQuantity An amount of one resource slot, such as cpu, mem or cuda.mem.

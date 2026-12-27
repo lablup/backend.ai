@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -78,6 +79,9 @@ func (w createModelWrite) create(ctx context.Context, tx pgx.Tx) (createdModel, 
 	if err := w.base.in.Revision.ValidateModelRevision(errcode.Create); err != nil {
 		return none, err
 	}
+	if err := w.base.s.lockStartRecipe(ctx, tx, errcode.Create, w.base.in.Started); err != nil {
+		return none, err
+	}
 	owned := &ownedRevision{file: w.file}
 	s, in, user := w.base.s, w.base.in, w.base.user
 	d, err := row.Create(ctx, s.std.Graph, tx, createSpec{s: s, in: in, user: user, images: w.base.images, owned: owned})
@@ -119,7 +123,7 @@ func (c modelSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.ModelDeplo
 		return deployment.ModelDeployment{}, db.TranslateError(err, typ, op)
 	}
 	if _, err := c.s.insertModelRevision(ctx, tx, modelRevisionRow{
-		op: op, id: c.id, number: 1, deploymentRevision: c.owned.deploymentRevision, in: c.in.Revision, values: c.owned.values,
+		op: op, id: c.id, number: 1, deploymentRevision: c.owned.deploymentRevision, in: c.in.Revision, values: c.owned.values, started: c.in.Started,
 	}); err != nil {
 		return deployment.ModelDeployment{}, err
 	}
@@ -142,6 +146,8 @@ type modelRevisionRow struct {
 	deploymentRevision uuid.UUID
 	in                 deployment.RevisionInput
 	values             revisionValues
+	// started is the recipe the revision was settled from, nil for none.
+	started *recipeentity.Start
 }
 
 // modelRevisionParams is the row of a model revision.
@@ -154,7 +160,11 @@ func modelRevisionParams(r modelRevisionRow) (sqlgen.InsertModelRevisionParams, 
 		ModelVfolderID: &mount.VFolderID, ModelMountDestination: deployment.DefaultModelMountDestination,
 		ModelMountSubpath: text(mount.Subpath), ModelMountPermission: mountPermission(mount.Permission),
 		RuntimeVariantID: v.variant, ModelDefinitionPath: text(mount.DefinitionPath), RevisionPresetID: v.preset,
-		DeviceModelID: v.deviceModel,
+		DeviceModelID: v.deviceModel, RecipeChangedFields: []string{},
+	}
+	if st := r.started; st != nil {
+		params.RecipeRevisionID, params.RecipeConfigurationID = st.Source.RevisionID, st.Source.ConfigurationID
+		params.RecipeChangedFields = append(params.RecipeChangedFields, st.Source.ChangedFields...)
 	}
 	if mount.Destination != nil && *mount.Destination != "" {
 		params.ModelMountDestination = *mount.Destination

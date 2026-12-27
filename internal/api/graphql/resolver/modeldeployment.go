@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -79,13 +80,19 @@ func modelRevisionNode(v deployment.ModelRevision) *gen.ModelRevision {
 	return out
 }
 
+// modelRecipeRequest is the error of recipe inputs that cannot be read in a request of a model
+// deployment.
+func modelRecipeRequest(op errcode.Operation) recipeapi.Request {
+	return recipeapi.Request{Type: modeldeployment.Kind{}.Type(), Op: op}
+}
+
 // modelCreateInput converts the input of a create through the input of a deployment: the
 // fields they share mean the same.
-func modelCreateInput(in gen.CreateModelDeploymentInput) (deployment.CreateInput, error) {
+func modelCreateInput(in gen.CreateModelDeploymentInput, written writtenValue) (deployment.CreateInput, error) {
 	out := gen.CreateDeploymentInput{
-		ProjectID: in.ProjectID, ResourceGroupID: &in.ResourceGroupID, Name: in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic,
+		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, Name: in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic,
 		RoutePort: in.RoutePort, ReplicaCount: in.ReplicaCount, Strategy: in.Strategy, StrategySettings: in.StrategySettings,
-		RevisionHistoryLimit: in.RevisionHistoryLimit, AgentIds: in.AgentIds,
+		RevisionHistoryLimit: in.RevisionHistoryLimit, AgentIds: in.AgentIds, Recipe: in.Recipe,
 	}
 	if r := in.InitialRevision; r != nil {
 		out.InitialRevision = &gen.InitialDeploymentRevisionInput{
@@ -94,7 +101,7 @@ func modelCreateInput(in gen.CreateModelDeploymentInput) (deployment.CreateInput
 			PresetValues: r.PresetValues, ModelMountConfig: r.ModelMountConfig, ModelDefinition: r.ModelDefinition, Mounts: r.Mounts,
 		}
 	}
-	return deploymentCreateInput(out, writtenValue{})
+	return deploymentCreateInput(out, written, modelRecipeRequest(errcode.Create))
 }
 
 func (r *Resolver) modelDeploymentNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
@@ -111,7 +118,7 @@ func (r *Resolver) modelRevisionNodes(ctx context.Context, keys []nodeKey) ([]ge
 
 // addModelRevisionInput converts the input of a new model revision through the input of a
 // deployment revision: the fields they share mean the same.
-func addModelRevisionInput(id uuid.UUID, in gen.AddModelRevisionInput) (deployment.AddModelRevisionInput, error) {
+func addModelRevisionInput(id uuid.UUID, in gen.AddModelRevisionInput, written writtenValue) (deployment.AddModelRevisionInput, error) {
 	out := deployment.AddModelRevisionInput{ModelDeploymentID: modelDeploymentID(id)}
 	rev, err := deploymentRevisionInput(errcode.Update, gen.InitialDeploymentRevisionInput{
 		RevisionPresetID: in.RevisionPresetID, RuntimeVariantID: in.RuntimeVariantID, ImageID: in.ImageID, ClusterMode: in.ClusterMode,
@@ -123,7 +130,11 @@ func addModelRevisionInput(id uuid.UUID, in gen.AddModelRevisionInput) (deployme
 	}
 	rev.Activate = in.Activate != nil && *in.Activate
 	out.Revision = rev
-	return out, nil
+	if in.Recipe != nil {
+		out.RecipeDeviceModelID = idPtr[devicemodelentity.Kind](in.Recipe.DeviceModelID)
+		out.Recipe, err = recipeRequest(*in.Recipe, written.field("recipe"), modelRecipeRequest(errcode.Update))
+	}
+	return out, err
 }
 
 // modelUpdateInput converts an update input through the one of a deployment.

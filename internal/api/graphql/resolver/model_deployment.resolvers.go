@@ -103,7 +103,7 @@ func (r *modelRevisionResolver) RecipeConfiguration(ctx context.Context, obj *ge
 
 // CreateModelDeployment is the resolver for the createModelDeployment field.
 func (r *mutationResolver) CreateModelDeployment(ctx context.Context, input gen.CreateModelDeploymentInput) (*gen.ModelDeployment, error) {
-	in, err := modelCreateInput(input)
+	in, err := modelCreateInput(input, writtenInput(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (r *mutationResolver) CreateModelDeployment(ctx context.Context, input gen.
 
 // AddModelRevision is the resolver for the addModelRevision field.
 func (r *mutationResolver) AddModelRevision(ctx context.Context, modelDeploymentID uuid.UUID, input gen.AddModelRevisionInput) (*gen.ModelRevision, error) {
-	in, err := addModelRevisionInput(modelDeploymentID, input)
+	in, err := addModelRevisionInput(modelDeploymentID, input, writtenInput(ctx))
 	if err != nil {
 		return nil, err
 	}

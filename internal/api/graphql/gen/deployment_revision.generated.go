@@ -3450,11 +3450,6 @@ func (ec *executionContext) marshalNModelMountConfig2ᚖgithubᚗcomᚋlablupᚋ
 	return ec._ModelMountConfig(ctx, sel, v)
 }
 
-func (ec *executionContext) unmarshalNModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx context.Context, v any) (*ModelMountConfigInput, error) {
-	res, err := ec.unmarshalInputModelMountConfigInput(ctx, v)
-	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
 func (ec *executionContext) unmarshalOAdminDeploymentRevisionFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDeploymentRevisionFilterᚄ(ctx context.Context, v any) ([]*AdminDeploymentRevisionFilter, error) {
 	if v == nil {
 		return nil, nil

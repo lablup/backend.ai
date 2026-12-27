@@ -81,6 +81,10 @@
 //     AddRevision writes one, both numbered under the lock of the deployment.
 //     ActivateModelRevision is ActivateRevision of the deployment revision of the model revision;
 //     one whose deployment revision was removed is a conflict.
+//   - A create or a new revision of a model deployment settled from a recipe
+//     (recipeapi.WithModelRecipes) asks the READ of the recipe too, holds its row and refuses a
+//     deleted one, and the model revision keeps the revision, the configuration and the changed
+//     fields.
 //   - UpdateModel, PartialBulkUpdateModel, TerminateModel and PartialBulkTerminateModel change
 //     the deployment the model deployment owns, with the permissions of the model deployment.
 //   - PurgeModel deletes a terminated deployment with its model deployment, its session groups

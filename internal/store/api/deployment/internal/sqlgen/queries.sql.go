@@ -1402,11 +1402,13 @@ func (q *Queries) InsertModelDeployment(ctx context.Context, db DBTX, id modelde
 const insertModelRevision = `-- name: InsertModelRevision :one
 INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
     resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
-    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id)
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id,
+    recipe_revision_id, recipe_configuration_id, recipe_changed_fields)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7::jsonb, $8::jsonb, $9, $10, $11,
     $12, $13, $14, $15::jsonb,
-    $16, $17)
+    $16, $17,
+    $18, $19, $20::text[])
 RETURNING id
 `
 
@@ -1428,6 +1430,9 @@ type InsertModelRevisionParams struct {
 	ModelDefinitionOverride []byte
 	RevisionPresetID        *entity.DeploymentPresetID
 	DeviceModelID           *devicemodel.DeviceModelID
+	RecipeRevisionID        *recipe.RevisionID
+	RecipeConfigurationID   *recipe.ConfigurationID
+	RecipeChangedFields     []string
 }
 
 func (q *Queries) InsertModelRevision(ctx context.Context, db DBTX, arg InsertModelRevisionParams) (uuid.UUID, error) {
@@ -1449,6 +1454,9 @@ func (q *Queries) InsertModelRevision(ctx context.Context, db DBTX, arg InsertMo
 		arg.ModelDefinitionOverride,
 		arg.RevisionPresetID,
 		arg.DeviceModelID,
+		arg.RecipeRevisionID,
+		arg.RecipeConfigurationID,
+		arg.RecipeChangedFields,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)

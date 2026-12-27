@@ -231,15 +231,15 @@ func setDeploymentServing(op errcode.Operation, in gen.InitialDeploymentRevision
 }
 
 // deploymentCreateInput converts the input of createDeployment. written is the input as the
-// request wrote it.
-func deploymentCreateInput(in gen.CreateDeploymentInput, written writtenValue) (deployment.CreateInput, error) {
+// request wrote it, of the one recipe inputs that cannot be read are told of.
+func deploymentCreateInput(in gen.CreateDeploymentInput, written writtenValue, of recipeapi.Request) (deployment.CreateInput, error) {
 	out := deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](in.ProjectID),
 		Name:      in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic, Strategy: in.Strategy,
 	}
 	var err error
 	if in.Recipe != nil {
-		if out.Recipe, err = recipeRequest(*in.Recipe, written.field("recipe"), deploymentInputs(errcode.Create)); err != nil {
+		if out.Recipe, err = recipeRequest(*in.Recipe, written.field("recipe"), of); err != nil {
 			return out, err
 		}
 		out.RecipeDeviceModelID = idPtr[devicemodelentity.Kind](in.Recipe.DeviceModelID)

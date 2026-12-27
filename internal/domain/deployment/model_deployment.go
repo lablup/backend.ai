@@ -127,6 +127,10 @@ func ModelNotFound(op errcode.Operation) error {
 type AddModelRevisionInput struct {
 	ModelDeploymentID modeldeployment.ModelDeploymentID
 	Revision          RevisionInput
+	// Recipe, RecipeDeviceModelID and Started are as those of CreateInput.
+	Recipe              *recipeentity.Request
+	RecipeDeviceModelID *devicemodelentity.DeviceModelID
+	Started             *recipeentity.Start
 }
 
 // Validate checks the revision as the one of a deployment, with a model folder.

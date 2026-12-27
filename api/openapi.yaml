@@ -202,7 +202,7 @@ components:
           description: The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
-          description: The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.
+          description: The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`. Needed unless a recipe gives it.
         mounts:
           description: The extra folders to mount.
           items:
@@ -213,6 +213,9 @@ components:
           items:
             $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
           type: array
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe of a model deployment the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset.
         resource_opts:
           $ref: '#/components/schemas/JSON'
           description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
@@ -229,8 +232,6 @@ components:
           description: UUID of the runtime variant. Without it the preset's runtime variant is used.
           format: uuid
           type: string
-      required:
-        - model_mount_config
       type: object
     AddRecipeRevisionInput:
       description: 'A new revision of a recipe. It holds every setting of the revision: a value left out is not taken from the revision before.'
@@ -9628,6 +9629,7 @@ components:
           type: array
         initial_revision:
           $ref: '#/components/schemas/InitialModelRevisionInput'
+          description: The first model revision. Needed without `recipe`.
         name:
           description: Name. 1 to 256 characters, not only spaces.
           maxLength: 256
@@ -9640,12 +9642,15 @@ components:
           description: UUID of the project.
           format: uuid
           type: string
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe to start from, of a model deployment. With it `resource_group_id` and `initial_revision` can be left out. Not with a revision preset.
         replica_count:
           description: Number of replicas, 0 or more.
           minimum: 0
           type: integer
         resource_group_id:
-          description: UUID of the resource group.
+          description: UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.
           format: uuid
           type: string
         revision_history_limit:
@@ -9672,9 +9677,7 @@ components:
           type: array
       required:
         - project_id
-        - resource_group_id
         - name
-        - initial_revision
       type: object
     CreateMyMetricChartInput:
       description: Input for creating a metric chart of the caller.
@@ -15484,7 +15487,7 @@ components:
           description: The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
-          description: The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.
+          description: The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`. Needed unless a recipe gives it.
         mounts:
           description: The extra folders to mount.
           items:
@@ -15511,8 +15514,6 @@ components:
           description: UUID of the runtime variant. Without it the preset's runtime variant is used.
           format: uuid
           type: string
-      required:
-        - model_mount_config
       type: object
     IntFilter:
       description: Filter for integer fields supporting equality and comparison operations.

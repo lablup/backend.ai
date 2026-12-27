@@ -87,7 +87,7 @@ func (s *deploymentSlot) build(d storeDeps) error {
 		return err
 	}
 	s.store, s.recipes = store, recipes.store
-	s.ops = recipeapi.WithDeploymentRecipes(deploymentOps{Store: store, writer: writer}, recipes.store)
+	s.ops = recipeapi.WithModelRecipes(recipeapi.WithDeploymentRecipes(deploymentOps{Store: store, writer: writer}, recipes.store), recipes.store)
 	return nil
 }
 

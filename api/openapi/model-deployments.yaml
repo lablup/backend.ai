@@ -588,9 +588,7 @@ components:
           description: 'The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.'
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
-          description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.'
-          x-oapi-codegen-extra-tags:
-            validate: required
+          description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`. Needed unless a recipe gives it.'
         mounts:
           description: 'The extra folders to mount.'
           items:
@@ -605,6 +603,9 @@ components:
           type: array
           x-oapi-codegen-extra-tags:
             validate: omitnil,dive
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: 'The recipe of a model deployment the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset.'
         resource_opts:
           $ref: '#/components/schemas/JSON'
           description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
@@ -623,8 +624,6 @@ components:
           description: 'UUID of the runtime variant. Without it the preset''s runtime variant is used.'
           format: uuid
           type: string
-      required:
-      - model_mount_config
       type: object
     AdminAggregateModelDeploymentsInput:
       description: The filter, the group fields, the order and the group limit of the model deployment aggregate.
@@ -710,9 +709,9 @@ components:
             validate: omitnil,unique
         initial_revision:
           $ref: '#/components/schemas/InitialModelRevisionInput'
-          x-go-type: '*InitialModelRevisionInput'
           x-oapi-codegen-extra-tags:
-            validate: required
+            validate: required_without=Recipe
+          description: The first model revision. Needed without `recipe`.
         name:
           description: Name. 1 to 256 characters, not only spaces.
           maxLength: 256
@@ -729,6 +728,9 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: required
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: 'The recipe to start from, of a model deployment. With it `resource_group_id` and `initial_revision` can be left out. Not with a revision preset.'
         replica_count:
           description: 'Number of replicas, 0 or more.'
           minimum: 0
@@ -736,11 +738,11 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=0
         resource_group_id:
-          description: 'UUID of the resource group.'
+          description: 'UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.'
           format: uuid
           type: string
           x-oapi-codegen-extra-tags:
-            validate: required
+            validate: required_without=Recipe
         revision_history_limit:
           description: 'Number of revisions to keep, 1 or more.'
           minimum: 1
@@ -771,9 +773,7 @@ components:
           type: array
       required:
       - project_id
-      - resource_group_id
       - name
-      - initial_revision
       type: object
     InitialModelRevisionInput:
       description: 'The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.'
@@ -803,9 +803,7 @@ components:
           description: 'The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.'
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
-          description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.'
-          x-oapi-codegen-extra-tags:
-            validate: required
+          description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`. Needed unless a recipe gives it.'
         mounts:
           description: 'The extra folders to mount.'
           items:
@@ -838,8 +836,6 @@ components:
           description: 'UUID of the runtime variant. Without it the preset''s runtime variant is used.'
           format: uuid
           type: string
-      required:
-      - model_mount_config
       type: object
     ModelDeployment:
       description: 'A model served by the deployment of the same id. It keeps the inputs of each model revision, and each model revision makes one deployment revision.'

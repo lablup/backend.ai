@@ -50426,9 +50426,9 @@ input InitialModelRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted. The ` + "`" + `model_path` + "`" + ` of the model definition replaces ` + "`" + `mountDestination` + "`" + `.
+  The model folder and where it is mounted. The ` + "`" + `model_path` + "`" + ` of the model definition replaces ` + "`" + `mountDestination` + "`" + `. Needed unless a recipe gives it.
   """
-  modelMountConfig: ModelMountConfigInput! @goTag(key: "validate", value: "required")
+  modelMountConfig: ModelMountConfigInput = null
   """
   The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
   """
@@ -50448,9 +50448,9 @@ input CreateModelDeploymentInput {
   """
   projectId: UUID! @goTag(key: "validate", value: "required")
   """
-  UUID of the resource group.
+  UUID of the resource group. Needed without ` + "`" + `recipe` + "`" + `; with it, left out takes that of the chosen suggestion.
   """
-  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  resourceGroupId: UUID = null @goTag(key: "validate", value: "required_without=Recipe")
   """
   Name. 1 to 256 characters, not only spaces.
   """
@@ -50488,9 +50488,13 @@ input CreateModelDeploymentInput {
   """
   agentIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,unique")
   """
-  The first model revision.
+  The first model revision. Needed without ` + "`" + `recipe` + "`" + `.
   """
-  initialRevision: InitialModelRevisionInput!
+  initialRevision: InitialModelRevisionInput = null @goTag(key: "validate", value: "required_without=Recipe")
+  """
+  Added in 27.01.0. The recipe to start from, of a model deployment. With it ` + "`" + `resourceGroupId` + "`" + ` and ` + "`" + `initialRevision` + "`" + ` can be left out. Not with a revision preset.
+  """
+  recipe: RecipeStartInput = null
 }
 
 """
@@ -50863,9 +50867,9 @@ input AddModelRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted. The ` + "`" + `model_path` + "`" + ` of the model definition replaces ` + "`" + `mountDestination` + "`" + `.
+  The model folder and where it is mounted. The ` + "`" + `model_path` + "`" + ` of the model definition replaces ` + "`" + `mountDestination` + "`" + `. Needed unless a recipe gives it.
   """
-  modelMountConfig: ModelMountConfigInput! @goTag(key: "validate", value: "required")
+  modelMountConfig: ModelMountConfigInput = null
   """
   The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
   """
@@ -50878,6 +50882,10 @@ input AddModelRevisionInput {
   Whether the deployment revision made from the model revision becomes the target revision of the deployment in the same transaction. Default ` + "`" + `false` + "`" + `.
   """
   activate: Boolean = false
+  """
+  Added in 27.01.0. The recipe of a model deployment the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset.
+  """
+  recipe: RecipeStartInput = null
 }
 
 """

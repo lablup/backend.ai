@@ -64,7 +64,7 @@ func (w addModelRevisionWrite) Requirement() rbac.Requirement {
 }
 
 func (w addModelRevisionWrite) References() []rbac.Requirement {
-	return revisionReferences(errcode.Update, w.in.Revision, w.images)
+	return append(revisionReferences(errcode.Update, w.in.Revision, w.images), recipeReferences(errcode.Update, w.in.Started)...)
 }
 
 func (w addModelRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelRevision, error) {
@@ -77,7 +77,10 @@ func (w addModelRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.
 	if err != nil {
 		return none, err
 	}
-	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, images: w.images, model: true, file: w.file})
+	if err := s.lockStartRecipe(ctx, tx, op, w.in.Started); err != nil {
+		return none, err
+	}
+	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, images: w.images, model: true, file: w.file, started: w.in.Started})
 	if err != nil {
 		return none, err
 	}
