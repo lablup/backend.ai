@@ -18,11 +18,12 @@ type DeviceMarkInput struct {
 	DeviceModelID   *devicemodelentity.DeviceModelID
 }
 
-// CheckUnlistedDevice checks a device that the configuration has no support for: only a
-// generic configuration runs on one. It is refused when the revision does not support the
+// CheckDevice checks a device that the configuration does not name by its condition: one it
+// has no support for, and one of a generic configuration before it is marked. Only a generic
+// configuration runs on such a device. It is refused when the revision does not support the
 // model, another configuration names it or its memory is below the minimum of the condition.
 // memory is that of one device of the model in bytes.
-func (r SavedRevision) CheckUnlistedDevice(c SavedConfiguration, model *devicemodelentity.DeviceModelID, memory int64) error {
+func (r SavedRevision) CheckDevice(c SavedConfiguration, model *devicemodelentity.DeviceModelID, memory int64) error {
 	fail := func(msg string) error {
 		return errcode.NewEntity(Type(), errcode.Update, errcode.InvalidInput).WithMsg("configurations." + c.Name + ": " + msg)
 	}

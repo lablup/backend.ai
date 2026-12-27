@@ -73,6 +73,16 @@ func (w markWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (re
 	} else if !found {
 		return recipe.DeviceSupport{}, errcode.NewEntity(recipe.Type(), errcode.Update, errcode.NotFound)
 	}
+	// The device model before the revision: a merge of device models rewrites the supports and
+	// holds the model, not the recipe, so what is read below is what the merge left.
+	var memory int64
+	exists := true
+	if model := w.in.DeviceModelID; model != nil {
+		var err error
+		if memory, exists, err = db.Optional(q.LockRecipeDeviceMemory(ctx, tx, *model)); err != nil {
+			return recipe.DeviceSupport{}, translated(err)
+		}
+	}
 	current, err := w.s.rows.Read(ctx, tx, w.in.RecipeID, errcode.Update)
 	if err != nil {
 		return recipe.DeviceSupport{}, err
@@ -94,14 +104,8 @@ func (w markWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (re
 		}
 		return recipe.DeviceSupport{}, fail(errcode.NotFound, "the recipe has no such configuration")
 	}
-	var memory int64
-	if model := w.in.DeviceModelID; model != nil {
-		var found bool
-		if memory, found, err = db.Optional(q.LockRecipeDeviceMemory(ctx, tx, *model)); err != nil {
-			return recipe.DeviceSupport{}, translated(err)
-		} else if !found {
-			return recipe.DeviceSupport{}, fail(errcode.InvalidInput, "the device model does not exist")
-		}
+	if !exists {
+		return recipe.DeviceSupport{}, fail(errcode.InvalidInput, "the device model does not exist")
 	}
 	c := revision.Configurations[i]
 	at := slices.IndexFunc(revision.Supports, w.named(c.ID))
@@ -151,12 +155,16 @@ type markTarget struct {
 func (w markWrite) mark(ctx context.Context, tx pgx.Tx, t markTarget) (bool, error) {
 	q, model := w.s.q, w.in.DeviceModelID
 	revision, c, at, user := t.revision, t.configuration, t.at, t.user
+	// A support a generic configuration already has is checked again before a mark: another
+	// configuration may name the device by now. Removing a mark is never refused for that.
+	if at < 0 || (w.verified && c.Condition.Type == recipe.ConditionGeneric) {
+		if err := revision.CheckDevice(c, model, t.memory); err != nil {
+			return false, err
+		}
+	}
 	var err error
 	switch {
 	case at < 0:
-		if err := revision.CheckUnlistedDevice(c, model, t.memory); err != nil {
-			return false, err
-		}
 		if w.verified {
 			err = q.CreateVerifiedDeviceSupport(ctx, tx, sqlgen.CreateVerifiedDeviceSupportParams{
 				RevisionID: revision.ID, ConfigurationID: &c.ID, DeviceModelID: model, VerifiedBy: &user,
