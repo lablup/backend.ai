@@ -41,6 +41,9 @@ func (s *Store) Report(ctx context.Context, r agent.Report) (agent.ReportResult,
 		res, err = s.report(ctx, tx, r, registration{byName: true})
 		return err
 	})
+	if err == nil {
+		s.fillAfterReport(ctx, r, res)
+	}
 	return res, err
 }
 

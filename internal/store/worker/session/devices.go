@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
 
 // deviceRow is one device of a report, as RecordKernelDevices reads it.
@@ -41,8 +42,8 @@ func deviceRows(kernel uuid.UUID, r session.KernelReport) []deviceRow {
 }
 
 // recordDevices records the devices of the kernels that have none, or only ones of another agent,
-// when the agent of the kernel holds every one of them, and then fills the empty device model and
-// device memory of those kernels.
+// when the agent of the kernel holds every one of them, and then sets the device model and device
+// memory of those kernels to those of the devices.
 func (s *Store) recordDevices(ctx context.Context, tx pgx.Tx, rows []deviceRow) error {
 	if len(rows) == 0 {
 		return nil
@@ -58,7 +59,11 @@ func (s *Store) recordDevices(ctx context.Context, tx pgx.Tx, rows []deviceRow) 
 	if len(recorded) == 0 {
 		return nil
 	}
-	if err := s.q.FillKernelDeviceModels(ctx, tx, recorded); err != nil {
+	locked, err := s.q.LockKernelDeviceModels(ctx, tx, recorded)
+	if err != nil {
+		return fmt.Errorf("lock the device models of the kernels: %w", err)
+	}
+	if err := s.q.FillKernelDeviceModels(ctx, tx, sqlgen.FillKernelDeviceModelsParams{KernelIds: recorded, ModelIds: locked}); err != nil {
 		return fmt.Errorf("fill the device models of the kernels: %w", err)
 	}
 	return nil
