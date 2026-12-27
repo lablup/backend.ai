@@ -569,7 +569,9 @@ SELECT a.id,
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
     AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
-    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+    -- The alive agents are read once, whatever the planner expects of their number: IS TRUE keeps
+    -- the subquery from becoming a join that reads runtime_objects again for each agent.
+    AND (a.id IN (SELECT o.target_id FROM runtime_objects o WHERE o.target_type = 'agent' AND o.observed_state = 'alive')) IS TRUE
     AND NOT EXISTS (
         SELECT 1
         FROM kernels k
