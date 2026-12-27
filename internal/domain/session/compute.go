@@ -98,10 +98,6 @@ func request(kernels []FitKernel, archs []string, onlyDesignated bool) Placement
 	req := PlacementRequest{Kernels: kernels, Architectures: archs, OnlyDesignated: onlyDesignated}
 	for i, k := range kernels {
 		all[i] = k.Demand
-		req.Devices += k.Devices
-		if mem := k.share(); mem != nil && (req.Share == nil || mem.Cmp(req.Share) > 0) {
-			req.Share = mem
-		}
 	}
 	req.Demand = SumQuantities(all...)
 	return req
@@ -174,5 +170,6 @@ func fitOne(p Placement, req PlacementRequest) (FitOutcome, error) {
 	if n, ok := p.Pick(req); ok {
 		return FitOutcome{Success: true, Node: n.ID, gpu: n.Placed}, nil
 	}
-	return FitOutcome{Shortfall: p.Shortfall(req), DeviceShort: p.DeviceShortage(req)}, nil
+	slots, devices := p.Shortfall(req)
+	return FitOutcome{Shortfall: slots, DeviceShort: devices}, nil
 }

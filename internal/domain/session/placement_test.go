@@ -44,7 +44,7 @@ func TestPlacementLeavesOutOtherArchitecturesAndFullNodes(t *testing.T) {
 	if _, ok := p.Pick(session.PlacementRequest{Demand: qty("cpu", 2), Architectures: []string{"x86_64"}}); ok {
 		t.Error("no node fits: one is of another architecture and the other is short")
 	}
-	if got := p.Shortfall(session.PlacementRequest{Demand: qty("cpu", 2), Architectures: []string{"x86_64"}}); got["cpu"].Cmp(big.NewRat(1, 1)) != 0 {
+	if got, _ := p.Shortfall(session.PlacementRequest{Demand: qty("cpu", 2), Architectures: []string{"x86_64"}}); got["cpu"].Cmp(big.NewRat(1, 1)) != 0 {
 		t.Errorf("shortfall = %v, want 1 cpu", got)
 	}
 }
@@ -129,19 +129,24 @@ func (g fakeGPU) Place(kernels []session.FitKernel, freeMemory *big.Rat) (sessio
 	return session.GPUPlaced{Models: make([]*devicemodel.DeviceModelID, len(kernels)), Memory: takes, Left: fakeGPU{free: g.free - devices, memory: g.memory}}, true
 }
 
-func (g fakeGPU) Devices([]session.FitKernel) *session.PlacementDevices {
-	return &session.PlacementDevices{Memory: big.NewRat(g.memory, 1), Shareable: g.free, Free: g.free}
-}
-
-func (fakeGPU) Models() []*devicemodel.DeviceModelID { return []*devicemodel.DeviceModelID{nil} }
-
-func (g fakeGPU) Short(_ *devicemodel.DeviceModelID, kernels []session.FitKernel) int32 {
+func (g fakeGPU) Lack(_ *devicemodel.DeviceModelID, kernels []session.FitKernel) session.GPULack {
+	out := session.GPULack{Memory: new(big.Rat), Over: new(big.Rat)}
 	var devices int32
 	for _, k := range kernels {
 		devices += k.Devices
+		if mem := k.Demand[session.SlotCudaMem]; k.Devices == 0 && mem != nil && mem.Cmp(big.NewRat(g.memory, 1)) > 0 {
+			out.Over.Sub(mem, big.NewRat(g.memory, 1))
+			out.Memory.Add(out.Memory, mem)
+		}
 	}
-	return max(0, devices-g.free)
+	out.Memory.Add(out.Memory, big.NewRat(int64(devices)*g.memory, 1))
+	if short := devices - g.free; short > 0 {
+		out.Whole, out.Short = short, []session.DeviceShortage{{Devices: short}}
+	}
+	return out
 }
+
+func (fakeGPU) Models() []*devicemodel.DeviceModelID { return []*devicemodel.DeviceModelID{nil} }
 
 // gpuNode is a node with freeDevices devices of the given memory.
 func gpuNode(last byte, free session.Quantities, freeDevices int32, memory int64) session.PlacementNode {
@@ -159,7 +164,7 @@ func deviceKernels(n ...int32) []session.FitKernel {
 }
 
 func devicesRequest(n int32) session.PlacementRequest {
-	return session.PlacementRequest{Kernels: deviceKernels(n), Demand: qty("cuda.mem", 0), Devices: n, Architectures: []string{"x86_64"}}
+	return session.PlacementRequest{Kernels: deviceKernels(n), Demand: qty("cuda.mem", 0), Architectures: []string{"x86_64"}}
 }
 
 func TestAMemoryShareIsShortByTheExcessOverOneDevice(t *testing.T) {
@@ -167,9 +172,9 @@ func TestAMemoryShareIsShortByTheExcessOverOneDevice(t *testing.T) {
 	n := gpuNode(1, qty("cuda.mem", 80), 2, 40)
 	req := session.PlacementRequest{
 		Kernels: []session.FitKernel{{Demand: qty("cuda.mem", 50), Architecture: "x86_64"}},
-		Demand:  qty("cuda.mem", 50), Share: big.NewRat(50, 1), Architectures: []string{"x86_64"},
+		Demand:  qty("cuda.mem", 50), Architectures: []string{"x86_64"},
 	}
-	if got := n.Shortfall(req); got["cuda.mem"].Cmp(big.NewRat(10, 1)) != 0 {
+	if got, _ := (session.Placement{Nodes: []session.PlacementNode{n}}).Shortfall(req); got["cuda.mem"].Cmp(big.NewRat(10, 1)) != 0 {
 		t.Errorf("shortfall = %v, want 10 of cuda.mem, the excess over one device", got)
 	}
 }
@@ -188,11 +193,12 @@ func TestAGPURequestIsPlacedByTheGPUOfTheNode(t *testing.T) {
 		t.Error("3 devices fit nodes that have 0, 1 and 2 free")
 	}
 	// The node without a GPU is not the closest one.
-	if got := p.Shortfall(devicesRequest(3)); got[session.ShortCudaDevices].Cmp(big.NewRat(1, 1)) != 0 {
-		t.Errorf("shortfall = %v, want 1 device from the closest node", got)
+	slots, devices := p.Shortfall(devicesRequest(3))
+	if slots[session.ShortCudaDevices].Cmp(big.NewRat(1, 1)) != 0 {
+		t.Errorf("shortfall = %v, want 1 device from the closest node", slots)
 	}
-	if got := p.DeviceShortage(devicesRequest(3)); len(got) != 1 || got[0].DeviceModelID != nil || got[0].Devices != 1 {
-		t.Errorf("device shortage = %+v, want 1 device of no model", got)
+	if len(devices) != 1 || devices[0].DeviceModelID != nil || devices[0].Devices != 1 {
+		t.Errorf("device shortage = %+v, want 1 device of no model", devices)
 	}
 }
 

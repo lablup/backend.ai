@@ -2518,12 +2518,12 @@ components:
       description: What to change so a kernel that does not fit would fit.
       properties:
         required_device_reduction:
-          description: Devices to subtract per device model for a GPU request to fit, counted on the node that is the least short of the model. A request of no model lists every model of the nodes that may take it; a memory share that no device holds counts as one device. Left out when no model is short.
+          description: Devices to subtract per device model for a GPU request to fit, counted as `required_reduction` is, on the same node. Its whole devices short are `cuda_devices` there, and each memory share no device holds counts as one device, its bytes being in `cuda.mem`. When that node is short of devices and a kernel asks for no model, each other model is listed with its count on the node that fits that model best. Left out when no model is short.
           items:
             $ref: '#/components/schemas/DeviceModelReduction'
           type: array
         required_reduction:
-          description: Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
+          description: Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot. The best fitting node is the one that lacks a requested device model for the fewest kernels, then is the least short of the slots, then of the whole devices; for kernels of no model, the model of the node they would go on is chosen by the same order.
           items:
             $ref: '#/components/schemas/ResourceSlotQuantity'
           nullable: true

@@ -113,56 +113,139 @@ func takenMemory(reqs []Request, choices []Choice) *big.Rat {
 	return out
 }
 
-// Short returns how many devices of the model the node is short of for the requests: the whole
-// devices no group has free, and one device for each memory share no device holds. A nil model
-// counts the devices with no model name. The requests that choose another model are left out.
-// The larger request takes first.
-func Short(n Node, model *devicemodel.DeviceModelID, reqs []Request) int32 {
-	of := Node{ID: n.ID}
-	for _, g := range n.Groups {
-		if (model == nil) == (g.Model == nil) && (model == nil || *g.Model == *model) {
-			of.Groups = append(of.Groups, g)
+// Lack is what a node lacks for the requests.
+type Lack struct {
+	// Memory is the cuda.mem the requests take: whole devices at the memory of a device of their
+	// group, those the node does not have free too, and the memory shares.
+	Memory *big.Rat
+	// Over is the sum of what each memory share that no device holds is over the most one device
+	// can give it.
+	Over *big.Rat
+	// Short are the devices short per model: the whole devices with none free, and one device for
+	// each memory share no device holds.
+	Short []Shortage
+	// Whole is the number of whole devices among Short.
+	Whole int32
+	// Unmet is the number of requests with no group of their model on the node.
+	Unmet int32
+}
+
+// Shortage is the number of devices of a model the requests are short of. A nil model is the
+// devices with no model name.
+type Shortage struct {
+	Model   *devicemodel.DeviceModelID
+	Devices int32
+}
+
+// Measure returns what the node lacks for the requests. They are placed on its groups as far as
+// they go, those that choose a model first, then the larger ones. What a request of no model does
+// not get from any group is counted on the target model.
+func Measure(n Node, target *devicemodel.DeviceModelID, reqs []Request) Lack {
+	var order []int
+	for i, r := range reqs {
+		if r.asksGPU() {
+			order = append(order, i)
 		}
 	}
-	var asked []Request
-	for _, r := range reqs {
-		if r.asksGPU() && (r.Model == nil || model != nil && *r.Model == *model) {
-			r.Model = nil
-			asked = append(asked, r)
+	slices.SortStableFunc(order, func(a, b int) int {
+		return cmp.Or(cmp.Compare(anyModel(reqs[a]), anyModel(reqs[b])), cmp.Compare(reqs[b].Devices, reqs[a].Devices), compareShare(reqs[b], reqs[a]))
+	})
+	m := measure{lack: Lack{Memory: new(big.Rat), Over: new(big.Rat)}, groups: slices.Clone(n.Groups)}
+	for _, i := range order {
+		m.add(reqs[i], target)
+	}
+	return m.lack
+}
+
+func anyModel(r Request) int {
+	if r.Model == nil {
+		return 1
+	}
+	return 0
+}
+
+// measure is a Measure in progress: what is lacking and the groups with what is taken.
+type measure struct {
+	lack   Lack
+	groups []Group
+}
+
+func (m *measure) add(r Request, target *devicemodel.DeviceModelID) {
+	best := -1
+	for j, g := range m.groups {
+		if g.meets(r) && (best < 0 || compareGroups(g, m.groups[best]) < 0) {
+			best = j
 		}
 	}
-	slices.SortStableFunc(asked, func(a, b Request) int { return cmp.Or(cmp.Compare(b.Devices, a.Devices), compareShare(b, a)) })
-	var short int32
-	for _, r := range asked {
-		best := -1
-		for j, g := range of.Groups {
-			if g.meets(r) && (best < 0 || compareGroups(g, of.Groups[best]) < 0) {
-				best = j
-			}
+	if best >= 0 {
+		if r.Devices > 0 {
+			m.lack.Memory.Add(m.lack.Memory, devicesMemory(r.Devices, m.groups[best].Memory))
+		} else {
+			m.lack.Memory.Add(m.lack.Memory, r.Memory)
 		}
+		m.groups[best] = m.groups[best].take(r)
+		return
+	}
+	model := r.Model
+	if model == nil {
+		model = target
+	}
+	// The group of the model that has the most to give.
+	for j, g := range m.groups {
+		if !sameModel(g.Model, model) {
+			continue
+		}
+		if best < 0 || (r.Devices > 0 && g.Free() > m.groups[best].Free()) || (r.Devices == 0 && g.room().Cmp(m.groups[best].room()) > 0) {
+			best = j
+		}
+	}
+	if best < 0 {
+		m.lack.Unmet++
+	}
+	if r.Devices == 0 {
+		room := new(big.Rat)
 		if best >= 0 {
-			of.Groups[best] = of.Groups[best].take(r)
-			continue
+			room = m.groups[best].room()
 		}
-		if r.Devices == 0 {
-			short++
-			continue
-		}
-		// The group with the most free devices gives what it has, so the next request does not
-		// count them again.
-		for j, g := range of.Groups {
-			if best < 0 || g.Free() > of.Groups[best].Free() {
-				best = j
-			}
-		}
-		var free int32
-		if best >= 0 && of.Groups[best].Free() > 0 {
-			free = of.Groups[best].Free()
-			of.Groups[best] = of.Groups[best].take(Request{Devices: free})
-		}
-		short += r.Devices - free
+		m.lack.Memory.Add(m.lack.Memory, r.Memory)
+		m.lack.Over.Add(m.lack.Over, less(r.Memory, room))
+		m.short(model, 1)
+		return
 	}
-	return short
+	var free int32
+	if best >= 0 {
+		m.lack.Memory.Add(m.lack.Memory, devicesMemory(r.Devices, m.groups[best].Memory))
+		if free = m.groups[best].Free(); free > 0 {
+			m.groups[best] = m.groups[best].take(Request{Devices: free})
+		}
+	}
+	m.lack.Whole += r.Devices - free
+	m.short(model, r.Devices-free)
+}
+
+func (m *measure) short(model *devicemodel.DeviceModelID, n int32) {
+	for i, s := range m.lack.Short {
+		if sameModel(s.Model, model) {
+			m.lack.Short[i].Devices += n
+			return
+		}
+	}
+	m.lack.Short = append(m.lack.Short, Shortage{Model: model, Devices: n})
+}
+
+// room is the most one memory share can get of the group.
+func (g Group) room() *big.Rat {
+	if g.Shareable == 0 {
+		return new(big.Rat)
+	}
+	if g.ShareableFree.Cmp(g.Memory) < 0 {
+		return g.ShareableFree
+	}
+	return g.Memory
+}
+
+func sameModel(a, b *devicemodel.DeviceModelID) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 // compareShare orders two memory shares; whole-device requests are equal here.

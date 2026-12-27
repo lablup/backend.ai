@@ -48,47 +48,28 @@ func (g nodeGPU) Place(kernels []session.FitKernel, freeMemory *big.Rat) (sessio
 	return session.GPUPlaced{Models: models, Memory: placed.Memory, Left: nodeGPU{node: placed.Left}}, true
 }
 
-// Devices describes one group of the node: of those the kernels may take, the one with the most
-// free devices for whole devices, or the most shareable memory left for shares.
-func (g nodeGPU) Devices(kernels []session.FitKernel) *session.PlacementDevices {
-	reqs := gpuRequests(kernels)
-	whole := false
-	for _, r := range reqs {
-		whole = whole || r.Devices > 0
+func (g nodeGPU) Lack(target *devicemodel.DeviceModelID, kernels []session.FitKernel) session.GPULack {
+	lack := gpufit.Measure(g.node, target, gpuRequests(kernels))
+	short := make([]session.DeviceShortage, len(lack.Short))
+	for i, s := range lack.Short {
+		short[i] = session.DeviceShortage{DeviceModelID: s.Model, Devices: s.Devices}
 	}
-	var best *gpufit.Group
-	for _, group := range g.node.Groups {
-		if !mayTake(reqs, group) {
-			continue
-		}
-		if best == nil || whole && group.Free() > best.Free() || !whole && group.ShareableFree.Cmp(best.ShareableFree) > 0 {
-			best = &group
-		}
-	}
-	if best == nil {
-		return nil
-	}
-	return &session.PlacementDevices{Memory: best.Memory, Shareable: best.Shareable, Free: best.Free()}
-}
-
-// mayTake reports whether a request of a GPU may take devices of the group.
-func mayTake(reqs []gpufit.Request, group gpufit.Group) bool {
-	for _, r := range reqs {
-		if (r.Devices > 0 || r.Memory.Sign() > 0) && (r.Model == nil || group.Model != nil && *group.Model == *r.Model) {
-			return true
-		}
-	}
-	return false
+	return session.GPULack{Memory: lack.Memory, Over: lack.Over, Short: short, Whole: lack.Whole, Unmet: lack.Unmet}
 }
 
 func (g nodeGPU) Models() []*devicemodel.DeviceModelID {
-	out := make([]*devicemodel.DeviceModelID, len(g.node.Groups))
-	for i, group := range g.node.Groups {
-		out[i] = group.Model
+	var out []*devicemodel.DeviceModelID
+	seen := map[devicemodel.DeviceModelID]bool{}
+	unnamed := false
+	for _, group := range g.node.Groups {
+		switch {
+		case group.Model == nil && !unnamed:
+			unnamed = true
+			out = append(out, nil)
+		case group.Model != nil && !seen[*group.Model]:
+			seen[*group.Model] = true
+			out = append(out, group.Model)
+		}
 	}
 	return out
-}
-
-func (g nodeGPU) Short(model *devicemodel.DeviceModelID, kernels []session.FitKernel) int32 {
-	return gpufit.Short(g.node, model, gpuRequests(kernels))
 }

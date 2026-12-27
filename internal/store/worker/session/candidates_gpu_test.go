@@ -173,3 +173,24 @@ func TestTheCandidatesDoNotAskFreeMemoryOfAKernelWithNoGPU(t *testing.T) {
 		t.Fatalf("outcome = %+v, want the session placed", out)
 	}
 }
+
+// A restarted kernel of whole devices keeps the cuda.mem the old device settled, which the
+// candidates do not take off for the kernels after it.
+func TestTheCandidatesKeepARestartedSessionOfWholeDevices(t *testing.T) {
+	p := newParity(t)
+	p.multiNode()
+	p.gpuAgent(agentID(1), gpuDevice{gib: 24}, gpuDevice{gib: 24}, gpuDevice{gib: 24})
+	main := p.kernels[0]
+	second := p.secondKernel()
+	p.askDevices(main, 1)
+	for _, kernel := range []uuid.UUID{main, second} {
+		p.ask(kernel, p.cuda, gibibytes(80))
+	}
+	store := newStore(t, p.e)
+	if got := page(t, store, 10); !slices.Equal(got, []entity.SessionID{sid(p.session)}) {
+		t.Fatalf("candidates = %v, want the session", got)
+	}
+	if out := schedule(t, store, p.session); !moved(out, p.session) {
+		t.Fatalf("outcome = %+v, want the session placed", out)
+	}
+}

@@ -1222,9 +1222,12 @@ WHERE a.resource_group_id = $1 AND a.schedulable
         ) d
         LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
         WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0)
-            - COALESCE((SELECT sum(al.requested)
+            - COALESCE((SELECT sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN 0 ELSE al.requested END)
                 FROM (SELECT unnest($5::uuid[]) AS kernel_id, unnest($6::uuid[]) AS agent_id) p
+                JOIN kernels k ON k.id = p.kernel_id
+                JOIN kernel_groups g ON g.id = k.kernel_group_id
                 JOIN resource_allocations al ON al.kernel_id = p.kernel_id AND al.freed_at IS NULL AND al.resource_slot_type_id = d.resource_slot_type_id
+                JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
                 WHERE p.agent_id = a.id), 0) < d.demand
     )
 ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4 AND d.agent_id = a.id) DESC, a.id
