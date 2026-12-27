@@ -6,8 +6,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
-
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
@@ -63,7 +61,7 @@ type Recipe struct {
 // SavedRevision is a stored revision of a recipe. A reference to a deleted entity is a
 // DeletedReference, and a vfolder input whose folder was deleted has no default.
 type SavedRevision struct {
-	ID        uuid.UUID
+	ID        recipeentity.RevisionID
 	Number    int32
 	CreatedAt time.Time
 	Common    Settings
@@ -77,15 +75,15 @@ type SavedRevision struct {
 
 // SavedConfiguration is a stored run configuration.
 type SavedConfiguration struct {
-	ID uuid.UUID
+	ID recipeentity.ConfigurationID
 	Configuration
 }
 
 // DeviceSupport is the status of a device model in a revision. ConfigurationID is nil for an
 // unsupported device, and DeviceModelID is nil for a CPU configuration.
 type DeviceSupport struct {
-	ID              uuid.UUID
-	ConfigurationID *uuid.UUID
+	ID              recipeentity.DeviceSupportID
+	ConfigurationID *recipeentity.ConfigurationID
 	DeviceModelID   *devicemodelentity.DeviceModelID
 	Status          SupportStatus
 	Reason          *string

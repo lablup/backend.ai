@@ -1,11 +1,14 @@
 package recipestore_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -339,4 +342,240 @@ func TestBulkGetReadsWithAFixedNumberOfStatements(t *testing.T) {
 	one := count(ids[:1])
 	require.Positive(t, one)
 	require.Equal(t, one, count(ids))
+}
+
+// variant is a runtime variant and two of its presets, in the order of their ids.
+func (e *env) variant(t *testing.T) (uuid.UUID, [2]uuid.UUID) {
+	t.Helper()
+	variant := e.scan(t, `INSERT INTO runtime_variants (name, default_model_definition) VALUES ('vllm', '{}') RETURNING id`)
+	insert := `INSERT INTO runtime_variant_presets (runtime_variant_id, name, rank, preset_target, value_type, key)
+		VALUES ($1, $2, 1, 'env', 'str', $2) RETURNING id`
+	return variant, [2]uuid.UUID{e.scan(t, insert, variant, "MODE"), e.scan(t, insert, variant, "LIMIT")}
+}
+
+// modelInput is a model deployment recipe of the project that names the presets in the order
+// given, with a generic configuration.
+func modelInput(t *testing.T, e *env, variant uuid.UUID, presets [2]uuid.UUID) recipe.CreateInput {
+	t.Helper()
+	model := func(raw string) recipe.Settings {
+		s, err := recipe.Parse(recipe.KindModelDeployment, []byte(raw))
+		require.NoError(t, err)
+		return s
+	}
+	return recipe.CreateInput{
+		Name: "model", Kind: recipe.KindModelDeployment, ScopeType: recipe.ScopeProject, ProjectID: &e.project,
+		Common: model(`{"strategy":"rolling","strategySettings":{"max_unavailable":{"count":10},"max_surge":{"count":1}},
+			"initialRevision":{"runtimeVariantId":"` + variant.String() + `","environ":{"AB":"1","C":"2"},
+			"presetValues":[{"runtimeVariantPresetId":"` + presets[0].String() + `","value":"fast"},
+				{"runtimeVariantPresetId":"` + presets[1].String() + `","value":"10"}],
+			"modelDefinition":{"models":[{"name":"m","model_path":"/models"}]}}}`),
+		Configurations: []recipe.Configuration{{Name: "any", Order: 1, Settings: model(`{"initialRevision":{"environ":{"LONG_NAME":"1","Z":"2"},
+			"resourceSlots":[{"slotName":"cuda.device","quantity":"1"}]}}`),
+			Condition: recipe.DeviceCondition{Type: recipe.ConditionGeneric, MinMemory: &recipe.Size{Expr: "16g"}}}},
+	}
+}
+
+func equal(t *testing.T, want, got recipe.Settings) {
+	t.Helper()
+	same, err := recipe.Equal(want, got)
+	require.NoError(t, err)
+	require.True(t, same, "%+v differs from %+v", got, want)
+}
+
+func TestModelDeploymentReadsAsSaved(t *testing.T) {
+	e := newEnv(t)
+	variant, presets := e.variant(t)
+	in := modelInput(t, e, variant, presets)
+	made, err := e.store.Create(e.admin, in)
+	require.NoError(t, err)
+	got, err := e.store.Get(e.admin, made.ID)
+	require.NoError(t, err)
+	equal(t, in.Common, got.Revision.Common)
+	require.Len(t, got.Revision.Configurations, 1)
+	equal(t, in.Configurations[0].Settings, got.Revision.Configurations[0].Settings)
+	require.Equal(t, recipe.ConditionGeneric, got.Revision.Configurations[0].Condition.Type)
+	require.Equal(t, "17179869184", got.Revision.Configurations[0].Condition.MinMemory.Expr)
+	require.Empty(t, got.Revision.Supports)
+}
+
+func TestAScopeThatIsNotReadyTakesNoRecipe(t *testing.T) {
+	e := newEnv(t)
+	for table, id := range map[string]uuid.UUID{"projects": e.project.UUID(), "users": e.user.UUID()} {
+		_, err := e.pool.Exec(t.Context(), `UPDATE `+table+` SET state = 'deleted', deleted_at = now() WHERE id = $1`, id)
+		require.NoError(t, err)
+	}
+	personal := e.input(t, "personal")
+	personal.UserID = &e.user
+	project := e.input(t, "project")
+	project.ScopeType, project.ProjectID = recipe.ScopeProject, &e.project
+	for _, in := range []recipe.CreateInput{personal, project} {
+		_, err := e.store.Create(e.admin, in)
+		require.ErrorIs(t, err, errcode.Conflict, in.Name)
+	}
+	require.Zero(t, e.recipes(t))
+}
+
+// locking is a create that names two rows, the one of the higher id first.
+type locking struct {
+	in        recipe.CreateInput
+	low, high uuid.UUID
+}
+
+// A write that locks several rows takes them in the order of their ids, as a merge of device
+// models does. A create that names them in the other order waits for the first without
+// holding the second.
+func TestCreateLocksTheRowsItRefersToInTheOrderOfTheirIDs(t *testing.T) {
+	ordered := func(a, b uuid.UUID) locking {
+		if bytes.Compare(a[:], b[:]) > 0 {
+			return locking{low: b, high: a}
+		}
+		return locking{low: a, high: b}
+	}
+	cases := map[string]func(t *testing.T, e *env) locking{
+		"device_models": func(t *testing.T, e *env) locking {
+			out := ordered(e.h100.UUID(), e.a100.UUID())
+			in := e.input(t, "devices")
+			slices.Reverse(in.Configurations)
+			in.Configurations[0].Condition = named(entity.NewID[devicemodelentity.Kind](out.high))
+			in.Configurations[1].Condition = named(entity.NewID[devicemodelentity.Kind](out.low))
+			out.in = in
+			return out
+		},
+		"images": func(t *testing.T, e *env) locking {
+			out := ordered(e.image, e.other)
+			in := e.input(t, "images")
+			in.Common = common(t, out.high)
+			in.Configurations[0].Settings = settings(t, `{"imageId":"`+out.low.String()+`"}`)
+			in.Configurations[1].Settings = nil
+			out.in = in
+			return out
+		},
+		"runtime_variant_presets": func(t *testing.T, e *env) locking {
+			variant, presets := e.variant(t)
+			out := ordered(presets[0], presets[1])
+			out.in = modelInput(t, e, variant, [2]uuid.UUID{out.high, out.low})
+			return out
+		},
+	}
+	for table, arrange := range cases {
+		t.Run(table, func(t *testing.T) {
+			e := newEnv(t)
+			c := arrange(t, e)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			blocker, err := e.pool.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = blocker.Rollback(context.WithoutCancel(ctx)) }()
+			lock := `SELECT id FROM ` + table + ` WHERE id = $1 FOR UPDATE`
+			_, err = blocker.Exec(ctx, lock, c.low)
+			require.NoError(t, err)
+
+			done := make(chan error, 1)
+			go func() {
+				_, err := e.store.Create(e.admin, c.in)
+				done <- err
+			}()
+			e.waiting(ctx, t)
+			_, err = blocker.Exec(ctx, lock+` NOWAIT`, c.high)
+			require.NoError(t, err, "the create holds the row of the higher id")
+			require.NoError(t, blocker.Commit(ctx))
+			select {
+			case err := <-done:
+				require.NoError(t, err)
+			case <-ctx.Done():
+				t.Fatal("the create did not end")
+			}
+		})
+	}
+}
+
+func TestCreateRecordsTheFirstState(t *testing.T) {
+	e := newEnv(t)
+	made, err := e.store.Create(e.member, e.input(t, "vllm"))
+	require.NoError(t, err)
+	var rows int
+	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM transition_history WHERE target_id = $1`,
+		made.ID).Scan(&rows))
+	require.Equal(t, 1, rows)
+	var target, category, state, actorType string
+	var actorID uuid.UUID
+	var from *string
+	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT target_type, category, from_state, to_state, actor_type, actor_id
+		FROM transition_history WHERE target_id = $1`, made.ID).Scan(&target, &category, &from, &state, &actorType, &actorID))
+	require.Equal(t, []string{"recipe", "state", "ready", "user"}, []string{target, category, state, actorType})
+	require.Nil(t, from)
+	require.Equal(t, e.user.UUID(), actorID)
+}
+
+// waiting waits until a statement of the database waits for a lock.
+func (e *env) waiting(ctx context.Context, t *testing.T) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		err := e.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
+		return err == nil && waiting
+	}, 10*time.Second, 20*time.Millisecond)
+}
+
+// A soft delete of the scope and a create take turns: the create reads the state the soft
+// delete committed, and the soft delete waits for a create that read the scope as ready.
+func TestCreateAndTheSoftDeleteOfItsScopeTakeTurns(t *testing.T) {
+	for table, scope := range map[string]recipe.ScopeType{"projects": recipe.ScopeProject, "users": recipe.ScopeUser} {
+		t.Run(table, func(t *testing.T) {
+			e := newEnv(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			in := e.input(t, "raced")
+			in.ScopeType = scope
+			id := e.user.UUID()
+			if scope == recipe.ScopeProject {
+				in.ProjectID, id = &e.project, e.project.UUID()
+			} else {
+				in.UserID = &e.user
+			}
+			softDelete := `UPDATE ` + table + ` SET state = 'deleted', deleted_at = now() WHERE id = $1`
+			done := make(chan error, 1)
+			create := func() {
+				go func() {
+					_, err := e.store.Create(e.admin, in)
+					done <- err
+				}()
+				e.waiting(ctx, t)
+			}
+			result := func() error {
+				select {
+				case err := <-done:
+					return err
+				case <-ctx.Done():
+					t.Fatal("the create did not end")
+					return nil
+				}
+			}
+
+			// The create holds the scope while it waits for a device model.
+			blocker, err := e.pool.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = blocker.Rollback(context.WithoutCancel(ctx)) }()
+			_, err = blocker.Exec(ctx, `SELECT id FROM device_models WHERE id = $1 FOR UPDATE`, e.h100)
+			require.NoError(t, err)
+			create()
+			_, err = e.pool.Exec(ctx, `SELECT id FROM `+table+` WHERE id = $1 FOR NO KEY UPDATE NOWAIT`, id)
+			require.Error(t, err, "a soft delete would not wait for the create")
+			require.NoError(t, blocker.Commit(ctx))
+			require.NoError(t, result())
+
+			// The soft delete is not yet committed when the create reads the scope.
+			deletion, err := e.pool.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = deletion.Rollback(context.WithoutCancel(ctx)) }()
+			_, err = deletion.Exec(ctx, softDelete, id)
+			require.NoError(t, err)
+			in.Name = "late"
+			create()
+			require.NoError(t, deletion.Commit(ctx))
+			require.ErrorIs(t, result(), errcode.Conflict)
+			require.Equal(t, 1, e.recipes(t))
+		})
+	}
 }

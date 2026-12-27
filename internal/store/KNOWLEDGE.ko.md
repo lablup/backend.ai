@@ -38,7 +38,7 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-27
+  at: 2026-12-28
 status: draft
 ---
 
@@ -308,6 +308,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - scoped search 는 권한을 먼저 확인한 뒤 요청의 namespace 가 모두 있는지 확인합니다(없으면 not found). 거부된 요청은 namespace 가 있는지 드러내지 않습니다.
 - soft delete 가 없는 entity(container registry 서버)는 `Lifetime` 없이 `Rows`, `Edit`, `Searchable` 만 구현합니다. 이 entity 의 purge 요청은 `standard` 에 함수가 없어 store 가 아직 제공하지 않습니다.
 - 상태가 있는 부모 아래의 자식 row(서버 아래의 container registry namespace)를 생성할 때는 `row.Precondition` 이 부모를 공유 잠금으로 읽는다. 부모가 없으면 not found 이고, purge 가 요청되었거나 진행 중이면 conflict 다.
+- 레시피 생성은 프로젝트나 사용자의 state 를 `row.Precondition` 에서 `FOR SHARE` 로 읽습니다. scope 의 soft delete 와 생성은 순서대로 처리됩니다. 그다음 리비전이 참조하는 row 를, 그 row 의 id 를 담는 row 를 저장하기 전에 table 별로 id 순서대로 `FOR KEY SHARE` 로 잠급니다(실행 엔진, 실행 엔진 옵션, 이미지, vfolder, 장치 종류).
 - 다른 row 의 값(namespace 의 서버 종류)이 필요한 검사는 생성에서는 `row.Precondition` 에서, 수정에서는 `row.Updater` 의 `Update` 에서 같은 트랜잭션으로 그 row 를 읽어 실행한다.
 - `searchtest.CheckOrderIndexes` 는 entity store 의 정렬 field 를 검사한다. container registry 서버의 `url` 정렬은 `container_registries(url, id)` index 가 처리한다.
 - purge 요청이 있는 entity 의 기본 검색(filter 에 state 가 없으면 `state = ready`)은 `desired_state` 가 `purged` 이고 `state` 가 `ready` 인 row 도 반환한다. worker 가 `purging` 으로 변경하면 결과에서 빠진다.

@@ -5,15 +5,15 @@
 package sqlgen
 
 import (
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
 type RecipeConfiguration struct {
-	ID              uuid.UUID
-	RevisionID      uuid.UUID
+	ID              recipe.ConfigurationID
+	RevisionID      recipe.RevisionID
 	Name            string
 	Rank            int32
 	Settings        []byte
@@ -22,9 +22,9 @@ type RecipeConfiguration struct {
 }
 
 type RecipeDeviceSupport struct {
-	ID              uuid.UUID
-	RevisionID      uuid.UUID
-	ConfigurationID uuid.NullUUID
+	ID              recipe.DeviceSupportID
+	RevisionID      recipe.RevisionID
+	ConfigurationID *recipe.ConfigurationID
 	DeviceModelID   *devicemodel.DeviceModelID
 	Status          string
 	Reason          pgtype.Text

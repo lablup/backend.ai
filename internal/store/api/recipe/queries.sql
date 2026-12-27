@@ -30,13 +30,34 @@ INSERT INTO recipe_references (revision_id, configuration_id, location, kind, im
 VALUES (@revision_id, sqlc.narg(configuration_id), @location, @kind, sqlc.narg(image_id), sqlc.narg(runtime_variant_id),
     sqlc.narg(runtime_variant_preset_id), sqlc.narg(vfolder_id));
 
+-- The row of the scope is held to the end of the create, so that its soft delete waits for
+-- the recipe, or the create reads the state the soft delete wrote.
+
 -- name: GetRecipeProjectState :one
-SELECT state FROM projects WHERE id = @id;
+SELECT state FROM projects WHERE id = @id FOR SHARE;
 
 -- name: GetRecipeUserState :one
-SELECT state FROM users WHERE id = @id;
+SELECT state FROM users WHERE id = @id FOR SHARE;
 
--- name: ListRecipes :many
+-- The rows a create refers to are locked in the order of their ids before they are written,
+-- as the writes that lock several of them take them.
+
+-- name: LockRecipeImages :many
+SELECT id FROM images WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
+-- name: LockRecipeRuntimeVariants :many
+SELECT id FROM runtime_variants WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
+-- name: LockRecipeRuntimeVariantPresets :many
+SELECT id FROM runtime_variant_presets WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
+-- name: LockRecipeVFolders :many
+SELECT id FROM vfolders WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
+-- name: LockRecipeDeviceModels :many
+SELECT id FROM device_models WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
+-- name: GetRecipes :many
 SELECT r.id, r.name, r.description, r.kind, r.scope_type, r.project_id, r.user_id, r.creator_id, r.state,
     r.created_at, r.updated_at, r.deleted_at,
     v.id AS revision_id, v.number, v.common_settings, v.inputs, v.created_at AS revision_created_at

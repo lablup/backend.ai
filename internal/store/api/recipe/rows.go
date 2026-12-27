@@ -61,9 +61,9 @@ func (r recipeRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []recipeentity.
 
 // children are the rows under the revisions, by revision.
 type children struct {
-	configurations map[uuid.UUID][]sqlgen.RecipeConfiguration
-	supports       map[uuid.UUID][]sqlgen.RecipeDeviceSupport
-	references     map[uuid.UUID][]sqlgen.ListReferencesRow
+	configurations map[recipeentity.RevisionID][]sqlgen.RecipeConfiguration
+	supports       map[recipeentity.RevisionID][]sqlgen.RecipeDeviceSupport
+	references     map[recipeentity.RevisionID][]sqlgen.ListReferencesRow
 }
 
 func (s *Store) read(ctx context.Context, conn sqlgen.DBTX, ids []recipeentity.RecipeID) (map[recipeentity.RecipeID]recipe.Recipe, error) {
@@ -71,13 +71,13 @@ func (s *Store) read(ctx context.Context, conn sqlgen.DBTX, ids []recipeentity.R
 	for i, id := range ids {
 		raw[i] = id.UUID()
 	}
-	rows, err := s.q.ListRecipes(ctx, conn, raw)
+	rows, err := s.q.GetRecipes(ctx, conn, raw)
 	if err != nil {
 		return nil, err
 	}
 	revisions := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
-		revisions = append(revisions, r.RevisionID)
+		revisions = append(revisions, r.RevisionID.UUID())
 	}
 	kids, err := s.children(ctx, conn, revisions)
 	if err != nil {
@@ -96,9 +96,9 @@ func (s *Store) read(ctx context.Context, conn sqlgen.DBTX, ids []recipeentity.R
 
 func (s *Store) children(ctx context.Context, conn sqlgen.DBTX, revisions []uuid.UUID) (children, error) {
 	out := children{
-		configurations: map[uuid.UUID][]sqlgen.RecipeConfiguration{},
-		supports:       map[uuid.UUID][]sqlgen.RecipeDeviceSupport{},
-		references:     map[uuid.UUID][]sqlgen.ListReferencesRow{},
+		configurations: map[recipeentity.RevisionID][]sqlgen.RecipeConfiguration{},
+		supports:       map[recipeentity.RevisionID][]sqlgen.RecipeDeviceSupport{},
+		references:     map[recipeentity.RevisionID][]sqlgen.ListReferencesRow{},
 	}
 	configurations, err := s.q.ListConfigurations(ctx, conn, revisions)
 	if err != nil {
@@ -124,7 +124,7 @@ func (s *Store) children(ctx context.Context, conn sqlgen.DBTX, revisions []uuid
 	return out, nil
 }
 
-func (k children) recipe(r sqlgen.ListRecipesRow) (recipe.Recipe, error) {
+func (k children) recipe(r sqlgen.GetRecipesRow) (recipe.Recipe, error) {
 	out := recipe.Recipe{
 		ID: r.ID, Name: r.Name, Kind: recipe.Kind(r.Kind), ScopeType: recipe.ScopeType(r.ScopeType),
 		ProjectID: r.ProjectID, UserID: r.UserID, CreatorID: r.CreatorID, State: lifecycle.State(r.State),
@@ -139,7 +139,7 @@ func (k children) recipe(r sqlgen.ListRecipesRow) (recipe.Recipe, error) {
 	}
 	common, inputs := k.placed(r.RevisionID)
 	var err error
-	if out.Revision.Common, err = settings(out.Kind, r.CommonSettings, common[uuid.Nil]); err != nil {
+	if out.Revision.Common, err = settings(out.Kind, r.CommonSettings, common[recipeentity.ConfigurationID{}]); err != nil {
 		return out, err
 	}
 	var stored []recipe.Input
@@ -176,8 +176,8 @@ func (k children) recipe(r sqlgen.ListRecipesRow) (recipe.Recipe, error) {
 // placed splits the references of a revision into those of the settings, keyed by
 // configuration (uuid.Nil for the common settings), and those of the inputs. A virtual folder
 // that was deleted leaves no default; any other deleted entity is a DeletedReference.
-func (k children) placed(revision uuid.UUID) (map[uuid.UUID][]recipe.PlacedReference, []recipe.PlacedReference) {
-	settings := map[uuid.UUID][]recipe.PlacedReference{}
+func (k children) placed(revision recipeentity.RevisionID) (map[recipeentity.ConfigurationID][]recipe.PlacedReference, []recipe.PlacedReference) {
+	settings := map[recipeentity.ConfigurationID][]recipe.PlacedReference{}
 	var inputs []recipe.PlacedReference
 	for _, r := range k.references[revision] {
 		p := recipe.PlacedReference{Kind: recipe.ReferenceKind(r.Kind), Path: r.Location, Reference: recipe.DeletedReference()}
@@ -186,11 +186,15 @@ func (k children) placed(revision uuid.UUID) (map[uuid.UUID][]recipe.PlacedRefer
 		} else if p.Kind == recipe.ReferenceVFolder {
 			continue
 		}
-		if !r.ConfigurationID.Valid && strings.HasPrefix(r.Location, "inputs.") {
+		if r.ConfigurationID == nil && strings.HasPrefix(r.Location, "inputs.") {
 			inputs = append(inputs, p)
 			continue
 		}
-		settings[r.ConfigurationID.UUID] = append(settings[r.ConfigurationID.UUID], p)
+		var configuration recipeentity.ConfigurationID
+		if r.ConfigurationID != nil {
+			configuration = *r.ConfigurationID
+		}
+		settings[configuration] = append(settings[configuration], p)
 	}
 	return settings, inputs
 }
@@ -220,10 +224,7 @@ func settings(kind recipe.Kind, raw []byte, refs []recipe.PlacedReference) (reci
 
 func support(d sqlgen.RecipeDeviceSupport) recipe.DeviceSupport {
 	out := recipe.DeviceSupport{
-		ID: d.ID, DeviceModelID: d.DeviceModelID, Status: recipe.SupportStatus(d.Status), VerifiedBy: d.VerifiedBy,
-	}
-	if d.ConfigurationID.Valid {
-		out.ConfigurationID = &d.ConfigurationID.UUID
+		ID: d.ID, ConfigurationID: d.ConfigurationID, DeviceModelID: d.DeviceModelID, Status: recipe.SupportStatus(d.Status), VerifiedBy: d.VerifiedBy,
 	}
 	if d.Reason.Valid {
 		out.Reason = &d.Reason.String

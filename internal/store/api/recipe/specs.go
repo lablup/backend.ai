@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/recipe/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
@@ -129,6 +130,9 @@ func translate(err error) error {
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (recipe.Recipe, error) {
+	if err := c.lockReferred(ctx, tx); err != nil {
+		return recipe.Recipe{}, translate(err)
+	}
 	id, err := c.s.q.CreateRecipe(ctx, tx, sqlgen.CreateRecipeParams{
 		Name: c.in.Name, Description: textOf(c.in.Description), Kind: string(c.in.Kind), ScopeType: string(c.in.ScopeType),
 		ProjectID: c.in.ProjectID, UserID: c.in.UserID, CreatorID: &c.creator,
@@ -142,6 +146,54 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (recipe.Recipe, error
 	return c.s.rows.Read(ctx, tx, id, errcode.Create)
 }
 
+// lockReferred locks the rows the revision refers to, table by table and in the order of
+// their ids. Writing the rows of the revision locks them in the order of the input, which
+// deadlocks with a write that locks several of them, such as a merge of device models. A row
+// that does not exist is left to the foreign key.
+func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx) error {
+	ids := make(map[recipe.ReferenceKind][]uuid.UUID)
+	for _, r := range c.content.references {
+		id, _ := r.Reference.ID()
+		ids[r.Kind] = append(ids[r.Kind], id)
+	}
+	var models []uuid.UUID
+	for _, g := range c.in.Configurations {
+		for _, m := range g.Condition.DeviceModelIDs {
+			models = append(models, m.UUID())
+		}
+	}
+	for _, u := range c.in.Unsupported {
+		models = append(models, u.DeviceModelID.UUID())
+	}
+	q := c.s.q
+	if v := ids[recipe.ReferenceRuntimeVariant]; len(v) > 0 {
+		if _, err := q.LockRecipeRuntimeVariants(ctx, tx, v); err != nil {
+			return err
+		}
+	}
+	if v := ids[recipe.ReferenceRuntimeVariantPreset]; len(v) > 0 {
+		if _, err := q.LockRecipeRuntimeVariantPresets(ctx, tx, v); err != nil {
+			return err
+		}
+	}
+	if v := ids[recipe.ReferenceImage]; len(v) > 0 {
+		if _, err := q.LockRecipeImages(ctx, tx, v); err != nil {
+			return err
+		}
+	}
+	if v := ids[recipe.ReferenceVFolder]; len(v) > 0 {
+		if _, err := q.LockRecipeVFolders(ctx, tx, v); err != nil {
+			return err
+		}
+	}
+	if len(models) > 0 {
+		if _, err := q.LockRecipeDeviceModels(ctx, tx, models); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // insertRevision writes the first revision of the recipe and makes it current.
 func (c createSpec) insertRevision(ctx context.Context, tx pgx.Tx, id recipeentity.RecipeID) error {
 	q := c.s.q
@@ -151,10 +203,10 @@ func (c createSpec) insertRevision(ctx context.Context, tx pgx.Tx, id recipeenti
 	if err != nil {
 		return err
 	}
-	if err := q.SetCurrentRevision(ctx, tx, sqlgen.SetCurrentRevisionParams{ID: id, RevisionID: uuid.NullUUID{UUID: revision, Valid: true}}); err != nil {
+	if err := q.SetCurrentRevision(ctx, tx, sqlgen.SetCurrentRevisionParams{ID: id, RevisionID: &revision}); err != nil {
 		return err
 	}
-	configurations := make([]uuid.UUID, len(c.in.Configurations))
+	configurations := make([]recipeentity.ConfigurationID, len(c.in.Configurations))
 	for i, g := range c.in.Configurations {
 		p := sqlgen.CreateConfigurationParams{
 			RevisionID: revision, Name: g.Name, Rank: g.Order, Settings: c.content.configurations[i],
@@ -171,7 +223,7 @@ func (c createSpec) insertRevision(ctx context.Context, tx pgx.Tx, id recipeenti
 			return err
 		}
 		if err := c.insertSupports(ctx, tx, sqlgen.CreateDeviceSupportParams{
-			RevisionID: revision, ConfigurationID: uuid.NullUUID{UUID: configurations[i], Valid: true},
+			RevisionID: revision, ConfigurationID: &configurations[i],
 		}, g.Condition); err != nil {
 			return err
 		}
@@ -214,10 +266,10 @@ func (c createSpec) insertSupports(ctx context.Context, tx pgx.Tx, p sqlgen.Crea
 }
 
 // referenceParams puts the id in the column of its kind.
-func referenceParams(revision uuid.UUID, configurations []uuid.UUID, r reference) sqlgen.CreateReferenceParams {
+func referenceParams(revision recipeentity.RevisionID, configurations []recipeentity.ConfigurationID, r reference) sqlgen.CreateReferenceParams {
 	p := sqlgen.CreateReferenceParams{RevisionID: revision, Location: r.Path, Kind: string(r.Kind)}
 	if r.configuration >= 0 {
-		p.ConfigurationID = uuid.NullUUID{UUID: configurations[r.configuration], Valid: true}
+		p.ConfigurationID = &configurations[r.configuration]
 	}
 	id, _ := r.Reference.ID()
 	switch r.Kind {
@@ -235,6 +287,11 @@ func referenceParams(revision uuid.UUID, configurations []uuid.UUID, r reference
 		p.VfolderID = &v
 	}
 	return p
+}
+
+// Record writes the first state of the recipe.
+func (c createSpec) Record(ctx context.Context, tx pgx.Tx, v recipe.Recipe) error {
+	return c.s.std.History.RecordState(ctx, tx, history.StateChange{Target: v.ID.Runtime(), To: v.State})
 }
 
 func (createSpec) Target(v recipe.Recipe) entity.RuntimeID { return v.ID.Runtime() }

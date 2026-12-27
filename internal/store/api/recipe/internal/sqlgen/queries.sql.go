@@ -22,7 +22,7 @@ RETURNING id
 `
 
 type CreateConfigurationParams struct {
-	RevisionID      uuid.UUID
+	RevisionID      recipe.RevisionID
 	Name            string
 	Rank            int32
 	Settings        []byte
@@ -30,7 +30,7 @@ type CreateConfigurationParams struct {
 	MinDeviceMemory pgtype.Int8
 }
 
-func (q *Queries) CreateConfiguration(ctx context.Context, db DBTX, arg CreateConfigurationParams) (uuid.UUID, error) {
+func (q *Queries) CreateConfiguration(ctx context.Context, db DBTX, arg CreateConfigurationParams) (recipe.ConfigurationID, error) {
 	row := db.QueryRow(ctx, createConfiguration,
 		arg.RevisionID,
 		arg.Name,
@@ -39,7 +39,7 @@ func (q *Queries) CreateConfiguration(ctx context.Context, db DBTX, arg CreateCo
 		arg.DeviceCondition,
 		arg.MinDeviceMemory,
 	)
-	var id uuid.UUID
+	var id recipe.ConfigurationID
 	err := row.Scan(&id)
 	return id, err
 }
@@ -50,8 +50,8 @@ VALUES ($1, $2, $3)
 `
 
 type CreateDeviceSupportParams struct {
-	RevisionID      uuid.UUID
-	ConfigurationID uuid.NullUUID
+	RevisionID      recipe.RevisionID
+	ConfigurationID *recipe.ConfigurationID
 	DeviceModelID   *devicemodel.DeviceModelID
 }
 
@@ -99,8 +99,8 @@ VALUES ($1, $2, $3, $4, $5, $6,
 `
 
 type CreateReferenceParams struct {
-	RevisionID             uuid.UUID
-	ConfigurationID        uuid.NullUUID
+	RevisionID             recipe.RevisionID
+	ConfigurationID        *recipe.ConfigurationID
 	Location               string
 	Kind                   string
 	ImageID                *entity.ImageID
@@ -136,14 +136,14 @@ type CreateRevisionParams struct {
 	Inputs         []byte
 }
 
-func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisionParams) (uuid.UUID, error) {
+func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisionParams) (recipe.RevisionID, error) {
 	row := db.QueryRow(ctx, createRevision,
 		arg.RecipeID,
 		arg.Number,
 		arg.CommonSettings,
 		arg.Inputs,
 	)
-	var id uuid.UUID
+	var id recipe.RevisionID
 	err := row.Scan(&id)
 	return id, err
 }
@@ -154,7 +154,7 @@ VALUES ($1, $2, 'unsupported', $3)
 `
 
 type CreateUnsupportedDeviceParams struct {
-	RevisionID    uuid.UUID
+	RevisionID    recipe.RevisionID
 	DeviceModelID *devicemodel.DeviceModelID
 	Reason        pgtype.Text
 }
@@ -165,9 +165,12 @@ func (q *Queries) CreateUnsupportedDevice(ctx context.Context, db DBTX, arg Crea
 }
 
 const getRecipeProjectState = `-- name: GetRecipeProjectState :one
-SELECT state FROM projects WHERE id = $1
+
+SELECT state FROM projects WHERE id = $1 FOR SHARE
 `
 
+// The row of the scope is held to the end of the create, so that its soft delete waits for
+// the recipe, or the create reads the state the soft delete wrote.
 func (q *Queries) GetRecipeProjectState(ctx context.Context, db DBTX, id entity.ProjectID) (string, error) {
 	row := db.QueryRow(ctx, getRecipeProjectState, id)
 	var state string
@@ -176,7 +179,7 @@ func (q *Queries) GetRecipeProjectState(ctx context.Context, db DBTX, id entity.
 }
 
 const getRecipeUserState = `-- name: GetRecipeUserState :one
-SELECT state FROM users WHERE id = $1
+SELECT state FROM users WHERE id = $1 FOR SHARE
 `
 
 func (q *Queries) GetRecipeUserState(ctx context.Context, db DBTX, id entity.UserID) (string, error) {
@@ -184,6 +187,73 @@ func (q *Queries) GetRecipeUserState(ctx context.Context, db DBTX, id entity.Use
 	var state string
 	err := row.Scan(&state)
 	return state, err
+}
+
+const getRecipes = `-- name: GetRecipes :many
+SELECT r.id, r.name, r.description, r.kind, r.scope_type, r.project_id, r.user_id, r.creator_id, r.state,
+    r.created_at, r.updated_at, r.deleted_at,
+    v.id AS revision_id, v.number, v.common_settings, v.inputs, v.created_at AS revision_created_at
+FROM recipes r
+JOIN recipe_revisions v ON v.id = r.current_revision_id
+WHERE r.id = ANY($1::uuid[])
+`
+
+type GetRecipesRow struct {
+	ID                recipe.RecipeID
+	Name              string
+	Description       pgtype.Text
+	Kind              string
+	ScopeType         string
+	ProjectID         *entity.ProjectID
+	UserID            *entity.UserID
+	CreatorID         *entity.UserID
+	State             string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	DeletedAt         pgtype.Timestamptz
+	RevisionID        recipe.RevisionID
+	Number            int32
+	CommonSettings    []byte
+	Inputs            []byte
+	RevisionCreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetRecipes(ctx context.Context, db DBTX, ids []uuid.UUID) ([]GetRecipesRow, error) {
+	rows, err := db.Query(ctx, getRecipes, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetRecipesRow{}
+	for rows.Next() {
+		var i GetRecipesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Kind,
+			&i.ScopeType,
+			&i.ProjectID,
+			&i.UserID,
+			&i.CreatorID,
+			&i.State,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.RevisionID,
+			&i.Number,
+			&i.CommonSettings,
+			&i.Inputs,
+			&i.RevisionCreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listConfigurations = `-- name: ListConfigurations :many
@@ -257,73 +327,6 @@ func (q *Queries) ListDeviceSupports(ctx context.Context, db DBTX, ids []uuid.UU
 	return items, nil
 }
 
-const listRecipes = `-- name: ListRecipes :many
-SELECT r.id, r.name, r.description, r.kind, r.scope_type, r.project_id, r.user_id, r.creator_id, r.state,
-    r.created_at, r.updated_at, r.deleted_at,
-    v.id AS revision_id, v.number, v.common_settings, v.inputs, v.created_at AS revision_created_at
-FROM recipes r
-JOIN recipe_revisions v ON v.id = r.current_revision_id
-WHERE r.id = ANY($1::uuid[])
-`
-
-type ListRecipesRow struct {
-	ID                recipe.RecipeID
-	Name              string
-	Description       pgtype.Text
-	Kind              string
-	ScopeType         string
-	ProjectID         *entity.ProjectID
-	UserID            *entity.UserID
-	CreatorID         *entity.UserID
-	State             string
-	CreatedAt         pgtype.Timestamptz
-	UpdatedAt         pgtype.Timestamptz
-	DeletedAt         pgtype.Timestamptz
-	RevisionID        uuid.UUID
-	Number            int32
-	CommonSettings    []byte
-	Inputs            []byte
-	RevisionCreatedAt pgtype.Timestamptz
-}
-
-func (q *Queries) ListRecipes(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListRecipesRow, error) {
-	rows, err := db.Query(ctx, listRecipes, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListRecipesRow{}
-	for rows.Next() {
-		var i ListRecipesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Description,
-			&i.Kind,
-			&i.ScopeType,
-			&i.ProjectID,
-			&i.UserID,
-			&i.CreatorID,
-			&i.State,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
-			&i.RevisionID,
-			&i.Number,
-			&i.CommonSettings,
-			&i.Inputs,
-			&i.RevisionCreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listReferences = `-- name: ListReferences :many
 SELECT revision_id, configuration_id, location, kind, image_id, runtime_variant_id, runtime_variant_preset_id, vfolder_id
 FROM recipe_references
@@ -332,8 +335,8 @@ ORDER BY revision_id, location
 `
 
 type ListReferencesRow struct {
-	RevisionID             uuid.UUID
-	ConfigurationID        uuid.NullUUID
+	RevisionID             recipe.RevisionID
+	ConfigurationID        *recipe.ConfigurationID
 	Location               string
 	Kind                   string
 	ImageID                *entity.ImageID
@@ -371,12 +374,135 @@ func (q *Queries) ListReferences(ctx context.Context, db DBTX, ids []uuid.UUID) 
 	return items, nil
 }
 
+const lockRecipeDeviceModels = `-- name: LockRecipeDeviceModels :many
+SELECT id FROM device_models WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+func (q *Queries) LockRecipeDeviceModels(ctx context.Context, db DBTX, ids []uuid.UUID) ([]devicemodel.DeviceModelID, error) {
+	rows, err := db.Query(ctx, lockRecipeDeviceModels, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []devicemodel.DeviceModelID{}
+	for rows.Next() {
+		var id devicemodel.DeviceModelID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRecipeImages = `-- name: LockRecipeImages :many
+
+SELECT id FROM images WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+// The rows a create refers to are locked in the order of their ids before they are written,
+// as the writes that lock several of them take them.
+func (q *Queries) LockRecipeImages(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.ImageID, error) {
+	rows, err := db.Query(ctx, lockRecipeImages, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ImageID{}
+	for rows.Next() {
+		var id entity.ImageID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRecipeRuntimeVariantPresets = `-- name: LockRecipeRuntimeVariantPresets :many
+SELECT id FROM runtime_variant_presets WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+func (q *Queries) LockRecipeRuntimeVariantPresets(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.RuntimeVariantPresetID, error) {
+	rows, err := db.Query(ctx, lockRecipeRuntimeVariantPresets, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.RuntimeVariantPresetID{}
+	for rows.Next() {
+		var id entity.RuntimeVariantPresetID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRecipeRuntimeVariants = `-- name: LockRecipeRuntimeVariants :many
+SELECT id FROM runtime_variants WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+func (q *Queries) LockRecipeRuntimeVariants(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.RuntimeVariantID, error) {
+	rows, err := db.Query(ctx, lockRecipeRuntimeVariants, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.RuntimeVariantID{}
+	for rows.Next() {
+		var id entity.RuntimeVariantID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRecipeVFolders = `-- name: LockRecipeVFolders :many
+SELECT id FROM vfolders WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+func (q *Queries) LockRecipeVFolders(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.VFolderID, error) {
+	rows, err := db.Query(ctx, lockRecipeVFolders, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.VFolderID{}
+	for rows.Next() {
+		var id entity.VFolderID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setCurrentRevision = `-- name: SetCurrentRevision :exec
 UPDATE recipes SET current_revision_id = $1 WHERE id = $2
 `
 
 type SetCurrentRevisionParams struct {
-	RevisionID uuid.NullUUID
+	RevisionID *recipe.RevisionID
 	ID         recipe.RecipeID
 }
 
