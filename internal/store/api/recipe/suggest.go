@@ -37,7 +37,8 @@ func (s *Store) Suggest(ctx context.Context, in recipe.SuggestInput) (recipe.Sug
 	if err != nil {
 		return none, err
 	}
-	return pipeline.Read(ctx, s.std.Pipeline, suggestRead{s: s, in: in, recipe: v, user: acting.ID})
+	// The standby: the free quantities of a suggestion may be a little old.
+	return pipeline.Read(ctx, s.std.Pipeline, suggestRead{s: s, in: in, recipe: v, user: acting.ID, target: db.ReadStandby})
 }
 
 // suggestRead is the read of Suggest.
@@ -46,6 +47,12 @@ type suggestRead struct {
 	in     recipe.SuggestInput
 	recipe recipe.Recipe
 	user   entity.UserID
+	// owner is set for a start of a workload of another user: the create in their scope is asked
+	// as well, before their profiles and limits are read.
+	owner  *entity.UserID
+	target db.ReadTarget
+	// overlay is what the request of a start writes over the configurations.
+	overlay recipe.MergeInput
 }
 
 func (r suggestRead) Requirement() rbac.Requirement {
@@ -64,7 +71,11 @@ func (r suggestRead) Requirement() rbac.Requirement {
 		op = deployment.CreateModelOperation()
 	case recipe.KindSession:
 	}
-	return rbac.ScopeRequirement{Op: op, Scopes: []entity.RuntimeID{r.in.ProjectID.Runtime()}}
+	scopes := []entity.RuntimeID{r.in.ProjectID.Runtime()}
+	if r.owner != nil {
+		scopes = append(scopes, r.owner.Runtime())
+	}
+	return rbac.ScopeRequirement{Op: op, Scopes: scopes}
 }
 
 // References is the READ of the recipe, decided in the transaction of the read as well.
@@ -72,8 +83,7 @@ func (r suggestRead) References() []rbac.Requirement {
 	return []rbac.Requirement{rbac.SingleRequirement{Op: recipe.SuggestOperation(), ID: r.in.RecipeID.Runtime()}}
 }
 
-// ReadTarget is the standby: the free quantities of a suggestion may be a little old.
-func (suggestRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+func (r suggestRead) ReadTarget() db.ReadTarget { return r.target }
 
 func (r suggestRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (recipe.SuggestResult, error) {
 	var none recipe.SuggestResult
@@ -92,6 +102,7 @@ func (r suggestRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (r
 	if err != nil {
 		return none, err
 	}
+	target.overlay = r.overlay
 	facts, err := r.s.suggestFacts(ctx, tx, target, revision)
 	if err != nil {
 		return none, db.TranslateError(err, recipe.Type(), errcode.Read)
@@ -123,6 +134,8 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id recipeentity.Rec
 
 // suggestTarget is where the workload would be made.
 type suggestTarget struct {
+	// overlay is what the request of a start writes over the configurations.
+	overlay recipe.MergeInput
 	kind    recipe.Kind
 	project entity.ProjectID
 	// user is the one whose profiles and limits apply: the caller, or the owner of the

@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -109,6 +110,12 @@ type CreateInput struct {
 	// SessionTemplateID is the template the API fills the input with (sessiontemplateapi.Apply)
 	// before the store runs; the store never sees it.
 	SessionTemplateID *uuid.UUID
+	// Recipe is the recipe the API settles the input from (recipeapi.WithRecipes) before the
+	// store runs; the store never sees it.
+	Recipe *recipeentity.Request
+	// Started is the recipe the input was settled from: the session keeps it, and the create
+	// asks the READ of the recipe and holds its row.
+	Started *recipeentity.Start
 }
 
 func isEnvironKey(s string) bool {

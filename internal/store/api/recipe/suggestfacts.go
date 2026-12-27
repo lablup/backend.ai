@@ -94,14 +94,17 @@ type policyFacts struct {
 	maxSessions, maxContainers *int32
 }
 
-// suggestFacts reads the facts of the revision in the target.
+// suggestFacts reads the facts of the revision in the target. The configurations have what the
+// request of the overlay of the target and its values write over them.
 func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarget, revision recipe.SavedRevision) (suggestFacts, error) {
 	out := suggestFacts{
 		target: target, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements),
 		starts: map[recipe.Combination]func() bool{},
 	}
+	overlay := target.overlay
 	for _, c := range revision.Configurations {
-		v, err := recipe.EffectiveSettings(revision.Common, c.Settings, revision.Inputs)
+		overlay.Common, overlay.Configuration, overlay.Inputs = revision.Common, c.Settings, revision.Inputs
+		v, err := recipe.EffectiveSettings(overlay)
 		if err != nil {
 			return out, err
 		}

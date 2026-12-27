@@ -10,7 +10,9 @@
 //     dependencies and designated agents, the permission graph node (owned and governed by the
 //     project and the user) and the first state and desired state history rows. A device model a
 //     kernel group asks for must have a device, gone or not, on an agent of the resource group.
-//     No READ of the model is asked: every user reads the device models.
+//     No READ of the model is asked: every user reads the device models. A create from a recipe
+//     needs its READ, holds its row, refuses a deleted one and stores the revision, the
+//     configuration and the changed fields.
 //   - Terminate and PartialBulkTerminate write desired_state terminated (and force_requested_at
 //     for a force) on a session that is not finished and record the desired state change. The
 //     worker moves the state.

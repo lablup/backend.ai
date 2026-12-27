@@ -6,6 +6,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	sessionsrest "github.com/lablup/backend.ai/internal/api/rest/sessions"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/api/sessiontemplateapi"
@@ -65,7 +66,7 @@ func (s *sessionSlot) build(d storeDeps) error {
 	}
 	s.agents, s.idleCheckers, s.export, s.recipes = agents.store, checkers.store, d.export, recipes.store
 	s.store = store
-	s.ops = sessiontemplateapi.WithTemplates(store, templates.store)
+	s.ops = recipeapi.WithRecipes(sessiontemplateapi.WithTemplates(store, templates.store), recipes.store)
 	return nil
 }
 

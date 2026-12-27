@@ -277,6 +277,11 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 		out.Batch = &session.BatchInput{StartupCommand: x.StartupCommand, StartsAt: x.StartsAt, TimeoutSec: int32Ptr(x.TimeoutSec)}
 	}
 	var err error
+	if b.Recipe != nil {
+		if out.Recipe, err = recipeRequest(*b.Recipe); err != nil {
+			return out, err
+		}
+	}
 	out.KernelGroup, err = kernelGroupInput(kernelGroupFields{
 		image: b.ImageId, resources: b.Resources, shmem: b.Shmem, environ: b.Environ, mounts: b.Mounts,
 		ports: b.PreopenPorts, bootstrap: b.BootstrapScript, deviceModel: b.DeviceModelId,
@@ -297,6 +302,24 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 		}
 	}
 	return out, nil
+}
+
+// recipeRequest converts the recipe of a create.
+func recipeRequest(in gen.RecipeStartInput) (*recipeentity.Request, error) {
+	out := &recipeentity.Request{RecipeID: entity.NewID[recipeentity.Kind](in.RecipeId)}
+	if in.RevisionId != nil {
+		out.RevisionID = new(entity.NewFieldID[recipeentity.RevisionKind](*in.RevisionId))
+	}
+	if in.ConfigurationId != nil {
+		out.ConfigurationID = new(entity.NewFieldID[recipeentity.ConfigurationKind](*in.ConfigurationId))
+	}
+	out.DeviceModelID = idPtr[devicemodelentity.Kind](in.DeviceModelId)
+	if in.Inputs == nil {
+		return out, nil
+	}
+	var err error
+	out.Inputs, err = recipeapi.Inputs(*in.Inputs)
+	return out, err
 }
 
 // kernelGroupFields are the fields the top level of a create and a kernel group of it share.

@@ -23,7 +23,7 @@ func (r *mutationResolver) CreateSession(ctx context.Context, input gen.CreateSe
 	if err != nil {
 		return nil, err
 	}
-	in, err := sessionCreateInput(input)
+	in, err := sessionCreateInput(input, writtenInput(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -41,8 +41,9 @@ func (r *mutationResolver) PartialBulkCreateSession(ctx context.Context, input g
 		return nil, err
 	}
 	items := make([]sessionapi.CreateItem, len(input.Items))
+	written := writtenInput(ctx).field("items")
 	for i, it := range input.Items {
-		items[i].Input, items[i].Err = sessionCreateInput(*it)
+		items[i].Input, items[i].Err = sessionCreateInput(*it, written.item(i))
 	}
 	res, err := sessionapi.PartialBulkCreate(ctx, ops, items)
 	if err != nil {

@@ -20,6 +20,8 @@
 //     free resources or of a remaining limit is a wait, and an input still to choose is listed:
 //     neither excludes.
 //   - Merge makes the settings of one create from the recipe, the inputs and the request.
+//   - Settle takes the first suggestion that has what the request names and merges its
+//     configuration. It never takes another combination for a named one.
 //
 // Merge takes the first value in the order request, user input, run configuration, input
 // default, common settings. Environment variables merge per name and mounts per mount

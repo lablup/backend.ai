@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/network"
@@ -68,6 +69,9 @@ func (w createWrite) Requirement() rbac.Requirement {
 // the write, and a refusal is audited as a refusal.
 func (w createWrite) References() []rbac.Requirement {
 	refs := namedReferences(w.in)
+	if st := w.in.Started; st != nil {
+		refs = append(refs, st.RecipeID.Runtime())
+	}
 	out := make([]rbac.Requirement, len(refs))
 	for i, ref := range refs {
 		out[i] = rbac.SingleRequirement{Op: session.ReferenceReadOperation(ref.Type), ID: ref}
@@ -104,11 +108,34 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 		}
 		owner = user.ID
 	}
+	if err := w.s.lockStartRecipe(ctx, tx, w.in.Started); err != nil {
+		return session.Session{}, err
+	}
 	c, err := w.s.settle(ctx, tx, w.in, owner)
 	if err != nil {
 		return session.Session{}, err
 	}
 	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c, kernels: new([]uuid.UUID), directories: w.directories})
+}
+
+// lockStartRecipe holds the recipe a create starts from and checks it again: it may have been
+// deleted or purged after the input was settled from it. A revision added meanwhile changes
+// nothing, as the create keeps the revision it was settled from.
+func (s *Store) lockStartRecipe(ctx context.Context, tx pgx.Tx, st *recipeentity.Start) error {
+	if st == nil {
+		return nil
+	}
+	t := recipeentity.Kind{}.Type()
+	deleted, err := s.q.LockStartRecipe(ctx, tx, sqlgen.LockStartRecipeParams{
+		ID: st.RecipeID, RevisionID: *st.Source.RevisionID, ConfigurationID: *st.Source.ConfigurationID,
+	})
+	if err != nil {
+		return db.TranslateError(err, t, errcode.Create)
+	}
+	if deleted.Valid {
+		return errcode.NewEntity(t, errcode.Create, errcode.Conflict).WithMsg("the recipe is deleted")
+	}
+	return nil
 }
 
 // createSpec is the row.EntityCreator of a session. Record writes the first desired state and
@@ -140,7 +167,11 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 		ResourceGroupID: c.resourceGroup, ProjectID: c.projectID, UserID: &c.userID,
 		NetworkType: pgtype.Text{String: string(c.networkType), Valid: true}, NetworkID: c.network,
 		AgentSelectionPolicy: string(p.AgentSelectionPolicy), HandlerOptions: c.handler, Interpolation: interpolation,
-		UseSudo: p.UseSudo,
+		UseSudo: p.UseSudo, RecipeChangedFields: []string{},
+	}
+	if st := sp.in.Started; st != nil {
+		params.RecipeRevisionID, params.RecipeConfigurationID = st.Source.RevisionID, st.Source.ConfigurationID
+		params.RecipeChangedFields = append(params.RecipeChangedFields, st.Source.ChangedFields...)
 	}
 	if c.ownsNetwork {
 		n, err := sp.ownNetwork(ctx, tx)
