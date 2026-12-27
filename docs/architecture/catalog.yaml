@@ -40,7 +40,7 @@ panels:
         state: exists
         with: [RecipeRevision, RecipeConfiguration, RecipeDeviceSupport, RecipeInputItem]
         label: {en: "Recipe", ko: "레시피"}
-        note: {en: "Settings per device", ko: "장치별 설정"}
+        note: {en: "Settings per device. Searched by scope, marked verified per device", ko: "장치별 설정. 범위별 검색, 장치 검증 표시"}
         tables: [recipes, recipe_revisions, recipe_configurations, recipe_device_supports, recipe_references]
   - id: automatic
     group: catalog

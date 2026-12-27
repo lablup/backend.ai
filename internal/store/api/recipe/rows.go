@@ -168,7 +168,8 @@ func (k children) revision(kind recipe.Kind, out recipe.SavedRevision, rawCommon
 			g.Condition.MinMemory = &recipe.Size{Expr: strconv.FormatInt(c.MinDeviceMemory.Int64, 10)}
 		}
 		for _, d := range out.Supports {
-			if d.ConfigurationID != nil && *d.ConfigurationID == c.ID && d.DeviceModelID != nil {
+			// A generic configuration has a support for each device marked, and names none.
+			if g.Condition.Type == recipe.ConditionNamed && d.ConfigurationID != nil && *d.ConfigurationID == c.ID && d.DeviceModelID != nil {
 				g.Condition.DeviceModelIDs = append(g.Condition.DeviceModelIDs, *d.DeviceModelID)
 			}
 		}

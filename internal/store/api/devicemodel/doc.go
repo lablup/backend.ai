@@ -16,9 +16,9 @@
 //     kernel group requests, the recipe device supports and the revisions of deployments and
 //     model deployments; TestMergeMovesEveryReference fails
 //     for a new foreign key) and purges the source. Where the recipe device supports of the two
-//     meet (one configuration, or one revision for "unsupported") the support of the target
-//     stays, and an assignment to a configuration wins over "unsupported", whichever of the two
-//     has it. A kernel with a device model, not ended and with no recorded device waits for its
+//     meet in a revision, an assignment (a configuration with a named condition) wins over
+//     "unsupported" and over the mark of a generic configuration, "unsupported" wins over a
+//     mark, whichever of the two has it, and otherwise the support of the target stays. A kernel with a device model, not ended and with no recorded device waits for its
 //     claim, which names the model, so the merge is a Conflict.
 //   - A component of a deployment group waiting to be made names a device model in its stored
 //     values, which no foreign key covers. Merge rewrites them as deployment.DeploymentGroupSpec

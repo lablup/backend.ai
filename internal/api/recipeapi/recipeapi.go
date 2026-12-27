@@ -32,6 +32,8 @@ type Ops interface {
 	MySearch(ctx context.Context, in recipe.SearchInput) (query.Result[recipe.Recipe], error)
 	// PublicSearch searches the public recipes.
 	PublicSearch(ctx context.Context, in recipe.SearchInput) (query.Result[recipe.Recipe], error)
+	VerifyDevice(ctx context.Context, in recipe.DeviceMarkInput) (recipe.DeviceSupport, error)
+	UnverifyDevice(ctx context.Context, in recipe.DeviceMarkInput) (recipe.DeviceSupport, error)
 }
 
 // RevisionReader reads revisions of recipes, current or not, each with its recipe, with the
