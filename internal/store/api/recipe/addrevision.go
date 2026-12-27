@@ -33,11 +33,11 @@ func (s *Store) AddRevision(ctx context.Context, id recipeentity.RecipeID, in re
 		return recipe.SavedRevision{}, err
 	}
 	w.revision = revision
-	w.spec = createSpec{s: s, in: recipe.CreateInput{
+	w.spec = createSpec{s: s, op: errcode.Update, in: recipe.CreateInput{
 		Common: revision.Common, Inputs: revision.Inputs,
 		Configurations: revision.Configurations, Unsupported: revision.Unsupported,
 	}}
-	if w.spec.content, err = split(w.spec.in); err != nil {
+	if w.spec.content, err = split(errcode.Update, w.spec.in); err != nil {
 		return recipe.SavedRevision{}, err
 	}
 	return pipeline.Write(ctx, s.std.Pipeline, w)
@@ -84,7 +84,7 @@ func (w addRevisionWrite) References() []rbac.Requirement {
 	if len(ends) == 0 {
 		return nil
 	}
-	return []rbac.Requirement{rbac.RelationRequirement{Op: recipe.ReferenceReadOperation(), Ends: ends}}
+	return []rbac.Requirement{rbac.RelationRequirement{Op: recipe.ReferenceReadOperation(errcode.Update), Ends: ends}}
 }
 
 func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (recipe.SavedRevision, error) {
@@ -92,34 +92,22 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	if w.failed != nil {
 		return none, w.failed
 	}
-	locked, err := w.s.lockForRevision(ctx, tx, w.id)
+	before, err := w.lockPrevious(ctx, tx)
 	if err != nil {
 		return none, err
 	}
-	latest, err := w.s.q.GetLatestRevision(ctx, tx, w.id)
-	if err != nil {
-		return none, db.TranslateError(err, recipe.Type(), errcode.Update)
-	}
-	kind := recipe.Kind(locked.Kind)
-	previous, err := w.s.savedRevision(ctx, tx, kind, latest.ID)
-	if err != nil {
-		return none, db.TranslateError(err, recipe.Type(), errcode.Update)
-	}
-	inherited, err := w.revision.Inherited(previous)
+	inherited, err := w.revision.Inherited(before.previous)
 	if err != nil {
 		return none, fmt.Errorf("compare with the revision before: %w", err)
 	}
-	if err := w.spec.lockReferred(ctx, tx); err != nil {
-		return none, translate(err)
-	}
-	made, err := w.spec.insertRevision(ctx, tx, w.id, latest.Number+1)
+	made, err := w.spec.insertRevision(ctx, tx, w.id, before.previous.Number+1)
 	if err != nil {
-		return none, translate(err)
+		return none, translate(errcode.Update, err)
 	}
 	if err := w.inherit(ctx, tx, made, inherited); err != nil {
-		return none, translate(err)
+		return none, translate(errcode.Update, err)
 	}
-	out, err := w.s.savedRevision(ctx, tx, kind, made.id)
+	out, err := w.s.savedRevision(ctx, tx, before.kind, made.id)
 	if err != nil {
 		return none, db.TranslateError(err, recipe.Type(), errcode.Update)
 	}

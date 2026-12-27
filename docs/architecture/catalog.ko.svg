@@ -15,7 +15,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="deployment_preset"><rect class="box partial" x="16" y="137" width="342" height="67" rx="7"/><text class="t" x="26" y="158">배포 프리셋 (일부)</text><text class="s" x="26" y="175">레시피로 확장 예정</text><text class="s" x="26" y="192">참조: 실행 엔진</text></g>
 <g id="session_template"><rect class="box exists" x="16" y="220" width="342" height="50" rx="7"/><text class="t" x="26" y="241">세션 템플릿</text><text class="s" x="26" y="258">사용자가 저장한 설정</text></g>
 <g id="template_group"><rect class="box exists" x="34" y="286" width="324" height="33" rx="0"/><text class="t" x="44" y="307">템플릿의 커널 그룹</text></g>
-<g id="device_recipe"><rect class="box partial" x="16" y="335" width="342" height="50" rx="7"/><text class="t" x="26" y="356">레시피 (일부)</text><text class="s" x="26" y="373">장치별 설정. 생성과 단건 조회만 있음</text></g>
+<g id="device_recipe"><rect class="box partial" x="16" y="335" width="342" height="50" rx="7"/><text class="t" x="26" y="356">레시피 (일부)</text><text class="s" x="26" y="373">생성, 단건 조회, 리비전 추가, 현재 지정, 목록</text></g>
 <path class="ln" d="M25 270V302H34"/>
 <rect class="band" x="402" y="8" width="567" height="385" rx="8"/>
 <text class="t" x="412" y="27">선택하지 않아도 채움</text>

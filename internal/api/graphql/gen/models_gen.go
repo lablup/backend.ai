@@ -12275,7 +12275,7 @@ type Recipe struct {
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 	// The current revision.
 	CurrentRevision *RecipeRevision `json:"currentRevision"`
-	// The revisions of the recipe. With no order the newest comes first.
+	// The revisions of the recipe. With no order the highest revision number comes first.
 	Revisions *RecipeRevisionPage `json:"revisions"`
 }
 

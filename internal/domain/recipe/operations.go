@@ -28,9 +28,9 @@ func BulkGetOperation() rbac.BulkOp {
 }
 
 // ReferenceReadOperation is the READ of the images and virtual folders a recipe refers to,
-// decided for all of them at once.
-func ReferenceReadOperation() rbac.RelationOp {
-	return rbac.RelationOp{Operation: operation(rbac.PermissionRead, "read_references_for_recipe", errcode.Create)}
+// decided for all of them at once. code is the write that names them.
+func ReferenceReadOperation(code errcode.Operation) rbac.RelationOp {
+	return rbac.RelationOp{Operation: operation(rbac.PermissionRead, "read_references_for_recipe", code)}
 }
 
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {

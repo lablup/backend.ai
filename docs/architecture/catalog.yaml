@@ -40,7 +40,7 @@ panels:
         state: partial
         with: [RecipeRevision, RecipeConfiguration, RecipeDeviceSupport, RecipeInputItem]
         label: {en: "Recipe", ko: "레시피"}
-        note: {en: "Settings per device. Created and read by id only", ko: "장치별 설정. 생성과 단건 조회만 있음"}
+        note: {en: "Create, get; add, activate, list revisions", ko: "생성, 단건 조회, 리비전 추가, 현재 지정, 목록"}
         tables: [recipes, recipe_revisions, recipe_configurations, recipe_device_supports, recipe_references]
   - id: automatic
     group: catalog

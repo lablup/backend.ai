@@ -30,7 +30,7 @@ func (s *Store) Create(ctx context.Context, in recipe.CreateInput) (recipe.Recip
 	if err := in.Check(); err != nil {
 		return recipe.Recipe{}, err
 	}
-	content, err := split(in)
+	content, err := split(errcode.Create, in)
 	if err != nil {
 		return recipe.Recipe{}, err
 	}
@@ -62,7 +62,7 @@ func (w createWrite) References() []rbac.Requirement {
 	if len(ends) == 0 {
 		return nil
 	}
-	return []rbac.Requirement{rbac.RelationRequirement{Op: recipe.ReferenceReadOperation(), Ends: ends}}
+	return []rbac.Requirement{rbac.RelationRequirement{Op: recipe.ReferenceReadOperation(errcode.Create), Ends: ends}}
 }
 
 func (createWrite) AuditTargets(v recipe.Recipe) []entity.RuntimeID {
@@ -70,7 +70,7 @@ func (createWrite) AuditTargets(v recipe.Recipe) []entity.RuntimeID {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (recipe.Recipe, error) {
-	spec := createSpec{s: w.s, in: w.in, content: w.content, creator: w.creator, scope: w.s.gate.PublicID()}
+	spec := createSpec{s: w.s, op: errcode.Create, in: w.in, content: w.content, creator: w.creator, scope: w.s.gate.PublicID()}
 	switch w.in.ScopeType {
 	case recipe.ScopeProject:
 		spec.scope = w.in.ProjectID.Runtime()

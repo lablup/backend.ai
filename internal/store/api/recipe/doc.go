@@ -16,10 +16,12 @@
 //   - AddRevision writes the revision after the highest number under the lock of the recipe and
 //     makes it current, with the UPDATE of the recipe and the references of a create. A
 //     configuration keeps the verified supports of the revision before as recipe.Inherited says.
+//     It locks the verifiers and device models of those supports, the users before the recipe
+//     (lockPrevious), before it reads them.
 //   - ActivateRevision makes a saved revision current with the UPDATE of the recipe and checks
 //     no setting. Both refuse a deleted recipe as a conflict.
 //   - SearchRevisions reads the revisions of one recipe with its READ; a page takes the same
-//     number of statements whatever its size.
+//     number of statements whatever its size. The default order is the highest number first.
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     recipeRows. They read any number of recipes with the same number of statements.
 //

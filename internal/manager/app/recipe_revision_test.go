@@ -136,9 +136,10 @@ func TestServerServesRecipeRevisions(t *testing.T) {
 	require.Equal(t, second, got["currentRevision"].(map[string]any)["fieldId"])
 
 	// The same refusal is the same error over both APIs.
-	same := func(step string, status int, r, g reply) {
+	same := func(step string, status int, code string, r, g reply) {
 		wantStatus(t, step, r, status)
-		require.Contains(t, text(g.body), text(r.body["error_code"]), step)
+		require.Equal(t, code, r.body["error_code"], step)
+		require.Contains(t, text(g.body), `"`+code+`"`, step)
 		require.Contains(t, text(g.body), text(r.body["msg"]), step)
 	}
 	otherRecipe := create("admin", "personal", map[string]any{"user_id": other.String()})
@@ -157,14 +158,45 @@ func TestServerServesRecipeRevisions(t *testing.T) {
 			graphql(token, listQuery, map[string]any{"id": recipeID})
 	}
 	r, g := add("admin", recipeID, wrong)
-	same("an image that does not exist", http.StatusBadRequest, r, g)
+	same("an image that does not exist", http.StatusBadRequest, "recipe_update_bad-request", r, g)
+	// The checks of the settings refuse an add as an update and a create as a create.
+	for name, more := range map[string]map[string]any{
+		"a field a recipe does not take": {"name": "n"},
+		"a value out of range":           {"tag": strings.Repeat("a", 65)},
+		"a value of another type":        {"tag": 1},
+	} {
+		// GraphQL refuses a value of another type before the operation.
+		r, g = add("admin", recipeID, more)
+		require.Equal(t, "recipe_update_bad-request", r.body["error_code"], name)
+		if name != "a value of another type" {
+			require.Contains(t, text(g.body), `"recipe_update_bad-request"`, name)
+		}
+	}
+	unknownDevice := settings(true, "x", map[string]any{"resources": []any{map[string]any{"slotName": "cuda.device", "quantity": "1"}}})
+	unknownDevice["configurations"] = []any{map[string]any{"name": "cpu",
+		"device_condition": map[string]any{"type": "named", "device_model_ids": []any{uuid.Must(uuid.NewV7()).String()}}}}
+	unknown := post("admin", "/"+recipeID+"/revisions", unknownDevice)
+	wantStatus(t, "a device model that does not exist", unknown, http.StatusBadRequest)
+	require.Equal(t, "recipe_update_bad-request", unknown.body["error_code"])
+	require.Contains(t, text(unknown.body["msg"]), "a device model does not exist")
+	refusedCreate := func(token string, more map[string]any) reply {
+		body := settings(true, "x", more)
+		body["name"], body["kind"], body["scope"] = "refused", "session", inProject
+		return post(token, "", body)
+	}
+	for name, more := range map[string]map[string]any{
+		"a field a recipe does not take": {"name": "n"}, "a value out of range": {"tag": strings.Repeat("a", 65)}, "an image that does not exist": wrong,
+	} {
+		got := refusedCreate("admin", more)
+		require.Equal(t, "recipe_create_bad-request", got.body["error_code"], name)
+	}
 	r, g = activate("user", recipeID, current(otherRecipe))
-	same("a revision of another recipe", http.StatusNotFound, r, g)
+	same("a revision of another recipe", http.StatusNotFound, "recipe_update_not-found", r, g)
 	for name, target := range map[string]string{"another's": otherRecipe, "missing": missing} {
 		r, g = add("user", target, nil)
-		same(name+" add", http.StatusForbidden, r, g)
+		same(name+" add", http.StatusForbidden, "recipe_update_forbidden", r, g)
 		r, g = activate("user", target, first)
-		same(name+" activate", http.StatusForbidden, r, g)
+		same(name+" activate", http.StatusForbidden, "recipe_update_forbidden", r, g)
 		// GraphQL lists the revisions under the recipe, whose READ refuses first.
 		r, g = list("user", target)
 		wantStatus(t, name+" list", r, http.StatusForbidden)
@@ -174,7 +206,7 @@ func TestServerServesRecipeRevisions(t *testing.T) {
 		require.NotContains(t, text(r.body), "personal", name)
 	}
 	r, g = add("admin", missing, nil)
-	same("a missing recipe", http.StatusNotFound, r, g)
+	same("a missing recipe", http.StatusNotFound, "recipe_update_not-found", r, g)
 	r, g = list("admin", missing)
 	wantStatus(t, "list of a missing recipe", r, http.StatusNotFound)
 	require.Contains(t, text(g.body), "recipe_read_not-found")
@@ -191,9 +223,10 @@ func TestServerServesRecipeRevisions(t *testing.T) {
 		return graph.New().ProvisionIn(t.Context(), tx, entity.NewID[entity.ImageKind](uuid.MustParse(shared)).Runtime(), []entity.RuntimeID{project.Runtime()})
 	}))
 	r, g = add("user", recipeID, map[string]any{"imageId": secret})
-	same("an unreadable image", http.StatusForbidden, r, g)
+	same("an unreadable image", http.StatusForbidden, "recipe_update_forbidden", r, g)
 	require.NotContains(t, text(r.body), secret)
 	require.NotContains(t, text(g.body), "secret-image")
+	require.Equal(t, "recipe_create_forbidden", refusedCreate("user", map[string]any{"imageId": secret}).body["error_code"])
 	r, g = add("admin", recipeID, map[string]any{"imageId": secret})
 	wantStatus(t, "add the secret image", r, http.StatusCreated)
 	require.Contains(t, text(r.body), secret)
@@ -209,9 +242,9 @@ func TestServerServesRecipeRevisions(t *testing.T) {
 	_, err := pool.Exec(t.Context(), `UPDATE recipes SET state = 'deleted', deleted_at = now() WHERE id = $1`, recipeID)
 	require.NoError(t, err)
 	r, g = add("user", recipeID, nil)
-	same("add to a deleted recipe", http.StatusConflict, r, g)
+	same("add to a deleted recipe", http.StatusConflict, "recipe_update_conflict", r, g)
 	r, g = activate("user", recipeID, first)
-	same("activate in a deleted recipe", http.StatusConflict, r, g)
+	same("activate in a deleted recipe", http.StatusConflict, "recipe_update_conflict", r, g)
 	require.NotContains(t, strings.ToLower(text(r.body)), "secret")
 
 	// Every write of both APIs, refused or not, is in the audit log: one record for each API.
@@ -222,7 +255,7 @@ func TestServerServesRecipeRevisions(t *testing.T) {
 		{"add_recipe_revision", "success", recipeID, 4},
 		{"add_recipe_revision", "denied", otherRecipe, 2},
 		{"add_recipe_revision", "denied", recipeID, 2},
-		{"add_recipe_revision", "error", recipeID, 4},
+		{"add_recipe_revision", "error", recipeID, 5},
 		{"activate_recipe_revision", "success", recipeID, 2},
 		{"activate_recipe_revision", "denied", otherRecipe, 2},
 		{"activate_recipe_revision", "error", recipeID, 4},

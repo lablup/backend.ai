@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // Revision is what one revision of a recipe holds.
@@ -20,11 +22,14 @@ type Revision struct {
 
 // Check checks the revision and writes each value in one form, in place. The error names the
 // item: common, inputs.<name>, configurations.<name> or unsupported.<index>.
-func (r *Revision) Check() error {
+func (r *Revision) Check() error { return r.check(errcode.Create) }
+
+// check is Check whose refusals are of the operation op.
+func (r *Revision) check(op errcode.Operation) error {
 	if r.Common == nil {
-		return invalid("common: the common settings are missing")
+		return invalidAt(op, "common: the common settings are missing")
 	}
-	c := &checker{path: "common: "}
+	c := &checker{path: "common: ", op: op}
 	r.Common.normalize(c)
 	c.gpu(r.Common.resources())
 	c.inputs(r.Inputs, r.Common, r.Public)

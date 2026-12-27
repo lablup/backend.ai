@@ -348,20 +348,20 @@ func recipeCreateInput(ctx context.Context, in gen.CreateRecipeInput) (recipe.Cr
 		return out, err
 	}
 	written := writtenInput(ctx)
-	common, err := recipeWrittenSettings(written.field("commonSettings"), in.CommonSettings, "common: ")
+	common, err := recipeWrittenSettings(errcode.Create, written.field("commonSettings"), in.CommonSettings, "common: ")
 	if err != nil {
 		return out, err
 	}
 	if out.Common, err = recipeapi.CommonSettings(out.Kind, common); err != nil {
 		return out, err
 	}
-	if out.Inputs, err = recipeInputs(in.Inputs, written.field("inputs")); err != nil {
+	if out.Inputs, err = recipeInputs(errcode.Create, in.Inputs, written.field("inputs")); err != nil {
 		return out, err
 	}
 	for i, c := range in.Configurations {
 		g := recipe.Configuration{Name: c.Name, Order: int32(i), Condition: recipeCondition(c.DeviceCondition)}
 		if c.Settings != nil {
-			raw, err := recipeWrittenSettings(written.field("configurations").item(i).field("settings"), c.Settings, "configurations."+c.Name+": ")
+			raw, err := recipeWrittenSettings(errcode.Create, written.field("configurations").item(i).field("settings"), c.Settings, "configurations."+c.Name+": ")
 			if err != nil {
 				return out, err
 			}
@@ -377,22 +377,22 @@ func recipeCreateInput(ctx context.Context, in gen.CreateRecipeInput) (recipe.Cr
 
 // recipeWrittenSettings is the settings of the item of path as the request wrote them; decoded
 // is the value the resolver got.
-func recipeWrittenSettings(written writtenValue, decoded any, path string) ([]byte, error) {
+func recipeWrittenSettings(op errcode.Operation, written writtenValue, decoded any, path string) ([]byte, error) {
 	raw, err := json.Marshal(decoded)
 	if err != nil {
-		return nil, recipeapi.InputError(path + err.Error())
+		return nil, recipeapi.InputError(op, path+err.Error())
 	}
 	out, err := written.json(raw)
 	if err != nil {
-		return nil, recipeapi.InputError(path + err.Error())
+		return nil, recipeapi.InputError(op, path+err.Error())
 	}
 	return out, nil
 }
 
-func recipeInputs(in []*gen.RecipeInputItemInput, written writtenValue) ([]recipe.Input, error) {
+func recipeInputs(op errcode.Operation, in []*gen.RecipeInputItemInput, written writtenValue) ([]recipe.Input, error) {
 	var out []recipe.Input
 	for i, v := range in {
-		item, err := recipeInput(v, written.item(i))
+		item, err := recipeInput(op, v, written.item(i))
 		if err != nil {
 			return nil, err
 		}
@@ -409,7 +409,7 @@ func recipeUnsupported(in []*gen.UnsupportedRecipeDeviceInput) []recipe.Unsuppor
 	return out
 }
 
-func recipeInput(in *gen.RecipeInputItemInput, written writtenValue) (recipe.Input, error) {
+func recipeInput(op errcode.Operation, in *gen.RecipeInputItemInput, written writtenValue) (recipe.Input, error) {
 	out := recipe.Input{
 		Name: in.Name, Type: recipe.InputType(strings.ToLower(string(in.Type))), Required: in.Required, Options: in.Options,
 		Target: recipe.Target{Environ: in.Target.Environ, MountDestination: in.Target.MountDestination},
@@ -417,10 +417,10 @@ func recipeInput(in *gen.RecipeInputItemInput, written writtenValue) (recipe.Inp
 	if in.Default != nil {
 		decoded, err := json.Marshal(in.Default)
 		if err != nil {
-			return out, recipeapi.InputError("inputs." + in.Name + ": " + err.Error())
+			return out, recipeapi.InputError(op, "inputs."+in.Name+": "+err.Error())
 		}
 		if out.Default, err = written.field("default").json(decoded); err != nil {
-			return out, recipeapi.InputError("inputs." + in.Name + ": " + err.Error())
+			return out, recipeapi.InputError(op, "inputs."+in.Name+": "+err.Error())
 		}
 	}
 	if id := in.DefaultVfolderID; id != nil {

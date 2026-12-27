@@ -6,6 +6,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 )
@@ -16,16 +17,16 @@ func recipeRevisionInput(ctx context.Context, in gen.AddRecipeRevisionInput) (re
 	out := recipe.RevisionInput{Unsupported: recipeUnsupported(in.UnsupportedDevices)}
 	written := writtenInput(ctx)
 	var err error
-	if out.Common, err = recipeWrittenSettings(written.field("commonSettings"), in.CommonSettings, "common: "); err != nil {
+	if out.Common, err = recipeWrittenSettings(errcode.Update, written.field("commonSettings"), in.CommonSettings, "common: "); err != nil {
 		return out, err
 	}
-	if out.Inputs, err = recipeInputs(in.Inputs, written.field("inputs")); err != nil {
+	if out.Inputs, err = recipeInputs(errcode.Update, in.Inputs, written.field("inputs")); err != nil {
 		return out, err
 	}
 	for i, c := range in.Configurations {
 		g := recipe.RevisionConfiguration{Name: c.Name, Order: int32(i), Condition: recipeCondition(c.DeviceCondition)}
 		if c.Settings != nil {
-			if g.Settings, err = recipeWrittenSettings(written.field("configurations").item(i).field("settings"), c.Settings, "configurations."+c.Name+": "); err != nil {
+			if g.Settings, err = recipeWrittenSettings(errcode.Update, written.field("configurations").item(i).field("settings"), c.Settings, "configurations."+c.Name+": "); err != nil {
 				return out, err
 			}
 		}

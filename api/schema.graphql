@@ -20987,7 +20987,7 @@ type Recipe implements Node {
   """
   currentRevision: RecipeRevision!
   """
-  The revisions of the recipe. With no order the newest comes first.
+  The revisions of the recipe. With no order the highest revision number comes first.
   """
   revisions(filter: RecipeRevisionFilter = null, orderBy: [RecipeRevisionOrderBy!] = null, limit: Int = null, offset: Int = null): RecipeRevisionPage!
 }

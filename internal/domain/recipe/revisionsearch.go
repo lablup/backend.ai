@@ -17,7 +17,8 @@ type RevisionFilter struct {
 // RevisionSearchInput is the input of the search of the revisions of one recipe.
 type RevisionSearchInput struct {
 	Filter RevisionFilter
-	Order  []query.Order[RevisionOrderField]
-	Page   query.Page
-	Skip   query.Skip
+	// Order is the order of the result; nil is the highest number first.
+	Order []query.Order[RevisionOrderField]
+	Page  query.Page
+	Skip  query.Skip
 }

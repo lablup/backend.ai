@@ -37,7 +37,12 @@ func (revisionSearch) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r revisionSearch) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[recipe.SavedRevision], error) {
 	none := query.Result[recipe.SavedRevision]{}
-	order, err := search.Resolve(r.s.revisionSpec, r.s.revisionOrders, r.in.Order)
+	keys := r.in.Order
+	if keys == nil {
+		// The default order: the times of revisions added at once need not follow the numbers.
+		keys = []query.Order[recipe.RevisionOrderField]{{Field: recipe.OrderRevisionNumber, Direction: query.Desc}}
+	}
+	order, err := search.Resolve(r.s.revisionSpec, r.s.revisionOrders, keys)
 	if err != nil {
 		return none, err
 	}

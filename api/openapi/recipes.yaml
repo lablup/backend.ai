@@ -649,7 +649,7 @@ components:
           filter:
             $ref: '#/components/schemas/RecipeRevisionFilter'
           order_by:
-            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order, the newest first.
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order, the highest revision number first.
             items:
               $ref: '#/components/schemas/RecipeRevisionOrderBy'
             minItems: 1

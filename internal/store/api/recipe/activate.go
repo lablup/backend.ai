@@ -50,7 +50,7 @@ func (w activateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 	}
 	if locked.CurrentRevisionID == nil || *locked.CurrentRevisionID != w.revision {
 		if err := w.s.q.SetCurrentRevision(ctx, tx, sqlgen.SetCurrentRevisionParams{ID: w.id, RevisionID: &w.revision}); err != nil {
-			return recipe.Recipe{}, translate(err)
+			return recipe.Recipe{}, translate(errcode.Update, err)
 		}
 	}
 	return w.s.rows.Read(ctx, tx, w.id, errcode.Update)

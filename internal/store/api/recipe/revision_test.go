@@ -366,6 +366,9 @@ func TestSearchRevisionsReadsAPageWithAFixedNumberOfStatements(t *testing.T) {
 		}
 		return out
 	}
+	// The default order follows the numbers, not the times of the revisions.
+	_, err = e.pool.Exec(t.Context(), `UPDATE recipe_revisions SET created_at = now() + interval '1 hour' WHERE recipe_id = $1 AND number = 1`, made.ID)
+	require.NoError(t, err)
 	all, many := search(recipe.RevisionSearchInput{})
 	require.Equal(t, []int32{4, 3, 2, 1}, numbers(all))
 	require.Equal(t, 4, all.Total)

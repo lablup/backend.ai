@@ -48,6 +48,11 @@ SELECT state FROM users WHERE id = @id FOR SHARE;
 -- The rows a create refers to are locked in the order of their ids before they are written,
 -- as the writes that lock several of them take them.
 
+-- The users an added revision keeps as the verifiers of a device.
+
+-- name: LockRecipeUsers :many
+SELECT id FROM users WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
 -- name: LockRecipeImages :many
 SELECT id FROM images WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 

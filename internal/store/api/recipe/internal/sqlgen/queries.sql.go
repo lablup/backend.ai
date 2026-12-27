@@ -540,12 +540,9 @@ func (q *Queries) LockRecipeForRevision(ctx context.Context, db DBTX, id recipe.
 }
 
 const lockRecipeImages = `-- name: LockRecipeImages :many
-
 SELECT id FROM images WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
 `
 
-// The rows a create refers to are locked in the order of their ids before they are written,
-// as the writes that lock several of them take them.
 func (q *Queries) LockRecipeImages(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.ImageID, error) {
 	rows, err := db.Query(ctx, lockRecipeImages, ids)
 	if err != nil {
@@ -603,6 +600,35 @@ func (q *Queries) LockRecipeRuntimeVariants(ctx context.Context, db DBTX, ids []
 	items := []entity.RuntimeVariantID{}
 	for rows.Next() {
 		var id entity.RuntimeVariantID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRecipeUsers = `-- name: LockRecipeUsers :many
+
+
+SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+// The rows a create refers to are locked in the order of their ids before they are written,
+// as the writes that lock several of them take them.
+// The users an added revision keeps as the verifiers of a device.
+func (q *Queries) LockRecipeUsers(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, lockRecipeUsers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

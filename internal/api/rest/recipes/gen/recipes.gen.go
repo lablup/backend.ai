@@ -619,7 +619,7 @@ type SearchRecipeRevisionsOfRecipeInput struct {
 	// Offset The number of rows to skip.
 	Offset *int `json:"offset,omitempty"`
 
-	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order, the newest first.
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order, the highest revision number first.
 	OrderBy *[]RecipeRevisionOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 

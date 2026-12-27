@@ -41,8 +41,8 @@ type reference struct {
 	recipe.PlacedReference
 }
 
-// split takes the references out of a checked input.
-func split(in recipe.CreateInput) (content, error) {
+// split takes the references out of a checked input. op is the write it is for.
+func split(op errcode.Operation, in recipe.CreateInput) (content, error) {
 	var out content
 	stored := func(configuration int, s recipe.Settings) ([]byte, error) {
 		bare, refs := recipe.Split(s)
@@ -74,7 +74,7 @@ func split(in recipe.CreateInput) (content, error) {
 	}
 	for _, r := range out.references {
 		if _, ok := r.Reference.ID(); !ok {
-			return content{}, invalid("a deleted reference cannot be saved: " + r.Path)
+			return content{}, invalid(op, "a deleted reference cannot be saved: "+r.Path)
 		}
 	}
 	return out, nil
@@ -101,13 +101,15 @@ func (c content) readEnds() []entity.RuntimeID {
 	return out
 }
 
-func invalid(msg string) error {
-	return errcode.NewEntity(recipe.Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg)
+func invalid(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(recipe.Type(), op, errcode.InvalidInput).WithMsg(msg)
 }
 
 // createSpec is the row.EntityCreator of a recipe, owned and governed by its scope.
 type createSpec struct {
-	s       *Store
+	s *Store
+	// op is the write the revision is for: the create of the recipe or an update.
+	op      errcode.Operation
 	in      recipe.CreateInput
 	content content
 	creator entity.UserID
@@ -126,23 +128,23 @@ func foreignKeys() map[string]string {
 	}
 }
 
-func translate(err error) error {
-	return db.TranslateErrorMsg(err, recipe.Type(), errcode.Create, foreignKeys())
+func translate(op errcode.Operation, err error) error {
+	return db.TranslateErrorMsg(err, recipe.Type(), op, foreignKeys())
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (recipe.Recipe, error) {
-	if err := c.lockReferred(ctx, tx); err != nil {
-		return recipe.Recipe{}, translate(err)
+	if err := c.lockReferred(ctx, tx, nil); err != nil {
+		return recipe.Recipe{}, translate(c.op, err)
 	}
 	id, err := c.s.q.CreateRecipe(ctx, tx, sqlgen.CreateRecipeParams{
 		Name: c.in.Name, Description: textOf(c.in.Description), Kind: string(c.in.Kind), ScopeType: string(c.in.ScopeType),
 		ProjectID: c.in.ProjectID, UserID: c.in.UserID, CreatorID: &c.creator,
 	})
 	if err != nil {
-		return recipe.Recipe{}, translate(err)
+		return recipe.Recipe{}, translate(c.op, err)
 	}
 	if _, err := c.insertRevision(ctx, tx, id, 1); err != nil {
-		return recipe.Recipe{}, translate(err)
+		return recipe.Recipe{}, translate(c.op, err)
 	}
 	return c.s.rows.Read(ctx, tx, id, errcode.Create)
 }
@@ -150,22 +152,15 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (recipe.Recipe, error
 // lockReferred locks the rows the revision refers to, table by table and in the order of
 // their ids. Writing the rows of the revision locks them in the order of the input, which
 // deadlocks with a write that locks several of them, such as a merge of device models. A row
-// that does not exist is refused with the item that names it.
-func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx) error {
+// that does not exist is refused with the item that names it. more are further device models
+// to lock, which need not exist.
+func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx, more []uuid.UUID) error {
 	ids := make(map[recipe.ReferenceKind][]uuid.UUID)
 	for _, r := range c.content.references {
 		id, _ := r.Reference.ID()
 		ids[r.Kind] = append(ids[r.Kind], id)
 	}
-	var models []uuid.UUID
-	for _, g := range c.in.Configurations {
-		for _, m := range g.Condition.DeviceModelIDs {
-			models = append(models, m.UUID())
-		}
-	}
-	for _, u := range c.in.Unsupported {
-		models = append(models, u.DeviceModelID.UUID())
-	}
+	models := append(c.deviceModels(), more...)
 	q, found := c.s.q, foundRows{references: make(map[recipe.ReferenceKind]map[uuid.UUID]struct{})}
 	if v := ids[recipe.ReferenceRuntimeVariant]; len(v) > 0 {
 		rows, err := q.LockRecipeRuntimeVariants(ctx, tx, v)
@@ -205,6 +200,20 @@ func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx) error {
 	return c.missing(found)
 }
 
+// deviceModels are the device models the revision names.
+func (c createSpec) deviceModels() []uuid.UUID {
+	var out []uuid.UUID
+	for _, g := range c.in.Configurations {
+		for _, m := range g.Condition.DeviceModelIDs {
+			out = append(out, m.UUID())
+		}
+	}
+	for _, u := range c.in.Unsupported {
+		out = append(out, u.DeviceModelID.UUID())
+	}
+	return out
+}
+
 // foundRows are the ids of the rows lockReferred locked, apart for each table: the rows of
 // two tables may have one id.
 type foundRows struct {
@@ -229,17 +238,17 @@ func (c createSpec) missing(found foundRows) error {
 	for _, r := range c.content.references {
 		id, _ := r.Reference.ID()
 		if _, ok := found.references[r.Kind][id]; !ok {
-			return invalid(c.item(r) + " does not exist")
+			return invalid(c.op, c.item(r)+" does not exist")
 		}
 	}
 	for _, g := range c.in.Configurations {
 		if slices.ContainsFunc(g.Condition.DeviceModelIDs, func(m devicemodelentity.DeviceModelID) bool { return absent(m.UUID()) }) {
-			return invalid("configurations." + g.Name + ": a device model does not exist")
+			return invalid(c.op, "configurations."+g.Name+": a device model does not exist")
 		}
 	}
 	for i, u := range c.in.Unsupported {
 		if absent(u.DeviceModelID.UUID()) {
-			return invalid(fmt.Sprintf("unsupported.%d: the device model does not exist", i))
+			return invalid(c.op, fmt.Sprintf("unsupported.%d: the device model does not exist", i))
 		}
 	}
 	return nil
@@ -380,7 +389,7 @@ type scopeReady struct{ c createSpec }
 func (p scopeReady) Violated(ctx context.Context, tx pgx.Tx) (bool, error) {
 	// Before the scope row, not by the foreign key of the insert after it.
 	if _, err := p.c.s.q.LockRecipeCreator(ctx, tx, p.c.creator); err != nil {
-		return false, translate(err)
+		return false, translate(p.c.op, err)
 	}
 	var state string
 	var err error
@@ -390,7 +399,7 @@ func (p scopeReady) Violated(ctx context.Context, tx pgx.Tx) (bool, error) {
 		state, err = p.c.s.q.GetRecipeUserState(ctx, tx, *p.c.in.UserID)
 	}
 	if err != nil {
-		return false, translate(err)
+		return false, translate(p.c.op, err)
 	}
 	return lifecycle.State(state) != lifecycle.StateReady, nil
 }
