@@ -736,6 +736,7 @@ type ComplexityRoot struct {
 	}
 
 	ComputeScheduleKernelResult struct {
+		DeviceModelID         func(childComplexity int) int
 		ReasonHint            func(childComplexity int) int
 		RequestedArchitecture func(childComplexity int) int
 		RequestedSlots        func(childComplexity int) int
@@ -1203,6 +1204,11 @@ type ComplexityRoot struct {
 	DeviceModelPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	DeviceModelReduction struct {
+		Count         func(childComplexity int) int
+		DeviceModelID func(childComplexity int) int
 	}
 
 	Domain struct {
@@ -2120,6 +2126,7 @@ type ComplexityRoot struct {
 		CreateMySSHKey                               func(childComplexity int, input CreateMySSHKeyInput) int
 		CreateNetwork                                func(childComplexity int, input CreateNetworkInput) int
 		CreateProject                                func(childComplexity int, input CreateProjectInput) int
+		CreateRecipe                                 func(childComplexity int, input CreateRecipeInput) int
 		CreateResourcePreset                         func(childComplexity int, input CreateResourcePresetInput) int
 		CreateRole                                   func(childComplexity int, input CreateRoleInput) int
 		CreateSSHKey                                 func(childComplexity int, input CreateSSHKeyInput) int
@@ -5037,7 +5044,8 @@ type ComplexityRoot struct {
 	}
 
 	UnschedulableReasonHint struct {
-		RequiredReduction func(childComplexity int) int
+		RequiredDeviceReduction func(childComplexity int) int
+		RequiredReduction       func(childComplexity int) int
 	}
 
 	UpdateAgentResourceGroupPayload struct {
@@ -7756,6 +7764,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ClientIPMaskingPolicyPage.TotalCount(childComplexity), true
 
+	case "ComputeScheduleKernelResult.deviceModelId":
+		if e.ComplexityRoot.ComputeScheduleKernelResult.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ComputeScheduleKernelResult.DeviceModelID(childComplexity), true
 	case "ComputeScheduleKernelResult.reasonHint":
 		if e.ComplexityRoot.ComputeScheduleKernelResult.ReasonHint == nil {
 			break
@@ -9735,6 +9749,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeviceModelPage.TotalCount(childComplexity), true
+
+	case "DeviceModelReduction.count":
+		if e.ComplexityRoot.DeviceModelReduction.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelReduction.Count(childComplexity), true
+	case "DeviceModelReduction.deviceModelId":
+		if e.ComplexityRoot.DeviceModelReduction.DeviceModelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeviceModelReduction.DeviceModelID(childComplexity), true
 
 	case "Domain.containerRegistries":
 		if e.ComplexityRoot.Domain.ContainerRegistries == nil {
@@ -13938,6 +13965,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateProject(childComplexity, args["input"].(CreateProjectInput)), true
+	case "Mutation.createRecipe":
+		if e.ComplexityRoot.Mutation.CreateRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateRecipe(childComplexity, args["input"].(CreateRecipeInput)), true
 	case "Mutation.createResourcePreset":
 		if e.ComplexityRoot.Mutation.CreateResourcePreset == nil {
 			break
@@ -29641,6 +29679,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UnlinkedUserResourceGroup.UserID(childComplexity), true
 
+	case "UnschedulableReasonHint.requiredDeviceReduction":
+		if e.ComplexityRoot.UnschedulableReasonHint.RequiredDeviceReduction == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnschedulableReasonHint.RequiredDeviceReduction(childComplexity), true
 	case "UnschedulableReasonHint.requiredReduction":
 		if e.ComplexityRoot.UnschedulableReasonHint.RequiredReduction == nil {
 			break
@@ -31265,6 +31309,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateNotificationChannelInput", ec.unmarshalInputCreateNotificationChannelInput),
 			graphql.NewInputUnmarshaler("CreateNotificationRuleInput", ec.unmarshalInputCreateNotificationRuleInput),
 			graphql.NewInputUnmarshaler("CreateProjectInput", ec.unmarshalInputCreateProjectInput),
+			graphql.NewInputUnmarshaler("CreateRecipeInput", ec.unmarshalInputCreateRecipeInput),
 			graphql.NewInputUnmarshaler("CreateResourceGroupInput", ec.unmarshalInputCreateResourceGroupInput),
 			graphql.NewInputUnmarshaler("CreateResourcePolicyInput", ec.unmarshalInputCreateResourcePolicyInput),
 			graphql.NewInputUnmarshaler("CreateResourcePresetInput", ec.unmarshalInputCreateResourcePresetInput),
@@ -31702,6 +31747,11 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PublicDataSourceFilter", ec.unmarshalInputPublicDataSourceFilter),
 			graphql.NewInputUnmarshaler("PurgeAgentImagesInput", ec.unmarshalInputPurgeAgentImagesInput),
 			graphql.NewInputUnmarshaler("PurgeVFolderInput", ec.unmarshalInputPurgeVFolderInput),
+			graphql.NewInputUnmarshaler("RecipeConfigurationInput", ec.unmarshalInputRecipeConfigurationInput),
+			graphql.NewInputUnmarshaler("RecipeDeviceConditionInput", ec.unmarshalInputRecipeDeviceConditionInput),
+			graphql.NewInputUnmarshaler("RecipeInputItemInput", ec.unmarshalInputRecipeInputItemInput),
+			graphql.NewInputUnmarshaler("RecipeInputTargetInput", ec.unmarshalInputRecipeInputTargetInput),
+			graphql.NewInputUnmarshaler("RecipeScopeInput", ec.unmarshalInputRecipeScopeInput),
 			graphql.NewInputUnmarshaler("ReplaceResourceGroupAssignmentsInput", ec.unmarshalInputReplaceResourceGroupAssignmentsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePermissionsInput", ec.unmarshalInputReplaceRolePermissionsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePresetPermissionsInput", ec.unmarshalInputReplaceRolePresetPermissionsInput),
@@ -31915,6 +31965,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("TransitionHistoryTargetInput", ec.unmarshalInputTransitionHistoryTargetInput),
 			graphql.NewInputUnmarshaler("UUIDFilter", ec.unmarshalInputUUIDFilter),
 			graphql.NewInputUnmarshaler("UUIDGroup", ec.unmarshalInputUUIDGroup),
+			graphql.NewInputUnmarshaler("UnsupportedRecipeDeviceInput", ec.unmarshalInputUnsupportedRecipeDeviceInput),
 			graphql.NewInputUnmarshaler("UpdateAgentInput", ec.unmarshalInputUpdateAgentInput),
 			graphql.NewInputUnmarshaler("UpdateAgentResourceGroupInput", ec.unmarshalInputUpdateAgentResourceGroupInput),
 			graphql.NewInputUnmarshaler("UpdateAppConfigAllowListItemInput", ec.unmarshalInputUpdateAppConfigAllowListItemInput),
@@ -42041,7 +42092,7 @@ extend type Mutation {
   """
   updateDeviceModel(id: UUID!, input: UpdateDeviceModelInput!): DeviceModel!
   """
-  Added in 27.01.0. Purge a device model (superadmin only). The row and the model names drivers report for it are removed inside the request, and the answer is its value just before. A device of a node, a kernel, a kernel group or a revision that refers to it answers a conflict. The next report of a node with one of the names makes a new device model.
+  Added in 27.01.0. Purge a device model (superadmin only). The row and the model names drivers report for it are removed inside the request, and the answer is its value just before. A device of a node, a kernel, a kernel group, a revision or a waiting deployment group component that refers to it answers a conflict. The next report of a node with one of the names makes a new device model.
   """
   purgeDeviceModel(id: UUID!): DeviceModel!
   """
@@ -42053,7 +42104,7 @@ extend type Mutation {
   """
   partialBulkPurgeDeviceModel(input: PartialBulkPurgeDeviceModelInput!): PartialBulkDeviceModelPayload!
   """
-  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports and the revisions of deployments and model deployments of the source move to the target, the source is purged and the answer is the target. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
+  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports, the revisions of deployments and model deployments and the waiting deployment group components of the source move to the target, the source is purged and the answer is the target. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
   """
   mergeDeviceModels(input: MergeDeviceModelsInput!): DeviceModel!
 }
@@ -53097,7 +53148,7 @@ type RecipeInputItem {
   """
   options: [String!]!
   """
-  Default value of a ` + "`" + `TEXT` + "`" + `, ` + "`" + `NUMBER` + "`" + `, ` + "`" + `BOOLEAN` + "`" + ` or ` + "`" + `SELECT` + "`" + ` input.
+  Default value of a ` + "`" + `TEXT` + "`" + `, ` + "`" + `NUMBER` + "`" + `, ` + "`" + `BOOLEAN` + "`" + ` or ` + "`" + `SELECT` + "`" + ` input. The default folder of a ` + "`" + `VFOLDER` + "`" + ` input is left out of the answer, so an input with a default folder reads as one without a default.
   """
   default: JSON
   """
@@ -53310,6 +53361,172 @@ extend type Query {
   """
   recipe(id: UUID!): Recipe
 }
+
+"""
+Added in 27.01.0. The scope of a new recipe: exactly one field is set.
+"""
+input RecipeScopeInput @oneOf {
+  """
+  ` + "`" + `true` + "`" + ` for a public recipe. A superadmin creates it.
+  """
+  public: Boolean = null @goTag(key: "validate", value: "required_without_all=ProjectID UserID,excluded_with=ProjectID UserID")
+  """
+  UUID of the project of a project recipe.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=Public UserID,excluded_with=Public UserID")
+  """
+  UUID of the user of a user recipe.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=Public ProjectID,excluded_with=Public ProjectID")
+}
+
+"""
+Added in 27.01.0. Where the value of a new input goes: exactly one field is set.
+"""
+input RecipeInputTargetInput @oneOf {
+  """
+  Name of an environment variable, at least 1 character and at most 256 in a session recipe.
+  """
+  environ: String = null @goTag(key: "validate", value: "required_without_all=MountDestination RuntimeVariantPresetID,excluded_with=MountDestination RuntimeVariantPresetID,omitnil,min=1")
+  """
+  Path a folder is mounted at, for a ` + "`" + `VFOLDER` + "`" + ` input, 1 to 1024 characters.
+  """
+  mountDestination: String = null @goTag(key: "validate", value: "required_without_all=Environ RuntimeVariantPresetID,excluded_with=Environ RuntimeVariantPresetID,omitnil,min=1,max=1024")
+  """
+  UUID of the runtime variant preset, for a model deployment recipe whose common settings name a runtime variant.
+  """
+  runtimeVariantPresetId: UUID = null @goTag(key: "validate", value: "required_without_all=Environ MountDestination,excluded_with=Environ MountDestination")
+}
+
+"""
+Added in 27.01.0. A value of a new recipe that differs from user to user.
+"""
+input RecipeInputItemInput {
+  """
+  Name of the input, once in the recipe. 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Form of the value.
+  """
+  type: RecipeInputType!
+  """
+  Whether a value must be given.
+  """
+  required: Boolean! = false
+  """
+  Choices of a ` + "`" + `SELECT` + "`" + ` input, 1 to 100. Not set for another type.
+  """
+  options: [String!] = null @goTag(key: "validate", value: "omitnil,max=100")
+  """
+  Default value of a ` + "`" + `TEXT` + "`" + `, ` + "`" + `NUMBER` + "`" + `, ` + "`" + `BOOLEAN` + "`" + ` or ` + "`" + `SELECT` + "`" + ` input.
+  """
+  default: JSON = null
+  """
+  UUID of the default folder of a ` + "`" + `VFOLDER` + "`" + ` input. The caller needs the read permission of the folder. A public recipe has none.
+  """
+  defaultVfolderId: UUID = null
+  """
+  Where the value goes.
+  """
+  target: RecipeInputTargetInput!
+}
+
+"""
+Added in 27.01.0. The devices a new run configuration is for.
+"""
+input RecipeDeviceConditionInput {
+  """
+  Kind of the condition.
+  """
+  type: RecipeDeviceConditionType!
+  """
+  UUIDs of the device models of a ` + "`" + `NAMED` + "`" + ` condition: 1 to 100, each once.
+  """
+  deviceModelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1,max=100,unique")
+  """
+  Least memory of a device of a ` + "`" + `GENERIC` + "`" + ` condition.
+  """
+  minMemory: BinarySizeInput = null
+}
+
+"""
+Added in 27.01.0. One run configuration of a new recipe.
+"""
+input RecipeConfigurationInput {
+  """
+  Name of the configuration, once in the recipe. 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Settings of this configuration over the common settings, in the same form as ` + "`" + `commonSettings` + "`" + `.
+  """
+  settings: JSON = null
+  """
+  The devices the configuration is for.
+  """
+  deviceCondition: RecipeDeviceConditionInput!
+}
+
+"""
+Added in 27.01.0. A device model a new recipe does not run on.
+"""
+input UnsupportedRecipeDeviceInput {
+  """
+  UUID of the device model. No configuration names it.
+  """
+  deviceModelId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Why the device is not supported. At least 1 character.
+  """
+  reason: String! @goTag(key: "validate", value: "min=1")
+}
+
+"""
+Added in 27.01.0. A new recipe and its first revision.
+"""
+input CreateRecipeInput {
+  """
+  Name of the recipe, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Description of the recipe.
+  """
+  description: String = null
+  """
+  What the recipe starts.
+  """
+  kind: RecipeKind!
+  """
+  Scope the recipe belongs to.
+  """
+  scope: RecipeScopeInput!
+  """
+  Settings every configuration starts from: fields of the create input of the kind (` + "`" + `CreateSessionInput` + "`" + `, ` + "`" + `CreateDeploymentInput` + "`" + ` or ` + "`" + `CreateModelDeploymentInput` + "`" + `). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (` + "`" + `cuda.device` + "`" + `). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128.
+  """
+  commonSettings: JSON!
+  """
+  The values that differ from user to user, at most 100.
+  """
+  inputs: [RecipeInputItemInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
+  """
+  The run configurations, 1 to 20. Their order here is their order in the recipe.
+  """
+  configurations: [RecipeConfigurationInput!]! @goTag(key: "validate", value: "min=1,max=20,dive")
+  """
+  The device models the recipe does not run on, at most 100.
+  """
+  unsupportedDevices: [UnsupportedRecipeDeviceInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
+  """
+  createRecipe(input: CreateRecipeInput!): Recipe!
+}
+
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/replica.graphqls", Input: `"""
 Added in 27.01.0. The state of a replica: ` + "`" + `CREATING` + "`" + `, ` + "`" + `RUNNING` + "`" + `, ` + "`" + `TERMINATING` + "`" + ` or ` + "`" + `TERMINATED` + "`" + `. Read only.
@@ -54176,7 +54393,7 @@ type DeviceModelCount {
   """
   total: Int!
   """
-  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+  Number of devices that can be placed on now: not held by a kernel. An agent with a kernel that records neither a chosen group nor a device counts none.
   """
   free: Int!
 }
@@ -62820,6 +63037,10 @@ input ComputeScheduleKernelResourceInput {
   """
   imageId: UUID = null
   """
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+  """
+  deviceModelId: UUID = null
+  """
   Requested resource slots.
   """
   resources: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
@@ -62860,9 +63081,27 @@ Added in 27.01.0. What to change so a kernel that does not fit would fit.
 """
 type UnschedulableReasonHint {
   """
-  Slots to subtract to fit the best fitting node. The entry ` + "`" + `cuda_devices` + "`" + ` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
+  Slots to subtract to fit the best fitting node. The entry ` + "`" + `cuda_devices` + "`" + ` is a number of whole GPU devices, not a slot. The best fitting node is the one that lacks a requested device model for the fewest kernels, then is the least short of the slots, then of the whole devices; for kernels of no model, the model of the node they would go on is chosen by the same order.
   """
   requiredReduction: [ResourceSlotQuantity!]
+  """
+  Devices to subtract per device model for a GPU request to fit, counted as ` + "`" + `requiredReduction` + "`" + ` is, on the same node. Its whole devices short are ` + "`" + `cuda_devices` + "`" + ` there, and each memory share no device holds counts as one device, its bytes being in ` + "`" + `cuda.mem` + "`" + `. When that node is short of devices and a kernel asks for no model, each other model is listed with its count on the node that fits that model best. ` + "`" + `null` + "`" + ` when no model is short.
+  """
+  requiredDeviceReduction: [DeviceModelReduction!]
+}
+
+"""
+Added in 27.01.0. The devices of one device model to subtract from a GPU request.
+"""
+type DeviceModelReduction {
+  """
+  UUID of the device model. ` + "`" + `null` + "`" + ` for the devices with no model name.
+  """
+  deviceModelId: UUID
+  """
+  Number of devices.
+  """
+  count: Int!
 }
 
 """
@@ -62899,6 +63138,10 @@ type ComputeScheduleKernelResult {
   What to change so the kernel would fit. ` + "`" + `null` + "`" + ` when ` + "`" + `success` + "`" + ` is ` + "`" + `true` + "`" + `.
   """
   reasonHint: UnschedulableReasonHint
+  """
+  UUID of the device model the placement would choose. ` + "`" + `null` + "`" + ` when ` + "`" + `success` + "`" + ` is ` + "`" + `false` + "`" + `, when the kernel asks for no GPU and when its devices have no model name.
+  """
+  deviceModelId: UUID
 }
 
 """
@@ -69494,6 +69737,8 @@ func (ec *executionContext) childFields_ComputeScheduleKernelResult(ctx context.
 		return ec.fieldContext_ComputeScheduleKernelResult_success(ctx, field)
 	case "reasonHint":
 		return ec.fieldContext_ComputeScheduleKernelResult_reasonHint(ctx, field)
+	case "deviceModelId":
+		return ec.fieldContext_ComputeScheduleKernelResult_deviceModelId(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ComputeScheduleKernelResult", field.Name)
 }
@@ -70422,6 +70667,16 @@ func (ec *executionContext) childFields_DeviceModelPage(ctx context.Context, fie
 		return ec.fieldContext_DeviceModelPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeviceModelPage", field.Name)
+}
+
+func (ec *executionContext) childFields_DeviceModelReduction(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "deviceModelId":
+		return ec.fieldContext_DeviceModelReduction_deviceModelId(ctx, field)
+	case "count":
+		return ec.fieldContext_DeviceModelReduction_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeviceModelReduction", field.Name)
 }
 
 func (ec *executionContext) childFields_Domain(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -76536,6 +76791,8 @@ func (ec *executionContext) childFields_UnschedulableReasonHint(ctx context.Cont
 	switch field.Name {
 	case "requiredReduction":
 		return ec.fieldContext_UnschedulableReasonHint_requiredReduction(ctx, field)
+	case "requiredDeviceReduction":
+		return ec.fieldContext_UnschedulableReasonHint_requiredDeviceReduction(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UnschedulableReasonHint", field.Name)
 }

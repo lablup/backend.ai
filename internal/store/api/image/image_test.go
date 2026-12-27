@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -542,15 +543,17 @@ func TestListSessionsFollowsTheReadOfTheImageAndOfEachSession(t *testing.T) {
 	}
 	readableProject, hiddenProject := projectOf(), projectOf()
 	visible := runningSession(t, e, id, readableProject.UUID)
+	alsoVisible := runningSession(t, e, id, readableProject.UUID)
 	hidden := runningSession(t, e, id, hiddenProject.UUID)
 	runningSession(t, e, other, readableProject.UUID)
 	provision(t, pool, visible.Runtime(), readableProject)
 	provision(t, pool, hidden.Runtime(), hiddenProject)
+	provision(t, pool, alsoVisible.Runtime(), readableProject)
 
 	// A superadmin reads every session of the image, and only those.
 	res, err := e.Store.ListSessions(e.Admin, id, session.SearchInput{})
-	if err != nil || len(res.Items) != 2 || res.Total != 2 {
-		t.Fatalf("superadmin ListSessions = %+v, %v; want the two sessions of the image", res, err)
+	if err != nil || len(res.Items) != 3 || res.Total != 3 {
+		t.Fatalf("superadmin ListSessions = %+v, %v; want the three sessions of the image", res, err)
 	}
 
 	// Without the READ of the image the list is Forbidden.
@@ -562,11 +565,51 @@ func TestListSessionsFollowsTheReadOfTheImageAndOfEachSession(t *testing.T) {
 	// sessions of that project are listed.
 	grantRead(t, pool, user, ns.Runtime())
 	grantRead(t, pool, user, readableProject)
-	res, err = e.Store.ListSessions(userOf(user), id, session.SearchInput{})
-	if err != nil || len(res.Items) != 1 || res.Items[0].ID != visible || res.Total != 1 {
-		t.Fatalf("ListSessions of the one readable session = %+v, %v; want %v and not %v", res, err, visible, hidden)
+	// No statement reads the sessions of the image but the ones with the permission condition.
+	tracer := &kernelGroupReads{}
+	cfg := pool.Config().Copy()
+	cfg.ConnConfig.Tracer = tracer
+	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(traced.Close)
+	store := imagestoretest.New(t, traced).Store
+
+	limit := 1
+	var listed []entity.SessionID
+	for offset := 0; offset < 2; offset++ {
+		res, err = store.ListSessions(userOf(user), id, session.SearchInput{Page: query.Page{Limit: &limit, Offset: &offset}})
+		if err != nil || len(res.Items) != 1 || res.Total != 2 || res.HasNext != (offset == 0) {
+			t.Fatalf("page %d of the readable sessions = %+v, %v", offset, res, err)
+		}
+		listed = append(listed, res.Items[0].ID)
+	}
+	if !slices.Contains(listed, visible) || !slices.Contains(listed, alsoVisible) {
+		t.Fatalf("listed %v; want %v and %v and not %v", listed, visible, alsoVisible, hidden)
+	}
+	if len(tracer.sent) == 0 {
+		t.Fatal("no statement read the sessions of the image")
+	}
+	for _, sql := range tracer.sent {
+		if !strings.Contains(sql, "entity_memberships") {
+			t.Errorf("sessions are read without the permission condition: %s", sql)
+		}
 	}
 }
+
+// kernelGroupReads keeps the statements that read the kernel groups, which relate the sessions
+// to an image. The test reads one page at a time, on one goroutine.
+type kernelGroupReads struct{ sent []string }
+
+func (r *kernelGroupReads) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(d.SQL, "kernel_groups") {
+		r.sent = append(r.sent, d.SQL)
+	}
+	return ctx
+}
+
+func (*kernelGroupReads) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // ownerOf gives each entity of its map the bits it names, and no scope any.
 type ownerOf struct {

@@ -404,39 +404,6 @@ func (q *Queries) ListAgentStatuses(ctx context.Context, db DBTX, ids []uuid.UUI
 	return items, nil
 }
 
-const listDeviceSessionIDs = `-- name: ListDeviceSessionIDs :many
-SELECT DISTINCT k.session_id
-FROM kernel_devices kd
-JOIN kernels k ON k.id = kd.kernel_id
-JOIN agent_devices d ON d.id = kd.agent_device_id
-WHERE kd.agent_device_id = $1 AND d.agent_id = ANY($2::uuid[])
-`
-
-type ListDeviceSessionIDsParams struct {
-	DeviceID uuid.UUID
-	AgentIds []uuid.UUID
-}
-
-func (q *Queries) ListDeviceSessionIDs(ctx context.Context, db DBTX, arg ListDeviceSessionIDsParams) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, listDeviceSessionIDs, arg.DeviceID, arg.AgentIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.SessionID{}
-	for rows.Next() {
-		var session_id entity.SessionID
-		if err := rows.Scan(&session_id); err != nil {
-			return nil, err
-		}
-		items = append(items, session_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listDevicesByID = `-- name: ListDevicesByID :many
 SELECT id, agent_id, device_model_id, device_uuid, driver, pool, device_name, trim_scale(memory)::text AS memory,
     shareable, attributes, gone_at, created_at, updated_at

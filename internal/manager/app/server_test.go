@@ -48,14 +48,14 @@ func startedServer(t *testing.T) string {
 // startedServerOn is startedServer on the database of pool.
 func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
-	return startedServerWith(t, pool, bearerAuth{
+	return startedServerAs(t, pool, bearerAuth{
 		admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
 		user:  entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
 	})
 }
 
-// startedServerWith is startedServerOn with the authenticator of the test.
-func startedServerWith(t *testing.T, pool *pgxpool.Pool, auth middleware.Authenticator) string {
+// startedServerAs is startedServerOn with the authenticator of the test.
+func startedServerAs(t *testing.T, pool *pgxpool.Pool, auth middleware.Authenticator) string {
 	t.Helper()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",

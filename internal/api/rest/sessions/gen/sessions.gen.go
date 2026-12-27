@@ -583,6 +583,9 @@ type ComputeScheduleInput struct {
 
 // ComputeScheduleKernelResourceInput The resource request of one kernel of a schedule computation.
 type ComputeScheduleKernelResourceInput struct {
+	// DeviceModelId UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
 	// ImageId UUID of the image. Left out when a default of the resource group supplies it.
 	ImageId *openapi_types.UUID `json:"image_id,omitempty"`
 
@@ -592,6 +595,9 @@ type ComputeScheduleKernelResourceInput struct {
 
 // ComputeScheduleKernelResult The outcome for one kernel of a schedule computation.
 type ComputeScheduleKernelResult struct {
+	// DeviceModelId UUID of the device model the placement would choose. Left out when `success` is false, when the kernel asks for no GPU and when its devices have no model name.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
 	// ReasonHint What to change so the kernel would fit. `null` when `success` is `true`.
 	ReasonHint *UnschedulableReasonHint `json:"reason_hint"`
 
@@ -771,6 +777,15 @@ type DecimalFilter struct {
 
 	// NotEquals Not equal to this value
 	NotEquals *Decimal `json:"not_equals,omitempty" validate:"omitnil,decimal"`
+}
+
+// DeviceModelReduction The devices of one device model to subtract from a GPU request.
+type DeviceModelReduction struct {
+	// Count Number of devices.
+	Count int `json:"count"`
+
+	// DeviceModelId UUID of the device model. null for the devices with no model name.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id"`
 }
 
 // EntityLabelFilter Filter on the fields of a label. The conditions that are set apply together.
@@ -2175,7 +2190,10 @@ type UUIDGroup struct {
 
 // UnschedulableReasonHint What to change so a kernel that does not fit would fit.
 type UnschedulableReasonHint struct {
-	// RequiredReduction Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
+	// RequiredDeviceReduction Devices to subtract per device model for a GPU request to fit, counted as `required_reduction` is, on the same node. Its whole devices short are `cuda_devices` there, and each memory share no device holds counts as one device, its bytes being in `cuda.mem`. When that node is short of devices and a kernel asks for no model, each other model is listed with its count on the node that fits that model best. Left out when no model is short.
+	RequiredDeviceReduction *[]DeviceModelReduction `json:"required_device_reduction,omitempty"`
+
+	// RequiredReduction Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot. The best fitting node is the one that lacks a requested device model for the fewest kernels, then is the least short of the slots, then of the whole devices; for kernels of no model, the model of the node they would go on is chosen by the same order.
 	RequiredReduction *[]ResourceSlotQuantity `json:"required_reduction"`
 }
 

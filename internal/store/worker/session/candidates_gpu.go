@@ -162,6 +162,7 @@ func (g gpuScan) session(ctx context.Context, row sqlgen.ScheduleCandidatesRow, 
 		groups = slices.Collect(slices.Chunk(kernels, 1))
 	}
 	state := fitState{nodes: map[entity.AgentID]gpufit.Node{}, taken: map[entity.AgentID]*big.Rat{}}
+	var placedKernels, placedAgents []uuid.UUID
 	for _, group := range groups {
 		ids := make([]uuid.UUID, len(group))
 		reqs := make([]gpufit.Request, len(group))
@@ -170,7 +171,7 @@ func (g gpuScan) session(ctx context.Context, row sqlgen.ScheduleCandidatesRow, 
 		}
 		agents, err := g.q.FindAgents(ctx, g.db, sqlgen.FindAgentsParams{
 			ResourceGroupID: row.ResourceGroupID, Strict: row.AgentSelectionPolicy == string(session.AgentStrict),
-			SessionID: row.ID, KernelIds: ids,
+			SessionID: row.ID, KernelIds: ids, PlacedKernelIds: placedKernels, PlacedAgentIds: placedAgents,
 		})
 		if err != nil {
 			return false, fmt.Errorf("find an agent: %w", err)
@@ -192,6 +193,9 @@ func (g gpuScan) session(ctx context.Context, row sqlgen.ScheduleCandidatesRow, 
 			state.taken[picked.agent] = new(big.Rat)
 		}
 		state.taken[picked.agent].Add(state.taken[picked.agent], picked.takes)
+		for _, id := range ids {
+			placedKernels, placedAgents = append(placedKernels, id), append(placedAgents, picked.agent.UUID())
+		}
 	}
 	return true, nil
 }

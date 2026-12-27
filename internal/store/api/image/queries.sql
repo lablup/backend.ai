@@ -106,8 +106,3 @@ SELECT image_id
 FROM agent_image_relations
 WHERE agent_id = @agent_id
 ORDER BY image_id;
-
--- name: ListImageSessionIDs :many
-SELECT DISTINCT kernel_groups.session_id
-FROM kernel_groups
-WHERE kernel_groups.image_id = @image_id;

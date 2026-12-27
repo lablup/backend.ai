@@ -19,9 +19,10 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// Merge moves the model names, the node devices, the kernels, the kernel group requests and the
-// recipe device supports and the revisions of deployments and model deployments of SourceID to
-// TargetID, purges SourceID and returns TargetID. The audit records name both. It needs
+// Merge moves the model names, the node devices, the kernels, the kernel group requests, the
+// recipe device supports, the revisions of deployments and model deployments and the waiting
+// deployment group components of SourceID to TargetID, purges SourceID and returns TargetID. The
+// audit records name both. It needs
 // the UPDATE of the target and the HARD_DELETE of the source. Device models of different memory
 // are InvalidInput, and a kernel that waits for the allocation of a GPU of either is a Conflict.
 func (s *Store) Merge(ctx context.Context, in devicemodel.MergeInput) (devicemodel.DeviceModel, error) {

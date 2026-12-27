@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -43,7 +44,7 @@ func TestPlacementLeavesOutOtherArchitecturesAndFullNodes(t *testing.T) {
 	if _, ok := p.Pick(session.PlacementRequest{Demand: qty("cpu", 2), Architectures: []string{"x86_64"}}); ok {
 		t.Error("no node fits: one is of another architecture and the other is short")
 	}
-	if got := p.Shortfall(session.PlacementRequest{Demand: qty("cpu", 2), Architectures: []string{"x86_64"}}); got["cpu"].Cmp(big.NewRat(1, 1)) != 0 {
+	if got, _ := p.Shortfall(session.PlacementRequest{Demand: qty("cpu", 2), Architectures: []string{"x86_64"}}); got["cpu"].Cmp(big.NewRat(1, 1)) != 0 {
 		t.Errorf("shortfall = %v, want 1 cpu", got)
 	}
 }
@@ -109,119 +110,105 @@ func TestComputeInputValidate(t *testing.T) {
 	wantInvalid(t, in.Validate())
 }
 
-// gpuNode is a node whose GPU has devices of the given memory, of which freeDevices are not held.
+// fakeGPU stands for the GPU of a node: it places the whole devices it has free when the free
+// cuda.mem covers their memory. The rules of the devices are those of domain/gpufit.
+type fakeGPU struct {
+	free   int32
+	memory int64
+}
+
+func (g fakeGPU) Place(kernels []session.FitKernel, freeMemory *big.Rat) (session.GPUPlaced, bool) {
+	var devices int32
+	for _, k := range kernels {
+		devices += k.Devices
+	}
+	takes := big.NewRat(int64(devices)*g.memory, 1)
+	if devices > g.free || takes.Cmp(freeMemory) > 0 {
+		return session.GPUPlaced{}, false
+	}
+	return session.GPUPlaced{Models: make([]*devicemodel.DeviceModelID, len(kernels)), Memory: takes, Left: fakeGPU{free: g.free - devices, memory: g.memory}}, true
+}
+
+func (g fakeGPU) Lack(_ *devicemodel.DeviceModelID, kernels []session.FitKernel) session.GPULack {
+	out := session.GPULack{Memory: new(big.Rat), Over: new(big.Rat)}
+	var devices int32
+	for _, k := range kernels {
+		devices += k.Devices
+		if mem := k.Demand[session.SlotCudaMem]; k.Devices == 0 && mem != nil && mem.Cmp(big.NewRat(g.memory, 1)) > 0 {
+			out.Over.Sub(mem, big.NewRat(g.memory, 1))
+			out.Memory.Add(out.Memory, mem)
+		}
+	}
+	out.Memory.Add(out.Memory, big.NewRat(int64(devices)*g.memory, 1))
+	if short := devices - g.free; short > 0 {
+		out.Whole, out.Short = short, []session.DeviceShortage{{Devices: short}}
+	}
+	return out
+}
+
+func (fakeGPU) Models() []*devicemodel.DeviceModelID { return []*devicemodel.DeviceModelID{nil} }
+
+// gpuNode is a node with freeDevices devices of the given memory.
 func gpuNode(last byte, free session.Quantities, freeDevices int32, memory int64) session.PlacementNode {
 	n := node(last, "x86_64", false, free)
-	n.Devices = &session.PlacementDevices{Memory: big.NewRat(memory, 1), Shareable: 8, Free: freeDevices}
+	n.GPU = fakeGPU{free: freeDevices, memory: memory}
 	return n
 }
 
-func TestAMemoryShareIsAtMostTheMemoryOfOneDevice(t *testing.T) {
+func deviceKernels(n ...int32) []session.FitKernel {
+	out := make([]session.FitKernel, len(n))
+	for i, d := range n {
+		out[i] = session.FitKernel{Demand: qty("cuda.mem", 0), Architecture: "x86_64", Devices: d}
+	}
+	return out
+}
+
+func devicesRequest(n int32) session.PlacementRequest {
+	return session.PlacementRequest{Kernels: deviceKernels(n), Demand: qty("cuda.mem", 0), Architectures: []string{"x86_64"}}
+}
+
+func TestAMemoryShareIsShortByTheExcessOverOneDevice(t *testing.T) {
 	// The node has 2 devices of 40 and a free memory of 80 in sum, which is no room for a share of 50.
-	p := session.Placement{Nodes: []session.PlacementNode{gpuNode(1, qty("cuda.mem", 80), 2, 40)}}
-	arch := []string{"x86_64"}
-	if _, ok := p.Pick(session.PlacementRequest{Demand: qty("cuda.mem", 40), Share: big.NewRat(40, 1), Architectures: arch}); !ok {
-		t.Error("a share of one whole device's memory was refused")
+	n := gpuNode(1, qty("cuda.mem", 80), 2, 40)
+	req := session.PlacementRequest{
+		Kernels: []session.FitKernel{{Demand: qty("cuda.mem", 50), Architecture: "x86_64"}},
+		Demand:  qty("cuda.mem", 50), Architectures: []string{"x86_64"},
 	}
-	req := session.PlacementRequest{Demand: qty("cuda.mem", 50), Share: big.NewRat(50, 1), Architectures: arch}
-	if _, ok := p.Pick(req); ok {
-		t.Error("a share over the memory of one device was accepted")
-	}
-	if got := p.Shortfall(req); got["cuda.mem"].Cmp(big.NewRat(10, 1)) != 0 {
+	if got, _ := (session.Placement{Nodes: []session.PlacementNode{n}}).Shortfall(req); got["cuda.mem"].Cmp(big.NewRat(10, 1)) != 0 {
 		t.Errorf("shortfall = %v, want 10 of cuda.mem, the excess over one device", got)
 	}
 }
 
-func TestWholeDevicesNeedFreeDevicesAndTakeTheirMemory(t *testing.T) {
-	arch := []string{"x86_64"}
+func TestAGPURequestIsPlacedByTheGPUOfTheNode(t *testing.T) {
 	p := session.Placement{Nodes: []session.PlacementNode{
 		node(1, "x86_64", false, qty("cpu", 8)),
-		gpuNode(2, qty("cpu", 8, "cuda.mem", 80), 1, 40),
-		gpuNode(3, qty("cpu", 8, "cuda.mem", 160), 2, 40),
+		gpuNode(2, qty("cuda.mem", 80), 1, 40),
+		gpuNode(3, qty("cuda.mem", 160), 2, 40),
 	}}
-	req := session.PlacementRequest{Demand: qty("cpu", 1, "cuda.mem", 0), Devices: 2, Architectures: arch}
-	got, ok := p.Pick(req)
+	got, ok := p.Pick(devicesRequest(2))
 	if !ok || got.ID[15] != 3 {
 		t.Fatalf("picked %v, %v; want the node with 2 free devices", got.ID, ok)
 	}
-	req.Devices = 3
-	if _, ok := p.Pick(req); ok {
+	if _, ok := p.Pick(devicesRequest(3)); ok {
 		t.Error("3 devices fit nodes that have 0, 1 and 2 free")
 	}
-	if got := p.Shortfall(req); got[session.ShortCudaDevices].Cmp(big.NewRat(1, 1)) != 0 {
-		t.Errorf("shortfall = %v, want 1 device from the closest node", got)
+	// The node without a GPU is not the closest one.
+	slots, devices := p.Shortfall(devicesRequest(3))
+	if slots[session.ShortCudaDevices].Cmp(big.NewRat(1, 1)) != 0 {
+		t.Errorf("shortfall = %v, want 1 device from the closest node", slots)
+	}
+	if len(devices) != 1 || devices[0].DeviceModelID != nil || devices[0].Devices != 1 {
+		t.Errorf("device shortage = %+v, want 1 device of no model", devices)
 	}
 }
 
-func TestWholeDevicesAreShortOfMemoryWhenTheSlotHasNoRoom(t *testing.T) {
-	// The devices are free by count, but memory shares hold the memory of the slot.
-	p := session.Placement{Nodes: []session.PlacementNode{gpuNode(1, qty("cuda.mem", 40), 2, 40)}}
-	req := session.PlacementRequest{Demand: qty("cuda.mem", 0), Devices: 2, Architectures: []string{"x86_64"}}
-	if _, ok := p.Pick(req); ok {
-		t.Fatal("2 devices of 40 fit a free memory of 40")
-	}
-	if got := p.Shortfall(req); got["cuda.mem"].Cmp(big.NewRat(40, 1)) != 0 {
-		t.Errorf("shortfall = %v, want 40 of cuda.mem", got)
-	}
-}
-
-func TestFitOfWholeDevicesTakesTheDevicesOfTheNode(t *testing.T) {
+func TestFitMultiNodeTakesTheDevicesOfTheNode(t *testing.T) {
 	p := session.Placement{Nodes: []session.PlacementNode{gpuNode(1, qty("cuda.mem", 80), 2, 40)}}
-	kernels := []session.FitKernel{
-		{Demand: qty("cuda.mem", 0), Architecture: "x86_64", Devices: 1},
-		{Demand: qty("cuda.mem", 0), Architecture: "x86_64", Devices: 1},
-		{Demand: qty("cuda.mem", 0), Architecture: "x86_64", Devices: 1},
+	got, err := session.Fit(p, session.MultiNode, false, deviceKernels(1, 1, 1))
+	if err != nil || !got[0].Success || !got[1].Success || got[2].Success {
+		t.Fatalf("multi node = %+v, %v, want the first two kernels to take the 2 devices one after another", got, err)
 	}
-	single, err := session.Fit(p, session.SingleNode, false, kernels[:2])
-	if err != nil || !single[0].Success || !single[1].Success {
-		t.Fatalf("single node of 2 kernels of 1 device = %+v, %v, want both to fit 2 devices", single, err)
-	}
-	single, err = session.Fit(p, session.SingleNode, false, kernels)
-	if err != nil || single[0].Success {
-		t.Fatalf("single node of 3 kernels = %+v, %v, want none to fit 2 devices", single, err)
-	}
-	multi, err := session.Fit(p, session.MultiNode, false, kernels)
-	if err != nil || !multi[0].Success || !multi[1].Success || multi[2].Success {
-		t.Fatalf("multi node = %+v, %v, want the first two kernels to take the 2 devices one after another", multi, err)
-	}
-}
-
-func TestAShareKernelAndADeviceKernelOfOneSession(t *testing.T) {
-	p := session.Placement{Nodes: []session.PlacementNode{gpuNode(1, qty("cuda.mem", 80), 2, 40)}}
-	kernels := []session.FitKernel{
-		{Demand: qty("cuda.mem", 0), Architecture: "x86_64", Devices: 1},
-		{Demand: qty("cuda.mem", 30), Architecture: "x86_64"},
-	}
-	out, err := session.Fit(p, session.SingleNode, false, kernels)
-	if err != nil || !out[0].Success {
-		t.Fatalf("Fit = %+v, %v, want the 40 of the device and the share of 30 to fit 80", out, err)
-	}
-	kernels[1].Demand = qty("cuda.mem", 45)
-	out, err = session.Fit(p, session.SingleNode, false, kernels)
-	if err != nil || out[0].Success {
-		t.Fatalf("Fit = %+v, %v, want a share of 45 over one device of 40 to fail the session", out, err)
-	}
-}
-
-func TestAMemoryShareIsNotPlacedOnANodeWithoutAShareableDevice(t *testing.T) {
-	arch := []string{"x86_64"}
-	plain := gpuNode(1, qty("cuda.mem", 80), 2, 40)
-	plain.Devices.Shareable = 0
-	shared := gpuNode(2, qty("cuda.mem", 80), 2, 40)
-	p := session.Placement{Nodes: []session.PlacementNode{plain, shared}}
-	share := session.PlacementRequest{Demand: qty("cuda.mem", 10), Share: big.NewRat(10, 1), Architectures: arch}
-	got, ok := p.Pick(share)
-	if !ok || got.ID != shared.ID {
-		t.Errorf("a share was placed on %v, want the node with a shareable device", got.ID)
-	}
-	if _, ok := (session.Placement{Nodes: []session.PlacementNode{plain}}).Pick(share); ok {
-		t.Error("a share was placed on a node without a shareable device")
-	}
-	if short := plain.Shortfall(share); short[session.SlotCudaMem] == nil || short[session.SlotCudaMem].Cmp(big.NewRat(10, 1)) != 0 {
-		t.Errorf("shortfall = %v, want the whole share as the shortfall of cuda.mem", short)
-	}
-	whole := session.PlacementRequest{Demand: qty("cuda.mem", 0), Devices: 1, Architectures: arch}
-	if _, ok := (session.Placement{Nodes: []session.PlacementNode{plain}}).Pick(whole); !ok {
-		t.Error("a whole device was refused on a node without a shareable device")
+	if len(got[2].DeviceShort) != 1 || got[2].DeviceShort[0].Devices != 1 {
+		t.Errorf("device shortage = %+v, want 1", got[2].DeviceShort)
 	}
 }

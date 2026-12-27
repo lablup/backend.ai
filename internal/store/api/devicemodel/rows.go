@@ -119,9 +119,5 @@ func memoryText(n pgtype.Numeric) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text := strings.Trim(string(b), `"`)
-	if strings.Contains(text, ".") {
-		text = strings.TrimRight(strings.TrimRight(text, "0"), ".")
-	}
-	return text, nil
+	return db.TrimDecimal(strings.Trim(string(b), `"`)), nil
 }

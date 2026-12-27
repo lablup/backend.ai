@@ -353,3 +353,29 @@ func TestNumericNullableSQL(t *testing.T) {
 		}
 	}
 }
+
+// The condition of the readable sessions binds every value, and one without a user fails the
+// search rather than matching every session.
+func TestReadableSessionSQL(t *testing.T) {
+	spec, err := search.NewSpec(search.SpecOptions{
+		Table: schema.Sessions, Entity: entity.SessionKind{}.Type(), ID: schema.SessionsID, CreatedAt: schema.SessionsCreatedAt,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := func(user entity.UserID) search.Query {
+		return search.Query{Columns: []schema.AnyCol{schema.SessionsID}, Where: search.ReadableSession(schema.SessionsID, user)}
+	}
+	st, err := spec.Statement(of(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`pn.entity_id = "sessions"."id"`, "pn.entity_type = $1", "pur.user_id = $2", "& $3 <> 0"} {
+		if !strings.Contains(st.SQL, want) {
+			t.Errorf("sql = %s, want it to hold %s", st.SQL, want)
+		}
+	}
+	if _, err := spec.Statement(of(entity.UserID{})); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("without a user = %v, want InvalidInput", err)
+	}
+}

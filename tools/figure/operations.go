@@ -302,7 +302,7 @@ func classifyOperations(entities map[string][]string, ops []apiOperation, defs d
 		}
 		out.operations = append(out.operations, operation{
 			API: op.api, Name: op.name, Entity: t.entity, Action: t.action,
-			Permissions: []string{}, Status: statusUnknown, Reason: noPermissions,
+			Permissions: []string{}, Status: statusUnknown, Reason: noPermissions, Requirements: []requirement{},
 		})
 	}
 	for key := range defined {

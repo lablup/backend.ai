@@ -311,9 +311,8 @@ func fitNodes(found []sqlgen.FindAgentsRow, state fitState, reqs []gpufit.Reques
 		if t := state.taken[f.ID]; t != nil {
 			free.Sub(free, t)
 		}
-		takes := takenMemory(reqs, placed.Choices)
-		if takes.Cmp(free) <= 0 {
-			return pick{agent: f.ID, choices: placed.Choices, left: placed.Left, takes: takes}, true, nil
+		if placed.Within(free) {
+			return pick{agent: f.ID, choices: placed.Choices, left: placed.Left, takes: placed.Memory}, true, nil
 		}
 	}
 	return pick{}, false, nil
@@ -392,20 +391,6 @@ func node(a devicecount.Agent) gpufit.Node {
 
 func asksGPU(r gpufit.Request) bool {
 	return r.Devices > 0 || (r.Memory != nil && r.Memory.Sign() > 0)
-}
-
-// takenMemory is the cuda.mem the requests take of the chosen groups.
-func takenMemory(reqs []gpufit.Request, choices []gpufit.Choice) *big.Rat {
-	out := new(big.Rat)
-	for i, r := range reqs {
-		switch {
-		case r.Devices > 0:
-			out.Add(out, new(big.Rat).Mul(choices[i].Memory, big.NewRat(int64(r.Devices), 1)))
-		case r.Memory != nil:
-			out.Add(out, r.Memory)
-		}
-	}
-	return out
 }
 
 // withinLimits reports whether the session, with the sessions that hold resources, stays within

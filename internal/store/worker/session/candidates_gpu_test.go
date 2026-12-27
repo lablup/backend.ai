@@ -110,3 +110,87 @@ func TestALongQueueOfWaitingSessionsIsScannedOverSeveralCalls(t *testing.T) {
 		t.Errorf("candidates = %v, want the cpu session", got)
 	}
 }
+
+// multiNode makes the session of the fixture a multi-node one.
+func (p *parity) multiNode() {
+	p.e.T.Helper()
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `UPDATE sessions SET cluster_mode = 'multi-node' WHERE id = @p1`, pgx.NamedArgs{"p1": p.session})
+	})
+}
+
+// The candidates take off what the earlier kernels of a session take of every slot, not of the
+// GPU alone.
+func TestTheCandidatesCountTheSlotsOfTheEarlierKernels(t *testing.T) {
+	p := newParity(t)
+	p.multiNode()
+	p.gpuAgent(agentID(1), gpuDevice{gib: 80}, gpuDevice{gib: 80}, gpuDevice{gib: 80})
+	p.gpuAgent(agentID(2), gpuDevice{gib: 80})
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `UPDATE agent_resources SET capacity = 10 WHERE resource_slot_type_id = @p1`, pgx.NamedArgs{"p1": p.cpu})
+	})
+	main := p.kernels[0]
+	w1 := p.secondKernel()
+	w2 := p.otherGroupKernel("x86_64")
+	p.askDevices(main, 1)
+	p.askDevices(w2, 2)
+	for kernel, cpu := range map[uuid.UUID]string{main: "6", w1: "6", w2: "4"} {
+		p.ask(kernel, p.cpu, cpu)
+		p.ask(kernel, p.cuda, "0")
+	}
+	store := newStore(t, p.e)
+	if got := page(t, store, 10); !slices.Equal(got, []entity.SessionID{sid(p.session)}) {
+		t.Fatalf("candidates = %v, want the session", got)
+	}
+	if out := schedule(t, store, p.session); !moved(out, p.session) {
+		t.Fatalf("outcome = %+v, want the session placed", out)
+	}
+}
+
+// A kernel that asks for no GPU does not look at the free cuda.mem of its agent.
+func TestTheCandidatesDoNotAskFreeMemoryOfAKernelWithNoGPU(t *testing.T) {
+	p := newParity(t)
+	p.multiNode()
+	p.gpuAgent(agentID(1), gpuDevice{gib: 80})
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `UPDATE agent_resources SET capacity = 2 WHERE resource_slot_type_id = @p1`, pgx.NamedArgs{"p1": p.cpu})
+	})
+	// The second agent holds more cuda.mem than its capacity.
+	p.agent(parityAgent{id: agentID(2), arch: "x86_64", rooms: map[uuid.UUID]room{
+		p.cpu: full("10"), p.cuda: {capacity: "0", prereserved: "0", reserved: "1", used: "0"},
+	}})
+	main := p.kernels[0]
+	worker := p.otherGroupKernel("x86_64")
+	p.askDevices(main, 1)
+	p.ask(main, p.cuda, "0")
+	p.ask(main, p.cpu, "2")
+	p.ask(worker, p.cpu, "4")
+	store := newStore(t, p.e)
+	if got := page(t, store, 10); !slices.Equal(got, []entity.SessionID{sid(p.session)}) {
+		t.Fatalf("candidates = %v, want the session", got)
+	}
+	if out := schedule(t, store, p.session); !moved(out, p.session) {
+		t.Fatalf("outcome = %+v, want the session placed", out)
+	}
+}
+
+// A restarted kernel of whole devices keeps the cuda.mem the old device settled, which the
+// candidates do not take off for the kernels after it.
+func TestTheCandidatesKeepARestartedSessionOfWholeDevices(t *testing.T) {
+	p := newParity(t)
+	p.multiNode()
+	p.gpuAgent(agentID(1), gpuDevice{gib: 24}, gpuDevice{gib: 24}, gpuDevice{gib: 24})
+	main := p.kernels[0]
+	second := p.secondKernel()
+	p.askDevices(main, 1)
+	for _, kernel := range []uuid.UUID{main, second} {
+		p.ask(kernel, p.cuda, gibibytes(80))
+	}
+	store := newStore(t, p.e)
+	if got := page(t, store, 10); !slices.Equal(got, []entity.SessionID{sid(p.session)}) {
+		t.Fatalf("candidates = %v, want the session", got)
+	}
+	if out := schedule(t, store, p.session); !moved(out, p.session) {
+		t.Fatalf("outcome = %+v, want the session placed", out)
+	}
+}

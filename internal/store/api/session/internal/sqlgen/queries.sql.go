@@ -14,48 +14,6 @@ import (
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
-const computeAgentDevices = `-- name: ComputeAgentDevices :many
-SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, COALESCE(r.device_shareable, 0)::integer AS shareable_devices, agent_free_cuda_devices(r.agent_id) AS free_devices
-FROM agent_resources r
-WHERE r.agent_id = ANY($1::uuid[]) AND r.device_count IS NOT NULL
-`
-
-type ComputeAgentDevicesRow struct {
-	AgentID          entity.AgentID
-	DeviceCount      pgtype.Int4
-	DeviceMemory     string
-	ShareableDevices int32
-	FreeDevices      int32
-}
-
-// The devices of the agents that report them: the number, the memory of one device, the number
-// that several claims can share and the number that no kernel holds.
-func (q *Queries) ComputeAgentDevices(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]ComputeAgentDevicesRow, error) {
-	rows, err := db.Query(ctx, computeAgentDevices, agentIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ComputeAgentDevicesRow{}
-	for rows.Next() {
-		var i ComputeAgentDevicesRow
-		if err := rows.Scan(
-			&i.AgentID,
-			&i.DeviceCount,
-			&i.DeviceMemory,
-			&i.ShareableDevices,
-			&i.FreeDevices,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const computeAgentFree = `-- name: ComputeAgentFree :many
 SELECT r.agent_id, t.slot_name, (r.capacity - r.prereserved - r.reserved - r.used)::text AS free
 FROM agent_resources r
@@ -97,6 +55,7 @@ FROM agents a
 WHERE a.resource_group_id = $1 AND a.schedulable
     AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+ORDER BY a.id
 `
 
 type ComputeAgentsRow struct {
@@ -105,8 +64,9 @@ type ComputeAgentsRow struct {
 }
 
 // The agents of the resource group a session may be placed on: schedulable, with an alive
-// runtime object and no node label value the group does not select. The rule that picks among them is session.Placement: that of
-// FindAgents of the worker for a request with no GPU, with a GPU rule that differs from the worker's.
+// runtime object and no node label value the group does not select. The rule that picks among them is session.Placement, which
+// follows the placement of the worker: by id, as FindAgents orders them, and Placement.Eligible
+// puts the designated ones first.
 func (q *Queries) ComputeAgents(ctx context.Context, db DBTX, resourceGroupID entity.ResourceGroupID) ([]ComputeAgentsRow, error) {
 	rows, err := db.Query(ctx, computeAgents, resourceGroupID)
 	if err != nil {
@@ -1090,7 +1050,7 @@ SELECT k.id, k.session_id, k.state, (k.started_at IS NOT NULL)::bool AS started,
     (g.cuda_devices > 0 OR EXISTS (
         SELECT 1 FROM resource_allocations al
         JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
-        WHERE al.kernel_id = k.id AND t.slot_name = ANY($1::text[]) AND al.requested > 0
+        WHERE al.kernel_id = k.id AND t.slot_name LIKE ANY($1::text[]) AND al.requested > 0
     ))::bool AS gpu
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
@@ -1098,8 +1058,8 @@ WHERE k.id = ANY($2::uuid[])
 `
 
 type ListKernelDeviceRecordsParams struct {
-	GpuSlots []string
-	Ids      []uuid.UUID
+	GpuSlotPatterns []string
+	Ids             []uuid.UUID
 }
 
 type ListKernelDeviceRecordsRow struct {
@@ -1113,7 +1073,7 @@ type ListKernelDeviceRecordsRow struct {
 
 // What session.KernelDeviceRecord reads of each kernel.
 func (q *Queries) ListKernelDeviceRecords(ctx context.Context, db DBTX, arg ListKernelDeviceRecordsParams) ([]ListKernelDeviceRecordsRow, error) {
-	rows, err := db.Query(ctx, listKernelDeviceRecords, arg.GpuSlots, arg.Ids)
+	rows, err := db.Query(ctx, listKernelDeviceRecords, arg.GpuSlotPatterns, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -1764,6 +1724,15 @@ FROM (SELECT DISTINCT unnest($1::uuid[]) AS id ORDER BY 1) AS x
 
 func (q *Queries) LockCreateOwners(ctx context.Context, db DBTX, ownerIds []uuid.UUID) error {
 	_, err := db.Exec(ctx, lockCreateOwners, ownerIds)
+	return err
+}
+
+const lockDeviceModels = `-- name: LockDeviceModels :exec
+SELECT id FROM device_models WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+func (q *Queries) LockDeviceModels(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, lockDeviceModels, ids)
 	return err
 }
 

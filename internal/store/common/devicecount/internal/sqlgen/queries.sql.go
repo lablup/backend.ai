@@ -39,9 +39,9 @@ type ListAgentDeviceHoldsRow struct {
 	ReceivedMemory   string
 }
 
-// The kernels of the agents that reserved or use cuda.mem and did not free it, as
-// agent_free_cuda_devices counts them, with one row for each device a kernel got, gone ones
-// included, and one row for a kernel with none. A missing value is the nil id or ”.
+// The kernels of the agents that reserved or use cuda.mem and did not free it, with one row for
+// each device a kernel got, gone ones included, and one row for a kernel with none. A missing
+// value is the nil id or ”.
 func (q *Queries) ListAgentDeviceHolds(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]ListAgentDeviceHoldsRow, error) {
 	rows, err := db.Query(ctx, listAgentDeviceHolds, agentIds)
 	if err != nil {

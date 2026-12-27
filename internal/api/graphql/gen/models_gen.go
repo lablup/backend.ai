@@ -3683,6 +3683,8 @@ type ComputeScheduleInput struct {
 type ComputeScheduleKernelResourceInput struct {
 	// UUID of the image. Left out when a default of the resource group supplies it.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots.
 	Resources []*ResourceSlotQuantityInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 }
@@ -3697,6 +3699,8 @@ type ComputeScheduleKernelResult struct {
 	Success bool `json:"success"`
 	// What to change so the kernel would fit. `null` when `success` is `true`.
 	ReasonHint *UnschedulableReasonHint `json:"reasonHint,omitempty"`
+	// UUID of the device model the placement would choose. `null` when `success` is `false`, when the kernel asks for no GPU and when its devices have no model name.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 }
 
 // Added in 27.01.0. Result of a schedule computation.
@@ -4608,6 +4612,26 @@ type CreateProjectInput struct {
 	StorageProfileID *uuid.UUID `json:"storageProfileId,omitempty"`
 	// UUID of the session profile. Only a superadmin gives it.
 	SessionProfileID *uuid.UUID `json:"sessionProfileId,omitempty"`
+}
+
+// Added in 27.01.0. A new recipe and its first revision.
+type CreateRecipeInput struct {
+	// Name of the recipe, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+	Name string `json:"name" validate:"min=1,max=128"`
+	// Description of the recipe.
+	Description *string `json:"description,omitempty"`
+	// What the recipe starts.
+	Kind RecipeKind `json:"kind"`
+	// Scope the recipe belongs to.
+	Scope *RecipeScopeInput `json:"scope"`
+	// Settings every configuration starts from: fields of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128.
+	CommonSettings any `json:"commonSettings"`
+	// The values that differ from user to user, at most 100.
+	Inputs []*RecipeInputItemInput `json:"inputs,omitempty" validate:"omitnil,max=100,dive"`
+	// The run configurations, 1 to 20. Their order here is their order in the recipe.
+	Configurations []*RecipeConfigurationInput `json:"configurations" validate:"min=1,max=20,dive"`
+	// The device models the recipe does not run on, at most 100.
+	UnsupportedDevices []*UnsupportedRecipeDeviceInput `json:"unsupportedDevices,omitempty" validate:"omitnil,max=100,dive"`
 }
 
 // Added in 27.01.0. Input for creating a resource group. A field left out takes its default.
@@ -6103,7 +6127,7 @@ type DeviceModelCount struct {
 	Memory scalar.Decimal `json:"memory"`
 	// Number of devices.
 	Total int `json:"total"`
-	// Number of devices that can be placed on now: not held by a kernel. An agent with a kernel whose devices are not recorded counts none.
+	// Number of devices that can be placed on now: not held by a kernel. An agent with a kernel that records neither a chosen group nor a device counts none.
 	Free int `json:"free"`
 }
 
@@ -6128,6 +6152,14 @@ type DeviceModelPage struct {
 	Items []*DeviceModel `json:"items"`
 	// Number of device models that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. The devices of one device model to subtract from a GPU request.
+type DeviceModelReduction struct {
+	// UUID of the device model. `null` for the devices with no model name.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// Number of devices.
+	Count int `json:"count"`
 }
 
 // Added in 27.01.0. A domain, the top-level unit that groups projects and users.
@@ -12236,6 +12268,16 @@ func (RecipeConfiguration) IsNode() {}
 // The Globally Unique ID of this object
 func (this RecipeConfiguration) GetID() string { return this.ID }
 
+// Added in 27.01.0. One run configuration of a new recipe.
+type RecipeConfigurationInput struct {
+	// Name of the configuration, once in the recipe. 1 to 128 characters.
+	Name string `json:"name" validate:"min=1,max=128"`
+	// Settings of this configuration over the common settings, in the same form as `commonSettings`.
+	Settings any `json:"settings,omitempty"`
+	// The devices the configuration is for.
+	DeviceCondition *RecipeDeviceConditionInput `json:"deviceCondition"`
+}
+
 // Added in 27.01.0. The devices a run configuration is for.
 type RecipeDeviceCondition struct {
 	// Kind of the condition.
@@ -12244,6 +12286,16 @@ type RecipeDeviceCondition struct {
 	DeviceModels []*DeviceModel `json:"deviceModels"`
 	// Least memory of a device of a `GENERIC` condition.
 	MinMemory *BinarySizeInfo `json:"minMemory,omitempty"`
+}
+
+// Added in 27.01.0. The devices a new run configuration is for.
+type RecipeDeviceConditionInput struct {
+	// Kind of the condition.
+	Type RecipeDeviceConditionType `json:"type"`
+	// UUIDs of the device models of a `NAMED` condition: 1 to 100, each once.
+	DeviceModelIds []uuid.UUID `json:"deviceModelIds,omitempty" validate:"omitnil,min=1,max=100,unique"`
+	// Least memory of a device of a `GENERIC` condition.
+	MinMemory *BinarySizeInput `json:"minMemory,omitempty"`
 }
 
 // Added in 27.01.0. The status of a device in a recipe revision.
@@ -12291,12 +12343,30 @@ type RecipeInputItem struct {
 	Required bool `json:"required"`
 	// Choices of a `SELECT` input. Empty for another type.
 	Options []string `json:"options"`
-	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input.
+	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input. The default folder of a `VFOLDER` input is left out of the answer, so an input with a default folder reads as one without a default.
 	Default any `json:"default,omitempty"`
 	// Where the value goes.
 	Target *RecipeInputTarget `json:"target"`
 	// Default folder of a `VFOLDER` input. `null` for no default, after the folder is purged or when the caller may not read it.
 	DefaultVfolder *VFolder `json:"defaultVfolder,omitempty"`
+}
+
+// Added in 27.01.0. A value of a new recipe that differs from user to user.
+type RecipeInputItemInput struct {
+	// Name of the input, once in the recipe. 1 to 128 characters.
+	Name string `json:"name" validate:"min=1,max=128"`
+	// Form of the value.
+	Type RecipeInputType `json:"type"`
+	// Whether a value must be given.
+	Required bool `json:"required"`
+	// Choices of a `SELECT` input, 1 to 100. Not set for another type.
+	Options []string `json:"options,omitempty" validate:"omitnil,max=100"`
+	// Default value of a `TEXT`, `NUMBER`, `BOOLEAN` or `SELECT` input.
+	Default any `json:"default,omitempty"`
+	// UUID of the default folder of a `VFOLDER` input. The caller needs the read permission of the folder. A public recipe has none.
+	DefaultVfolderID *uuid.UUID `json:"defaultVfolderId,omitempty"`
+	// Where the value goes.
+	Target *RecipeInputTargetInput `json:"target"`
 }
 
 // Added in 27.01.0. Where the value of an input goes: exactly one field is set, unless the runtime variant preset was deleted.
@@ -12307,6 +12377,16 @@ type RecipeInputTarget struct {
 	MountDestination *string `json:"mountDestination,omitempty"`
 	// UUID of the runtime variant preset. `null` after the preset is purged.
 	RuntimeVariantPresetID *uuid.UUID `json:"runtimeVariantPresetId,omitempty"`
+}
+
+// Added in 27.01.0. Where the value of a new input goes: exactly one field is set.
+type RecipeInputTargetInput struct {
+	// Name of an environment variable, at least 1 character and at most 256 in a session recipe.
+	Environ *string `json:"environ,omitempty" validate:"required_without_all=MountDestination RuntimeVariantPresetID,excluded_with=MountDestination RuntimeVariantPresetID,omitnil,min=1"`
+	// Path a folder is mounted at, for a `VFOLDER` input, 1 to 1024 characters.
+	MountDestination *string `json:"mountDestination,omitempty" validate:"required_without_all=Environ RuntimeVariantPresetID,excluded_with=Environ RuntimeVariantPresetID,omitnil,min=1,max=1024"`
+	// UUID of the runtime variant preset, for a model deployment recipe whose common settings name a runtime variant.
+	RuntimeVariantPresetID *uuid.UUID `json:"runtimeVariantPresetId,omitempty" validate:"required_without_all=Environ MountDestination,excluded_with=Environ MountDestination"`
 }
 
 // Added in 27.01.0. One revision of a recipe.
@@ -12335,6 +12415,16 @@ func (RecipeRevision) IsNode() {}
 
 // The Globally Unique ID of this object
 func (this RecipeRevision) GetID() string { return this.ID }
+
+// Added in 27.01.0. The scope of a new recipe: exactly one field is set.
+type RecipeScopeInput struct {
+	// `true` for a public recipe. A superadmin creates it.
+	Public *bool `json:"public,omitempty" validate:"required_without_all=ProjectID UserID,excluded_with=ProjectID UserID"`
+	// UUID of the project of a project recipe.
+	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without_all=Public UserID,excluded_with=Public UserID"`
+	// UUID of the user of a user recipe.
+	UserID *uuid.UUID `json:"userId,omitempty" validate:"required_without_all=Public ProjectID,excluded_with=Public ProjectID"`
+}
 
 // Added in 27.01.0. An alias a removal deleted.
 type RemovedImageAlias struct {
@@ -17245,8 +17335,18 @@ type UnlinkedUserResourceGroup struct {
 
 // Added in 27.01.0. What to change so a kernel that does not fit would fit.
 type UnschedulableReasonHint struct {
-	// Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
+	// Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot. The best fitting node is the one that lacks a requested device model for the fewest kernels, then is the least short of the slots, then of the whole devices; for kernels of no model, the model of the node they would go on is chosen by the same order.
 	RequiredReduction []*ResourceSlotQuantity `json:"requiredReduction,omitempty"`
+	// Devices to subtract per device model for a GPU request to fit, counted as `requiredReduction` is, on the same node. Its whole devices short are `cuda_devices` there, and each memory share no device holds counts as one device, its bytes being in `cuda.mem`. When that node is short of devices and a kernel asks for no model, each other model is listed with its count on the node that fits that model best. `null` when no model is short.
+	RequiredDeviceReduction []*DeviceModelReduction `json:"requiredDeviceReduction,omitempty"`
+}
+
+// Added in 27.01.0. A device model a new recipe does not run on.
+type UnsupportedRecipeDeviceInput struct {
+	// UUID of the device model. No configuration names it.
+	DeviceModelID uuid.UUID `json:"deviceModelId" validate:"required"`
+	// Why the device is not supported. At least 1 character.
+	Reason string `json:"reason" validate:"min=1"`
 }
 
 // Added in 27.01.0. Input for updating an agent. A field left out stays as it is.

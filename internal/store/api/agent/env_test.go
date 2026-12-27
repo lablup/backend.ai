@@ -52,10 +52,16 @@ func userCtx(role rbac.SystemRole) context.Context {
 // buildStore builds the store on the pool; a nil pool is a store that only declares.
 func buildStore(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singletons) *agentstore.Store {
 	t.Helper()
+	return buildStoreWithAudit(t, pool, singletons, dropAudit{})
+}
+
+// buildStoreWithAudit is buildStore with the recorder.
+func buildStoreWithAudit(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singletons, recorder audit.Recorder) *agentstore.Store {
+	t.Helper()
 	store, err := agentstore.New(agentstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     dropAudit{},
+		Audit:     recorder,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),

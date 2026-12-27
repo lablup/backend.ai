@@ -60,7 +60,7 @@ func (r *kernelDevicesByKernel) FieldOwners(ctx context.Context, tx pgx.Tx, item
 // load reads the owner and the devices of each kernel of ids.
 func (r *kernelDevicesByKernel) load(ctx context.Context, tx pgx.Tx, ids []entity.KernelID) error {
 	records, err := r.s.q.ListKernelDeviceRecords(ctx, tx, sqlgen.ListKernelDeviceRecordsParams{
-		Ids: fieldUUIDs(ids), GpuSlots: []string{session.SlotCudaMem, session.SlotCudaDevice, session.SlotCudaShares},
+		Ids: fieldUUIDs(ids), GpuSlotPatterns: session.AllocatedGPUSlotPatterns(),
 	})
 	if err != nil {
 		return db.TranslateError(err, session.Type(), errcode.Read)

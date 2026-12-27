@@ -66,7 +66,8 @@ func TestKernelRequestsFillTheRegistryAndTheVolumeOfAMount(t *testing.T) {
 	}
 }
 
-// KernelRequests carry the whole devices of the kernel group.
+// KernelRequests carry the whole devices of the kernel group and the memory of the smallest
+// device the agent of the kernel has.
 func TestKernelRequestsCarryTheWholeDevicesOfTheGroup(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	id, kernel := e.AddSession(e.GroupA, "devices")
@@ -74,9 +75,14 @@ func TestKernelRequestsCarryTheWholeDevicesOfTheGroup(t *testing.T) {
 	if _, err := e.Pool.Exec(t.Context(), `UPDATE kernel_groups SET cuda_devices = 2 WHERE session_id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO agent_devices (agent_id, driver, pool, device_name, memory, gone_at)
+			VALUES (@agent, 'd', 'p', 'large', 80, NULL), (@agent, 'd', 'p', 'small', 40, NULL), (@agent, 'd', 'p', 'gone', 20, now())`,
+			pgx.NamedArgs{"agent": agentA()})
+	})
 	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
-	if err != nil || len(got) != 1 || got[0].CudaDevices != 2 {
-		t.Fatalf("requests = %+v, %v, want one that asks for 2 devices", got, err)
+	if err != nil || len(got) != 1 || got[0].CudaDevices != 2 || got[0].CudaDeviceMemory != 40 {
+		t.Fatalf("requests = %+v, %v, want one that asks for 2 devices of 40", got, err)
 	}
 }
 

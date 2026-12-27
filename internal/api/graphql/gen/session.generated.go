@@ -328,6 +328,29 @@ func (ec *executionContext) fieldContext_ComputeScheduleKernelResult_reasonHint(
 	return fc, nil
 }
 
+func (ec *executionContext) _ComputeScheduleKernelResult_deviceModelId(ctx context.Context, field graphql.CollectedField, obj *ComputeScheduleKernelResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ComputeScheduleKernelResult_deviceModelId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeviceModelID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ComputeScheduleKernelResult_deviceModelId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ComputeScheduleKernelResult", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _ComputeSchedulePayload_results(ctx context.Context, field graphql.CollectedField, obj *ComputeSchedulePayload) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -358,6 +381,52 @@ func (ec *executionContext) fieldContext_ComputeSchedulePayload_results(_ contex
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _DeviceModelReduction_deviceModelId(ctx context.Context, field graphql.CollectedField, obj *DeviceModelReduction) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeviceModelReduction_deviceModelId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeviceModelID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeviceModelReduction_deviceModelId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeviceModelReduction", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _DeviceModelReduction_count(ctx context.Context, field graphql.CollectedField, obj *DeviceModelReduction) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeviceModelReduction_count(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Count, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeviceModelReduction_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeviceModelReduction", field, false, false, "Int")
 }
 
 func (ec *executionContext) _PartialBulkCreateSessionPayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkCreateSessionPayload) (ret graphql.Marshaler) {
@@ -2327,6 +2396,38 @@ func (ec *executionContext) fieldContext_UnschedulableReasonHint_requiredReducti
 	return fc, nil
 }
 
+func (ec *executionContext) _UnschedulableReasonHint_requiredDeviceReduction(ctx context.Context, field graphql.CollectedField, obj *UnschedulableReasonHint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnschedulableReasonHint_requiredDeviceReduction(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RequiredDeviceReduction, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DeviceModelReduction) graphql.Marshaler {
+			return ec.marshalODeviceModelReduction2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeviceModelReductionᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_UnschedulableReasonHint_requiredDeviceReduction(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "UnschedulableReasonHint",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeviceModelReduction(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
@@ -2664,7 +2765,7 @@ func (ec *executionContext) unmarshalInputComputeScheduleKernelResourceInput(ctx
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"imageId", "resources"}
+	fieldsInOrder := [...]string{"imageId", "deviceModelId", "resources"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2678,6 +2779,13 @@ func (ec *executionContext) unmarshalInputComputeScheduleKernelResourceInput(ctx
 				return it, err
 			}
 			it.ImageID = data
+		case "deviceModelId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deviceModelId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DeviceModelID = data
 		case "resources":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resources"))
 			data, err := ec.unmarshalOResourceSlotQuantityInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourceSlotQuantityInputᚄ(ctx, v)
@@ -4708,6 +4816,11 @@ func (ec *executionContext) _ComputeScheduleKernelResult(ctx context.Context, se
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "deviceModelId":
+			out.Values[i] = ec._ComputeScheduleKernelResult_deviceModelId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -4738,6 +4851,44 @@ func (ec *executionContext) _ComputeSchedulePayload(ctx context.Context, sel ast
 			out.Values[i] = graphql.MarshalString("ComputeSchedulePayload")
 		case "results":
 			out.Values[i] = ec._ComputeSchedulePayload_results(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var deviceModelReductionImplementors = []string{"DeviceModelReduction"}
+
+func (ec *executionContext) _DeviceModelReduction(ctx context.Context, sel ast.SelectionSet, obj *DeviceModelReduction) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deviceModelReductionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeviceModelReduction")
+		case "deviceModelId":
+			out.Values[i] = ec._DeviceModelReduction_deviceModelId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "count":
+			out.Values[i] = ec._DeviceModelReduction_count(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -5528,6 +5679,11 @@ func (ec *executionContext) _UnschedulableReasonHint(ctx context.Context, sel as
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "requiredDeviceReduction":
+			out.Values[i] = ec._UnschedulableReasonHint_requiredDeviceReduction(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -5657,6 +5813,14 @@ func (ec *executionContext) unmarshalNCreateSessionInput2ᚖgithubᚗcomᚋlablu
 func (ec *executionContext) unmarshalNCreateSessionKernelGroupInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateSessionKernelGroupInput(ctx context.Context, v any) (*CreateSessionKernelGroupInput, error) {
 	res, err := ec.unmarshalInputCreateSessionKernelGroupInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDeviceModelReduction2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeviceModelReduction(ctx context.Context, sel ast.SelectionSet, v *DeviceModelReduction) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DeviceModelReduction!")
+		return graphql.Null
+	}
+	return ec._DeviceModelReduction(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNKernelGroupEnvironInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKernelGroupEnvironInput(ctx context.Context, v any) (*KernelGroupEnvironInput, error) {
@@ -6095,6 +6259,25 @@ func (ec *executionContext) unmarshalOCreateSessionKernelGroupInput2ᚕᚖgithub
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) marshalODeviceModelReduction2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeviceModelReductionᚄ(ctx context.Context, sel ast.SelectionSet, v []*DeviceModelReduction) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDeviceModelReduction2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeviceModelReduction(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalOKernelGroupEnvironInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKernelGroupEnvironInputᚄ(ctx context.Context, v any) ([]*KernelGroupEnvironInput, error) {

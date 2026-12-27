@@ -1,7 +1,9 @@
 package sessionstore_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -83,5 +85,67 @@ func TestCreateStoresTheRequestedDeviceModel(t *testing.T) {
 	e.Exec(t, `DELETE FROM agent_devices WHERE device_model_id = @p1`, pgx.NamedArgs{"p1": present.UUID()})
 	if _, err := e.Pool.Exec(t.Context(), `DELETE FROM device_models WHERE id = $1`, present.UUID()); err == nil {
 		t.Error("a requested device model was deleted")
+	}
+}
+
+// A create locks the device models of its kernel groups in the order of their ids, whatever the
+// order of the groups, so a merge that locks them in that order cannot deadlock with it.
+func TestCreateLocksTheDeviceModelsInTheOrderOfTheirIDs(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.provision(t)
+	agent := e.GPUAgent(t, e.Group, 2, "42949672960")
+	first, second := e.deviceModel(t, false, agent), e.deviceModel(t, false, agent)
+	if first.String() > second.String() {
+		first, second = second, first
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	// A merge that holds the first device model and has yet to lock the second.
+	merge, err := e.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = merge.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := merge.Exec(ctx, `SELECT 1 FROM device_models WHERE id = $1 FOR UPDATE`, first.UUID()); err != nil {
+		t.Fatal(err)
+	}
+
+	image, name := entity.NewID[entity.ImageKind](e.Image), "two-models"
+	group := func(role string, model devicemodelentity.DeviceModelID) session.KernelGroupInput {
+		return session.KernelGroupInput{
+			Role: role, ImageID: &image, DeviceModelID: &model,
+			Resources: []session.SlotInput{slot("cpu", "1"), slot("cuda.device", "1")},
+		}
+	}
+	mode := session.MultiNode
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.store.Create(e.admin, session.CreateInput{
+			ProjectID: entity.NewID[entity.ProjectKind](e.Project), Name: &name, ClusterMode: &mode,
+			ResourceGroupID: ptr(entity.NewID[entity.ResourceGroupKind](e.Group)),
+			KernelGroups:    []session.KernelGroupInput{group("main", second), group("worker", first)},
+		})
+		done <- err
+	}()
+	for waiting := 0; waiting == 0; {
+		select {
+		case err := <-done:
+			t.Fatalf("the create did not wait for the lock: %v", err)
+		default:
+		}
+		if err := e.Pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := merge.Exec(ctx, `SELECT 1 FROM device_models WHERE id = $1 FOR UPDATE NOWAIT`, second.UUID()); err != nil {
+		t.Fatalf("the create holds the second device model while it waits for the first: %v", err)
+	}
+	if err := merge.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

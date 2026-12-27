@@ -35,22 +35,10 @@ type ImageList struct {
 	Images []ImageRef
 }
 
-// Devices is what an agent observes of the devices behind a slot: the number of devices and the
-// memory of one device, a decimal text, and the number of devices that several claims can share.
-// The scheduler places a request of whole devices and a share of one device's memory by them: a
-// share goes only to an agent with a shareable device.
-type Devices struct {
-	Count     int32
-	Memory    string
-	Shareable int32
-}
-
-// Capacity is the capacity an agent reports for one resource slot, a decimal text. Devices is
-// set for the slot of a device whose memory is the slot (cuda.mem), and nil for the other slots.
+// Capacity is the capacity an agent reports for one resource slot, a decimal text.
 type Capacity struct {
 	SlotName string
 	Capacity string
-	Devices  *Devices
 }
 
 // Device is one device of a node as a driver publishes it. UUID, Model and Generation are empty
@@ -127,16 +115,6 @@ func (r Report) Validate() error {
 		return invalid("the report has no architecture or version")
 	case r.Images != nil && len(r.Images.Images) > MaxReportImages:
 		return invalid("the report lists too many images")
-	}
-	for _, c := range r.Capacities {
-		if d := c.Devices; d != nil {
-			if d.Count < 1 || !positiveDecimal(d.Memory) {
-				return invalid(fmt.Sprintf("the slot %s reports devices without a positive count and memory", c.SlotName))
-			}
-			if d.Shareable < 0 || d.Shareable > d.Count {
-				return invalid(fmt.Sprintf("the slot %s reports shareable devices outside 0 and the count of devices", c.SlotName))
-			}
-		}
 	}
 	if r.DeviceList != nil {
 		for _, d := range r.DeviceList.Devices {

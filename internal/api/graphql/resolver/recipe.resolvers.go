@@ -12,6 +12,23 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 )
 
+// CreateRecipe is the resolver for the createRecipe field.
+func (r *mutationResolver) CreateRecipe(ctx context.Context, input gen.CreateRecipeInput) (*gen.Recipe, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	in, err := recipeCreateInput(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return recipeNode(v)
+}
+
 // Recipe is the resolver for the recipe field.
 func (r *queryResolver) Recipe(ctx context.Context, id uuid.UUID) (*gen.Recipe, error) {
 	ops, err := r.recipes()
@@ -57,17 +74,11 @@ func (r *recipeConfigurationResolver) Images(ctx context.Context, obj *gen.Recip
 
 // DeviceModels is the resolver for the deviceModels field.
 func (r *recipeDeviceConditionResolver) DeviceModels(ctx context.Context, obj *gen.RecipeDeviceCondition) ([]*gen.DeviceModel, error) {
-	out := make([]*gen.DeviceModel, 0, len(obj.DeviceModels))
-	for _, stub := range obj.DeviceModels {
-		m, err := r.recipeDeviceModel(ctx, stub)
-		if err != nil {
-			return nil, err
-		}
-		if m != nil {
-			out = append(out, m)
-		}
+	ids := make([]uuid.UUID, len(obj.DeviceModels))
+	for i, stub := range obj.DeviceModels {
+		ids[i] = stub.EntityID
 	}
-	return out, nil
+	return linkNodes[*gen.DeviceModel](r.Resolver, ctx, deviceModelTypeName, ids)
 }
 
 // DeviceModel is the resolver for the deviceModel field.

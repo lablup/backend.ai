@@ -58,11 +58,11 @@ func (f *environmentFixture) versions(t *testing.T) []string {
 	return f.strings(t, `SELECT concat_ws(' ', id, xmin, updated_at, gone_at) FROM agent_devices ORDER BY id`)
 }
 
-func (f *environmentFixture) send(t *testing.T, at time.Time, list *agent.DeviceList) {
+func (f *environmentFixture) send(t *testing.T, l heldLease, at time.Time, list *agent.DeviceList) {
 	t.Helper()
 	r := f.report(at)
 	r.DeviceList = list
-	if _, err := f.agents.Report(t.Context(), r); err != nil {
+	if _, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), r); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -76,10 +76,11 @@ func want(t *testing.T, got []string, want ...string) {
 
 func TestAReportRecordsTheDevicesAndMakesTheirModels(t *testing.T) {
 	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
 	now := time.Now()
 	all := devices(gpu("gpu-0", "a", "H100", 80*gib), gpu("gpu-1", "b", "H100", 80*gib),
 		gpu("mig-0", "m", "H100", 10*gib), gpu("gpu-2", "", "", 40*gib))
-	f.send(t, now, all)
+	f.send(t, l, now, all)
 
 	want(t, f.stored(t), "gpu-0 a H100 80 true", "gpu-1 b H100 80 true", "gpu-2 - - 40 true", "mig-0 m H100 10 true")
 	models := `SELECT concat_ws(' ', m.display_name, m.generation, (m.memory / 1073741824)::bigint, coalesce(m.vendor, '-'), n.driver,
@@ -93,47 +94,49 @@ func TestAReportRecordsTheDevicesAndMakesTheirModels(t *testing.T) {
 	want(t, f.strings(t, models), "H100 Hopper 10 - gpu.nvidia.com 1", "H100 Hopper 80 - gpu.nvidia.com 1")
 
 	before := f.versions(t)
-	f.send(t, now.Add(time.Minute), all)
+	f.send(t, l, now.Add(time.Minute), all)
 	want(t, f.versions(t), before...)
 
 	// An older report, a report without a device list and one of an unknown pool change nothing.
-	f.send(t, now.Add(-time.Minute), devices())
-	f.send(t, now.Add(2*time.Minute), nil)
-	f.send(t, now.Add(3*time.Minute), &agent.DeviceList{UnknownPools: []agent.DevicePool{{Driver: "gpu.nvidia.com", Name: "node-1"}}})
+	f.send(t, l, now.Add(-time.Minute), devices())
+	f.send(t, l, now.Add(2*time.Minute), nil)
+	f.send(t, l, now.Add(3*time.Minute), &agent.DeviceList{UnknownPools: []agent.DevicePool{{Driver: "gpu.nvidia.com", Name: "node-1"}}})
 	want(t, f.versions(t), before...)
 
 	// An administrator renames a model; a report keeps the name.
 	if _, err := f.pool.Exec(t.Context(), `UPDATE device_models SET display_name = 'H100 80', generation = NULL WHERE memory = $1`, 80*gib); err != nil {
 		t.Fatal(err)
 	}
-	f.send(t, now.Add(4*time.Minute), all)
+	f.send(t, l, now.Add(4*time.Minute), all)
 	want(t, f.strings(t, models), "H100 Hopper 10 - gpu.nvidia.com 1", "H100 80 80 - gpu.nvidia.com 1")
 }
 
 func TestAReplacedDeviceIsGoneAndAReturningOneUsesItsRow(t *testing.T) {
 	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
 	now := time.Now()
-	f.send(t, now, devices(gpu("gpu-0", "a", "H100", 80*gib), gpu("gpu-1", "", "", 40*gib)))
+	f.send(t, l, now, devices(gpu("gpu-0", "a", "H100", 80*gib), gpu("gpu-1", "", "", 40*gib)))
 	id := f.strings(t, `SELECT id::text FROM agent_devices WHERE device_uuid = 'a'`)
 
-	f.send(t, now.Add(time.Minute), devices(gpu("gpu-0", "c", "H100", 80*gib)))
+	f.send(t, l, now.Add(time.Minute), devices(gpu("gpu-0", "c", "H100", 80*gib)))
 	want(t, f.stored(t), "gpu-0 a H100 80 false", "gpu-0 c H100 80 true", "gpu-1 - - 40 false")
 
 	// A device that is gone already keeps the time it went.
 	gone := `SELECT concat_ws(' ', device_name, xmin, gone_at) FROM agent_devices WHERE device_name = 'gpu-1'`
 	before := f.strings(t, gone)
-	f.send(t, now.Add(2*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	f.send(t, l, now.Add(2*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
 	want(t, f.strings(t, gone), before...)
 	want(t, f.stored(t), "gpu-0 a H100 80 true", "gpu-0 c H100 80 false", "gpu-1 - - 40 false")
 	want(t, f.strings(t, `SELECT id::text FROM agent_devices WHERE device_uuid = 'a'`), id...)
 
 	// A UUID listed twice identifies the first device; the other is found by its location.
-	f.send(t, now.Add(3*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib), gpu("gpu-1", "a", "", 40*gib)))
+	f.send(t, l, now.Add(3*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib), gpu("gpu-1", "a", "", 40*gib)))
 	want(t, f.stored(t), "gpu-0 a H100 80 true", "gpu-0 c H100 80 false", "gpu-1 - - 40 true")
 }
 
 func TestReportsThatSeeAModelAtTheSameTimeMakeOne(t *testing.T) {
 	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for i := range 6 {
@@ -145,7 +148,7 @@ func TestReportsThatSeeAModelAtTheSameTimeMakeOne(t *testing.T) {
 			r.Name = fmt.Sprintf("cluster-a_node-%d", i)
 			r.DeviceList = devices(gpu("gpu-0", uuid.NewSHA1(uuid.Nil, []byte(r.Name)).String(), "H100", 80*gib),
 				gpu("gpu-1", "", "A100", 40*gib))
-			if _, err := f.agents.Report(t.Context(), r); err != nil {
+			if _, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), r); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -158,7 +161,8 @@ func TestReportsThatSeeAModelAtTheSameTimeMakeOne(t *testing.T) {
 
 func TestPurgeDeletesTheLongGoneDevicesNoKernelRecordRefersTo(t *testing.T) {
 	f := newEnvironment(t)
-	f.send(t, time.Now(), devices(gpu("old", "a", "", gib), gpu("used", "b", "", gib), gpu("recent", "c", "", gib), gpu("here", "d", "", gib)))
+	l, _ := f.acquire(t, "worker-1")
+	f.send(t, l, time.Now(), devices(gpu("old", "a", "", gib), gpu("used", "b", "", gib), gpu("recent", "c", "", gib), gpu("here", "d", "", gib)))
 	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
 		for _, sql := range []string{
 			// The kernel of the record is not made.

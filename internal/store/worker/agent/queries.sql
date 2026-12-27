@@ -29,6 +29,10 @@ SELECT id FROM resource_groups WHERE name = @name;
 -- name: DefaultResourceGroupID :one
 SELECT id FROM resource_groups WHERE is_default LIMIT 1;
 
+-- name: LockResourceGroupCluster :one
+-- The execution environment of the group, which FOR SHARE keeps from changing until the commit.
+SELECT execution_environment_id FROM resource_groups WHERE id = @id FOR SHARE;
+
 -- name: InsertAgent :one
 INSERT INTO agents (name, resource_group_id, first_contact_at, region, addr, public_host, architecture, version, compute_plugins)
 VALUES (@name, @resource_group_id, @first_contact_at, @region, @addr, @public_host, @architecture, @version, @compute_plugins)
@@ -42,12 +46,12 @@ SET region = @region, addr = @addr, public_host = @public_host, architecture = @
 WHERE id = @id;
 
 -- name: UpsertAgentCapacities :execrows
-INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, device_count, device_memory, device_shareable)
-SELECT @agent_id::uuid, rst.id, c.capacity, c.device_count, c.device_memory, c.device_shareable
-FROM jsonb_to_recordset(@slots::jsonb) AS c(slot_name text, capacity numeric, device_count integer, device_memory numeric, device_shareable integer)
+INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity)
+SELECT @agent_id::uuid, rst.id, c.capacity
+FROM jsonb_to_recordset(@slots::jsonb) AS c(slot_name text, capacity numeric)
 JOIN resource_slot_types rst ON rst.slot_name = c.slot_name
 ON CONFLICT (agent_id, resource_slot_type_id) DO UPDATE
-SET capacity = EXCLUDED.capacity, device_count = EXCLUDED.device_count, device_memory = EXCLUDED.device_memory, device_shareable = EXCLUDED.device_shareable, updated_at = now();
+SET capacity = EXCLUDED.capacity, updated_at = now();
 
 -- name: DeleteVacantAgentResources :exec
 DELETE FROM agent_resources ar
@@ -247,3 +251,47 @@ FOR UPDATE SKIP LOCKED;
 -- name: DeleteUnusedAgentDevices :execrows
 DELETE FROM agent_devices d
 WHERE d.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernel_devices k WHERE k.agent_device_id = d.id);
+
+-- name: FillableKernelDeviceModels :many
+-- The unended kernels that got a device of the agent, have no device model and can have one: all
+-- their devices have one model and memory. It reads from the devices of the agent; the agent id
+-- of a kernel may be that of an earlier agent.
+WITH held AS (
+    SELECT DISTINCT kd.kernel_id
+    FROM agent_devices d
+    JOIN kernel_devices kd ON kd.agent_device_id = d.id
+    JOIN kernels k ON k.id = kd.kernel_id
+    WHERE d.agent_id = @agent_id AND k.device_model_id IS NULL AND k.state NOT IN ('terminated', 'cancelled')
+)
+SELECT h.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id
+FROM held h
+JOIN kernel_devices kd ON kd.kernel_id = h.kernel_id
+JOIN agent_devices d ON d.id = kd.agent_device_id
+GROUP BY h.kernel_id
+HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) = 1 AND count(d.device_model_id) = count(*);
+
+-- name: LockFillDeviceModels :many
+-- In the order of their ids, as a merge locks its two.
+SELECT id::uuid AS id FROM device_models WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
+-- name: LockFillKernels :many
+-- A kernel another transaction holds is left to the next report, so the fill waits for none. FOR
+-- UPDATE also skips a kernel an observation is recording the devices of.
+SELECT id FROM kernels WHERE id = ANY(@ids::uuid[]) FOR UPDATE SKIP LOCKED;
+
+-- name: FillKernelDeviceModels :exec
+-- Reads the devices again after the kernels are locked. Only a locked device model is written.
+WITH got AS (
+    SELECT kd.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
+    FROM kernel_devices kd
+    JOIN agent_devices d ON d.id = kd.agent_device_id
+    WHERE kd.kernel_id = ANY(@kernel_ids::uuid[])
+    GROUP BY kd.kernel_id
+    HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) = 1
+        AND count(d.device_model_id) = count(*)
+)
+UPDATE kernels k
+SET device_model_id = got.device_model_id, device_memory = got.memory, updated_at = now()
+FROM got
+WHERE k.id = got.kernel_id AND k.device_model_id IS NULL AND k.state NOT IN ('terminated', 'cancelled')
+    AND got.device_model_id = ANY(@model_ids::uuid[]);

@@ -240,3 +240,43 @@ func TestARecordFollowsTheAgentTheKernelIsObservedOn(t *testing.T) {
 		t.Errorf("devices = %v, want the device of the other agent", got)
 	}
 }
+
+func TestARecordOnAnotherAgentRefillsTheKernel(t *testing.T) {
+	const half = deviceMemory / 2
+	for name, tc := range map[string]struct {
+		models []string
+		ended  bool
+		want   func(d *devices) string
+	}{
+		"another model": {models: []string{"A100"}, want: func(d *devices) string {
+			return fmt.Sprintf("%s %d", d.models[fmt.Sprintf("A100/%d", half)], half)
+		}},
+		"two models":   {models: []string{"A100", "L40"}, want: func(*devices) string { return "- -" }},
+		"ended kernel": {models: []string{"A100"}, ended: true, want: func(d *devices) string { return d.model("H100") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDevices(t)
+			d.add(agentA(), "gpu-0", "H100", deviceMemory)
+			d.observe(agentA(), allocated(nil, "gpu-0"))
+			other := agentID(2)
+			d.e.AddAgent(other, d.e.GroupA, 16)
+			var names []string
+			for i, model := range tc.models {
+				names = append(names, fmt.Sprintf("gpu-%d", i))
+				d.add(other, names[i], model, half)
+			}
+			if tc.ended {
+				if _, err := d.e.Pool.Exec(t.Context(), `UPDATE kernels SET state = 'terminated', terminated_at = now() WHERE id = $1`, d.kernel); err != nil {
+					t.Fatal(err)
+				}
+			}
+			d.observe(other, allocated(nil, names...))
+			if got := d.recorded(); len(got) != len(names) {
+				t.Fatalf("devices = %v, want the ones of the other agent", got)
+			}
+			if got, want := d.filled(), tc.want(d); got != want {
+				t.Errorf("kernel = %s, want %s", got, want)
+			}
+		})
+	}
+}

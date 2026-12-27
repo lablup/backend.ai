@@ -88,7 +88,7 @@ func TestServerServesTheReferencesOfARecipe(t *testing.T) {
 	h100 := entity.NewID[devicemodelentity.Kind](insert(
 		`INSERT INTO device_models (vendor, display_name, memory) VALUES ('NVIDIA', 'H100', 80) RETURNING id`))
 
-	base := startedServerWith(t, pool, auth)
+	base := startedServerAs(t, pool, auth)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	require.NoError(t, err)
 	wake, err := wakeup.New(pool, wakeup.Options{})

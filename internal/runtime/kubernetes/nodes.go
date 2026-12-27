@@ -25,12 +25,10 @@ const milliPerCore = 1000
 // (bytes) of the node and, for a node with GPUs, the GPU slot (cuda.mem): the sum of the memory of
 // the devices of the DRA ResourceSlices of the GPU driver on it. A device without the memory
 // capacity, or without the attributes of Options.GPUDeviceAttributes, is not counted, and a node
-// with no device reports no GPU slot. The slot also has the memory of the smallest device, the
-// number of devices of that memory and the number of them that several claims can share
-// (allowMultipleAllocations).
+// with no device reports no GPU slot.
 //
 // Each report also lists every GPU of the node, of any memory, by the newest generation of its
-// pool. A pool whose newest generation lacks a slice is unknown and lists no device. It fails with an error to retry until the cache is
+// pool, with whether several claims can share it (allowMultipleAllocations). A pool whose newest generation lacks a slice is unknown and lists no device. It fails with an error to retry until the cache is
 // synchronized.
 func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	l, err := r.cache.view()
@@ -45,7 +43,7 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the resource slices: %w", err)
 	}
-	gpus := r.gpuDevices(slicesOf)
+	gpuTotals := r.gpuMemoryTotals(slicesOf)
 	lists, err := r.deviceLists(slicesOf)
 	if err != nil {
 		return nil, err
@@ -62,11 +60,8 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 			{SlotName: slotCPU, Capacity: strconv.FormatFloat(float64(cpu.MilliValue())/milliPerCore, 'f', -1, 64)},
 			{SlotName: slotMem, Capacity: strconv.FormatInt(mem.Value(), 10)},
 		}
-		if g, ok := gpus[n.Name]; ok {
-			caps = append(caps, agent.Capacity{
-				SlotName: r.opts.GPUSlot, Capacity: g.total.String(),
-				Devices: &agent.Devices{Count: g.count, Memory: g.smallest.String(), Shareable: g.shareable},
-			})
+		if total, ok := gpuTotals[n.Name]; ok {
+			caps = append(caps, agent.Capacity{SlotName: r.opts.GPUSlot, Capacity: total.String()})
 		}
 		devices := lists[n.Name]
 		if devices == nil {
@@ -90,25 +85,11 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	return out, nil
 }
 
-// gpus is the GPUs of a node: the memory of all of them, and of the devices of the smallest
-// memory the number, the number of them that several claims can share and that memory, in bytes.
-type gpus struct {
-	total     *big.Int
-	count     int32
-	shareable int32
-	smallest  *big.Int
-}
-
-// gpuDevice is a device of a node with its memory in bytes and whether several claims can share it.
-type gpuDevice struct {
-	memory    *big.Int
-	shareable bool
-}
-
-// gpuDevices reads the devices of the ResourceSlices of the GPU driver by node. A device that
-// publishes no memory capacity or lacks an attribute of GPUDeviceAttributes is left out.
-func (r *Runtime) gpuDevices(slicesOf []*resourcev1.ResourceSlice) map[string]gpus {
-	byNode := map[string][]gpuDevice{}
+// gpuMemoryTotals sums the memory in bytes of the devices of the ResourceSlices of the GPU driver
+// by node. A device that publishes no memory capacity or lacks an attribute of
+// GPUDeviceAttributes is left out.
+func (r *Runtime) gpuMemoryTotals(slicesOf []*resourcev1.ResourceSlice) map[string]*big.Int {
+	out := map[string]*big.Int{}
 	for _, s := range slicesOf {
 		if s.Spec.Driver != r.opts.GPUDriver || s.Spec.NodeName == nil {
 			continue
@@ -118,30 +99,13 @@ func (r *Runtime) gpuDevices(slicesOf []*resourcev1.ResourceSlice) map[string]gp
 			if !ok {
 				continue
 			}
-			byNode[*s.Spec.NodeName] = append(byNode[*s.Spec.NodeName], gpuDevice{
-				memory: big.NewInt(memory), shareable: shareable(d),
-			})
-		}
-	}
-	out := make(map[string]gpus, len(byNode))
-	for node, devices := range byNode {
-		g := gpus{total: new(big.Int), smallest: devices[0].memory}
-		for _, d := range devices {
-			g.total.Add(g.total, d.memory)
-			if d.memory.Cmp(g.smallest) < 0 {
-				g.smallest = d.memory
+			total := out[*s.Spec.NodeName]
+			if total == nil {
+				total = new(big.Int)
+				out[*s.Spec.NodeName] = total
 			}
+			total.Add(total, big.NewInt(memory))
 		}
-		for _, d := range devices {
-			if d.memory.Cmp(g.smallest) != 0 {
-				continue
-			}
-			g.count++
-			if d.shareable {
-				g.shareable++
-			}
-		}
-		out[node] = g
 	}
 	return out
 }

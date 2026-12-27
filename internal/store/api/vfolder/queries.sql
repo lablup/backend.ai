@@ -253,13 +253,6 @@ WHERE sh.target_entity_type = 'vfolder' AND sh.status = 'accepted'
     AND (sh.permission_cap IS NULL OR (sh.permission_cap::int & @read_bit::int) <> 0)
     AND sh.recipient_entity_type = 'user' AND sh.recipient_entity_id = @user_id;
 
--- name: ListVFolderSessionIDs :many
--- The sessions that mount the vfolder, by the kernel groups of the sessions.
-SELECT DISTINCT kernel_groups.session_id
-FROM kernel_group_vfolder_mounts
-JOIN kernel_groups ON kernel_groups.id = kernel_group_vfolder_mounts.kernel_group_id
-WHERE kernel_group_vfolder_mounts.vfolder_id = @vfolder_id;
-
 -- name: GetFileTarget :one
 -- The state of a vfolder, the volume and the folder its files are in (an empty relative path: none is stored), and the domain and the storage group the storage policy decides on. A vfolder with no volume, or on a deleted volume, has an empty volume name.
 SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(v.relative_path, '')::text AS relative_path, COALESCE(sv.name, '')::text AS volume_name,

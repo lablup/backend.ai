@@ -84,15 +84,9 @@ func (p *parity) agent(a parityAgent) {
 		p.e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
 			VALUES ('node', @p1, 'agent', @p2, 'alive', now(), '{}')`, pgx.NamedArgs{"p1": "agent-" + a.id.String(), "p2": a.id})
 		for slot, r := range a.rooms {
-			args := pgx.NamedArgs{"p1": a.id, "p2": slot, "p3": r.capacity, "p4": r.prereserved, "p5": r.reserved, "p6": r.used, "p7": nil, "p8": nil, "p9": nil}
-			if a.gpu != nil && slot == p.cuda {
-				args["p7"], args["p8"], args["p9"] = a.gpu.count, a.gpu.memory, a.gpu.count
-				if a.shareable != nil {
-					args["p9"] = *a.shareable
-				}
-			}
-			p.e.Exec(tx, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, prereserved, reserved, used, device_count, device_memory, device_shareable)
-				VALUES (@p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9)`, args)
+			args := pgx.NamedArgs{"p1": a.id, "p2": slot, "p3": r.capacity, "p4": r.prereserved, "p5": r.reserved, "p6": r.used}
+			p.e.Exec(tx, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, prereserved, reserved, used)
+				VALUES (@p1, @p2, @p3, @p4, @p5, @p6)`, args)
 		}
 		if a.gpu == nil {
 			return

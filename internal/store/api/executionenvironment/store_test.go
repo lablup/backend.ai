@@ -15,7 +15,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	executionenvironmentstore "github.com/lablup/backend.ai/internal/store/api/executionenvironment"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 )
@@ -97,6 +99,26 @@ func TestCreateGetUpdatePurge(t *testing.T) {
 	var nodes int
 	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM virtual_entities WHERE entity_type = 'execution_environment' AND entity_id = $1`, created.ID.UUID()).Scan(&nodes); err != nil || nodes != 0 {
 		t.Fatalf("graph node after the purge: %d, %v", nodes, err)
+	}
+}
+
+func TestUpdateRecordsOneAuditRecordOfTheEnvironment(t *testing.T) {
+	e := newEnv(t)
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "local", Kind: executionenvironment.KindFake})
+	if err != nil {
+		t.Fatal(err)
+	}
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := buildStore(t, e.pool, singletons, audit.New())
+	if _, err := store.Update(e.admin, created.ID, executionenvironment.UpdateInput{DataGID: patch.Set(int32(1000))}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs WHERE entity_type = 'execution_environment' AND entity_id = $1`, created.ID.UUID()).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("audit records of the environment = %d, %v, want 1", n, err)
 	}
 }
 

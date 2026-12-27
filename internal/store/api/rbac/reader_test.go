@@ -251,6 +251,27 @@ func TestReaderOwned(t *testing.T) {
 			},
 		},
 		{
+			name: "share under a cap of no bit",
+			build: func(f *graphFixture) ([]entity.RuntimeID, bits) {
+				scope, sn := f.node(typeProject)
+				e, en := f.node(typeFolder)
+				f.share(sn, en, true)
+				f.grant(scope, "ready", typeFolder, read)
+				return []entity.RuntimeID{e}, nil
+			},
+		},
+		{
+			name: "scope binding cap of no bit",
+			build: func(f *graphFixture) ([]entity.RuntimeID, bits) {
+				scope, sn := f.node(typeProject)
+				e, en := f.node(typeFolder)
+				f.own(sn, en, false)
+				f.govern(sn, sn, capOf(0))
+				f.grant(scope, "ready", typeFolder, read)
+				return []entity.RuntimeID{e}, nil
+			},
+		},
+		{
 			name: "share cap row of another bit leaves the bit out",
 			build: func(f *graphFixture) ([]entity.RuntimeID, bits) {
 				scope, sn := f.node(typeProject)
@@ -358,7 +379,38 @@ func TestReaderOwned(t *testing.T) {
 				return rbacstore.NewReader().Owned(t.Context(), tx, p, ids)
 			})
 			assertBits(t, got, want)
+			assertReadable(t, pool, readableCase{user: p, ids: ids, owned: got})
 		})
+	}
+}
+
+// readableCase is a user, the ids it was asked about and the bits Owned answered.
+type readableCase struct {
+	user  requestctx.ActorUser
+	ids   []entity.RuntimeID
+	owned bits
+}
+
+// assertReadable requires ReadableSQL to hold on exactly the ids Owned gives the READ of. It does
+// not decide a superadmin, who has no condition, nor a deployment (ReadableSQL).
+func assertReadable(t *testing.T, pool *pgxpool.Pool, c readableCase) {
+	t.Helper()
+	p, ids, owned := c.user, c.ids, c.owned
+	if p.Role == rbac.Superadmin {
+		return
+	}
+	stmt := "SELECT " + rbacstore.ReadableSQL(rbacstore.ReadableRefs{ID: "$1::uuid", Type: "$2", User: "$3", Bit: "$4::smallint"})
+	for _, id := range ids {
+		if id.Type == "deployment" {
+			continue
+		}
+		var readable bool
+		if err := pool.QueryRow(t.Context(), stmt, id.UUID, string(id.Type), p.ID.UUID(), int16(read)).Scan(&readable); err != nil {
+			t.Fatal(err)
+		}
+		if want := owned[id].Covers(read); readable != want {
+			t.Errorf("ReadableSQL of %v = %v, want %v as Owned decides", id, readable, want)
+		}
 	}
 }
 

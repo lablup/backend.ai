@@ -234,9 +234,6 @@ WHERE resource_group_id = ANY(@resource_group_ids::uuid[])
   AND (cardinality(@included::uuid[]) = 0 OR storage_volume_id = ANY(@included::uuid[]))
   AND NOT (storage_volume_id = ANY(@excluded::uuid[]));
 
--- name: ListSessionIDsOfResourceGroups :many
-SELECT id FROM sessions WHERE resource_group_id = ANY(@resource_group_ids::uuid[]);
-
 -- name: ListSessionIDsOfScopedGroups :many
 SELECT id FROM sessions WHERE resource_group_id IN (
   SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY(@domain_ids::uuid[])

@@ -14,6 +14,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // Write runs one write as one transaction: caller, guard, position, tx, audit, gate, body. The
@@ -181,6 +183,39 @@ func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T])
 	parents := r.Parents()
 	c := &call{env: env, op: req.Op.Operation}
 	body := &nestedRead[I, T]{r: r, req: req}
+	g := guard{empty: len(parents) == 0}
+	if hasDuplicate(parents) {
+		g.err = invalidInput(req.Op.Operation, "an entity is named twice")
+	}
+	steps := chain{readCaller{}, g, readTx{target: r.ReadTarget()}, body}
+	if err := steps.run(ctx, c); err != nil {
+		return query.Partial[I, T]{}, err
+	}
+	return body.out, nil
+}
+
+// NestedSessionReader reads the sessions under several parents, one of the lists a NestedReader
+// would read, with the READ of each session decided by a condition of the statement instead of
+// by the ids of the sessions.
+type NestedSessionReader[I ID, T any] interface {
+	Requirement() rbac.NestedRequirement
+	ReadTarget() db.ReadTarget
+	// Parents are the parents in request order.
+	Parents() []I
+	// Read returns one answer per parent of parents, in order. readable is the condition of the
+	// sessions the acting user may read, on schema.SessionsID; it is no condition for a user that
+	// reads every session. The statement that reads the sessions holds it.
+	Read(ctx context.Context, tx pgx.Tx, parents []I, readable search.Cond) ([]T, error)
+}
+
+// ReadNestedSessions is ReadNested for a list of sessions: it decides the parents the same way
+// and passes the sessions the acting user may read as a condition, so it reads no session id to
+// decide them.
+func ReadNestedSessions[I ID, T any](ctx context.Context, env Env, r NestedSessionReader[I, T]) (query.Partial[I, T], error) {
+	req := r.Requirement()
+	parents := r.Parents()
+	c := &call{env: env, op: req.Op.Operation}
+	body := &nestedSessionRead[I, T]{r: r, req: req}
 	g := guard{empty: len(parents) == 0}
 	if hasDuplicate(parents) {
 		g.err = invalidInput(req.Op.Operation, "an entity is named twice")
@@ -537,24 +572,13 @@ type nestedRead[I ID, T any] struct {
 }
 
 func (s *nestedRead[I, T]) around(ctx context.Context, c *call, _ chain) error {
-	parents := s.r.Parents()
 	op := s.req.Op
-	keys := make([]entity.RuntimeID, len(parents))
-	for i, id := range parents {
-		keys[i] = id.Runtime()
-	}
-	denied, err := c.denied(ctx, op, keys)
+	decided, err := decideParents(ctx, c, op, s.r.Parents())
 	if err != nil {
 		return err
 	}
-	allowed := make([]I, 0, len(parents))
-	for _, id := range parents {
-		if _, no := denied[id.Runtime()]; no {
-			s.out.Failed = append(s.out.Failed, query.Failure[I]{ID: id, Err: forbidden(op.Operation)})
-			continue
-		}
-		allowed = append(allowed, id)
-	}
+	s.out.Failed = decided.failed
+	allowed := decided.allowed
 	if len(allowed) == 0 {
 		return nil
 	}
@@ -575,6 +599,58 @@ func (s *nestedRead[I, T]) around(ctx context.Context, c *call, _ chain) error {
 			}
 			readable.IDs = decision.Allowed
 		}
+	}
+	s.out.Successes, err = s.r.Read(ctx, c.tx, allowed, readable)
+	return err
+}
+
+// parentDecision is the parents of a nested read split by the READ of each.
+type parentDecision[I ID] struct {
+	allowed []I
+	failed  []query.Failure[I]
+}
+
+func decideParents[I ID](ctx context.Context, c *call, op rbac.BulkOp, parents []I) (parentDecision[I], error) {
+	keys := make([]entity.RuntimeID, len(parents))
+	for i, id := range parents {
+		keys[i] = id.Runtime()
+	}
+	denied, err := c.denied(ctx, op, keys)
+	if err != nil {
+		return parentDecision[I]{}, err
+	}
+	d := parentDecision[I]{allowed: make([]I, 0, len(parents))}
+	for _, id := range parents {
+		if _, no := denied[id.Runtime()]; no {
+			d.failed = append(d.failed, query.Failure[I]{ID: id, Err: forbidden(op.Operation)})
+			continue
+		}
+		d.allowed = append(d.allowed, id)
+	}
+	return d, nil
+}
+
+// nestedSessionRead decides the parents, then reads once with the condition of the sessions.
+type nestedSessionRead[I ID, T any] struct {
+	r   NestedSessionReader[I, T]
+	req rbac.NestedRequirement
+	out query.Partial[I, T]
+}
+
+func (s *nestedSessionRead[I, T]) around(ctx context.Context, c *call, _ chain) error {
+	op := s.req.Op
+	decided, err := decideParents(ctx, c, op, s.r.Parents())
+	if err != nil {
+		return err
+	}
+	s.out.Failed = decided.failed
+	allowed := decided.allowed
+	if len(allowed) == 0 {
+		return nil
+	}
+	readable, err := c.readableSessions(ctx, op.Operation)
+	if err != nil {
+		return err
 	}
 	s.out.Successes, err = s.r.Read(ctx, c.tx, allowed, readable)
 	return err

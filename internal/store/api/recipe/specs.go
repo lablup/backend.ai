@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -149,7 +150,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (recipe.Recipe, error
 // lockReferred locks the rows the revision refers to, table by table and in the order of
 // their ids. Writing the rows of the revision locks them in the order of the input, which
 // deadlocks with a write that locks several of them, such as a merge of device models. A row
-// that does not exist is left to the foreign key.
+// that does not exist is refused with the item that names it.
 func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx) error {
 	ids := make(map[recipe.ReferenceKind][]uuid.UUID)
 	for _, r := range c.content.references {
@@ -165,33 +166,94 @@ func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx) error {
 	for _, u := range c.in.Unsupported {
 		models = append(models, u.DeviceModelID.UUID())
 	}
-	q := c.s.q
+	q, found := c.s.q, foundRows{references: make(map[recipe.ReferenceKind]map[uuid.UUID]struct{})}
 	if v := ids[recipe.ReferenceRuntimeVariant]; len(v) > 0 {
-		if _, err := q.LockRecipeRuntimeVariants(ctx, tx, v); err != nil {
+		rows, err := q.LockRecipeRuntimeVariants(ctx, tx, v)
+		if err != nil {
 			return err
 		}
+		found.references[recipe.ReferenceRuntimeVariant] = idSet(rows)
 	}
 	if v := ids[recipe.ReferenceRuntimeVariantPreset]; len(v) > 0 {
-		if _, err := q.LockRecipeRuntimeVariantPresets(ctx, tx, v); err != nil {
+		rows, err := q.LockRecipeRuntimeVariantPresets(ctx, tx, v)
+		if err != nil {
 			return err
 		}
+		found.references[recipe.ReferenceRuntimeVariantPreset] = idSet(rows)
 	}
 	if v := ids[recipe.ReferenceImage]; len(v) > 0 {
-		if _, err := q.LockRecipeImages(ctx, tx, v); err != nil {
+		rows, err := q.LockRecipeImages(ctx, tx, v)
+		if err != nil {
 			return err
 		}
+		found.references[recipe.ReferenceImage] = idSet(rows)
 	}
 	if v := ids[recipe.ReferenceVFolder]; len(v) > 0 {
-		if _, err := q.LockRecipeVFolders(ctx, tx, v); err != nil {
+		rows, err := q.LockRecipeVFolders(ctx, tx, v)
+		if err != nil {
 			return err
 		}
+		found.references[recipe.ReferenceVFolder] = idSet(rows)
 	}
 	if len(models) > 0 {
-		if _, err := q.LockRecipeDeviceModels(ctx, tx, models); err != nil {
+		rows, err := q.LockRecipeDeviceModels(ctx, tx, models)
+		if err != nil {
 			return err
+		}
+		found.models = idSet(rows)
+	}
+	return c.missing(found)
+}
+
+// foundRows are the ids of the rows lockReferred locked, apart for each table: the rows of
+// two tables may have one id.
+type foundRows struct {
+	references map[recipe.ReferenceKind]map[uuid.UUID]struct{}
+	models     map[uuid.UUID]struct{}
+}
+
+func idSet[I interface{ UUID() uuid.UUID }](ids []I) map[uuid.UUID]struct{} {
+	out := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		out[id.UUID()] = struct{}{}
+	}
+	return out
+}
+
+// missing names the first item of the revision whose row was not found.
+func (c createSpec) missing(found foundRows) error {
+	absent := func(id uuid.UUID) bool {
+		_, ok := found.models[id]
+		return !ok
+	}
+	for _, r := range c.content.references {
+		id, _ := r.Reference.ID()
+		if _, ok := found.references[r.Kind][id]; !ok {
+			return invalid(c.item(r) + " does not exist")
+		}
+	}
+	for _, g := range c.in.Configurations {
+		if slices.ContainsFunc(g.Condition.DeviceModelIDs, func(m devicemodelentity.DeviceModelID) bool { return absent(m.UUID()) }) {
+			return invalid("configurations." + g.Name + ": a device model does not exist")
+		}
+	}
+	for i, u := range c.in.Unsupported {
+		if absent(u.DeviceModelID.UUID()) {
+			return invalid(fmt.Sprintf("unsupported.%d: the device model does not exist", i))
 		}
 	}
 	return nil
+}
+
+// item is where the input names a reference, as the checks of a revision write it.
+func (c createSpec) item(r reference) string {
+	switch {
+	case r.configuration >= 0:
+		return "configurations." + c.in.Configurations[r.configuration].Name + ": " + r.Path
+	case strings.HasPrefix(r.Path, "inputs."):
+		return r.Path
+	}
+	return "common: " + r.Path
 }
 
 // insertRevision writes the first revision of the recipe and makes it current.

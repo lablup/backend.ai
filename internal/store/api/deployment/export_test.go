@@ -3,6 +3,8 @@ package deploymentstore
 import (
 	"testing"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
+
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/search"
@@ -54,3 +56,6 @@ func ReplicaSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.ReplicaOr
 func SessionSpecOf(s *Store) (*search.Spec, search.OrderMap[session.OrderField]) {
 	return s.sessionSpec, s.sessionOrders
 }
+
+// DeploymentSessionsCond exposes the condition of the sessions of a deployment.
+func DeploymentSessionsCond(id entity.DeploymentID) search.Cond { return deploymentSessionsCond(id) }

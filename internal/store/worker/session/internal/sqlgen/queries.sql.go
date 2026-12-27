@@ -1166,24 +1166,40 @@ func (q *Queries) FailedReasons(ctx context.Context, db DBTX, sessionIds []uuid.
 
 const fillKernelDeviceModels = `-- name: FillKernelDeviceModels :exec
 WITH got AS (
-    SELECT kd.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
+    SELECT kd.kernel_id,
+        count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) <= 1
+            AND count(d.device_model_id) IN (0, count(*))
+            AND bool_and(d.device_model_id IS NULL OR d.device_model_id = ANY($1::uuid[])) AS one_kind,
+        (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
     FROM kernel_devices kd
     JOIN agent_devices d ON d.id = kd.agent_device_id
-    WHERE kd.kernel_id = ANY($1::uuid[])
+    WHERE kd.kernel_id = ANY($2::uuid[])
     GROUP BY kd.kernel_id
-    HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) <= 1
-        AND count(d.device_model_id) IN (0, count(*))
+),
+filled AS (
+    SELECT kernel_id, CASE WHEN one_kind THEN device_model_id END AS device_model_id,
+        CASE WHEN one_kind THEN memory END AS memory
+    FROM got
 )
 UPDATE kernels k
-SET device_model_id = got.device_model_id, device_memory = got.memory, updated_at = now()
-FROM got
-WHERE k.id = got.kernel_id AND k.device_model_id IS NULL AND k.device_memory IS NULL
+SET device_model_id = f.device_model_id, device_memory = f.memory, updated_at = now()
+FROM filled f
+WHERE k.id = f.kernel_id
+    AND (k.state NOT IN ('terminated', 'cancelled') OR (k.device_model_id IS NULL AND k.device_memory IS NULL))
+    AND (k.device_model_id, k.device_memory) IS DISTINCT FROM (f.device_model_id, f.memory)
 `
 
-// Fills the empty device model and device memory of the kernels from their devices. A kernel with
-// devices of several models or memories stays empty; devices with no model give the memory only.
-func (q *Queries) FillKernelDeviceModels(ctx context.Context, db DBTX, kernelIds []uuid.UUID) error {
-	_, err := db.Exec(ctx, fillKernelDeviceModels, kernelIds)
+type FillKernelDeviceModelsParams struct {
+	ModelIds  []uuid.UUID
+	KernelIds []uuid.UUID
+}
+
+// Sets the device model and device memory of the kernels from their devices. Devices of several
+// models or memories leave both empty; devices with no model give the memory only. A value an
+// ended kernel has stays. A device model that is not locked, which a merge put on a device after
+// the lock, leaves both empty for the node report to fill.
+func (q *Queries) FillKernelDeviceModels(ctx context.Context, db DBTX, arg FillKernelDeviceModelsParams) error {
+	_, err := db.Exec(ctx, fillKernelDeviceModels, arg.ModelIds, arg.KernelIds)
 	return err
 }
 
@@ -1221,10 +1237,17 @@ WHERE a.resource_group_id = $1 AND a.schedulable
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
-        WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
+        WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0)
+            - COALESCE((SELECT sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN 0 ELSE al.requested END)
+                FROM (SELECT unnest($5::uuid[]) AS kernel_id, unnest($6::uuid[]) AS agent_id) p
+                JOIN kernels k ON k.id = p.kernel_id
+                JOIN kernel_groups g ON g.id = k.kernel_group_id
+                JOIN resource_allocations al ON al.kernel_id = p.kernel_id AND al.freed_at IS NULL AND al.resource_slot_type_id = d.resource_slot_type_id
+                JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
+                WHERE p.agent_id = a.id), 0) < d.demand
     )
 ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4 AND d.agent_id = a.id) DESC, a.id
-LIMIT $5::integer
+LIMIT $7::integer
 `
 
 type FindAgentsParams struct {
@@ -1232,6 +1255,8 @@ type FindAgentsParams struct {
 	KernelIds       []uuid.UUID
 	Strict          bool
 	SessionID       entity.SessionID
+	PlacedKernelIds []uuid.UUID
+	PlacedAgentIds  []uuid.UUID
 	MaxAgents       pgtype.Int4
 }
 
@@ -1242,7 +1267,9 @@ type FindAgentsRow struct {
 
 // The agents of the resource group whose free quantity covers the requested quantity of the
 // kernels, a designated agent first, at most max_agents of them (all with NULL), each with its
-// free cuda.mem. A strict policy takes only the designated agents. The GPU devices and the
+// free cuda.mem. placed_kernel_ids and placed_agent_ids are kernels placed on agents and not
+// reserved yet, whose quantities count as taken; a placement reserves each kernel and gives none.
+// A strict policy takes only the designated agents. The GPU devices and the
 // cuda.mem of whole devices are not looked at: the placement picks among these by the devices of
 // each (domain/gpufit).
 func (q *Queries) FindAgents(ctx context.Context, db DBTX, arg FindAgentsParams) ([]FindAgentsRow, error) {
@@ -1251,6 +1278,8 @@ func (q *Queries) FindAgents(ctx context.Context, db DBTX, arg FindAgentsParams)
 		arg.KernelIds,
 		arg.Strict,
 		arg.SessionID,
+		arg.PlacedKernelIds,
+		arg.PlacedAgentIds,
 		arg.MaxAgents,
 	)
 	if err != nil {
@@ -2076,8 +2105,8 @@ func (q *Queries) KernelSlots(ctx context.Context, db DBTX, kernelIds []uuid.UUI
 const kernelSpecs = `-- name: KernelSpecs :many
 SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_hostname, k.uid, k.main_gid, k.supplementary_gids,
     g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.cuda_devices,
-    COALESCE((SELECT r.device_memory FROM agent_resources r JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
-        WHERE r.agent_id = k.agent_id AND t.slot_name = 'cuda.mem'), 0)::bigint AS cuda_device_memory,
+    COALESCE((SELECT min(d.memory) FROM agent_devices d
+        WHERE d.agent_id = k.agent_id AND d.gone_at IS NULL), 0)::bigint AS cuda_device_memory,
     COALESCE(k.device_memory, 0)::bigint AS device_memory, (k.device_model_id IS NOT NULL)::bool AS has_device_model,
     ARRAY(SELECT m.driver FROM device_model_names m WHERE m.device_model_id = k.device_model_id
         ORDER BY m.driver, m.model_name)::text[] AS model_drivers,
@@ -2579,6 +2608,40 @@ func (q *Queries) LockAgent(ctx context.Context, db DBTX, id entity.AgentID) (Lo
 	var i LockAgentRow
 	err := row.Scan(&i.ResourceGroupID, &i.Schedulable, &i.Selected)
 	return i, err
+}
+
+const lockKernelDeviceModels = `-- name: LockKernelDeviceModels :many
+SELECT id::uuid AS id FROM device_models
+WHERE id IN (
+    SELECT d.device_model_id
+    FROM kernel_devices kd
+    JOIN agent_devices d ON d.id = kd.agent_device_id
+    WHERE kd.kernel_id = ANY($1::uuid[])
+)
+ORDER BY id
+FOR KEY SHARE
+`
+
+// Locks the device models of the devices of the kernels in the order of their ids, as a merge
+// locks its two, before FillKernelDeviceModels refers to them.
+func (q *Queries) LockKernelDeviceModels(ctx context.Context, db DBTX, kernelIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockKernelDeviceModels, kernelIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockKernels = `-- name: LockKernels :many

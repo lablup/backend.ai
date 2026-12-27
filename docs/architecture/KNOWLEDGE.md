@@ -128,7 +128,21 @@ A pair without a bit is left out. A type of a seed that is no permission type is
 
 The `permissions` of an operation in `operations` are what every request is checked for, as `<entity type>:<bit name>`. The bit names are `read`, `update`, `create`, `soft_delete` and `hard_delete`.
 They are read from the `Requirement()` of the store method that the resolver and the REST handler call. A `References()` that depends on the input is left out.
+A call through a type that embeds a store, or through a service, is followed to the store methods called there; when their checks differ, or a `References()` cannot be read, the operation is `unknown`.
+A store read that also decides the permission of each row (`ReadNested`, `ReadNestedSessions`, `ReadReadable`) is not settled.
 A `candidate` is not confirmed by a request. When the permission cannot be settled, the operation is `unknown` with the reason.
+The `candidate` of an operation that calls a store directly may lack a `References()` that cannot be read statically (`createSession` also checks READ of the image).
+
+`requirements` tells, for each of the `permissions` and in their order, what its bit is required on.
+
+| `on` | Meaning |
+|---|---|
+| `global` | The whole (`GlobalRequirement`) |
+| `scope` | The scopes the requirement names (`ScopeRequirement`, `ScopeEachRequirement`, `MembershipRequirement`): those of the request, or ones the store sets (the public scope, the personal project) |
+| `target` | The target entities (`SingleRequirement`, `RelationRequirement`, `BulkRequirement`) |
+| Empty | The requirements or the calls of one permission differ in this |
+
+`scope_type` is the entity type of the scopes of `scope`. It is empty when the code does not fix it, and for any other `on`.
 
 ### Workloads
 
@@ -138,7 +152,7 @@ A `candidate` is not confirmed by a request. When the permission cannot be settl
 
 ![Catalog](catalog.svg)
 
-GraphQL reads one recipe; there is no create, no search and no REST yet. The "Recipe" box of the overview sums up the deployment preset and the model card of today, which stay entities of their own.
+GraphQL creates a recipe and reads one by id; there is no search and no REST yet. The "Recipe" box of the overview sums up the deployment preset and the model card of today, which stay entities of their own.
 
 ### Organization
 
