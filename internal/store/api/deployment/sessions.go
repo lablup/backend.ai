@@ -58,16 +58,8 @@ func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.Deploym
 	if err != nil {
 		return nil, err
 	}
-	replicas, err := r.s.q.ReplicaIDsOfDeployment(ctx, tx, r.id)
-	if err != nil {
-		return nil, db.TranslateError(err, deployment.Type(), errcode.Search)
-	}
-	refs := make([]replicaRef, len(replicas))
-	for i, id := range replicas {
-		refs[i] = replicaRef(id)
-	}
 	// The sessions of the replicas and those the user may read are conditions of the statement.
-	where := search.And(sessionFilterCond(r.in.Filter), search.In(schema.Col[replicaRef](schema.SessionsReplicaID), refs), readable)
+	where := search.And(sessionFilterCond(r.in.Filter), deploymentSessionsCond(r.id), readable)
 	res, err := r.s.sessionSearcher.Global(ctx, tx, search.Query{
 		Where: where, Order: order, Page: r.in.Page, Columns: sessionColumns(), Skip: r.in.Skip,
 	})
@@ -77,10 +69,11 @@ func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.Deploym
 	return []query.Result[session.Session]{res}, nil
 }
 
-// replicaRef is the id of a replica as the value of sessions.replica_id, for search.In.
-type replicaRef uuid.UUID
-
-func (r replicaRef) UUID() uuid.UUID { return uuid.UUID(r) }
+// deploymentSessionsCond matches the sessions of the replicas of the deployment.
+func deploymentSessionsCond(id entity.DeploymentID) search.Cond {
+	return search.Reach([]search.Link{{Child: schema.ReplicasID, Parent: schema.SessionsReplicaID}},
+		search.Eq(schema.ReplicasDeploymentID, id))
+}
 
 // sessionScanner reads the columns of sessionColumns.
 type sessionScanner struct{}

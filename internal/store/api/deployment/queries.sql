@@ -532,11 +532,6 @@ SELECT o.target_id, o.observed_state
 FROM runtime_objects o
 WHERE o.external_kind = 'health_check' /* deployment.HealthCheckObjectKind */ AND o.target_type = 'replica' AND o.target_id = ANY(@replica_ids::uuid[]);
 
--- name: ReplicaIDsOfDeployment :many
-SELECT r.id
-FROM replicas r
-WHERE r.deployment_id = @deployment_id;
-
 -- name: LinkedAgentPairs :many
 -- The links of the deployments and the agents: a superset of the pairs asked, which the caller narrows.
 SELECT l.deployment_id, l.agent_id

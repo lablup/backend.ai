@@ -2857,32 +2857,6 @@ func (q *Queries) ReplicaHealthStates(ctx context.Context, db DBTX, replicaIds [
 	return items, nil
 }
 
-const replicaIDsOfDeployment = `-- name: ReplicaIDsOfDeployment :many
-SELECT r.id
-FROM replicas r
-WHERE r.deployment_id = $1
-`
-
-func (q *Queries) ReplicaIDsOfDeployment(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, replicaIDsOfDeployment, deploymentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const replicaOwners = `-- name: ReplicaOwners :many
 SELECT r.id, r.deployment_id
 FROM replicas r
