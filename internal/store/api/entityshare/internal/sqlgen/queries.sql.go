@@ -453,6 +453,9 @@ UNION ALL
 SELECT 'deployment_preset'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM deployment_revision_presets t JOIN pairs p ON p.entity_type = 'deployment_preset' AND p.entity_id = t.id
 UNION ALL
+SELECT 'device_model'::text AS entity_type, t.id::uuid AS entity_id, t.display_name::text AS name
+FROM device_models t JOIN pairs p ON p.entity_type = 'device_model' AND p.entity_id = t.id
+UNION ALL
 SELECT 'deployment'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM deployments t JOIN pairs p ON p.entity_type = 'deployment' AND p.entity_id = t.id
 UNION ALL
