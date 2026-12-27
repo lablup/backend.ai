@@ -2558,7 +2558,7 @@ type LockAgentRow struct {
 	Selected        bool
 }
 
-// The agent FindAgent picked, locked until the commit. The shared lock conflicts with a move of
+// The agent FindAgents picked, locked until the commit. The shared lock conflicts with a move of
 // the agent and with a change of schedulable, and not with a foreign key check. After a wait it
 // returns the row as committed.
 func (q *Queries) LockAgent(ctx context.Context, db DBTX, id entity.AgentID) (LockAgentRow, error) {
@@ -3796,7 +3796,7 @@ WITH held AS (
     SELECT hs.user_id, hs.project_id, hs.resource_group_id, hp.domain_id
     FROM sessions hs
     JOIN projects hp ON hp.id = hs.project_id
-    WHERE hs.state = ANY($8::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
+    WHERE hs.state = ANY($11::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
 ),
 by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
 by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
@@ -3804,11 +3804,16 @@ by_project AS (SELECT project_id AS scope_id, NULL::uuid AS resource_group_id, c
 by_project_group AS (SELECT project_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY project_id, resource_group_id),
 by_domain AS (SELECT domain_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY domain_id),
 by_domain_group AS (SELECT domain_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY domain_id, resource_group_id)
-SELECT s.id
+SELECT s.id, s.tier, s.created_at, s.resource_group_id, s.cluster_mode, s.agent_selection_policy
 FROM sessions s
 JOIN projects sp ON sp.id = s.project_id
 WHERE s.state = $1 AND s.desired_state = $2
     AND s.force_requested_at IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now())
+    AND (
+        $3::uuid IS NULL
+        OR s.tier < $4::integer
+        OR (s.tier = $4::integer AND (s.created_at, s.id) > ($5::timestamptz, $3::uuid))
+    )
     AND EXISTS (
         SELECT 1
         FROM agents ag
@@ -3820,9 +3825,12 @@ WHERE s.state = $1 AND s.desired_state = $2
                 OR NOT EXISTS (
                     SELECT 1
                     FROM (
-                        SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+                        SELECT al.resource_slot_type_id,
+                            sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN 0 ELSE al.requested END) AS demand
                         FROM kernels k
+                        JOIN kernel_groups g ON g.id = k.kernel_group_id
                         JOIN resource_allocations al ON al.kernel_id = k.id AND al.freed_at IS NULL
+                        JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
                         WHERE k.session_id = s.id AND k.is_current
                         GROUP BY al.resource_slot_type_id
                     ) d
@@ -3875,35 +3883,53 @@ WHERE s.state = $1 AND s.desired_state = $2
             SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
             FROM transition_history h
             WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3)
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $6)
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
-            AND l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($7::float8 * power(2, LEAST(l.attempts - 1, $8::int)), $9::float8) * interval '1 second' > now()
     )
 ORDER BY s.tier DESC, s.created_at, s.id
-LIMIT $7
+LIMIT $10
 `
 
 type ScheduleCandidatesParams struct {
-	FromState    string
-	DesiredState string
-	Phase        pgtype.Text
-	BaseSeconds  float64
-	MaxExponent  int32
-	MaxSeconds   float64
-	Lim          int32
-	Holding      []string
+	FromState      string
+	DesiredState   string
+	AfterID        uuid.NullUUID
+	AfterTier      int32
+	AfterCreatedAt pgtype.Timestamptz
+	Phase          pgtype.Text
+	BaseSeconds    float64
+	MaxExponent    int32
+	MaxSeconds     float64
+	Lim            int32
+	Holding        []string
 }
 
-// The sessions that can be placed now: a session whose owner, project or domain is at its limit
-// of concurrent sessions, or whose resource group has no alive agent that can take it, waits and is
-// left out. The count of the sessions that hold resources is read once for every scope.
-func (q *Queries) ScheduleCandidates(ctx context.Context, db DBTX, arg ScheduleCandidatesParams) ([]entity.SessionID, error) {
+type ScheduleCandidatesRow struct {
+	ID                   entity.SessionID
+	Tier                 int32
+	CreatedAt            pgtype.Timestamptz
+	ResourceGroupID      entity.ResourceGroupID
+	ClusterMode          string
+	AgentSelectionPolicy string
+}
+
+// The sessions that can be placed now, apart from their GPU: a session whose owner, project or
+// domain is at its limit of concurrent sessions, or whose resource group has no alive agent that can
+// take it, waits and is left out. The cuda.mem of whole devices follows the device the placement
+// chooses; the store leaves out the sessions whose GPU no agent has room for. A page follows the
+// session of after_id, all from the first with NULL. The count of the sessions that hold resources
+// is read once for every scope.
+func (q *Queries) ScheduleCandidates(ctx context.Context, db DBTX, arg ScheduleCandidatesParams) ([]ScheduleCandidatesRow, error) {
 	rows, err := db.Query(ctx, scheduleCandidates,
 		arg.FromState,
 		arg.DesiredState,
+		arg.AfterID,
+		arg.AfterTier,
+		arg.AfterCreatedAt,
 		arg.Phase,
 		arg.BaseSeconds,
 		arg.MaxExponent,
@@ -3915,13 +3941,79 @@ func (q *Queries) ScheduleCandidates(ctx context.Context, db DBTX, arg ScheduleC
 		return nil, err
 	}
 	defer rows.Close()
-	items := []entity.SessionID{}
+	items := []ScheduleCandidatesRow{}
 	for rows.Next() {
-		var id entity.SessionID
-		if err := rows.Scan(&id); err != nil {
+		var i ScheduleCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tier,
+			&i.CreatedAt,
+			&i.ResourceGroupID,
+			&i.ClusterMode,
+			&i.AgentSelectionPolicy,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const scheduleKernels = `-- name: ScheduleKernels :many
+SELECT k.session_id, k.id, g.cuda_devices,
+    COALESCE(g.device_model_id, '00000000-0000-0000-0000-000000000000')::uuid AS model_id,
+    COALESCE((SELECT al.requested FROM resource_allocations al
+        JOIN resource_slot_types t ON t.id = al.resource_slot_type_id AND t.slot_name = 'cuda.mem'
+        WHERE al.kernel_id = k.id AND al.freed_at IS NULL), 0)::text AS cuda_memory,
+    concat_ws('|',
+        g.architecture,
+        (SELECT string_agg(al.resource_slot_type_id::text || '=' || al.requested::text, ',' ORDER BY al.resource_slot_type_id)
+            FROM resource_allocations al
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
+            WHERE al.kernel_id = k.id AND al.freed_at IS NULL AND NOT (g.cuda_devices > 0 AND t.slot_name = 'cuda.mem')),
+        (SELECT string_agg(d.agent_id::text, ',' ORDER BY d.agent_id) FROM session_agent_relations d WHERE d.session_id = k.session_id)
+    )::text AS shape
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND k.state = 'pending'
+ORDER BY k.session_id, k.local_rank, k.id
+`
+
+type ScheduleKernelsRow struct {
+	SessionID   entity.SessionID
+	ID          uuid.UUID
+	CudaDevices int32
+	ModelID     uuid.UUID
+	CudaMemory  string
+	Shape       string
+}
+
+// The pending kernels of the sessions, in the order the placement takes them, with their GPU
+// request. The shape is what else of the kernel and of its session decides which agents
+// FindAgents returns, so kernels of one shape and one GPU request are looked up once.
+func (q *Queries) ScheduleKernels(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ScheduleKernelsRow, error) {
+	rows, err := db.Query(ctx, scheduleKernels, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ScheduleKernelsRow{}
+	for rows.Next() {
+		var i ScheduleKernelsRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.ID,
+			&i.CudaDevices,
+			&i.ModelID,
+			&i.CudaMemory,
+			&i.Shape,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

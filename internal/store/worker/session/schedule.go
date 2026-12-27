@@ -211,8 +211,10 @@ func (p placing) agents(ctx context.Context, kernels []uuid.UUID) ([]uuid.UUID, 
 // findAgent picks an agent, locks it before anything is reserved on it and records the GPU of the
 // kernels. It reports false when no agent has room, or when the picked one left the resource group,
 // stopped being schedulable or got a node label value the group does not select since it was
-// picked: the session waits and the next cycle picks again. The agents of a multi-node session are
-// locked in the order of its kernels.
+// picked: the session waits and the next cycle picks again. The devices of an agent are read again
+// under its lock, which a node report takes before it changes them, and an agent that no longer
+// meets the requests is passed over. The agents of a multi-node session are locked in the order of
+// its kernels.
 func (p placing) findAgent(ctx context.Context, kernels []uuid.UUID, strict bool) (uuid.UUID, bool, error) {
 	reqs := make([]gpufit.Request, len(kernels))
 	for i, k := range kernels {
@@ -227,36 +229,46 @@ func (p placing) findAgent(ctx context.Context, kernels []uuid.UUID, strict bool
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("find an agent: %w", err)
 	}
-	if len(found) == 0 {
-		return uuid.Nil, false, nil
-	}
-	picked := pick{agent: found[0].ID}
-	if gpu {
-		var ok bool
-		picked, ok, err = p.fit(ctx, found, reqs)
-		if err != nil || !ok {
+	for len(found) > 0 {
+		at := 0
+		if gpu {
+			picked, ok, err := p.fit(ctx, found, reqs)
+			if err != nil || !ok {
+				return uuid.Nil, false, err
+			}
+			at = slices.IndexFunc(found, func(f sqlgen.FindAgentsRow) bool { return f.ID == picked.agent })
+		}
+		id := found[at].ID
+		// A statement of its own: it reads what was committed after FindAgents.
+		agent, ok, err := db.Optional(p.q.LockAgent(ctx, p.tx, id))
+		if err != nil {
+			return uuid.Nil, false, fmt.Errorf("lock the agent %s: %w", id, err)
+		}
+		if !ok || agent.ResourceGroupID != p.row.ResourceGroupID || !agent.Schedulable || !agent.Selected {
+			return uuid.Nil, false, nil
+		}
+		if !gpu {
+			return id.UUID(), true, nil
+		}
+		picked, ok, err := p.fit(ctx, found[at:at+1], reqs)
+		if err != nil {
 			return uuid.Nil, false, err
 		}
+		if ok {
+			return id.UUID(), true, p.record(ctx, kernels, id.UUID(), picked.choices)
+		}
+		found = slices.Delete(found, at, at+1)
 	}
-	id := picked.agent
-	// A statement of its own: it reads what was committed after FindAgents.
-	agent, ok, err := db.Optional(p.q.LockAgent(ctx, p.tx, id))
-	if err != nil {
-		return uuid.Nil, false, fmt.Errorf("lock the agent %s: %w", id, err)
-	}
-	if !ok || agent.ResourceGroupID != p.row.ResourceGroupID || !agent.Schedulable || !agent.Selected {
-		return uuid.Nil, false, nil
-	}
-	if err := p.record(ctx, kernels, id.UUID(), picked.choices); err != nil {
-		return uuid.Nil, false, err
-	}
-	return id.UUID(), true, nil
+	return uuid.Nil, false, nil
 }
 
 // pick is the agent of some kernels and the group chosen for each of them.
 type pick struct {
 	agent   entity.AgentID
 	choices []gpufit.Choice
+	// left is the devices of the agent after the choices, and takes their cuda.mem.
+	left  gpufit.Node
+	takes *big.Rat
 }
 
 // fit returns the first of the agents whose devices meet the requests and whose free cuda.mem
@@ -270,17 +282,38 @@ func (p placing) fit(ctx context.Context, found []sqlgen.FindAgentsRow, reqs []g
 	if err != nil {
 		return pick{}, false, fmt.Errorf("read the devices of the agents: %w", err)
 	}
-	for i, a := range agents {
-		placed, ok := gpufit.Place(node(a), reqs)
+	nodes := make(map[entity.AgentID]gpufit.Node, len(agents))
+	for _, a := range agents {
+		nodes[a.ID] = node(a)
+	}
+	return fitNodes(found, fitState{nodes: nodes}, reqs)
+}
+
+// fitState is the devices of the agents and the cuda.mem earlier kernels of the same session
+// take of each, which nothing has reserved yet.
+type fitState struct {
+	nodes map[entity.AgentID]gpufit.Node
+	taken map[entity.AgentID]*big.Rat
+}
+
+// fitNodes is the rule of the placement over the agents of FindAgents: the first whose devices
+// meet the requests and whose free cuda.mem covers them.
+func fitNodes(found []sqlgen.FindAgentsRow, state fitState, reqs []gpufit.Request) (pick, bool, error) {
+	for _, f := range found {
+		placed, ok := gpufit.Place(state.nodes[f.ID], reqs)
 		if !ok {
 			continue
 		}
-		free, ok := new(big.Rat).SetString(found[i].FreeCudaMemory)
+		free, ok := new(big.Rat).SetString(f.FreeCudaMemory)
 		if !ok {
-			return pick{}, false, fmt.Errorf("the free cuda.mem %q is not a decimal number", found[i].FreeCudaMemory)
+			return pick{}, false, fmt.Errorf("the free cuda.mem %q is not a decimal number", f.FreeCudaMemory)
 		}
-		if takenMemory(reqs, placed.Choices).Cmp(free) <= 0 {
-			return pick{agent: a.ID, choices: placed.Choices}, true, nil
+		if t := state.taken[f.ID]; t != nil {
+			free.Sub(free, t)
+		}
+		takes := takenMemory(reqs, placed.Choices)
+		if takes.Cmp(free) <= 0 {
+			return pick{agent: f.ID, choices: placed.Choices, left: placed.Left, takes: takes}, true, nil
 		}
 	}
 	return pick{}, false, nil
@@ -323,11 +356,23 @@ func (p placing) gpuRequests(ctx context.Context, kernels []uuid.UUID) (map[uuid
 	}
 	out := make(map[uuid.UUID]gpufit.Request, len(rows))
 	for _, r := range rows {
-		memory, ok := new(big.Rat).SetString(r.CudaMemory)
-		if !ok {
-			return nil, fmt.Errorf("the cuda.mem %q is not a decimal number", r.CudaMemory)
+		req, err := gpuRequest(r)
+		if err != nil {
+			return nil, err
 		}
-		out[r.ID] = gpufit.Request{Model: gpufit.ModelID(r.ModelID), Devices: r.CudaDevices, Memory: memory}
+		out[r.ID] = req
+	}
+	return out, nil
+}
+
+// gpuRequest is the GPU one kernel asks for. The cuda.mem of a request of whole devices is not
+// read: the copied request of a restart holds what the old devices settled.
+func gpuRequest(r sqlgen.KernelGPURequestsRow) (gpufit.Request, error) {
+	out := gpufit.Request{Model: gpufit.ModelID(r.ModelID), Devices: r.CudaDevices, Memory: new(big.Rat)}
+	if out.Devices == 0 {
+		if _, ok := out.Memory.SetString(r.CudaMemory); !ok {
+			return gpufit.Request{}, fmt.Errorf("the cuda.mem %q is not a decimal number", r.CudaMemory)
+		}
 	}
 	return out, nil
 }

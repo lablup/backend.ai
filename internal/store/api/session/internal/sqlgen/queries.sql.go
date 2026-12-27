@@ -105,7 +105,8 @@ type ComputeAgentsRow struct {
 }
 
 // The agents of the resource group a session may be placed on: schedulable, with an alive
-// runtime object and no node label value the group does not select. The rule that picks among them is session.Placement, the rule of FindAgent of the worker.
+// runtime object and no node label value the group does not select. The rule that picks among them is session.Placement: that of
+// FindAgents of the worker for a request with no GPU, with a GPU rule that differs from the worker's.
 func (q *Queries) ComputeAgents(ctx context.Context, db DBTX, resourceGroupID entity.ResourceGroupID) ([]ComputeAgentsRow, error) {
 	rows, err := db.Query(ctx, computeAgents, resourceGroupID)
 	if err != nil {

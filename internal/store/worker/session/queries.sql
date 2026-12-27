@@ -52,9 +52,12 @@ ORDER BY s.id
 LIMIT @lim;
 
 -- name: ScheduleCandidates :many
--- The sessions that can be placed now: a session whose owner, project or domain is at its limit
--- of concurrent sessions, or whose resource group has no alive agent that can take it, waits and is
--- left out. The count of the sessions that hold resources is read once for every scope.
+-- The sessions that can be placed now, apart from their GPU: a session whose owner, project or
+-- domain is at its limit of concurrent sessions, or whose resource group has no alive agent that can
+-- take it, waits and is left out. The cuda.mem of whole devices follows the device the placement
+-- chooses; the store leaves out the sessions whose GPU no agent has room for. A page follows the
+-- session of after_id, all from the first with NULL. The count of the sessions that hold resources
+-- is read once for every scope.
 WITH held AS (
     SELECT hs.user_id, hs.project_id, hs.resource_group_id, hp.domain_id
     FROM sessions hs
@@ -67,11 +70,16 @@ by_project AS (SELECT project_id AS scope_id, NULL::uuid AS resource_group_id, c
 by_project_group AS (SELECT project_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY project_id, resource_group_id),
 by_domain AS (SELECT domain_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY domain_id),
 by_domain_group AS (SELECT domain_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY domain_id, resource_group_id)
-SELECT s.id
+SELECT s.id, s.tier, s.created_at, s.resource_group_id, s.cluster_mode, s.agent_selection_policy
 FROM sessions s
 JOIN projects sp ON sp.id = s.project_id
 WHERE s.state = @from_state AND s.desired_state = @desired_state
     AND s.force_requested_at IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now())
+    AND (
+        sqlc.narg(after_id)::uuid IS NULL
+        OR s.tier < @after_tier::integer
+        OR (s.tier = @after_tier::integer AND (s.created_at, s.id) > (@after_created_at::timestamptz, sqlc.narg(after_id)::uuid))
+    )
     AND EXISTS (
         SELECT 1
         FROM agents ag
@@ -83,9 +91,12 @@ WHERE s.state = @from_state AND s.desired_state = @desired_state
                 OR NOT EXISTS (
                     SELECT 1
                     FROM (
-                        SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+                        SELECT al.resource_slot_type_id,
+                            sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN 0 ELSE al.requested END) AS demand
                         FROM kernels k
+                        JOIN kernel_groups g ON g.id = k.kernel_group_id
                         JOIN resource_allocations al ON al.kernel_id = k.id AND al.freed_at IS NULL
+                        JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
                         WHERE k.session_id = s.id AND k.is_current
                         GROUP BY al.resource_slot_type_id
                     ) d
@@ -402,6 +413,28 @@ LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.exter
 WHERE s.id = ANY(@session_ids::uuid[])
 ORDER BY g.session_id, d.vfolder_id;
 
+-- name: ScheduleKernels :many
+-- The pending kernels of the sessions, in the order the placement takes them, with their GPU
+-- request. The shape is what else of the kernel and of its session decides which agents
+-- FindAgents returns, so kernels of one shape and one GPU request are looked up once.
+SELECT k.session_id, k.id, g.cuda_devices,
+    COALESCE(g.device_model_id, '00000000-0000-0000-0000-000000000000')::uuid AS model_id,
+    COALESCE((SELECT al.requested FROM resource_allocations al
+        JOIN resource_slot_types t ON t.id = al.resource_slot_type_id AND t.slot_name = 'cuda.mem'
+        WHERE al.kernel_id = k.id AND al.freed_at IS NULL), 0)::text AS cuda_memory,
+    concat_ws('|',
+        g.architecture,
+        (SELECT string_agg(al.resource_slot_type_id::text || '=' || al.requested::text, ',' ORDER BY al.resource_slot_type_id)
+            FROM resource_allocations al
+            JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
+            WHERE al.kernel_id = k.id AND al.freed_at IS NULL AND NOT (g.cuda_devices > 0 AND t.slot_name = 'cuda.mem')),
+        (SELECT string_agg(d.agent_id::text, ',' ORDER BY d.agent_id) FROM session_agent_relations d WHERE d.session_id = k.session_id)
+    )::text AS shape
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = 'pending'
+ORDER BY k.session_id, k.local_rank, k.id;
+
 -- name: NetworkFailedReasons :many
 -- The sessions whose own network failed, for the history row of the session.
 SELECT n.owner_session_id AS session_id, n.id AS network_id
@@ -457,7 +490,7 @@ WHERE r.agent_id = t.agent_id AND r.resource_slot_type_id = t.resource_slot_type
 SELECT pg_advisory_xact_lock(hashtextextended(@name::text, 0));
 
 -- name: LockAgent :one
--- The agent FindAgent picked, locked until the commit. The shared lock conflicts with a move of
+-- The agent FindAgents picked, locked until the commit. The shared lock conflicts with a move of
 -- the agent and with a change of schedulable, and not with a foreign key check. After a wait it
 -- returns the row as committed.
 SELECT resource_group_id, schedulable, agent_label_selected(agents.resource_group_id, agents.execution_environment_id, agents.node_label_value) AS selected

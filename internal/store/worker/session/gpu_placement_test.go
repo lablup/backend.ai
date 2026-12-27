@@ -1,9 +1,11 @@
 package workersession_test
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -151,6 +153,7 @@ func TestTheKernelsOfASessionDoNotShareADevice(t *testing.T) {
 	for _, mode := range []string{"single-node", "multi-node"} {
 		t.Run(mode, func(t *testing.T) {
 			p := newParity(t)
+			p.dropParity()
 			p.gpuAgent(agentID(1), gpuDevice{gib: 80})
 			s, k1 := p.wholeSession("two", 1, nil)
 			p.e.SetClusterMode(s, mode)
@@ -158,6 +161,9 @@ func TestTheKernelsOfASessionDoNotShareADevice(t *testing.T) {
 			p.ask(k2, p.cuda, "0")
 			if got := p.place(s); len(got) != 0 {
 				t.Fatalf("moved = %v, want the session to wait", got)
+			}
+			if got := candidates(t, newStore(t, p.e)); len(got) != 0 {
+				t.Errorf("candidates = %v, want none", got)
 			}
 			for _, k := range []uuid.UUID{k1, k2} {
 				if got := p.recorded(k); got != untouched() {
@@ -170,6 +176,9 @@ func TestTheKernelsOfASessionDoNotShareADevice(t *testing.T) {
 				first, devices = agentID(2), []gpuDevice{{gib: 80}, {gib: 80}}
 			}
 			p.gpuAgent(agentID(2), devices...)
+			if got := candidates(t, newStore(t, p.e)); len(got) != 1 {
+				t.Errorf("candidates = %v, want the session", got)
+			}
 			if got := p.place(s); len(got) != 1 {
 				t.Fatalf("moved = %v, want the session", got)
 			}
@@ -233,6 +242,7 @@ func TestAnAgentWithAKernelOfNoDeviceRecordTakesNoGPU(t *testing.T) {
 // again by the device it chooses.
 func TestAKernelPlacedAgainSettlesByItsNewDevice(t *testing.T) {
 	p := newParity(t)
+	p.dropParity()
 	p.gpuAgent(agentID(1), gpuDevice{gib: 80})
 	s, old := p.wholeSession("restart", 1, nil)
 	if got := p.place(s); len(got) != 1 {
@@ -260,8 +270,13 @@ func TestAKernelPlacedAgainSettlesByItsNewDevice(t *testing.T) {
 		p.e.Exec(tx, `UPDATE sessions SET state = 'pending' WHERE id = @p1`, pgx.NamedArgs{"p1": s})
 		p.e.Exec(tx, `UPDATE agents SET schedulable = false WHERE id = @p1`, pgx.NamedArgs{"p1": agentID(1)})
 	})
-	if got := p.place(s); len(got) != 1 {
-		t.Fatalf("moved = %v, want the session", got)
+	// The copied request holds 80 GiB; the candidates still find the 40 GiB device.
+	store := newStore(t, p.e)
+	if got := candidates(t, store); len(got) != 1 || got[0] != sid(s) {
+		t.Fatalf("candidates = %v, want the session", got)
+	}
+	if got := schedule(t, store, s); !moved(got, s) {
+		t.Fatalf("outcome = %+v, want the session placed", got)
 	}
 	if got, want := p.recorded(kernel), (gpuRecord{agentID(2), uuid.Nil, gibibytes(40), gibibytes(40)}); got != want {
 		t.Errorf("placed = %+v, want %+v", got, want)
@@ -313,4 +328,64 @@ func TestTheAgentOfAGPURequest(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A node report that removes a device while a placement waits for the lock of the agent: the
+// placement reads the devices again and records nothing of the removed one.
+func TestADeviceRemovedDuringThePlacementIsNotRecorded(t *testing.T) {
+	for name, second := range map[string]bool{"the session waits": false, "the next agent takes it": true} {
+		t.Run(name, func(t *testing.T) {
+			p := newParity(t)
+			h100 := p.model("H100", gibibytes(80))
+			p.gpuAgent(agentID(1), gpuDevice{model: &h100, gib: 80})
+			if second {
+				p.gpuAgent(agentID(2), gpuDevice{model: &h100, gib: 80})
+			}
+			s, k := p.wholeSession("h100", 1, &h100)
+			store, transition, ctx := newStore(t, p.e), scheduleTransition(t), workerCtx(t)
+			report, err := p.e.Pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = report.Rollback(context.WithoutCancel(t.Context())) }()
+			// As a report does: the row of the agent first, then its devices.
+			p.e.Exec(report, `UPDATE agents SET version = '2' WHERE id = @p1`, pgx.NamedArgs{"p1": agentID(1)})
+			p.e.Exec(report, `UPDATE agent_devices SET gone_at = now() WHERE agent_id = @p1`, pgx.NamedArgs{"p1": agentID(1)})
+			done := make(chan error, 1)
+			go func() {
+				_, err := store.Apply(ctx, transition, []entity.SessionID{sid(s)}, 0)
+				done <- err
+			}()
+			p.awaitLockWait()
+			if err := report.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			want := untouched()
+			if second {
+				want = gpuRecord{agentID(2), h100, gibibytes(80), gibibytes(80)}
+			}
+			if got := p.recorded(k); got != want {
+				t.Errorf("recorded = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+// awaitLockWait returns when a transaction of the database waits for a lock.
+func (p *parity) awaitLockWait() {
+	p.e.T.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		var n int
+		err := p.e.Pool.QueryRow(p.e.T.Context(), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
+		if err != nil {
+			p.e.T.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+	}
+	p.e.T.Fatal("nothing waits for a lock")
 }

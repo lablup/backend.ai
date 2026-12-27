@@ -29,7 +29,7 @@ func (s *Store) candidates(ctx context.Context, t session.Transition, sc session
 	case session.PhaseForceTerminate:
 		return s.q.ForceCandidates(ctx, s.pool, forceParams(t, sc))
 	case session.PhaseSchedule:
-		return s.q.ScheduleCandidates(ctx, s.pool, scheduleParams(t, sc))
+		return s.scheduleCandidates(ctx, t, sc)
 	case session.PhaseCreate:
 		return s.allKernels(ctx, kernelsHold{t: t, state: session.KernelPrepared, withoutFailed: true, sc: sc})
 	case session.PhaseRun:
@@ -92,6 +92,7 @@ func forceParams(t session.Transition, sc session.Scan) sqlgen.ForceCandidatesPa
 	}
 }
 
+// scheduleParams reads the first page.
 func scheduleParams(t session.Transition, sc session.Scan) sqlgen.ScheduleCandidatesParams {
 	return sqlgen.ScheduleCandidatesParams{
 		Holding:   holdingStates(),

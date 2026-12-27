@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -41,6 +42,9 @@ type Store struct {
 	objects *runtimeobject.Writer
 	wake    *wakeup.Notifier
 	devices *devicecount.Store
+	// resume is where the next scan of the sessions to schedule goes on after the first page, nil
+	// when the last one reached its end or filled its limit.
+	resume atomic.Pointer[scheduleCursor]
 	// token decrypts the access tokens of the deployment group dependencies.
 	token *secretcol.Column
 }
