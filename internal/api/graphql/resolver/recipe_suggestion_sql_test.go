@@ -16,6 +16,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -85,7 +86,7 @@ func TestRecipeSuggestionObjectsTakeAFixedNumberOfStatements(t *testing.T) {
 	}
 	const memory = int64(80) << 30
 	// cluster is a resource group with one agent of one device of a new device model.
-	cluster := func(name string) {
+	cluster := func(name string) devicemodelentity.DeviceModelID {
 		var model devicemodelentity.DeviceModelID
 		require.NoError(t, pool.QueryRow(t.Context(),
 			`INSERT INTO device_models (vendor, display_name, memory) VALUES ('NVIDIA', $1, $2) RETURNING id`, name, memory).Scan(&model))
@@ -104,6 +105,7 @@ func TestRecipeSuggestionObjectsTakeAFixedNumberOfStatements(t *testing.T) {
 			VALUES ($1, $2, 'gpu.nvidia.com', 'p', $3, $4, true)`, agent, model.UUID(), name, memory)
 		exec(`INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity)
 			SELECT $1, id, $2 FROM resource_slot_types WHERE slot_name = 'cuda.mem'`, agent, memory)
+		return model
 	}
 	image := images.Image(t, images.Namespace(t, "reg"), "img", `{}`)
 	settings, err := recipe.Parse(recipe.KindSession, []byte(`{"imageId":"`+image.String()+`","resources":[{"slotName":"cuda.device","quantity":"1"}]}`))
@@ -149,12 +151,33 @@ func TestRecipeSuggestionObjectsTakeAFixedNumberOfStatements(t *testing.T) {
 		return log.take()
 	}
 
-	for _, name := range []string{"g0", "g1", "g2"} {
-		cluster(name)
-	}
+	first := cluster("g0")
+	cluster("g1")
+	cluster("g2")
 	// The groups and models are the same, so the combinations alone grow. A generic
 	// configuration goes on every one of them.
 	one := read(create("one", 1), 3)
 	three := read(create("three", 3), 9)
 	require.Len(t, three, len(one), strings.Join(three, "\n"))
+
+	// A named configuration is excluded from the devices it does not name.
+	named, err := recipes.Create(ctx, recipe.CreateInput{
+		Name: "named", Kind: recipe.KindSession, ScopeType: recipe.ScopePublic, Common: settings,
+		Configurations: []recipe.Configuration{{
+			Name: "g0", Condition: recipe.DeviceCondition{Type: recipe.ConditionNamed, DeviceModelIDs: []devicemodelentity.DeviceModelID{first}},
+		}},
+	})
+	require.NoError(t, err)
+	compareSuggestionAPIs(ctx, t, h, suggestionWorld{
+		recipes: recipes, recipe: named.ID.UUID(), project: project,
+		outsider: seed.NewUser(t, pool, seed.User{Domain: domain}),
+	})
+}
+
+// suggestionWorld is what the comparison of the two APIs asks about.
+type suggestionWorld struct {
+	recipes  recipeapi.Ops
+	recipe   uuid.UUID
+	project  entity.ProjectID
+	outsider entity.UserID
 }
