@@ -34,7 +34,8 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 
 - A write that ends in a deadlock runs again (`DeadlockOptions`), so a body of `Write`, `WriteBulk`, `WriteAsWorker`, `WriteAsLogin`, `Join` or `Leave` may run more than once.
 - Reset at the start of `Write` what the body appends to in the store's own struct or a captured pointer. A send (wakeup, notification, call to a service) goes after the function returns, never in the body.
-- A `BulkWriter` of field rows whose body locks no owner implements `IDOrdered`.
+- A `BulkWriter` of field rows implements `IDOrdered` when a write that is not rerun (the worker) locks the same rows in the order of their ids.
+  - A lock the body takes on an owner is then not ordered: a deadlock with an API write of the owner ends by the rerun.
 
 ## ReadReadable
 

@@ -215,8 +215,9 @@ func (w *bulkWrite) Requirement() rbac.BulkRequirement {
 
 func (w *bulkWrite) Items() []entity.ArtifactRevisionID { return w.ids }
 
-// OrderByID runs the revisions in the order of their ids, the order of the worker: the body
-// locks no artifact.
+// OrderByID runs the revisions in the order of their ids, the order the worker locks them in,
+// which is not rerun. An import locks the artifact FOR SHARE, so it may deadlock with a write of
+// artifacts; the write the database ends runs again.
 func (*bulkWrite) OrderByID() {}
 
 func (*bulkWrite) Targets(entity.ArtifactRevisionID) []entity.RuntimeID { return nil }

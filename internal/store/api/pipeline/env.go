@@ -184,8 +184,9 @@ type BulkWriter[K comparable, T any] interface {
 	Write(ctx context.Context, tx pgx.Tx, item K) (T, error)
 }
 
-// IDOrdered is implemented by a BulkWriter of field rows whose body locks no owner: its items
-// run in the order of their ids alone, the order a worker locks the rows in.
+// IDOrdered is implemented by a BulkWriter of field rows that a write that is not rerun (a
+// worker) locks in the order of their ids: its items run in that order alone. A lock its body
+// takes on an owner is not ordered, and a deadlock with a write of the owner ends by the rerun.
 type IDOrdered interface {
 	OrderByID()
 }
