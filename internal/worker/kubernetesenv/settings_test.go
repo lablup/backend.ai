@@ -163,6 +163,7 @@ func TestDisablePodGroupsRunsASingleKernelSessionWithoutAPodGroup(t *testing.T) 
 func TestTheOptionsFollowTheRegistration(t *testing.T) {
 	reg := baseRegistration()
 	reg.GPUMemoryCapacity = ptr("example.com/mem")
+	reg.GPUModelAttribute, reg.GPUGenerationAttribute, reg.GPUUUIDAttribute = ptr("model"), ptr("generation"), ptr("id")
 	reg.GPUDeviceAttributes = map[string]string{"type": "gpu"}
 	reg.GPUDeviceClass = ptr("gpu-class")
 	reg.VolumePVCPrefix = ptr("vol-")
@@ -173,6 +174,7 @@ func TestTheOptionsFollowTheRegistration(t *testing.T) {
 	}
 	switch {
 	case o.GPUMemoryCapacity != "example.com/mem", o.GPUDeviceAttributes["type"] != "gpu",
+		o.GPUModelAttribute != "model", o.GPUGenerationAttribute != "generation", o.GPUUUIDAttribute != "id",
 		o.GPUDeviceClass != "gpu-class", o.VolumePVCPrefix != "vol-", o.ClusterDomain != "k8s.example.com":
 		t.Fatalf("options = %+v, want the values of the registration", o)
 	}
@@ -207,6 +209,12 @@ func TestTheDomainAndTheRuntimeAgreeOnTheValues(t *testing.T) {
 		}, false},
 		{"a capacity domain of 63 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr(label63 + "/memory") }, true},
 		{"a capacity domain of 64 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr(strings.Repeat("a", 64) + "/memory") }, false},
+		{"the attribute names", func(s *executionenvironment.Settings) {
+			s.GPUModelAttribute, s.GPUGenerationAttribute, s.GPUUUIDAttribute = ptr("model"), ptr("example.com/generation"), ptr("uuid")
+		}, true},
+		{"a model attribute with a hyphen", func(s *executionenvironment.Settings) { s.GPUModelAttribute = ptr("product-name") }, false},
+		{"a generation attribute with an empty domain", func(s *executionenvironment.Settings) { s.GPUGenerationAttribute = ptr("/architecture") }, false},
+		{"a UUID attribute of 33 characters", func(s *executionenvironment.Settings) { s.GPUUUIDAttribute = long(33) }, false},
 		{"an attribute value of 64 characters", func(s *executionenvironment.Settings) { s.GPUDeviceAttributes = map[string]string{"type": *long(64)} }, true},
 		{"an attribute value of 65 characters", func(s *executionenvironment.Settings) { s.GPUDeviceAttributes = map[string]string{"type": *long(65)} }, false},
 		{"an upper case driver", func(s *executionenvironment.Settings) { s.GPUDriver = ptr("GPU.example.com") }, false},

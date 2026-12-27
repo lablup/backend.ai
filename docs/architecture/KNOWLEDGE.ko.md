@@ -129,6 +129,7 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 | 자원 그룹은 클러스터 하나까지만 가지고, 클러스터 하나는 여러 자원 그룹으로 나뉩니다 | `migrations/0094_resource_group_clusters.sql` |
 | 자원 한도와 기본값은 자원 그룹의 사용 허용을 주지 않습니다. 허용은 자원 그룹과의 연결로만 줍니다 | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.ko.md) |
 | Manager api 는 클러스터에 요청하지 않습니다. 클러스터에는 Manager worker 만 요청합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
+| 클러스터의 GPU, Pod 설정은 장치 속성 이름을 포함해 실행 환경에 둡니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 

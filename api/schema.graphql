@@ -7076,6 +7076,18 @@ input CreateExecutionEnvironmentInput {
   """
   gpuMemoryCapacity: String = null
   """
+  Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.
+  """
+  gpuModelAttribute: String = null
+  """
+  Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.
+  """
+  gpuGenerationAttribute: String = null
+  """
+  Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.
+  """
+  gpuUuidAttribute: String = null
+  """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or `subdomain/name` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
   """
   gpuDeviceAttributes: JSON = null
@@ -11597,6 +11609,18 @@ type ExecutionEnvironment implements Node {
   Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.
   """
   gpuMemoryCapacity: String
+  """
+  Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.
+  """
+  gpuModelAttribute: String
+  """
+  Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.
+  """
+  gpuGenerationAttribute: String
+  """
+  Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.
+  """
+  gpuUuidAttribute: String
   """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or `subdomain/name` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
   """
@@ -29022,6 +29046,18 @@ input UpdateExecutionEnvironmentInput {
   Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`. `null` clears it to the default.
   """
   gpuMemoryCapacity: String = null
+  """
+  Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`. `null` clears it to the default.
+  """
+  gpuModelAttribute: String = null
+  """
+  Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`. `null` clears it to the default.
+  """
+  gpuGenerationAttribute: String = null
+  """
+  Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`. `null` clears it to the default.
+  """
+  gpuUuidAttribute: String = null
   """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or `subdomain/name` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none. `null` clears it to the default.
   """

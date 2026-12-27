@@ -211,6 +211,7 @@ func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
 	}
 	settings := executionenvironment.Settings{
 		GPUDriver: ptr("gpu.example.com"), GPUDeviceClass: ptr("gpu.example.com"), GPUMemoryCapacity: ptr("example.com/memory"),
+		GPUModelAttribute: ptr("model"), GPUGenerationAttribute: ptr("example.com/generation"), GPUUUIDAttribute: ptr("id"),
 		GPUDeviceAttributes: map[string]string{"type": "gpu"},
 		EntrypointImage:     ptr("cr.example/entrypoint:1"), KernelServiceAccount: ptr("kernel"), VolumePVCPrefix: ptr("vol-"),
 		ClusterDomain: ptr("k8s.example.com"), DisablePodGroups: true, NetworkIsolation: true, GatewayNamespace: ptr("gateways"),
@@ -236,6 +237,7 @@ func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
 		GPUDriver:           patch.Set("other.example.com"),
 		GPUDeviceAttributes: patch.Set(map[string]string{}), EntrypointImage: patch.Null[string](), DisablePodGroups: &off,
 		NetworkIsolation: &off, GatewayNamespace: patch.Null[string](),
+		GPUModelAttribute: patch.Set("name"), GPUGenerationAttribute: patch.Null[string](),
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -243,6 +245,7 @@ func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
 	want := settings
 	want.GPUDriver, want.GPUDeviceAttributes, want.EntrypointImage, want.DisablePodGroups = ptr("other.example.com"), map[string]string{}, nil, false
 	want.NetworkIsolation, want.GatewayNamespace = false, nil
+	want.GPUModelAttribute, want.GPUGenerationAttribute = ptr("name"), nil
 	if !reflect.DeepEqual(changed.Settings, want) {
 		t.Fatalf("updated settings = %+v, want %+v", changed.Settings, want)
 	}

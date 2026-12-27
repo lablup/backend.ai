@@ -147,8 +147,17 @@ type CreateExecutionEnvironmentInput struct {
 	// GpuDriver DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
 	GpuDriver *string `json:"gpu_driver,omitempty" validate:"omitnil,min=1,max=63"`
 
+	// GpuGenerationAttribute Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.
+	GpuGenerationAttribute *string `json:"gpu_generation_attribute,omitempty" validate:"omitnil,min=1,max=96"`
+
 	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.
 	GpuMemoryCapacity *string `json:"gpu_memory_capacity,omitempty" validate:"omitnil,min=1,max=96"`
+
+	// GpuModelAttribute Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.
+	GpuModelAttribute *string `json:"gpu_model_attribute,omitempty" validate:"omitnil,min=1,max=96"`
+
+	// GpuUuidAttribute Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.
+	GpuUuidAttribute *string `json:"gpu_uuid_attribute,omitempty" validate:"omitnil,min=1,max=96"`
 
 	// KernelServiceAccount ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
 	KernelServiceAccount *string `json:"kernel_service_account,omitempty" validate:"omitnil,min=1,max=253"`
@@ -228,8 +237,17 @@ type ExecutionEnvironment struct {
 	// GpuDriver DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
 	GpuDriver *string `json:"gpu_driver"`
 
+	// GpuGenerationAttribute Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`.
+	GpuGenerationAttribute *string `json:"gpu_generation_attribute"`
+
 	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.
 	GpuMemoryCapacity *string `json:"gpu_memory_capacity"`
+
+	// GpuModelAttribute Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`.
+	GpuModelAttribute *string `json:"gpu_model_attribute"`
+
+	// GpuUuidAttribute Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`.
+	GpuUuidAttribute *string `json:"gpu_uuid_attribute"`
 
 	// Id UUID of the execution environment.
 	Id openapi_types.UUID `json:"id"`
@@ -485,8 +503,17 @@ type UpdateExecutionEnvironmentInput struct {
 	// GpuDriver DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default.
 	GpuDriver patch.Value[string] `json:"gpu_driver,omitzero" validate:"omitnil,min=1,max=63"`
 
+	// GpuGenerationAttribute Name of the attribute of a device that holds its generation: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `architecture`. `null` clears it to the default.
+	GpuGenerationAttribute patch.Value[string] `json:"gpu_generation_attribute,omitzero" validate:"omitnil,min=1,max=96"`
+
 	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`. `null` clears it to the default.
 	GpuMemoryCapacity patch.Value[string] `json:"gpu_memory_capacity,omitzero" validate:"omitnil,min=1,max=96"`
+
+	// GpuModelAttribute Name of the attribute of a device that holds its model name: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `productName`. `null` clears it to the default.
+	GpuModelAttribute patch.Value[string] `json:"gpu_model_attribute,omitzero" validate:"omitnil,min=1,max=96"`
+
+	// GpuUuidAttribute Name of the attribute of a device that holds its UUID: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `uuid`. `null` clears it to the default.
+	GpuUuidAttribute patch.Value[string] `json:"gpu_uuid_attribute,omitzero" validate:"omitnil,min=1,max=96"`
 
 	// KernelServiceAccount ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. `null` clears it to the default.
 	KernelServiceAccount patch.Value[string] `json:"kernel_service_account,omitzero" validate:"omitnil,min=1,max=253"`

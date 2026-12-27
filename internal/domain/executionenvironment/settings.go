@@ -44,6 +44,11 @@ type Settings struct {
 	GPUDeviceClass *string
 	// GPUMemoryCapacity is the capacity of a device that holds its memory: a name of the driver or `domain/name`.
 	GPUMemoryCapacity *string
+	// GPUModelAttribute, GPUGenerationAttribute and GPUUUIDAttribute are the attributes of a device
+	// that hold its model name, generation and UUID: names of the driver or `domain/name`.
+	GPUModelAttribute      *string
+	GPUGenerationAttribute *string
+	GPUUUIDAttribute       *string
 	// GPUDeviceAttributes are the string attributes a device has to have to be a GPU.
 	GPUDeviceAttributes map[string]string
 	// EntrypointImage is the image whose initContainer copies the kernel entrypoint.
@@ -69,22 +74,26 @@ type Settings struct {
 // SettingsUpdate is the update of Settings. A field left out stays; null clears a field to the
 // default of the runtime. DisablePodGroups and NetworkIsolation are not cleared: they are flags.
 type SettingsUpdate struct {
-	GPUDriver            patch.Value[string]
-	GPUDeviceClass       patch.Value[string]
-	GPUMemoryCapacity    patch.Value[string]
-	GPUDeviceAttributes  patch.Value[map[string]string]
-	EntrypointImage      patch.Value[string]
-	KernelServiceAccount patch.Value[string]
-	VolumePVCPrefix      patch.Value[string]
-	ClusterDomain        patch.Value[string]
-	DisablePodGroups     *bool
-	NetworkIsolation     *bool
-	GatewayNamespace     patch.Value[string]
+	GPUDriver              patch.Value[string]
+	GPUDeviceClass         patch.Value[string]
+	GPUMemoryCapacity      patch.Value[string]
+	GPUModelAttribute      patch.Value[string]
+	GPUGenerationAttribute patch.Value[string]
+	GPUUUIDAttribute       patch.Value[string]
+	GPUDeviceAttributes    patch.Value[map[string]string]
+	EntrypointImage        patch.Value[string]
+	KernelServiceAccount   patch.Value[string]
+	VolumePVCPrefix        patch.Value[string]
+	ClusterDomain          patch.Value[string]
+	DisablePodGroups       *bool
+	NetworkIsolation       *bool
+	GatewayNamespace       patch.Value[string]
 }
 
 // IsEmpty reports whether the update changes nothing.
 func (u SettingsUpdate) IsEmpty() bool {
 	return u.GPUDriver.IsOmitted() && u.GPUDeviceClass.IsOmitted() && u.GPUMemoryCapacity.IsOmitted() &&
+		u.GPUModelAttribute.IsOmitted() && u.GPUGenerationAttribute.IsOmitted() && u.GPUUUIDAttribute.IsOmitted() &&
 		u.GPUDeviceAttributes.IsOmitted() && u.EntrypointImage.IsOmitted() &&
 		u.KernelServiceAccount.IsOmitted() && u.VolumePVCPrefix.IsOmitted() && u.ClusterDomain.IsOmitted() &&
 		u.DisablePodGroups == nil && u.NetworkIsolation == nil && u.GatewayNamespace.IsOmitted()
@@ -96,6 +105,9 @@ func (u SettingsUpdate) check(op errcode.Operation) error {
 	s.GPUDriver = setValue(u.GPUDriver)
 	s.GPUDeviceClass = setValue(u.GPUDeviceClass)
 	s.GPUMemoryCapacity = setValue(u.GPUMemoryCapacity)
+	s.GPUModelAttribute = setValue(u.GPUModelAttribute)
+	s.GPUGenerationAttribute = setValue(u.GPUGenerationAttribute)
+	s.GPUUUIDAttribute = setValue(u.GPUUUIDAttribute)
 	s.EntrypointImage = setValue(u.EntrypointImage)
 	s.KernelServiceAccount = setValue(u.KernelServiceAccount)
 	s.VolumePVCPrefix = setValue(u.VolumePVCPrefix)
@@ -147,8 +159,19 @@ func (s Settings) check(op errcode.Operation) error {
 	if ns := s.GatewayNamespace; ns != nil && (strings.Contains(*ns, ".") || !isSubdomain(*ns, MaxNamespaceLength)) {
 		return invalid(op, fmt.Sprintf("gateway_namespace must be a namespace name of at most %d characters: lower case letters, digits and hyphens, starting and ending with a letter or a digit", MaxNamespaceLength))
 	}
-	if s.GPUMemoryCapacity != nil {
-		if err := checkDeviceName(op, "gpu_memory_capacity", *s.GPUMemoryCapacity); err != nil {
+	for _, f := range []struct {
+		name string
+		v    *string
+	}{
+		{"gpu_memory_capacity", s.GPUMemoryCapacity},
+		{"gpu_model_attribute", s.GPUModelAttribute},
+		{"gpu_generation_attribute", s.GPUGenerationAttribute},
+		{"gpu_uuid_attribute", s.GPUUUIDAttribute},
+	} {
+		if f.v == nil {
+			continue
+		}
+		if err := checkDeviceName(op, f.name, *f.v); err != nil {
 			return err
 		}
 	}
