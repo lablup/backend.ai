@@ -1,6 +1,8 @@
 package deploymentapi
 
 import (
+	"github.com/google/uuid"
+
 	"context"
 	"encoding/json"
 	"math"
@@ -134,6 +136,15 @@ type Terminator interface {
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg(msg)
+}
+
+// ResourceGroup is the resource group a create writes in field. A zero id is not one left
+// out, which a recipe fills, so it is invalid input.
+func ResourceGroup(field string, id uuid.UUID) (entity.ResourceGroupID, error) {
+	if id == uuid.Nil {
+		return entity.ResourceGroupID{}, InvalidInput(errcode.Create, field+" is not a resource group")
+	}
+	return entity.NewID[entity.ResourceGroupKind](id), nil
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

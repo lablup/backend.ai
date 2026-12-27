@@ -133,6 +133,17 @@ func Reason(err error) string {
 	return err.Error()
 }
 
+// During returns err as an error of the operation op, for a check shared by several
+// operations. An error that is not an Error is returned as is.
+func During(err error, op Operation) error {
+	if e, ok := errors.AsType[*Error](err); ok {
+		c := *e
+		c.Operation = op
+		return &c
+	}
+	return err
+}
+
 // IsRejection reports whether err is an Error of InvalidInput, NotFound or Conflict: the store
 // refused the input, and it is not a failure of the server.
 func IsRejection(err error) bool {

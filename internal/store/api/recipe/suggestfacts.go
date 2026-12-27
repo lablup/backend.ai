@@ -111,6 +111,9 @@ func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarge
 	overlay := target.overlay
 	overlay.Common, overlay.Inputs = revision.Common, revision.Inputs
 	if err := overlay.CheckRequest(); err != nil {
+		if target.start {
+			err = errcode.During(err, target.operation)
+		}
 		return out, err
 	}
 	for _, c := range revision.Configurations {
@@ -127,6 +130,9 @@ func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarge
 		}
 		if err != nil {
 			if !target.start || target.chosen != nil {
+				if target.start {
+					err = errcode.During(err, target.operation)
+				}
 				return out, err
 			}
 			out.unmerged[c.Name] = errcode.Reason(err)

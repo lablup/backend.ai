@@ -96,11 +96,11 @@ func (r *mutationResolver) AddDeploymentRevision(ctx context.Context, deployment
 		return nil, err
 	}
 	rev.Activate = input.Activate != nil && *input.Activate
-	in, err := addRevisionInput(input, writtenInput(ctx))
+	in, err := addRevisionInput(input, rev, writtenInput(ctx))
 	if err != nil {
 		return nil, err
 	}
-	in.DeploymentID, in.Revision = entity.NewID[entity.DeploymentKind](deploymentID), rev
+	in.DeploymentID = entity.NewID[entity.DeploymentKind](deploymentID)
 	v, err := r.Deployments.AddRevision(ctx, in)
 	if err != nil {
 		return nil, err

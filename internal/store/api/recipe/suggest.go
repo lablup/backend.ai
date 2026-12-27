@@ -112,6 +112,9 @@ func (r suggestRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (r
 		return none, err
 	}
 	target.overlay, target.start, target.chosen = r.overlay, r.start, r.only
+	if r.in.DeploymentID != nil {
+		target.operation = errcode.Update
+	}
 	facts, err := r.s.suggestFacts(ctx, tx, target, revision)
 	if err != nil {
 		return none, db.TranslateError(err, recipe.Type(), errcode.Read)
@@ -149,8 +152,10 @@ type suggestTarget struct {
 	overlay recipe.MergeInput
 	start   bool
 	chosen  *recipeentity.ConfigurationID
-	kind    recipe.Kind
-	project entity.ProjectID
+	// operation is that of the errors of a start: the add of a revision updates.
+	operation errcode.Operation
+	kind      recipe.Kind
+	project   entity.ProjectID
 	// user is the one whose profiles and limits apply: the caller, or the owner of the
 	// deployment.
 	user entity.UserID
@@ -161,7 +166,7 @@ type suggestTarget struct {
 }
 
 func (s *Store) suggestTarget(ctx context.Context, tx pgx.Tx, r suggestRead) (suggestTarget, error) {
-	out := suggestTarget{kind: r.recipe.Kind, user: r.user, replicas: r.in.Replicas}
+	out := suggestTarget{operation: errcode.Create, kind: r.recipe.Kind, user: r.user, replicas: r.in.Replicas}
 	if r.in.DeploymentID == nil {
 		out.project = *r.in.ProjectID
 		return out, nil

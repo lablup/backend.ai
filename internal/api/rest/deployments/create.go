@@ -30,14 +30,16 @@ func (h *Handler) CreateDeployment(ctx context.Context, req gen.CreateDeployment
 	}
 	var err error
 	if b.Recipe != nil {
-		if in.Recipe, err = recipeRequest(*b.Recipe); err != nil {
+		if in.Recipe, err = recipeRequest(*b.Recipe, errcode.Create); err != nil {
 			return nil, err
 		}
 		in.RecipeDeviceModelID = deviceModelID(b.Recipe.DeviceModelId)
 	}
 	switch {
 	case b.ResourceGroupId != nil:
-		in.ResourceGroupID = entity.NewID[entity.ResourceGroupKind](*b.ResourceGroupId)
+		if in.ResourceGroupID, err = deploymentapi.ResourceGroup("resource_group_id", *b.ResourceGroupId); err != nil {
+			return nil, err
+		}
 	case b.Recipe == nil:
 		return nil, deploymentapi.InvalidInput(errcode.Create, "resource_group_id is needed without recipe")
 	}
@@ -229,7 +231,7 @@ func setServing(op errcode.Operation, b gen.InitialDeploymentRevisionInput, in *
 }
 
 // recipeRequest converts the recipe of a request.
-func recipeRequest(in gen.RecipeStartInput) (*recipeentity.Request, error) {
+func recipeRequest(in gen.RecipeStartInput, op errcode.Operation) (*recipeentity.Request, error) {
 	out := &recipeentity.Request{RecipeID: entity.NewID[recipeentity.Kind](in.RecipeId)}
 	if in.RevisionId != nil {
 		out.RevisionID = new(entity.NewFieldID[recipeentity.RevisionKind](*in.RevisionId))
@@ -241,7 +243,7 @@ func recipeRequest(in gen.RecipeStartInput) (*recipeentity.Request, error) {
 		return out, nil
 	}
 	var err error
-	out.Inputs, err = recipeapi.Inputs(*in.Inputs)
+	out.Inputs, err = recipeapi.Inputs(recipeapi.Request{Type: deployment.Type(), Op: op}, *in.Inputs)
 	return out, err
 }
 

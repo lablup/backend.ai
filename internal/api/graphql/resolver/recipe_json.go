@@ -56,6 +56,33 @@ func (w writtenValue) item(i int) writtenValue {
 	return w
 }
 
+// fields are the fields at path of an object the request wrote, in the query or in a variable.
+// The value gqlgen gives holds the schema defaults of the others as well.
+func (w writtenValue) fields(path ...string) (map[string]jsontext.Value, error) {
+	var out map[string]jsontext.Value
+	if w.v == nil {
+		return out, nil
+	}
+	var raw bytes.Buffer
+	if err := w.encode(jsontext.NewEncoder(&raw), w.v); err != nil {
+		return nil, fmt.Errorf("write the value: %w", err)
+	}
+	if err := json.Unmarshal(raw.Bytes(), &out); err != nil {
+		return nil, fmt.Errorf("read the written value: %w", err)
+	}
+	for _, name := range path {
+		next := out[name]
+		out = nil
+		if len(next) == 0 {
+			break
+		}
+		if err := json.Unmarshal(next, &out); err != nil {
+			return nil, fmt.Errorf("read the written %s: %w", name, err)
+		}
+	}
+	return out, nil
+}
+
 // json writes the value as JSON with the numbers as written. A value the request gave in a
 // variable is that of decoded, which keeps them already.
 func (w writtenValue) json(decoded []byte) (jsontext.Value, error) {
