@@ -166,7 +166,7 @@ func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx) error {
 	for _, u := range c.in.Unsupported {
 		models = append(models, u.DeviceModelID.UUID())
 	}
-	q, found := c.s.q, foundRows{references: map[recipe.ReferenceKind]map[uuid.UUID]struct{}{}}
+	q, found := c.s.q, foundRows{references: make(map[recipe.ReferenceKind]map[uuid.UUID]struct{})}
 	if v := ids[recipe.ReferenceRuntimeVariant]; len(v) > 0 {
 		rows, err := q.LockRecipeRuntimeVariants(ctx, tx, v)
 		if err != nil {

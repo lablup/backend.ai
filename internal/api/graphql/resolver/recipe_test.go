@@ -112,9 +112,20 @@ func TestARecipeWrittenInTheQueryIsThatOfVariables(t *testing.T) {
 		declared = `($c: JSON!, $o: JSON, $s: JSON, $l: JSON) `
 	)
 	written := map[string]struct{ query, variables string }{
-		"in the query":  {query: mutation("", common, override, small, long)},
-		"in variables":  {mutation(declared, "$c", "$o", "$s", "$l"), `{"c":` + asJSON + `,"o":{"preopenPorts":[]},"s":` + small + `,"l":` + long + `}`},
-		"as defaults":   {query: mutation(`($c: JSON! = `+common+`, $o: JSON = `+override+`, $s: JSON = `+small+`, $l: JSON = `+long+`) `, "$c", "$o", "$s", "$l")},
+		"in the query": {query: mutation("", common, override, small, long)},
+		"in variables": {mutation(declared, "$c", "$o", "$s", "$l"), `{"c":` + asJSON + `,"o":{"preopenPorts":[]},"s":` + small + `,"l":` + long + `}`},
+		"as defaults":  {query: mutation(`($c: JSON! = `+common+`, $o: JSON = `+override+`, $s: JSON = `+small+`, $l: JSON = `+long+`) `, "$c", "$o", "$s", "$l")},
+		"a default of one item": {query: `mutation ($g: [RecipeConfigurationInput!]! = {name: "cpu", settings: ` + override + `, deviceCondition: {type: CPU}},
+			$i: [RecipeInputItemInput!] = [{name: "a", type: NUMBER, default: ` + small + `, target: {environ: "A"}},
+				{name: "b", type: NUMBER, default: ` + long + `, target: {environ: "B"}}]) {
+			createRecipe(input: {name: "r", kind: SESSION, scope: {public: true}, commonSettings: ` + common + `,
+				inputs: $i, configurations: $g}) { name } }`},
+		"a whole input of one item": {query: `mutation ($in: CreateRecipeInput! = {name: "r", kind: SESSION, scope: {public: true},
+			commonSettings: ` + common + `,
+			inputs: [{name: "a", type: NUMBER, default: ` + small + `, target: {environ: "A"}},
+				{name: "b", type: NUMBER, default: ` + long + `, target: {environ: "B"}}],
+			configurations: {name: "cpu", settings: ` + override + `, deviceCondition: {type: CPU}}}) {
+			createRecipe(input: $in) { name } }`},
 		"inside a JSON": {mutation(`($p: JSON, $u: JSON) `, `{resources: [], preopenPorts: $p, environ: $u}`, override, small, long), `{"p":[]}`},
 	}
 	for name, c := range written {
@@ -149,6 +160,51 @@ func TestARecipeWrittenInTheQueryIsThatOfVariables(t *testing.T) {
 		}
 		if a, b := string(ops.in.Inputs[0].Default), string(ops.in.Inputs[1].Default); a != small || b != long {
 			t.Errorf("%s: defaults = %s, %s", name, a, b)
+		}
+	}
+}
+
+// A list written in the query where an object or a value is read is what the same list in a
+// variable is, not a value left out.
+func TestAnEmptyListWrittenInTheQueryIsNotLeftOut(t *testing.T) {
+	create := func(variables, settings, def, sent string) (recipe.CreateInput, string) {
+		ops := &createdRecipe{}
+		root := &resolver.Resolver{}
+		root.UseRecipes(ops)
+		h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), nil)
+		q := `mutation ` + variables + `{ createRecipe(input: {name: "r", kind: SESSION, scope: {public: true}, commonSettings: {},
+			inputs: [{name: "a", type: TEXT, default: ` + def + `, target: {environ: "A"}}],
+			configurations: [{name: "cpu", settings: ` + settings + `, deviceCondition: {type: CPU}}]}) { name } }`
+		body, err := json.Marshal(map[string]any{"query": q, "variables": json.RawMessage(sent)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/gql", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		// The position of the error differs with the text of the query.
+		var out response
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("body %q: %v", rec.Body, err)
+		}
+		messages := ""
+		for _, e := range out.Errors {
+			messages += e.Message + "; "
+		}
+		return ops.in, messages
+	}
+	for name, c := range map[string]struct{ settings, def string }{
+		"settings": {`[]`, `"x"`},
+		"default":  {`{}`, `[]`},
+	} {
+		written, writtenBody := create("", c.settings, c.def, `{}`)
+		sent, sentBody := create(`($s: JSON, $d: JSON) `, "$s", "$d", `{"s":`+c.settings+`,"d":`+c.def+`}`)
+		if writtenBody != sentBody {
+			t.Errorf("%s: in the query %s, in variables %s", name, writtenBody, sentBody)
+		}
+		if len(written.Inputs) != len(sent.Inputs) || len(written.Inputs) == 1 && string(written.Inputs[0].Default) != string(sent.Inputs[0].Default) {
+			t.Errorf("%s: inputs %+v differ from %+v", name, written.Inputs, sent.Inputs)
 		}
 	}
 }

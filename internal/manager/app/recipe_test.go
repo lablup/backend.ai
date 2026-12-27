@@ -205,6 +205,35 @@ func TestServerCreatesARecipe(t *testing.T) {
 		"mounts": []any{map[string]any{"vfolderId": uuid.Must(uuid.NewV7()).String()}},
 	}
 	require.Contains(t, query("user", create, rejected), "configurations.a100: mounts.0.vfolderId cannot be written")
+	// A required object left out of a variable, or null in it, is refused before the resolver.
+	object := func(input map[string]any, field string) map[string]any {
+		switch field {
+		case "scope":
+			return input
+		case "target":
+			return input["inputs"].([]any)[0].(map[string]any)
+		}
+		return input["configurations"].([]any)[0].(map[string]any)
+	}
+	for _, field := range []string{"scope", "target", "deviceCondition"} {
+		for _, null := range []bool{false, true} {
+			rejected = input("rejected", inProject)
+			at := object(rejected["input"].(map[string]any), field)
+			if null {
+				at[field] = nil
+			} else {
+				delete(at, field)
+			}
+			b, err := json.Marshal(map[string]any{"query": create, "variables": rejected})
+			require.NoError(t, err)
+			r := as(t, "user").do(http.MethodPost, base+app.APIPrefix+"/admin/gql", string(b))
+			wantStatus(t, field, r, http.StatusUnprocessableEntity)
+			got, err := json.Marshal(r.body, json.Deterministic(true))
+			require.NoError(t, err)
+			require.Contains(t, string(got), "request_parse_bad-request", field)
+			require.Contains(t, string(got), field)
+		}
+	}
 	// The member reads no image, so it is not told whether one exists.
 	rejected = input("rejected", inProject)
 	rejected["input"].(map[string]any)["commonSettings"].(map[string]any)["imageId"] = uuid.Must(uuid.NewV7()).String()

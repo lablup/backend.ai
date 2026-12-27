@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"slices"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -32,16 +33,54 @@ func (w writtenValue) of(v *ast.Value) writtenValue {
 		return w
 	}
 	written := v.VariableDefinition.DefaultValue
-	def, err := written.Value(nil)
-	if err != nil {
-		return w
-	}
-	a, errA := json.Marshal(def, json.Deterministic(true))
-	b, errB := json.Marshal(w.oc.Variables[v.Raw], json.Deterministic(true))
-	if errA == nil && errB == nil && bytes.Equal(a, b) {
+	got, err := json.Marshal(w.oc.Variables[v.Raw], json.Deterministic(true))
+	if err == nil && isValueOf(written, got) {
 		w.v = written
 	}
 	return w
+}
+
+// isValueOf reports whether got is the value of the written default: a list written as one
+// item with no brackets is the list of that item.
+func isValueOf(written *ast.Value, got jsontext.Value) bool {
+	t := written.ExpectedType
+	if t != nil && t.Elem != nil && written.Kind != ast.ListValue && written.Kind != ast.NullValue {
+		var items []jsontext.Value
+		if json.Unmarshal(got, &items) != nil || len(items) != 1 {
+			return false
+		}
+		got = items[0]
+	}
+	switch written.Kind {
+	case ast.ObjectValue:
+		var fields map[string]jsontext.Value
+		if json.Unmarshal(got, &fields) != nil || len(fields) != len(written.Children) {
+			return false
+		}
+		return !slices.ContainsFunc(written.Children, func(c *ast.ChildValue) bool {
+			v, ok := fields[c.Name]
+			return !ok || !isValueOf(c.Value, v)
+		})
+	case ast.ListValue:
+		var items []jsontext.Value
+		if json.Unmarshal(got, &items) != nil || len(items) != len(written.Children) {
+			return false
+		}
+		for i, c := range written.Children {
+			if !isValueOf(c.Value, items[i]) {
+				return false
+			}
+		}
+		return true
+	case ast.Variable, ast.IntValue, ast.FloatValue, ast.StringValue, ast.BlockValue,
+		ast.BooleanValue, ast.NullValue, ast.EnumValue:
+	}
+	def, err := written.Value(nil)
+	if err != nil {
+		return false
+	}
+	want, err := json.Marshal(def)
+	return err == nil && bytes.Equal(want, got)
 }
 
 func (w writtenValue) field(name string) writtenValue {
