@@ -82,7 +82,7 @@ func TestRealReplicaSessionsAreRefusedOrScheduled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions, err := workersession.New(h.pool, wake, secrets)
+	sessions, err := workersession.New(h.pool, wake, secrets, workersession.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -28,6 +28,16 @@ import (
 // overflow the computation; 2^30 times any base is past every maximum.
 const maxExponent = 30
 
+const defaultAgentPage = 64
+
+// Options is the tunable values of New.
+type Options struct {
+	// AgentPage is the number of agents whose devices a placement and the scan of the sessions to
+	// schedule read first, in the order of FindAgents; each next page is twice the one before,
+	// until one fits. Zero means 64.
+	AgentPage int
+}
+
 // Row is the state and the desired state of one session.
 type Row = worker.Row[session.State, session.DesiredState]
 
@@ -42,6 +52,8 @@ type Store struct {
 	objects *runtimeobject.Writer
 	wake    *wakeup.Notifier
 	devices *devicecount.Store
+	// agentPage is Options.AgentPage.
+	agentPage int
 	// resume is where the next scan of the sessions to schedule goes on after the first page, nil
 	// when the last one reached its end or filled its limit.
 	resume atomic.Pointer[scheduleCursor]
@@ -51,18 +63,23 @@ type Store struct {
 
 // New returns a Store on the primary pool. The notifier wakes the Machine of the other entity
 // type after a commit.
-func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool) (*Store, error) {
+func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool, o Options) (*Store, error) {
 	switch {
 	case pool == nil:
 		return nil, errors.New("worker session store: pool is required")
 	case wake == nil:
 		return nil, errors.New("worker session store: wake-up notifier is required")
+	case o.AgentPage < 0:
+		return nil, fmt.Errorf("worker session store: agent page must not be negative: %d", o.AgentPage)
+	}
+	if o.AgentPage == 0 {
+		o.AgentPage = defaultAgentPage
 	}
 	token, err := secretcol.NewRowBound(secrets, schema.DeploymentGroupDependenciesToken)
 	if err != nil {
 		return nil, fmt.Errorf("worker session store: %w", err)
 	}
-	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), wake: wake, token: token, devices: devicecount.New()}, nil
+	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), wake: wake, token: token, devices: devicecount.New(), agentPage: o.AgentPage}, nil
 }
 
 // Current returns the rows of the sessions of ids that exist.

@@ -117,6 +117,14 @@ func (p *parity) designate(agent uuid.UUID) {
 	})
 }
 
+// lose sets the runtime object of the agent to lost.
+func (p *parity) lose(agent uuid.UUID) {
+	p.e.T.Helper()
+	p.e.Tx(func(tx pgx.Tx) {
+		p.e.Exec(tx, `UPDATE runtime_objects SET observed_state = 'lost' WHERE target_type = 'agent' AND target_id = @p1`, pgx.NamedArgs{"p1": agent})
+	})
+}
+
 func (p *parity) secondKernel() uuid.UUID {
 	p.e.T.Helper()
 	var group uuid.UUID

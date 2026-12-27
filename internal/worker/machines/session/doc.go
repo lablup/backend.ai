@@ -24,7 +24,8 @@
 //     kernel the runtime does not know is observed as terminated. In preparing and creating, an
 //     absent report is recorded only when it carries a wait reason. A kernel observed failed
 //     is observed again only once it is terminating, so a rejected request keeps its reason until
-//     the session ends it. The reason stays in the history row of `fail` and in the observations.
+//     the session ends it. The reason stays in the observations, and in the history row of `fail`
+//     unless a termination or stop request comes first: the session then ends by that request.
 //   - release_kernels of a kernel that is terminated and whose release is not recorded
 //     (`kernels.released_at`) deletes, through `ReleaseKernel`, what the kernel left (the Job,
 //     the Pod, the Secret, the claim) once its session ends or the kernel is of an earlier

@@ -65,7 +65,7 @@ func TestKernelRequestsCarryTheEnvironOfTheDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := workersession.New(e.Pool, wake, secrets)
+	store, err := workersession.New(e.Pool, wake, secrets, workersession.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

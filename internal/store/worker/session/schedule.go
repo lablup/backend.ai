@@ -72,7 +72,7 @@ func (a *applying) schedule(ctx context.Context, rows []sqlgen.LockSessionsRow) 
 func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool, error) {
 	var moved []uuid.UUID
 	err := pgx.BeginFunc(ctx, a.tx, func(sub pgx.Tx) error {
-		p := placing{q: a.s.q, devices: a.s.devices, tx: sub, row: row, to: a.t.To, from: a.t.From, desired: a.t.Desired}
+		p := placing{q: a.s.q, devices: a.s.devices, agentPage: a.s.agentPage, tx: sub, row: row, to: a.t.To, from: a.t.From, desired: a.t.Desired}
 		var ok bool
 		var err error
 		moved, ok, err = p.run(ctx)
@@ -105,6 +105,8 @@ func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool,
 type placing struct {
 	q       *sqlgen.Queries
 	devices *devicecount.Store
+	// agentPage is Options.AgentPage.
+	agentPage int
 	// gpu is the GPU each kernel of the session asks for.
 	gpu     map[uuid.UUID]gpufit.Request
 	tx      pgx.Tx
@@ -272,21 +274,28 @@ type pick struct {
 }
 
 // fit returns the first of the agents whose devices meet the requests and whose free cuda.mem
-// covers what they take, with the group chosen for each request.
+// covers what they take, with the group chosen for each request. It reads the devices in the pages of
+// agentPages and stops at the page that holds such an agent.
 func (p placing) fit(ctx context.Context, found []sqlgen.FindAgentsRow, reqs []gpufit.Request) (pick, bool, error) {
-	ids := make([]entity.AgentID, len(found))
-	for i, f := range found {
-		ids[i] = f.ID
+	for page := range agentPages(found, p.agentPage) {
+		ids := make([]entity.AgentID, len(page))
+		for i, f := range page {
+			ids[i] = f.ID
+		}
+		agents, err := p.devices.Agents(ctx, p.tx, ids)
+		if err != nil {
+			return pick{}, false, fmt.Errorf("read the devices of the agents: %w", err)
+		}
+		nodes := make(map[entity.AgentID]gpufit.Node, len(agents))
+		for _, a := range agents {
+			nodes[a.ID] = node(a)
+		}
+		picked, ok, err := fitNodes(page, fitState{nodes: nodes}, reqs)
+		if err != nil || ok {
+			return picked, ok, err
+		}
 	}
-	agents, err := p.devices.Agents(ctx, p.tx, ids)
-	if err != nil {
-		return pick{}, false, fmt.Errorf("read the devices of the agents: %w", err)
-	}
-	nodes := make(map[entity.AgentID]gpufit.Node, len(agents))
-	for _, a := range agents {
-		nodes[a.ID] = node(a)
-	}
-	return fitNodes(found, fitState{nodes: nodes}, reqs)
+	return pick{}, false, nil
 }
 
 // fitState is the devices of the agents and the cuda.mem earlier kernels of the same session

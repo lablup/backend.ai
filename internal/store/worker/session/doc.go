@@ -18,7 +18,9 @@
 // node label value are read again before anything is reserved on it; the candidates leave out a session that must wait for a limit or for
 // an agent, and those whose GPU no agent has room for by the rule of the placement, reading at most
 // 16 pages in one scan and going on from there in the next. The devices of the picked agent are read
-// again under its lock. A session that waits for the total of a slot in a policy stays a candidate. The
+// again under its lock. The devices of the agents are read in
+// pages, in the order of FindAgents, until one fits: `Options.AgentPage` agents first, then each
+// page twice the one before; the agents themselves are found in one query. A session that waits for the total of a slot in a policy stays a candidate. The
 // scheduling algorithm, the reservation that waits and the preemption are not here.
 //
 // ReplicaSessions makes and ends the sessions of the replicas of a deployment in the transaction
