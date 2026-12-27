@@ -380,12 +380,14 @@ ORDER BY id;
 -- name: ComputeAgents :many
 -- The agents of the resource group a session may be placed on: schedulable, with an alive
 -- runtime object and no node label value the group does not select. The rule that picks among them is session.Placement, which
--- follows the placement of the worker.
+-- follows the placement of the worker: by id, as FindAgents orders them, and Placement.Eligible
+-- puts the designated ones first.
 SELECT a.id, a.architecture
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
     AND agent_label_selected(a.resource_group_id, a.execution_environment_id, a.node_label_value)
-    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive');
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = a.id AND o.observed_state = 'alive')
+ORDER BY a.id;
 
 -- name: ComputeAgentFree :many
 -- The free quantity of each slot of the agents: capacity less what is prereserved, reserved and
