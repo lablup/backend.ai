@@ -95,6 +95,19 @@ Then stop the manager and run the migration.
 The migration names the execution environments whose `resource_group_id` or `node_pool_label` differs from `resource_groups.execution_environment_id`, `execution_environments.node_label_key` and the values of the group.
 Restore the backup when earlier migrations were applied, set the resource group and the node pool label of each one again with the previous version (`updateExecutionEnvironment`), and run the migration again.
 
+A resource group change that a manager without `0094` made leaves the cluster on the old group. Setting the new group again is then rejected as a conflict.
+For such an environment, set the group in two steps with a previous version that has `0094`, which writes both:
+
+1. Find the group that has the cluster. No row means that one step is enough.
+
+   ```sql
+   SELECT g.name FROM resource_groups g JOIN execution_environments e ON g.execution_environment_id = e.id
+   WHERE e.name = '<execution environment>';
+   ```
+
+2. Set that group on the environment (`updateExecutionEnvironment`, `resourceGroupId`).
+3. Set the wanted group on the environment. The cluster moves with it.
+
 After the run the cluster of a resource group is set with `executionEnvironmentId` and `nodeLabelValues` of the resource group.
 A resource group with an agent cannot take, change or clear its cluster, so set it while the group has no agent.
 
