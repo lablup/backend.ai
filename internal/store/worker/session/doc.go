@@ -26,6 +26,13 @@
 // of the running sessions are kept by the scheduler. A request a rule refuses is a refusal, not an
 // error. The API session create changes together with it.
 //
+// RecordObservations records the GPUs of a report in `kernel_devices` in the same transaction: the
+// devices of the agent of the kernel at the reported locations, all of them or none, so a later
+// observation records the kernel whose device the agent does not hold yet. A record stays as it is,
+// a replaced device included, unless the kernel is observed on another agent. The empty
+// `device_model_id` and `device_memory` of the kernel are filled when the devices have one model
+// and memory. An ended kernel with no record is unknown (`session.KernelDeviceRecord`).
+//
 // The candidates of `create_kernels` leave out a session that mounts a `.local` vfolder of a
 // project while the user directory of its user in it is not ready, and the transition `fail` also
 // takes a session whose user directory is failed (`vfolder_user_directories`, BEP-1100).

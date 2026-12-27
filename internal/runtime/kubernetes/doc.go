@@ -80,6 +80,10 @@
 // is not set; another discovery error is tried again. The runtime writes no DB: Runtime.Observations returns every observation for the caller
 // that records them.
 //
+// A kernel report carries the devices of GPUDriver in the allocation of the claim of the kernel,
+// with the consumed memory of a share. It carries no allocation, which is unknown, without a claim
+// or before the allocation.
+//
 // The container receives the fields of the kernel request that the kernel entrypoint reads as
 // the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID, BACKENDAI_CLUSTER_*,
 // BACKENDAI_UID, BACKENDAI_GID, BACKENDAI_DATA_GID, BACKENDAI_ADDITIONAL_GIDS,
