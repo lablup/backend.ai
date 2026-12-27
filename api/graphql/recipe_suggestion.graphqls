@@ -1,0 +1,194 @@
+"""
+Added in 27.01.0. Why a suggestion does not start now: `RESOURCES` when the free resources do not hold all the replicas, `LIMIT` when what is left of a resource limit does not.
+"""
+enum RecipeWait {
+  RESOURCES
+  LIMIT
+}
+
+"""
+Added in 27.01.0. Why a combination cannot start.
+"""
+enum RecipeExclusionType {
+  """
+  The configuration does not name the device model.
+  """
+  NOT_NAMED
+  """
+  Another configuration names the device model of a generic one.
+  """
+  NAMED_ELSEWHERE
+  """
+  No resource group has a device for the configuration.
+  """
+  NO_DEVICE
+  """
+  The device has no device model.
+  """
+  NO_DEVICE_MODEL
+  """
+  The recipe marks the device model as not supported.
+  """
+  UNSUPPORTED
+  """
+  A device has less memory than the configuration asks.
+  """
+  MEMORY
+  """
+  The request is over all the resources of any one node.
+  """
+  OVER_NODE
+  """
+  The request is over a resource limit.
+  """
+  OVER_LIMIT
+  """
+  The image cannot be used.
+  """
+  IMAGE
+  """
+  The recipe refers to a deleted entity.
+  """
+  DELETED_REFERENCE
+}
+
+"""
+Added in 27.01.0. One reason of an exclusion.
+"""
+type RecipeExclusionReason {
+  """
+  Kind of the reason.
+  """
+  type: RecipeExclusionType!
+  """
+  The reason written in the recipe, for `UNSUPPORTED`.
+  """
+  message: String
+  """
+  Least memory of a device in bytes the configuration asks, for `MEMORY`.
+  """
+  minMemory: BigInt
+  """
+  Memory of the device in bytes, for `MEMORY`.
+  """
+  memory: BigInt
+  """
+  Fields of the settings that refer to a deleted entity, for `DELETED_REFERENCE`.
+  """
+  paths: [String!]!
+}
+
+"""
+Added in 27.01.0. A combination of a resource group, a run configuration and a device model that can start.
+"""
+type RecipeSuggestion {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  UUID of the run configuration.
+  """
+  configurationId: UUID!
+  """
+  Name of the run configuration.
+  """
+  configurationName: String!
+  """
+  UUID of the device model. `null` for a CPU configuration.
+  """
+  deviceModelId: UUID
+  """
+  Whether the configuration is verified on the device model.
+  """
+  verified: Boolean!
+  """
+  Whether all the replicas can start now.
+  """
+  startsNow: Boolean!
+  """
+  Why it does not start now. Empty when `startsNow`.
+  """
+  waits: [RecipeWait!]!
+  """
+  Names of the inputs to choose before the start.
+  """
+  inputsToChoose: [String!]!
+}
+
+"""
+Added in 27.01.0. A combination that cannot start.
+"""
+type RecipeExclusion {
+  """
+  UUID of the resource group. `null` for `NO_DEVICE`.
+  """
+  resourceGroupId: UUID
+  """
+  UUID of the run configuration.
+  """
+  configurationId: UUID!
+  """
+  Name of the run configuration.
+  """
+  configurationName: String!
+  """
+  UUID of the device model. `null` for a CPU configuration, a device with no model and `NO_DEVICE`.
+  """
+  deviceModelId: UUID
+  """
+  Every reason it cannot start.
+  """
+  reasons: [RecipeExclusionReason!]!
+}
+
+"""
+Added in 27.01.0. What the suggestions of a recipe are asked for. Exactly one of `projectId` and `deploymentId` is set.
+"""
+input RecipeSuggestionsInput {
+  """
+  UUID of the recipe.
+  """
+  recipeId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the revision of the recipe. The current revision when left out.
+  """
+  revisionId: UUID = null
+  """
+  UUID of the project the workload would be made in. The caller needs the create permission of the kind of the recipe in the project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without=DeploymentID,excluded_with=DeploymentID")
+  """
+  UUID of the deployment a revision would be added to. The caller needs the update permission of the deployment, and only its resource group is used.
+  """
+  deploymentId: UUID = null @goTag(key: "validate", value: "required_without=ProjectID,excluded_with=ProjectID")
+  """
+  Number of replicas, 1 to 100. That of the deployment, else of the recipe, when left out.
+  """
+  replicas: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=100")
+}
+
+"""
+Added in 27.01.0. The suggestions of a recipe revision.
+"""
+type RecipeSuggestionsPayload {
+  """
+  UUID of the revision the suggestions are of.
+  """
+  revisionId: UUID!
+  """
+  The combinations that can start: verified first, then those that start now, then the order of the configurations and the names of the resource group and the device model.
+  """
+  suggestions: [RecipeSuggestion!]!
+  """
+  The combinations that cannot start.
+  """
+  exclusions: [RecipeExclusion!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. Only the resource groups the caller may read are told.
+  """
+  recipeSuggestions(input: RecipeSuggestionsInput!): RecipeSuggestionsPayload!
+}

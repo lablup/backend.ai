@@ -21,6 +21,7 @@ import (
 type Ops interface {
 	capability.Creator[recipe.CreateInput, recipe.Recipe]
 	capability.Getter[recipeentity.RecipeID, recipe.Recipe]
+	Suggester
 	RevisionReader
 	// BulkGetRevisionsByConfiguration and BulkGetRevisionsByDeviceSupport are
 	// BulkGetRevisions of the revision of a run configuration and of a device support.
