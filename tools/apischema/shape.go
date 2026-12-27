@@ -691,6 +691,7 @@ func shapeCheck(root string) ([]string, error) {
 	out = append(out, adminRESTProblems(paths)...)
 	rest := restShapes(schemas)
 	out = append(out, filterProblems("openapi", rest)...)
+	out = append(out, ownPathProblems(gql, rest, paths, ownPathFields())...)
 	for _, p := range pairProblems(gql, rest) {
 		out = append(out, "schema: "+p)
 	}
