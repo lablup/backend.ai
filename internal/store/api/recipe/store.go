@@ -3,14 +3,12 @@ package recipestore
 import (
 	"errors"
 
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/recipe/internal/sqlgen"
-
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
-
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/recipe/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -43,6 +41,10 @@ type Store struct {
 	revisionSpec   *search.Spec
 	revisions      *search.Searcher[recipe.SavedRevision]
 	revisionOrders search.OrderMap[recipe.RevisionOrderField]
+	spec           *search.Spec
+	searcher       *search.Searcher[recipe.Recipe]
+	orders         search.OrderMap[recipe.OrderField]
+	filters        search.FilterSpec[recipe.Filter]
 }
 
 // New returns the Store. It builds the sqlc queries.
@@ -73,6 +75,19 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	spec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.Recipes,
+		Entity:    recipe.Type(),
+		ID:        schema.RecipesID,
+		CreatedAt: schema.RecipesCreatedAt,
+		Scopes: map[entity.Type]schema.AnyCol{
+			entity.ProjectKind{}.Type(): schema.RecipesProjectID,
+			entity.UserKind{}.Type():    schema.RecipesUserID,
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
 		std:   standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
@@ -84,6 +99,14 @@ func New(d Deps) (*Store, error) {
 		revisions:    search.New(revisionSpec, revisionScanner{}),
 		revisionOrders: search.OrderMap[recipe.RevisionOrderField]{
 			recipe.OrderRevisionNumber: search.Col(schema.RecipeRevisionsNumber),
+		},
+		spec:     spec,
+		searcher: search.New(spec, idScanner{}),
+		filters:  newFilters(),
+		orders: search.OrderMap[recipe.OrderField]{
+			recipe.OrderCreatedAt: search.Col(schema.RecipesCreatedAt),
+			recipe.OrderUpdatedAt: search.Col(schema.RecipesUpdatedAt),
+			recipe.OrderName:      search.Col(schema.RecipesName),
 		},
 	}
 	s.rows = recipeRows{s: s}

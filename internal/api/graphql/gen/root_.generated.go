@@ -2152,6 +2152,7 @@ type ComplexityRoot struct {
 		DeleteDomain                                 func(childComplexity int, id uuid.UUID) int
 		DeleteImage                                  func(childComplexity int, id uuid.UUID) int
 		DeleteProject                                func(childComplexity int, id uuid.UUID) int
+		DeleteRecipe                                 func(childComplexity int, id uuid.UUID) int
 		DeleteRole                                   func(childComplexity int, id uuid.UUID) int
 		DeleteRolePreset                             func(childComplexity int, id uuid.UUID) int
 		DeleteSessionTemplate                        func(childComplexity int, id uuid.UUID) int
@@ -2206,6 +2207,7 @@ type ComplexityRoot struct {
 		PartialBulkDeleteDomain                      func(childComplexity int, input PartialBulkDeleteDomainInput) int
 		PartialBulkDeleteImage                       func(childComplexity int, input PartialBulkDeleteImageInput) int
 		PartialBulkDeleteProject                     func(childComplexity int, input PartialBulkDeleteProjectInput) int
+		PartialBulkDeleteRecipe                      func(childComplexity int, input PartialBulkDeleteRecipeInput) int
 		PartialBulkDeleteRole                        func(childComplexity int, input PartialBulkDeleteRoleInput) int
 		PartialBulkDeleteRolePreset                  func(childComplexity int, input PartialBulkDeleteRolePresetInput) int
 		PartialBulkDeleteSessionTemplate             func(childComplexity int, input PartialBulkDeleteSessionTemplateInput) int
@@ -2260,6 +2262,7 @@ type ComplexityRoot struct {
 		PartialBulkPurgeNotificationChannel          func(childComplexity int, input PartialBulkPurgeNotificationChannelInput) int
 		PartialBulkPurgeNotificationRule             func(childComplexity int, input PartialBulkPurgeNotificationRuleInput) int
 		PartialBulkPurgeProject                      func(childComplexity int, input PartialBulkPurgeProjectInput) int
+		PartialBulkPurgeRecipe                       func(childComplexity int, input PartialBulkPurgeRecipeInput) int
 		PartialBulkPurgeResourceGroup                func(childComplexity int, input PartialBulkPurgeResourceGroupInput) int
 		PartialBulkPurgeResourcePolicy               func(childComplexity int, input PartialBulkPurgeResourcePolicyInput) int
 		PartialBulkPurgeResourcePreset               func(childComplexity int, input PartialBulkPurgeResourcePresetInput) int
@@ -2288,6 +2291,7 @@ type ComplexityRoot struct {
 		PartialBulkRestoreDomain                     func(childComplexity int, input PartialBulkRestoreDomainInput) int
 		PartialBulkRestoreImage                      func(childComplexity int, input PartialBulkRestoreImageInput) int
 		PartialBulkRestoreProject                    func(childComplexity int, input PartialBulkRestoreProjectInput) int
+		PartialBulkRestoreRecipe                     func(childComplexity int, input PartialBulkRestoreRecipeInput) int
 		PartialBulkRestoreRole                       func(childComplexity int, input PartialBulkRestoreRoleInput) int
 		PartialBulkRestoreRolePreset                 func(childComplexity int, input PartialBulkRestoreRolePresetInput) int
 		PartialBulkRestoreSessionTemplate            func(childComplexity int, input PartialBulkRestoreSessionTemplateInput) int
@@ -2333,6 +2337,7 @@ type ComplexityRoot struct {
 		PartialBulkUpdateNotificationChannel         func(childComplexity int, input PartialBulkUpdateNotificationChannelInput) int
 		PartialBulkUpdateNotificationRule            func(childComplexity int, input PartialBulkUpdateNotificationRuleInput) int
 		PartialBulkUpdateProject                     func(childComplexity int, input PartialBulkUpdateProjectInput) int
+		PartialBulkUpdateRecipe                      func(childComplexity int, input PartialBulkUpdateRecipeInput) int
 		PartialBulkUpdateResourceGroup               func(childComplexity int, input PartialBulkUpdateResourceGroupInput) int
 		PartialBulkUpdateResourcePolicy              func(childComplexity int, input PartialBulkUpdateResourcePolicyInput) int
 		PartialBulkUpdateResourcePreset              func(childComplexity int, input PartialBulkUpdateResourcePresetInput) int
@@ -2385,6 +2390,7 @@ type ComplexityRoot struct {
 		PurgeNotificationChannel                     func(childComplexity int, id uuid.UUID) int
 		PurgeNotificationRule                        func(childComplexity int, id uuid.UUID) int
 		PurgeProject                                 func(childComplexity int, id uuid.UUID) int
+		PurgeRecipe                                  func(childComplexity int, id uuid.UUID) int
 		PurgeResourceGroup                           func(childComplexity int, id uuid.UUID) int
 		PurgeResourcePolicy                          func(childComplexity int, id uuid.UUID) int
 		PurgeResourcePreset                          func(childComplexity int, id uuid.UUID) int
@@ -2424,6 +2430,7 @@ type ComplexityRoot struct {
 		RestoreDomain                                func(childComplexity int, id uuid.UUID) int
 		RestoreImage                                 func(childComplexity int, id uuid.UUID) int
 		RestoreProject                               func(childComplexity int, id uuid.UUID) int
+		RestoreRecipe                                func(childComplexity int, id uuid.UUID) int
 		RestoreRole                                  func(childComplexity int, id uuid.UUID) int
 		RestoreRolePreset                            func(childComplexity int, id uuid.UUID) int
 		RestoreSessionTemplate                       func(childComplexity int, id uuid.UUID) int
@@ -2500,6 +2507,7 @@ type ComplexityRoot struct {
 		UpdateNotificationRule                       func(childComplexity int, id uuid.UUID, input UpdateNotificationRuleInput) int
 		UpdateProject                                func(childComplexity int, id uuid.UUID, input UpdateProjectInput) int
 		UpdateProjectContainerRegistry               func(childComplexity int, input UpdateProjectContainerRegistryInput) int
+		UpdateRecipe                                 func(childComplexity int, id uuid.UUID, input UpdateRecipeInput) int
 		UpdateReplicaGroup                           func(childComplexity int, id uuid.UUID, input UpdateReplicaGroupInput) int
 		UpdateResourceGroup                          func(childComplexity int, id uuid.UUID, input UpdateResourceGroupInput) int
 		UpdateResourceGroupStorageVolume             func(childComplexity int, input UpdateResourceGroupStorageVolumeInput) int
@@ -2953,6 +2961,11 @@ type ComplexityRoot struct {
 	}
 
 	PartialBulkProjectPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
+	PartialBulkRecipePayload struct {
 		Failed    func(childComplexity int) int
 		Successes func(childComplexity int) int
 	}
@@ -3487,6 +3500,7 @@ type ComplexityRoot struct {
 		AdminProjectUsageBuckets                 func(childComplexity int, filter *AdminProjectUsageBucketFilter, orderBy []*ProjectUsageBucketOrderBy, limit *int, offset *int) int
 		AdminProjects                            func(childComplexity int, filter *AdminProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) int
 		AdminProjectsConnection                  func(childComplexity int, filter *AdminProjectFilter, first *int, after *string) int
+		AdminRecipes                             func(childComplexity int, filter *AdminRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) int
 		AdminReplicas                            func(childComplexity int, filter *AdminReplicaFilter, orderBy []*ReplicaOrderBy, limit *int, offset *int) int
 		AdminResourceAllocationAggregate         func(childComplexity int, filter *AdminResourceAllocationFilter, groupBy *ResourceAllocationGroupBy, orderBy []*ResourceAllocationAggregateOrderBy, limit *int) int
 		AdminResourceAllocations                 func(childComplexity int, filter *AdminResourceAllocationFilter, orderBy []*ResourceAllocationOrderBy, limit *int, offset *int) int
@@ -3599,6 +3613,7 @@ type ComplexityRoot struct {
 		MyMetricCharts                           func(childComplexity int, filter *ScopedMetricChartFilter, orderBy []*MetricChartOrderBy, limit *int, offset *int) int
 		MyModelDeployments                       func(childComplexity int, filter *ScopedModelDeploymentFilter, orderBy []*ModelDeploymentOrderBy, limit *int, offset *int) int
 		MyProjects                               func(childComplexity int, filter *ScopedProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) int
+		MyRecipes                                func(childComplexity int, filter *ScopedRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) int
 		MyRoleUsers                              func(childComplexity int, filter *ScopedRoleUserFilter, orderBy []*RoleUserOrderBy, limit *int, offset *int) int
 		MySSHKeys                                func(childComplexity int, filter *ScopedSSHKeyFilter, orderBy []*SSHKeyOrderBy, limit *int, offset *int) int
 		MySessionTemplates                       func(childComplexity int, filter *ScopedSessionTemplateFilter, orderBy []*SessionTemplateOrderBy, limit *int, offset *int) int
@@ -3623,6 +3638,7 @@ type ComplexityRoot struct {
 		PublicLoginClientTypes                   func(childComplexity int, filter *LoginClientTypeFilter, orderBy []*LoginClientTypeOrderBy, limit *int, offset *int) int
 		PublicMetricPresetCategories             func(childComplexity int, filter *MetricPresetCategoryFilter, orderBy []*MetricPresetCategoryOrderBy, limit *int, offset *int) int
 		PublicMetricPresets                      func(childComplexity int, filter *MetricPresetFilter, orderBy []*MetricPresetOrderBy, limit *int, offset *int) int
+		PublicRecipes                            func(childComplexity int, filter *ScopedRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) int
 		PublicResourcePresets                    func(childComplexity int, filter *ResourcePresetFilter, orderBy []*ResourcePresetOrderBy, limit *int, offset *int) int
 		PublicResourceSlotTypes                  func(childComplexity int, filter *ResourceSlotTypeFilter, orderBy []*ResourceSlotTypeOrderBy, limit *int, offset *int) int
 		PublicRuntimeVariantPresets              func(childComplexity int, filter *RuntimeVariantPresetFilter, orderBy []*RuntimeVariantPresetOrderBy, limit *int, offset *int) int
@@ -3679,6 +3695,7 @@ type ComplexityRoot struct {
 		ScopedProjectFairShares                  func(childComplexity int, scope ProjectFairShareScope, filter *ScopedProjectFairShareFilter, orderBy []*ProjectFairShareOrderBy, limit *int, offset *int) int
 		ScopedProjectUsageBuckets                func(childComplexity int, scope ProjectUsageBucketScope, filter *ScopedProjectUsageBucketFilter, orderBy []*ProjectUsageBucketOrderBy, limit *int, offset *int) int
 		ScopedProjects                           func(childComplexity int, scope ProjectScope, filter *ScopedProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) int
+		ScopedRecipes                            func(childComplexity int, scope RecipeScope, filter *ScopedRecipeFilter, orderBy []*RecipeOrderBy, limit *int, offset *int) int
 		ScopedResourceAllocationAggregates       func(childComplexity int, scope []*ResourceAllocationAggregateScope, filter *ScopedResourceAllocationFilter, groupBy *ResourceAllocationGroupBy, orderBy []*ResourceAllocationAggregateOrderBy, limit *int) int
 		ScopedResourceAllocations                func(childComplexity int, scope ResourceAllocationScope, filter *ScopedResourceAllocationFilter, orderBy []*ResourceAllocationOrderBy, limit *int, offset *int) int
 		ScopedResourceGroups                     func(childComplexity int, scope ResourceGroupScope, filter *ScopedResourceGroupFilter, orderBy []*ResourceGroupOrderBy, limit *int, offset *int) int
@@ -3788,6 +3805,11 @@ type ComplexityRoot struct {
 		Environ                func(childComplexity int) int
 		MountDestination       func(childComplexity int) int
 		RuntimeVariantPresetID func(childComplexity int) int
+	}
+
+	RecipePage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	RecipeRevision struct {
@@ -14234,6 +14256,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteProject(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.deleteRecipe":
+		if e.ComplexityRoot.Mutation.DeleteRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteRecipe(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.deleteRole":
 		if e.ComplexityRoot.Mutation.DeleteRole == nil {
 			break
@@ -14828,6 +14861,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkDeleteProject(childComplexity, args["input"].(PartialBulkDeleteProjectInput)), true
+	case "Mutation.partialBulkDeleteRecipe":
+		if e.ComplexityRoot.Mutation.PartialBulkDeleteRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkDeleteRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkDeleteRecipe(childComplexity, args["input"].(PartialBulkDeleteRecipeInput)), true
 	case "Mutation.partialBulkDeleteRole":
 		if e.ComplexityRoot.Mutation.PartialBulkDeleteRole == nil {
 			break
@@ -15422,6 +15466,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkPurgeProject(childComplexity, args["input"].(PartialBulkPurgeProjectInput)), true
+	case "Mutation.partialBulkPurgeRecipe":
+		if e.ComplexityRoot.Mutation.PartialBulkPurgeRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkPurgeRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkPurgeRecipe(childComplexity, args["input"].(PartialBulkPurgeRecipeInput)), true
 	case "Mutation.partialBulkPurgeResourceGroup":
 		if e.ComplexityRoot.Mutation.PartialBulkPurgeResourceGroup == nil {
 			break
@@ -15730,6 +15785,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkRestoreProject(childComplexity, args["input"].(PartialBulkRestoreProjectInput)), true
+	case "Mutation.partialBulkRestoreRecipe":
+		if e.ComplexityRoot.Mutation.PartialBulkRestoreRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkRestoreRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkRestoreRecipe(childComplexity, args["input"].(PartialBulkRestoreRecipeInput)), true
 	case "Mutation.partialBulkRestoreRole":
 		if e.ComplexityRoot.Mutation.PartialBulkRestoreRole == nil {
 			break
@@ -16225,6 +16291,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkUpdateProject(childComplexity, args["input"].(PartialBulkUpdateProjectInput)), true
+	case "Mutation.partialBulkUpdateRecipe":
+		if e.ComplexityRoot.Mutation.PartialBulkUpdateRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkUpdateRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkUpdateRecipe(childComplexity, args["input"].(PartialBulkUpdateRecipeInput)), true
 	case "Mutation.partialBulkUpdateResourceGroup":
 		if e.ComplexityRoot.Mutation.PartialBulkUpdateResourceGroup == nil {
 			break
@@ -16797,6 +16874,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeProject(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeRecipe":
+		if e.ComplexityRoot.Mutation.PurgeRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeRecipe(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeResourceGroup":
 		if e.ComplexityRoot.Mutation.PurgeResourceGroup == nil {
 			break
@@ -17226,6 +17314,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RestoreProject(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.restoreRecipe":
+		if e.ComplexityRoot.Mutation.RestoreRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_restoreRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RestoreRecipe(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.restoreRole":
 		if e.ComplexityRoot.Mutation.RestoreRole == nil {
 			break
@@ -18062,6 +18161,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateProjectContainerRegistry(childComplexity, args["input"].(UpdateProjectContainerRegistryInput)), true
+	case "Mutation.updateRecipe":
+		if e.ComplexityRoot.Mutation.UpdateRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateRecipe(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateRecipeInput)), true
 	case "Mutation.updateReplicaGroup":
 		if e.ComplexityRoot.Mutation.UpdateReplicaGroup == nil {
 			break
@@ -19702,6 +19812,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PartialBulkProjectPayload.Successes(childComplexity), true
+
+	case "PartialBulkRecipePayload.failed":
+		if e.ComplexityRoot.PartialBulkRecipePayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkRecipePayload.Failed(childComplexity), true
+	case "PartialBulkRecipePayload.successes":
+		if e.ComplexityRoot.PartialBulkRecipePayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkRecipePayload.Successes(childComplexity), true
 
 	case "PartialBulkResourceGroupPayload.failed":
 		if e.ComplexityRoot.PartialBulkResourceGroupPayload.Failed == nil {
@@ -22046,6 +22169,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminProjectsConnection(childComplexity, args["filter"].(*AdminProjectFilter), args["first"].(*int), args["after"].(*string)), true
+	case "Query.adminRecipes":
+		if e.ComplexityRoot.Query.AdminRecipes == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminRecipes_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminRecipes(childComplexity, args["filter"].(*AdminRecipeFilter), args["orderBy"].([]*RecipeOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminReplicas":
 		if e.ComplexityRoot.Query.AdminReplicas == nil {
 			break
@@ -23229,6 +23363,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MyProjects(childComplexity, args["filter"].(*ScopedProjectFilter), args["orderBy"].([]*ProjectOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.myRecipes":
+		if e.ComplexityRoot.Query.MyRecipes == nil {
+			break
+		}
+
+		args, err := ec.field_Query_myRecipes_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MyRecipes(childComplexity, args["filter"].(*ScopedRecipeFilter), args["orderBy"].([]*RecipeOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.myRoleUsers":
 		if e.ComplexityRoot.Query.MyRoleUsers == nil {
 			break
@@ -23468,6 +23613,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.PublicMetricPresets(childComplexity, args["filter"].(*MetricPresetFilter), args["orderBy"].([]*MetricPresetOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.publicRecipes":
+		if e.ComplexityRoot.Query.PublicRecipes == nil {
+			break
+		}
+
+		args, err := ec.field_Query_publicRecipes_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PublicRecipes(childComplexity, args["filter"].(*ScopedRecipeFilter), args["orderBy"].([]*RecipeOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.publicResourcePresets":
 		if e.ComplexityRoot.Query.PublicResourcePresets == nil {
 			break
@@ -24069,6 +24225,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ScopedProjects(childComplexity, args["scope"].(ProjectScope), args["filter"].(*ScopedProjectFilter), args["orderBy"].([]*ProjectOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.scopedRecipes":
+		if e.ComplexityRoot.Query.ScopedRecipes == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedRecipes_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedRecipes(childComplexity, args["scope"].(RecipeScope), args["filter"].(*ScopedRecipeFilter), args["orderBy"].([]*RecipeOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.scopedResourceAllocationAggregates":
 		if e.ComplexityRoot.Query.ScopedResourceAllocationAggregates == nil {
 			break
@@ -24809,6 +24976,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RecipeInputTarget.RuntimeVariantPresetID(childComplexity), true
+
+	case "RecipePage.items":
+		if e.ComplexityRoot.RecipePage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipePage.Items(childComplexity), true
+	case "RecipePage.totalCount":
+		if e.ComplexityRoot.RecipePage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecipePage.TotalCount(childComplexity), true
 
 	case "RecipeRevision.commonSettings":
 		if e.ComplexityRoot.RecipeRevision.CommonSettings == nil {
@@ -31314,6 +31494,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminProjectFilter", ec.unmarshalInputAdminProjectFilter),
 			graphql.NewInputUnmarshaler("AdminProjectResourceGroupFilter", ec.unmarshalInputAdminProjectResourceGroupFilter),
 			graphql.NewInputUnmarshaler("AdminProjectUsageBucketFilter", ec.unmarshalInputAdminProjectUsageBucketFilter),
+			graphql.NewInputUnmarshaler("AdminRecipeFilter", ec.unmarshalInputAdminRecipeFilter),
 			graphql.NewInputUnmarshaler("AdminReplicaFilter", ec.unmarshalInputAdminReplicaFilter),
 			graphql.NewInputUnmarshaler("AdminResourceAllocationFilter", ec.unmarshalInputAdminResourceAllocationFilter),
 			graphql.NewInputUnmarshaler("AdminResourceGroupFilter", ec.unmarshalInputAdminResourceGroupFilter),
@@ -31696,6 +31877,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkDeleteDomainInput", ec.unmarshalInputPartialBulkDeleteDomainInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteImageInput", ec.unmarshalInputPartialBulkDeleteImageInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteProjectInput", ec.unmarshalInputPartialBulkDeleteProjectInput),
+			graphql.NewInputUnmarshaler("PartialBulkDeleteRecipeInput", ec.unmarshalInputPartialBulkDeleteRecipeInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteRoleInput", ec.unmarshalInputPartialBulkDeleteRoleInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteRolePresetInput", ec.unmarshalInputPartialBulkDeleteRolePresetInput),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteSessionTemplateInput", ec.unmarshalInputPartialBulkDeleteSessionTemplateInput),
@@ -31751,6 +31933,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkPurgeNotificationChannelInput", ec.unmarshalInputPartialBulkPurgeNotificationChannelInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeNotificationRuleInput", ec.unmarshalInputPartialBulkPurgeNotificationRuleInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeProjectInput", ec.unmarshalInputPartialBulkPurgeProjectInput),
+			graphql.NewInputUnmarshaler("PartialBulkPurgeRecipeInput", ec.unmarshalInputPartialBulkPurgeRecipeInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeResourceGroupInput", ec.unmarshalInputPartialBulkPurgeResourceGroupInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeResourcePolicyInput", ec.unmarshalInputPartialBulkPurgeResourcePolicyInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeResourcePresetInput", ec.unmarshalInputPartialBulkPurgeResourcePresetInput),
@@ -31779,6 +31962,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkRestoreDomainInput", ec.unmarshalInputPartialBulkRestoreDomainInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreImageInput", ec.unmarshalInputPartialBulkRestoreImageInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreProjectInput", ec.unmarshalInputPartialBulkRestoreProjectInput),
+			graphql.NewInputUnmarshaler("PartialBulkRestoreRecipeInput", ec.unmarshalInputPartialBulkRestoreRecipeInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreRoleInput", ec.unmarshalInputPartialBulkRestoreRoleInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreRolePresetInput", ec.unmarshalInputPartialBulkRestoreRolePresetInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreSessionTemplateInput", ec.unmarshalInputPartialBulkRestoreSessionTemplateInput),
@@ -31845,6 +32029,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkUpdateNotificationRuleItemInput", ec.unmarshalInputPartialBulkUpdateNotificationRuleItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateProjectInput", ec.unmarshalInputPartialBulkUpdateProjectInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateProjectItemInput", ec.unmarshalInputPartialBulkUpdateProjectItemInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateRecipeInput", ec.unmarshalInputPartialBulkUpdateRecipeInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateRecipeItemInput", ec.unmarshalInputPartialBulkUpdateRecipeItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateResourceGroupInput", ec.unmarshalInputPartialBulkUpdateResourceGroupInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateResourceGroupItemInput", ec.unmarshalInputPartialBulkUpdateResourceGroupItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateResourcePolicyInput", ec.unmarshalInputPartialBulkUpdateResourcePolicyInput),
@@ -31921,11 +32107,17 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("RecipeConfigurationInput", ec.unmarshalInputRecipeConfigurationInput),
 			graphql.NewInputUnmarshaler("RecipeDeviceConditionInput", ec.unmarshalInputRecipeDeviceConditionInput),
 			graphql.NewInputUnmarshaler("RecipeDeviceInput", ec.unmarshalInputRecipeDeviceInput),
+			graphql.NewInputUnmarshaler("RecipeFilter", ec.unmarshalInputRecipeFilter),
 			graphql.NewInputUnmarshaler("RecipeInputItemInput", ec.unmarshalInputRecipeInputItemInput),
 			graphql.NewInputUnmarshaler("RecipeInputTargetInput", ec.unmarshalInputRecipeInputTargetInput),
+			graphql.NewInputUnmarshaler("RecipeKindEnumFilter", ec.unmarshalInputRecipeKindEnumFilter),
+			graphql.NewInputUnmarshaler("RecipeOrderBy", ec.unmarshalInputRecipeOrderBy),
 			graphql.NewInputUnmarshaler("RecipeRevisionFilter", ec.unmarshalInputRecipeRevisionFilter),
 			graphql.NewInputUnmarshaler("RecipeRevisionOrderBy", ec.unmarshalInputRecipeRevisionOrderBy),
+			graphql.NewInputUnmarshaler("RecipeScope", ec.unmarshalInputRecipeScope),
 			graphql.NewInputUnmarshaler("RecipeScopeInput", ec.unmarshalInputRecipeScopeInput),
+			graphql.NewInputUnmarshaler("RecipeScopeTypeEnumFilter", ec.unmarshalInputRecipeScopeTypeEnumFilter),
+			graphql.NewInputUnmarshaler("RecipeStateEnumFilter", ec.unmarshalInputRecipeStateEnumFilter),
 			graphql.NewInputUnmarshaler("ReplaceResourceGroupAssignmentsInput", ec.unmarshalInputReplaceResourceGroupAssignmentsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePermissionsInput", ec.unmarshalInputReplaceRolePermissionsInput),
 			graphql.NewInputUnmarshaler("ReplaceRolePresetPermissionsInput", ec.unmarshalInputReplaceRolePresetPermissionsInput),
@@ -32037,6 +32229,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ScopedProjectFairShareFilter", ec.unmarshalInputScopedProjectFairShareFilter),
 			graphql.NewInputUnmarshaler("ScopedProjectFilter", ec.unmarshalInputScopedProjectFilter),
 			graphql.NewInputUnmarshaler("ScopedProjectUsageBucketFilter", ec.unmarshalInputScopedProjectUsageBucketFilter),
+			graphql.NewInputUnmarshaler("ScopedRecipeFilter", ec.unmarshalInputScopedRecipeFilter),
 			graphql.NewInputUnmarshaler("ScopedResourceAllocationFilter", ec.unmarshalInputScopedResourceAllocationFilter),
 			graphql.NewInputUnmarshaler("ScopedResourceGroupFilter", ec.unmarshalInputScopedResourceGroupFilter),
 			graphql.NewInputUnmarshaler("ScopedResourcePolicyFilter", ec.unmarshalInputScopedResourcePolicyFilter),
@@ -32176,6 +32369,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdatePresetDeploymentDefaultsInput", ec.unmarshalInputUpdatePresetDeploymentDefaultsInput),
 			graphql.NewInputUnmarshaler("UpdateProjectContainerRegistryInput", ec.unmarshalInputUpdateProjectContainerRegistryInput),
 			graphql.NewInputUnmarshaler("UpdateProjectInput", ec.unmarshalInputUpdateProjectInput),
+			graphql.NewInputUnmarshaler("UpdateRecipeInput", ec.unmarshalInputUpdateRecipeInput),
 			graphql.NewInputUnmarshaler("UpdateReplicaGroupInput", ec.unmarshalInputUpdateReplicaGroupInput),
 			graphql.NewInputUnmarshaler("UpdateResourceGroupInput", ec.unmarshalInputUpdateResourceGroupInput),
 			graphql.NewInputUnmarshaler("UpdateResourceGroupStorageVolumeInput", ec.unmarshalInputUpdateResourceGroupStorageVolumeInput),
@@ -53242,6 +53436,196 @@ extend type Mutation {
   updateProjectContainerRegistry(input: UpdateProjectContainerRegistryInput!): ProjectContainerRegistry!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/recipe-search.graphqls", Input: `"""
+Added in 27.01.0. Condition on a ` + "`" + `RecipeKind` + "`" + `. The operators that are set apply together.
+"""
+input RecipeKindEnumFilter {
+  equals: RecipeKind = null
+  """
+  At least one value.
+  """
+  in: [RecipeKind!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: RecipeKind = null
+  """
+  At least one value.
+  """
+  notIn: [RecipeKind!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Condition on a ` + "`" + `RecipeScopeType` + "`" + `. The operators that are set apply together.
+"""
+input RecipeScopeTypeEnumFilter {
+  equals: RecipeScopeType = null
+  """
+  At least one value.
+  """
+  in: [RecipeScopeType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: RecipeScopeType = null
+  """
+  At least one value.
+  """
+  notIn: [RecipeScopeType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Condition on a ` + "`" + `RecipeState` + "`" + `. The operators that are set apply together.
+"""
+input RecipeStateEnumFilter {
+  equals: RecipeState = null
+  """
+  At least one value.
+  """
+  in: [RecipeState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: RecipeState = null
+  """
+  At least one value.
+  """
+  notIn: [RecipeState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a recipe. The conditions that are set apply together.
+"""
+input RecipeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: RecipeKindEnumFilter = null
+  scopeType: RecipeScopeTypeEnumFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  """
+  Without a condition on ` + "`" + `state` + "`" + `, only the recipes with ` + "`" + `state` + "`" + ` ` + "`" + `READY` + "`" + ` are returned.
+  """
+  state: RecipeStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a recipe: the fields of ` + "`" + `RecipeFilter` + "`" + `, the labels, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminRecipeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: RecipeKindEnumFilter = null
+  scopeType: RecipeScopeTypeEnumFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  """
+  Without a condition on ` + "`" + `state` + "`" + `, only the recipes with ` + "`" + `state` + "`" + ` ` + "`" + `READY` + "`" + ` are returned.
+  """
+  state: RecipeStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped and public searches of a recipe: the fields of ` + "`" + `RecipeFilter` + "`" + `, the labels, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input ScopedRecipeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: RecipeKindEnumFilter = null
+  scopeType: RecipeScopeTypeEnumFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  """
+  Without a condition on ` + "`" + `state` + "`" + `, only the recipes with ` + "`" + `state` + "`" + ` ` + "`" + `READY` + "`" + ` are returned.
+  """
+  state: RecipeStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedRecipeFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of a recipe search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input RecipeOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped recipe search. The ids of every list are ORed, and at least one id is needed.
+"""
+input RecipeScope {
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. One page of a recipe search.
+"""
+type RecipePage {
+  """
+  The recipes of the page.
+  """
+  items: [Recipe!]!
+  """
+  Number of recipes that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` recipes are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 recipes.
+  """
+  adminRecipes(filter: AdminRecipeFilter = null, orderBy: [RecipeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RecipePage!
+  """
+  Added in 27.01.0. Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` recipes are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 recipes.
+  """
+  scopedRecipes(scope: RecipeScope!, filter: ScopedRecipeFilter = null, orderBy: [RecipeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RecipePage!
+  """
+  Added in 27.01.0. Search the recipes of the caller. Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` recipes are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 recipes.
+  """
+  myRecipes(filter: ScopedRecipeFilter = null, orderBy: [RecipeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RecipePage!
+  """
+  Added in 27.01.0. Search the public recipes. Every user reads them. Without a condition on ` + "`" + `state` + "`" + `, only the ` + "`" + `READY` + "`" + ` recipes are returned. With no ` + "`" + `limit` + "`" + ` the page has 10 recipes.
+  """
+  publicRecipes(filter: ScopedRecipeFilter = null, orderBy: [RecipeOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RecipePage!
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/recipe.graphqls", Input: `"""
 Added in 27.01.0. What a recipe starts: a session, a deployment or a model deployment.
 """
@@ -53777,11 +54161,125 @@ input CreateRecipeInput {
   unsupportedDevices: [UnsupportedRecipeDeviceInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
 }
 
+"""
+Added in 27.01.0. Input for updating the name and the description of a recipe. A field left out stays as it is.
+"""
+input UpdateRecipeInput {
+  """
+  New name, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  New description. ` + "`" + `null` + "`" + ` clears it.
+  """
+  description: String = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on recipes. A recipe that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkRecipePayload {
+  """
+  The recipes processed, as they stand after the request.
+  """
+  successes: [Recipe!]!
+  """
+  The recipes not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. One recipe of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateRecipeItemInput {
+  """
+  UUID of the recipe to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the recipe.
+  """
+  input: UpdateRecipeInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several recipes, each answered for separately.
+"""
+input PartialBulkUpdateRecipeInput {
+  """
+  The recipes to update. At least one and at most 100, and a recipe at most once.
+  """
+  items: [PartialBulkUpdateRecipeItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for soft deleting several recipes, each answered for separately.
+"""
+input PartialBulkDeleteRecipeInput {
+  """
+  UUIDs of the recipes to soft delete. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted recipes, each answered for separately.
+"""
+input PartialBulkRestoreRecipeInput {
+  """
+  UUIDs of the recipes to restore. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for purging several soft deleted recipes, each answered for separately.
+"""
+input PartialBulkPurgeRecipeInput {
+  """
+  UUIDs of the recipes to purge. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
 extend type Mutation {
   """
   Added in 27.01.0. Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
   """
   createRecipe(input: CreateRecipeInput!): Recipe!
+  """
+  Added in 27.01.0. Update the name and the description of a recipe. Needs the update permission of the recipe. A deleted recipe answers a conflict.
+  """
+  updateRecipe(id: UUID!, input: UpdateRecipeInput!): Recipe!
+  """
+  Added in 27.01.0. Soft delete a recipe. The request sets ` + "`" + `state` + "`" + ` to ` + "`" + `DELETED` + "`" + `. Needs the soft delete permission of the recipe.
+  """
+  deleteRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Restore a soft deleted recipe. The request sets ` + "`" + `state` + "`" + ` to ` + "`" + `READY` + "`" + `. Needs the soft delete permission of the recipe. The project or the user of the recipe must be ` + "`" + `READY` + "`" + `, and a name the scope has answers a conflict.
+  """
+  restoreRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Delete a soft deleted recipe with its revisions. Needs the purge permission of the recipe. A recipe whose ` + "`" + `state` + "`" + ` is not ` + "`" + `DELETED` + "`" + ` answers a conflict. The workloads that started from it keep their settings.
+  """
+  purgeRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Update several recipes. Each item is answered for separately.
+  """
+  partialBulkUpdateRecipe(input: PartialBulkUpdateRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Soft delete several recipes. Each item is answered for separately.
+  """
+  partialBulkDeleteRecipe(input: PartialBulkDeleteRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Restore several soft deleted recipes. Each item is answered for separately.
+  """
+  partialBulkRestoreRecipe(input: PartialBulkRestoreRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Delete several soft deleted recipes. Each item is answered for separately.
+  """
+  partialBulkPurgeRecipe(input: PartialBulkPurgeRecipeInput!): PartialBulkRecipePayload!
 
   """
   Added in 27.01.0. Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported. A deleted recipe and a configuration of an earlier revision are refused as a conflict.
@@ -73559,6 +74057,16 @@ func (ec *executionContext) childFields_PartialBulkProjectPayload(ctx context.Co
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkProjectPayload", field.Name)
 }
 
+func (ec *executionContext) childFields_PartialBulkRecipePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkRecipePayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkRecipePayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkRecipePayload", field.Name)
+}
+
 func (ec *executionContext) childFields_PartialBulkResourceGroupPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "successes":
@@ -74613,6 +75121,16 @@ func (ec *executionContext) childFields_RecipeInputTarget(ctx context.Context, f
 		return ec.fieldContext_RecipeInputTarget_runtimeVariantPresetId(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RecipeInputTarget", field.Name)
+}
+
+func (ec *executionContext) childFields_RecipePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_RecipePage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_RecipePage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RecipePage", field.Name)
 }
 
 func (ec *executionContext) childFields_RecipeRevision(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

@@ -1121,6 +1121,28 @@ type AdminProjectUsageBucketFilter struct {
 	Not []*AdminProjectUsageBucketFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the top-level search of a recipe: the fields of `RecipeFilter`, the labels, and `AND`, `OR`, `NOT`.
+type AdminRecipeFilter struct {
+	EntityID  *UUIDFilter                `json:"entityId,omitempty"`
+	Name      *StringFilter              `json:"name,omitempty"`
+	Kind      *RecipeKindEnumFilter      `json:"kind,omitempty"`
+	ScopeType *RecipeScopeTypeEnumFilter `json:"scopeType,omitempty"`
+	ProjectID *UUIDFilter                `json:"projectId,omitempty"`
+	UserID    *UUIDFilter                `json:"userId,omitempty"`
+	// Without a condition on `state`, only the recipes with `state` `READY` are returned.
+	State     *RecipeStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter        `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter        `json:"updatedAt,omitempty"`
+	// Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminRecipeFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminRecipeFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminRecipeFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the top-level search of a replica: the fields of `ReplicaFilter`, `AND`, `OR`, `NOT`.
 type AdminReplicaFilter struct {
 	FieldID        *UUIDFilter               `json:"fieldId,omitempty"`
@@ -9578,6 +9600,12 @@ type PartialBulkDeleteProjectInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
+// Added in 27.01.0. Input for soft deleting several recipes, each answered for separately.
+type PartialBulkDeleteRecipeInput struct {
+	// UUIDs of the recipes to soft delete. At least one and at most 100, and a recipe at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
 // Added in 27.01.0. Input for the bulk `delete` of several roles, each answered for separately.
 type PartialBulkDeleteRoleInput struct {
 	// UUIDs of the roles to process. At least one and at most 100, and a row at most once.
@@ -10238,6 +10266,12 @@ type PartialBulkPurgeProjectInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
+// Added in 27.01.0. Input for purging several soft deleted recipes, each answered for separately.
+type PartialBulkPurgeRecipeInput struct {
+	// UUIDs of the recipes to purge. At least one and at most 100, and a recipe at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
 // Added in 27.01.0. Input for deleting several resource groups for good, each answered for separately.
 type PartialBulkPurgeResourceGroupInput struct {
 	// UUIDs of the resource groups to purge. At least one and at most 100, and a resource group at most once.
@@ -10374,6 +10408,14 @@ type PartialBulkPurgeVFolderInput struct {
 	Force *bool `json:"force,omitempty"`
 }
 
+// Added in 27.01.0. Result of a partial bulk operation on recipes. A recipe that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+type PartialBulkRecipePayload struct {
+	// The recipes processed, as they stand after the request.
+	Successes []*Recipe `json:"successes"`
+	// The recipes not processed, each with the reason.
+	Failed []*PartialBulkFailure `json:"failed"`
+}
+
 // Added in 27.01.0. Input for removing permissions from roles, each answered for separately.
 type PartialBulkRemoveRolePermissionInput struct {
 	// UUIDs of the permissions to remove. At least one and at most 100, and a row at most once.
@@ -10439,6 +10481,12 @@ type PartialBulkRestoreImageInput struct {
 // Added in 27.01.0. Input for the bulk `restore` of several projects, each answered for separately.
 type PartialBulkRestoreProjectInput struct {
 	// UUIDs of the projects to process. At least one and at most 100, and a row at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Input for restoring several soft deleted recipes, each answered for separately.
+type PartialBulkRestoreRecipeInput struct {
+	// UUIDs of the recipes to restore. At least one and at most 100, and a recipe at most once.
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
@@ -11154,6 +11202,20 @@ type PartialBulkUpdateProjectItemInput struct {
 	ID uuid.UUID `json:"id" validate:"required"`
 	// Fields to update on the project.
 	Input *UpdateProjectInput `json:"input"`
+}
+
+// Added in 27.01.0. Input for updating several recipes, each answered for separately.
+type PartialBulkUpdateRecipeInput struct {
+	// The recipes to update. At least one and at most 100, and a recipe at most once.
+	Items []*PartialBulkUpdateRecipeItemInput `json:"items" validate:"min=1,max=100,unique=ID,dive"`
+}
+
+// Added in 27.01.0. One recipe of a partial bulk update with its fields.
+type PartialBulkUpdateRecipeItemInput struct {
+	// UUID of the recipe to update.
+	ID uuid.UUID `json:"id" validate:"required"`
+	// Fields to update on the recipe.
+	Input *UpdateRecipeInput `json:"input"`
 }
 
 // Added in 27.01.0. Input for updating several resource groups, each answered for separately.
@@ -12372,6 +12434,20 @@ func (RecipeDeviceSupport) IsNode() {}
 // The Globally Unique ID of this object
 func (this RecipeDeviceSupport) GetID() string { return this.ID }
 
+// Added in 27.01.0. Filter on the fields of a recipe. The conditions that are set apply together.
+type RecipeFilter struct {
+	EntityID  *UUIDFilter                `json:"entityId,omitempty"`
+	Name      *StringFilter              `json:"name,omitempty"`
+	Kind      *RecipeKindEnumFilter      `json:"kind,omitempty"`
+	ScopeType *RecipeScopeTypeEnumFilter `json:"scopeType,omitempty"`
+	ProjectID *UUIDFilter                `json:"projectId,omitempty"`
+	UserID    *UUIDFilter                `json:"userId,omitempty"`
+	// Without a condition on `state`, only the recipes with `state` `READY` are returned.
+	State     *RecipeStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter        `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter        `json:"updatedAt,omitempty"`
+}
+
 // Added in 27.01.0. An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
 type RecipeImageReference struct {
 	// Field of the settings that refers to the image, such as `imageId` or `kernelGroups.<role>.imageId`.
@@ -12438,6 +12514,31 @@ type RecipeInputTargetInput struct {
 	RuntimeVariantPresetID *uuid.UUID `json:"runtimeVariantPresetId,omitempty" validate:"required_without_all=Environ MountDestination,excluded_with=Environ MountDestination"`
 }
 
+// Added in 27.01.0. Condition on a `RecipeKind`. The operators that are set apply together.
+type RecipeKindEnumFilter struct {
+	Equals *RecipeKind `json:"equals,omitempty"`
+	// At least one value.
+	In        []RecipeKind `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *RecipeKind  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []RecipeKind `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. Order of a recipe search. Set exactly one field. In a list of these, the list order is the priority.
+type RecipeOrderBy struct {
+	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"`
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt"`
+	UpdatedAt *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=Name CreatedAt,excluded_with=Name CreatedAt"`
+}
+
+// Added in 27.01.0. One page of a recipe search.
+type RecipePage struct {
+	// The recipes of the page.
+	Items []*Recipe `json:"items"`
+	// Number of recipes that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
 // Added in 27.01.0. One revision of a recipe.
 type RecipeRevision struct {
 	// The Globally Unique ID of this object
@@ -12484,6 +12585,14 @@ type RecipeRevisionPage struct {
 	TotalCount int `json:"totalCount"`
 }
 
+// Added in 27.01.0. The scope of a scoped recipe search. The ids of every list are ORed, and at least one id is needed.
+type RecipeScope struct {
+	// UUIDs of the projects. At most 100.
+	ProjectIds []uuid.UUID `json:"projectIds,omitempty" validate:"required_without_all=UserIds,omitnil,min=1,max=100,unique"`
+	// UUIDs of the users. At most 100.
+	UserIds []uuid.UUID `json:"userIds,omitempty" validate:"required_without_all=ProjectIds,omitnil,min=1,max=100,unique"`
+}
+
 // Added in 27.01.0. The scope of a new recipe: exactly one field is set.
 type RecipeScopeInput struct {
 	// `true` for a public recipe. A superadmin creates it.
@@ -12492,6 +12601,26 @@ type RecipeScopeInput struct {
 	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without_all=Public UserID,excluded_with=Public UserID"`
 	// UUID of the user of a user recipe.
 	UserID *uuid.UUID `json:"userId,omitempty" validate:"required_without_all=Public ProjectID,excluded_with=Public ProjectID"`
+}
+
+// Added in 27.01.0. Condition on a `RecipeScopeType`. The operators that are set apply together.
+type RecipeScopeTypeEnumFilter struct {
+	Equals *RecipeScopeType `json:"equals,omitempty"`
+	// At least one value.
+	In        []RecipeScopeType `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *RecipeScopeType  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []RecipeScopeType `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. Condition on a `RecipeState`. The operators that are set apply together.
+type RecipeStateEnumFilter struct {
+	Equals *RecipeState `json:"equals,omitempty"`
+	// At least one value.
+	In        []RecipeState `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *RecipeState  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []RecipeState `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
 // Added in 27.01.0. An alias a removal deleted.
@@ -15028,6 +15157,28 @@ type ScopedProjectUsageBucketFilter struct {
 	Or []*ScopedProjectUsageBucketFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
 	// None of these conditions applies. At least one condition.
 	Not []*ScopedProjectUsageBucketFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// Added in 27.01.0. Filter for the scoped and public searches of a recipe: the fields of `RecipeFilter`, the labels, and `AND`, `OR`, `NOT`.
+type ScopedRecipeFilter struct {
+	EntityID  *UUIDFilter                `json:"entityId,omitempty"`
+	Name      *StringFilter              `json:"name,omitempty"`
+	Kind      *RecipeKindEnumFilter      `json:"kind,omitempty"`
+	ScopeType *RecipeScopeTypeEnumFilter `json:"scopeType,omitempty"`
+	ProjectID *UUIDFilter                `json:"projectId,omitempty"`
+	UserID    *UUIDFilter                `json:"userId,omitempty"`
+	// Without a condition on `state`, only the recipes with `state` `READY` are returned.
+	State     *RecipeStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter        `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter        `json:"updatedAt,omitempty"`
+	// Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*ScopedRecipeFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*ScopedRecipeFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*ScopedRecipeFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // Added in 27.01.0. The answer of the scoped aggregate of resource allocations for one scope. A scope the caller may not read is answered with `error` and no `total`.
@@ -17926,6 +18077,14 @@ type UpdateProjectInput struct {
 	StorageProfileID graphql.Omittable[*uuid.UUID] `json:"storageProfileId,omitempty"`
 	// UUID of the session profile (superadmin only).
 	SessionProfileID graphql.Omittable[*uuid.UUID] `json:"sessionProfileId,omitempty"`
+}
+
+// Added in 27.01.0. Input for updating the name and the description of a recipe. A field left out stays as it is.
+type UpdateRecipeInput struct {
+	// New name, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128"`
+	// New description. `null` clears it.
+	Description graphql.Omittable[*string] `json:"description,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating a replica group.

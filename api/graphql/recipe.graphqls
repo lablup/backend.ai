@@ -533,11 +533,125 @@ input CreateRecipeInput {
   unsupportedDevices: [UnsupportedRecipeDeviceInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
 }
 
+"""
+Added in 27.01.0. Input for updating the name and the description of a recipe. A field left out stays as it is.
+"""
+input UpdateRecipeInput {
+  """
+  New name, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  New description. `null` clears it.
+  """
+  description: String = null @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on recipes. A recipe that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkRecipePayload {
+  """
+  The recipes processed, as they stand after the request.
+  """
+  successes: [Recipe!]!
+  """
+  The recipes not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. One recipe of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateRecipeItemInput {
+  """
+  UUID of the recipe to update.
+  """
+  id: UUID! @goTag(key: "validate", value: "required")
+  """
+  Fields to update on the recipe.
+  """
+  input: UpdateRecipeInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several recipes, each answered for separately.
+"""
+input PartialBulkUpdateRecipeInput {
+  """
+  The recipes to update. At least one and at most 100, and a recipe at most once.
+  """
+  items: [PartialBulkUpdateRecipeItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for soft deleting several recipes, each answered for separately.
+"""
+input PartialBulkDeleteRecipeInput {
+  """
+  UUIDs of the recipes to soft delete. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted recipes, each answered for separately.
+"""
+input PartialBulkRestoreRecipeInput {
+  """
+  UUIDs of the recipes to restore. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for purging several soft deleted recipes, each answered for separately.
+"""
+input PartialBulkPurgeRecipeInput {
+  """
+  UUIDs of the recipes to purge. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
 extend type Mutation {
   """
   Added in 27.01.0. Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
   """
   createRecipe(input: CreateRecipeInput!): Recipe!
+  """
+  Added in 27.01.0. Update the name and the description of a recipe. Needs the update permission of the recipe. A deleted recipe answers a conflict.
+  """
+  updateRecipe(id: UUID!, input: UpdateRecipeInput!): Recipe!
+  """
+  Added in 27.01.0. Soft delete a recipe. The request sets `state` to `DELETED`. Needs the soft delete permission of the recipe.
+  """
+  deleteRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Restore a soft deleted recipe. The request sets `state` to `READY`. Needs the soft delete permission of the recipe. The project or the user of the recipe must be `READY`, and a name the scope has answers a conflict.
+  """
+  restoreRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Delete a soft deleted recipe with its revisions. Needs the purge permission of the recipe. A recipe whose `state` is not `DELETED` answers a conflict. The workloads that started from it keep their settings.
+  """
+  purgeRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Update several recipes. Each item is answered for separately.
+  """
+  partialBulkUpdateRecipe(input: PartialBulkUpdateRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Soft delete several recipes. Each item is answered for separately.
+  """
+  partialBulkDeleteRecipe(input: PartialBulkDeleteRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Restore several soft deleted recipes. Each item is answered for separately.
+  """
+  partialBulkRestoreRecipe(input: PartialBulkRestoreRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Delete several soft deleted recipes. Each item is answered for separately.
+  """
+  partialBulkPurgeRecipe(input: PartialBulkPurgeRecipeInput!): PartialBulkRecipePayload!
 
   """
   Added in 27.01.0. Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported. A deleted recipe and a configuration of an earlier revision are refused as a conflict.

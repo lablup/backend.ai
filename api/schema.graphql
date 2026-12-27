@@ -1739,6 +1739,40 @@ input AdminProjectUsageBucketFilter {
 }
 
 """
+Added in 27.01.0. Filter for the top-level search of a recipe: the fields of `RecipeFilter`, the labels, and `AND`, `OR`, `NOT`.
+"""
+input AdminRecipeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: RecipeKindEnumFilter = null
+  scopeType: RecipeScopeTypeEnumFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the recipes with `state` `READY` are returned.
+  """
+  state: RecipeStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminRecipeFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminRecipeFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminRecipeFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the top-level search of a replica: the fields of `ReplicaFilter`, `AND`, `OR`, `NOT`.
 """
 input AdminReplicaFilter {
@@ -16325,6 +16359,16 @@ input PartialBulkDeleteProjectInput {
 }
 
 """
+Added in 27.01.0. Input for soft deleting several recipes, each answered for separately.
+"""
+input PartialBulkDeleteRecipeInput {
+  """
+  UUIDs of the recipes to soft delete. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]!
+}
+
+"""
 Added in 27.01.0. Input for the bulk `delete` of several roles, each answered for separately.
 """
 input PartialBulkDeleteRoleInput {
@@ -17455,6 +17499,16 @@ input PartialBulkPurgeProjectInput {
 }
 
 """
+Added in 27.01.0. Input for purging several soft deleted recipes, each answered for separately.
+"""
+input PartialBulkPurgeRecipeInput {
+  """
+  UUIDs of the recipes to purge. At least one and at most 100, and a recipe at most once.
+  """
+  ids: [UUID!]!
+}
+
+"""
 Added in 27.01.0. Input for deleting several resource groups for good, each answered for separately.
 """
 input PartialBulkPurgeResourceGroupInput {
@@ -17683,6 +17737,20 @@ input PartialBulkPurgeVFolderInput {
 }
 
 """
+Added in 27.01.0. Result of a partial bulk operation on recipes. A recipe that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all failed, so the client has to check `failed`.
+"""
+type PartialBulkRecipePayload {
+  """
+  The recipes processed, as they stand after the request.
+  """
+  successes: [Recipe!]!
+  """
+  The recipes not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
 Added in 27.01.0. Input for removing permissions from roles, each answered for separately.
 """
 input PartialBulkRemoveRolePermissionInput {
@@ -17794,6 +17862,16 @@ Added in 27.01.0. Input for the bulk `restore` of several projects, each answere
 input PartialBulkRestoreProjectInput {
   """
   UUIDs of the projects to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted recipes, each answered for separately.
+"""
+input PartialBulkRestoreRecipeInput {
+  """
+  UUIDs of the recipes to restore. At least one and at most 100, and a recipe at most once.
   """
   ids: [UUID!]!
 }
@@ -19026,6 +19104,30 @@ input PartialBulkUpdateProjectItemInput {
   Fields to update on the project.
   """
   input: UpdateProjectInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several recipes, each answered for separately.
+"""
+input PartialBulkUpdateRecipeInput {
+  """
+  The recipes to update. At least one and at most 100, and a recipe at most once.
+  """
+  items: [PartialBulkUpdateRecipeItemInput!]!
+}
+
+"""
+Added in 27.01.0. One recipe of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateRecipeItemInput {
+  """
+  UUID of the recipe to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the recipe.
+  """
+  input: UpdateRecipeInput!
 }
 
 """
@@ -21155,6 +21257,24 @@ enum RecipeDeviceSupportStatus {
 }
 
 """
+Added in 27.01.0. Filter on the fields of a recipe. The conditions that are set apply together.
+"""
+input RecipeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: RecipeKindEnumFilter = null
+  scopeType: RecipeScopeTypeEnumFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the recipes with `state` `READY` are returned.
+  """
+  state: RecipeStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
 Added in 27.01.0. An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
 """
 type RecipeImageReference {
@@ -21297,6 +21417,45 @@ enum RecipeKind {
 }
 
 """
+Added in 27.01.0. Condition on a `RecipeKind`. The operators that are set apply together.
+"""
+input RecipeKindEnumFilter {
+  equals: RecipeKind = null
+  """
+  At least one value.
+  """
+  in: [RecipeKind!] = null
+  notEquals: RecipeKind = null
+  """
+  At least one value.
+  """
+  notIn: [RecipeKind!] = null
+}
+
+"""
+Added in 27.01.0. Order of a recipe search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input RecipeOrderBy @oneOf {
+  name: OrderDirection = null
+  createdAt: OrderDirection = null
+  updatedAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of a recipe search.
+"""
+type RecipePage {
+  """
+  The recipes of the page.
+  """
+  items: [Recipe!]!
+  """
+  Number of recipes that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
 Added in 27.01.0. One revision of a recipe.
 """
 type RecipeRevision implements Node {
@@ -21368,6 +21527,20 @@ type RecipeRevisionPage {
 }
 
 """
+Added in 27.01.0. The scope of a scoped recipe search. The ids of every list are ORed, and at least one id is needed.
+"""
+input RecipeScope {
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null
+}
+
+"""
 Added in 27.01.0. The scope of a new recipe: exactly one field is set.
 """
 input RecipeScopeInput @oneOf {
@@ -21395,11 +21568,43 @@ enum RecipeScopeType {
 }
 
 """
+Added in 27.01.0. Condition on a `RecipeScopeType`. The operators that are set apply together.
+"""
+input RecipeScopeTypeEnumFilter {
+  equals: RecipeScopeType = null
+  """
+  At least one value.
+  """
+  in: [RecipeScopeType!] = null
+  notEquals: RecipeScopeType = null
+  """
+  At least one value.
+  """
+  notIn: [RecipeScopeType!] = null
+}
+
+"""
 Added in 27.01.0. The state of a recipe: `READY` or `DELETED` (soft deleted, restorable).
 """
 enum RecipeState {
   READY
   DELETED
+}
+
+"""
+Added in 27.01.0. Condition on a `RecipeState`. The operators that are set apply together.
+"""
+input RecipeStateEnumFilter {
+  equals: RecipeState = null
+  """
+  At least one value.
+  """
+  in: [RecipeState!] = null
+  notEquals: RecipeState = null
+  """
+  At least one value.
+  """
+  notIn: [RecipeState!] = null
 }
 
 """
@@ -25549,6 +25754,40 @@ input ScopedProjectUsageBucketFilter {
   None of these conditions applies. At least one condition.
   """
   NOT: [ScopedProjectUsageBucketFilter!] = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped and public searches of a recipe: the fields of `RecipeFilter`, the labels, and `AND`, `OR`, `NOT`.
+"""
+input ScopedRecipeFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: RecipeKindEnumFilter = null
+  scopeType: RecipeScopeTypeEnumFilter = null
+  projectId: UUIDFilter = null
+  userId: UUIDFilter = null
+  """
+  Without a condition on `state`, only the recipes with `state` `READY` are returned.
+  """
+  state: RecipeStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+  """
+  labels: EntityLabelRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedRecipeFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedRecipeFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedRecipeFilter!] = null
 }
 
 """
@@ -30551,6 +30790,20 @@ input UpdateProjectInput {
 }
 
 """
+Added in 27.01.0. Input for updating the name and the description of a recipe. A field left out stays as it is.
+"""
+input UpdateRecipeInput {
+  """
+  New name, once among the recipes of the scope that are not deleted. 1 to 128 characters.
+  """
+  name: String = null
+  """
+  New description. `null` clears it.
+  """
+  description: String = null
+}
+
+"""
 Added in 27.01.0. Input for updating a replica group.
 """
 input UpdateReplicaGroupInput {
@@ -34151,6 +34404,38 @@ extend type Mutation {
   """
   createRecipe(input: CreateRecipeInput!): Recipe!
   """
+  Added in 27.01.0. Update the name and the description of a recipe. Needs the update permission of the recipe. A deleted recipe answers a conflict.
+  """
+  updateRecipe(id: UUID!, input: UpdateRecipeInput!): Recipe!
+  """
+  Added in 27.01.0. Soft delete a recipe. The request sets `state` to `DELETED`. Needs the soft delete permission of the recipe.
+  """
+  deleteRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Restore a soft deleted recipe. The request sets `state` to `READY`. Needs the soft delete permission of the recipe. The project or the user of the recipe must be `READY`, and a name the scope has answers a conflict.
+  """
+  restoreRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Delete a soft deleted recipe with its revisions. Needs the purge permission of the recipe. A recipe whose `state` is not `DELETED` answers a conflict. The workloads that started from it keep their settings.
+  """
+  purgeRecipe(id: UUID!): Recipe!
+  """
+  Added in 27.01.0. Update several recipes. Each item is answered for separately.
+  """
+  partialBulkUpdateRecipe(input: PartialBulkUpdateRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Soft delete several recipes. Each item is answered for separately.
+  """
+  partialBulkDeleteRecipe(input: PartialBulkDeleteRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Restore several soft deleted recipes. Each item is answered for separately.
+  """
+  partialBulkRestoreRecipe(input: PartialBulkRestoreRecipeInput!): PartialBulkRecipePayload!
+  """
+  Added in 27.01.0. Delete several soft deleted recipes. Each item is answered for separately.
+  """
+  partialBulkPurgeRecipe(input: PartialBulkPurgeRecipeInput!): PartialBulkRecipePayload!
+  """
   Added in 27.01.0. Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported. A deleted recipe and a configuration of an earlier revision are refused as a conflict.
   """
   verifyRecipeDevice(id: UUID!, input: RecipeDeviceInput!): RecipeDeviceSupport!
@@ -35811,6 +36096,25 @@ extend type Query {
   Added in 27.01.0. Search the relations between projects and container registry namespaces (a superadmin or a monitor). With no `limit` the page has 10 relations. The order is the project id, then the container registry namespace id; the relation has no field to order by.
   """
   adminProjectContainerRegistries(filter: AdminProjectContainerRegistryFilter = null, limit: Int = null, offset: Int = null): ProjectContainerRegistryPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `READY` recipes are returned. With no `limit` the page has 10 recipes.
+  """
+  adminRecipes(filter: AdminRecipeFilter = null, orderBy: [RecipeOrderBy!] = null, limit: Int = null, offset: Int = null): RecipePage!
+  """
+  Added in 27.01.0. Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `READY` recipes are returned. With no `limit` the page has 10 recipes.
+  """
+  scopedRecipes(scope: RecipeScope!, filter: ScopedRecipeFilter = null, orderBy: [RecipeOrderBy!] = null, limit: Int = null, offset: Int = null): RecipePage!
+  """
+  Added in 27.01.0. Search the recipes of the caller. Without a condition on `state`, only the `READY` recipes are returned. With no `limit` the page has 10 recipes.
+  """
+  myRecipes(filter: ScopedRecipeFilter = null, orderBy: [RecipeOrderBy!] = null, limit: Int = null, offset: Int = null): RecipePage!
+  """
+  Added in 27.01.0. Search the public recipes. Every user reads them. Without a condition on `state`, only the `READY` recipes are returned. With no `limit` the page has 10 recipes.
+  """
+  publicRecipes(filter: ScopedRecipeFilter = null, orderBy: [RecipeOrderBy!] = null, limit: Int = null, offset: Int = null): RecipePage!
 }
 
 extend type Query {

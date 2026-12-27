@@ -7,8 +7,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 )
 
-func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+func TestRevisionSearchOrderIndexes(t *testing.T) {
 	e := newEnv(t)
-	spec, orders := recipestore.SpecOf(e.store)
+	spec, orders := recipestore.RevisionSpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }

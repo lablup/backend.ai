@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
+	"github.com/lablup/backend.ai/internal/domain/recipe"
 )
 
 // CreateRecipe is the resolver for the createRecipe field.
@@ -29,6 +30,82 @@ func (r *mutationResolver) CreateRecipe(ctx context.Context, input gen.CreateRec
 		return nil, err
 	}
 	return recipeNode(v)
+}
+
+// UpdateRecipe is the resolver for the updateRecipe field.
+func (r *mutationResolver) UpdateRecipe(ctx context.Context, id uuid.UUID, input gen.UpdateRecipeInput) (*gen.Recipe, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	return recipeAnswer(ops.Update(ctx, recipeID(id), recipeUpdateInput(input)))
+}
+
+// DeleteRecipe is the resolver for the deleteRecipe field.
+func (r *mutationResolver) DeleteRecipe(ctx context.Context, id uuid.UUID) (*gen.Recipe, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	return recipeAnswer(ops.SoftDelete(ctx, recipeID(id)))
+}
+
+// RestoreRecipe is the resolver for the restoreRecipe field.
+func (r *mutationResolver) RestoreRecipe(ctx context.Context, id uuid.UUID) (*gen.Recipe, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	return recipeAnswer(ops.Restore(ctx, recipeID(id)))
+}
+
+// PurgeRecipe is the resolver for the purgeRecipe field.
+func (r *mutationResolver) PurgeRecipe(ctx context.Context, id uuid.UUID) (*gen.Recipe, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	return recipeAnswer(ops.Purge(ctx, recipeID(id)))
+}
+
+// PartialBulkUpdateRecipe is the resolver for the partialBulkUpdateRecipe field.
+func (r *mutationResolver) PartialBulkUpdateRecipe(ctx context.Context, input gen.PartialBulkUpdateRecipeInput) (*gen.PartialBulkRecipePayload, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	items := make([]recipe.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = recipe.UpdateItem{ID: recipeID(it.ID), Input: recipeUpdateInput(*it.Input)}
+	}
+	return recipePayload(ops.PartialBulkUpdate(ctx, items))
+}
+
+// PartialBulkDeleteRecipe is the resolver for the partialBulkDeleteRecipe field.
+func (r *mutationResolver) PartialBulkDeleteRecipe(ctx context.Context, input gen.PartialBulkDeleteRecipeInput) (*gen.PartialBulkRecipePayload, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	return recipePayload(ops.PartialBulkSoftDelete(ctx, recipeIDs(input.Ids)))
+}
+
+// PartialBulkRestoreRecipe is the resolver for the partialBulkRestoreRecipe field.
+func (r *mutationResolver) PartialBulkRestoreRecipe(ctx context.Context, input gen.PartialBulkRestoreRecipeInput) (*gen.PartialBulkRecipePayload, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	return recipePayload(ops.PartialBulkRestore(ctx, recipeIDs(input.Ids)))
+}
+
+// PartialBulkPurgeRecipe is the resolver for the partialBulkPurgeRecipe field.
+func (r *mutationResolver) PartialBulkPurgeRecipe(ctx context.Context, input gen.PartialBulkPurgeRecipeInput) (*gen.PartialBulkRecipePayload, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	return recipePayload(ops.PartialBulkPurge(ctx, recipeIDs(input.Ids)))
 }
 
 // VerifyRecipeDevice is the resolver for the verifyRecipeDevice field.
