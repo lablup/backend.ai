@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/devicemodel"
@@ -15,37 +16,21 @@ import (
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
-	devicemodelstore "github.com/lablup/backend.ai/internal/store/api/devicemodel"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/api/devicemodel/devicemodelstoretest"
 )
 
-// deviceModels is the device model store of the API server and the context of a superadmin.
-func (f *environmentFixture) deviceModels(t *testing.T) (*devicemodelstore.Store, context.Context) {
+// superadminContext is the context of a superadmin's request to the API server.
+func superadminContext(t *testing.T) context.Context {
 	t.Helper()
-	singletons, err := rbacstore.LoadSingletons(t.Context(), f.pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := devicemodelstore.New(devicemodelstore.Deps{
-		Pools: db.NewPools(f.pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: audit.New(), Positions: writepos.New(), Graph: graph.New(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	ctx := requestctx.WithClientIP(requestctx.WithRequestID(context.WithoutCancel(t.Context()), "device-model"), netip.MustParseAddr("192.0.2.1"))
 	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin}
-	return store, requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
 // mergeOf is the merge of two device models.
 func (f *environmentFixture) mergeOf(t *testing.T, source, target string) func() error {
 	t.Helper()
-	store, ctx := f.deviceModels(t)
+	store, ctx := devicemodelstoretest.New(t, f.pool), superadminContext(t)
 	in := devicemodel.MergeInput{SourceID: f.model(t, source), TargetID: f.model(t, target)}
 	return func() error {
 		_, err := store.Merge(ctx, in)
@@ -62,18 +47,35 @@ func (f *environmentFixture) model(t *testing.T, name string) devicemodelentity.
 	return id
 }
 
-// untilWaiting returns when n statements wait for a lock.
-func (f *environmentFixture) untilWaiting(t *testing.T, n int, done <-chan error) {
+// lockWaitLimit bounds the wait for the writes of a test to wait for a lock.
+const lockWaitLimit = 30 * time.Second
+
+// monitor is a connection outside the pool: the writes of a test can hold every connection of
+// the pool while they wait.
+func (f *environmentFixture) monitor(t *testing.T) *pgx.Conn {
 	t.Helper()
+	conn, err := pgx.ConnectConfig(t.Context(), f.pool.Config().ConnConfig.Copy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	return conn
+}
+
+// untilWaiting returns when n statements wait for a lock.
+func untilWaiting(t *testing.T, monitor *pgx.Conn, n int, done <-chan error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), lockWaitLimit)
+	defer cancel()
 	for waiting := 0; waiting < n; time.Sleep(5 * time.Millisecond) {
 		select {
 		case err := <-done:
 			t.Fatalf("a write ended before %d writes waited: %v", n, err)
 		default:
 		}
-		if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
+		if err := monitor.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
-			t.Fatal(err)
+			t.Fatalf("%d of %d writes waited for a lock within %s: %v", waiting, n, lockWaitLimit, err)
 		}
 	}
 }
@@ -149,13 +151,13 @@ func TestAReportAndAMergeOfDeviceModelsBothSucceed(t *testing.T) {
 					first, second = reports[:1], append([]func() error{merge}, reports[1:]...)
 				}
 				done := make(chan error, len(reports)+1)
-				waiting := 0
+				monitor, waiting := f.monitor(t), 0
 				for _, writes := range [][]func() error{first, second} {
 					for _, write := range writes {
 						go func() { done <- write() }()
 					}
 					waiting += len(writes)
-					f.untilWaiting(t, waiting, done)
+					untilWaiting(t, monitor, waiting, done)
 				}
 				if err := hold.Commit(t.Context()); err != nil {
 					t.Fatal(err)
@@ -206,7 +208,7 @@ func TestAReportWithANewGPUOfAModelBeingPurgedStoresItsModel(t *testing.T) {
 	if _, err := f.pool.Exec(t.Context(), `DELETE FROM agent_devices WHERE device_uuid = 'b'`); err != nil {
 		t.Fatal(err)
 	}
-	store, ctx := f.deviceModels(t)
+	store, ctx := devicemodelstoretest.New(t, f.pool), superadminContext(t)
 	purged := f.model(t, "A100")
 
 	hold, err := f.pool.Begin(t.Context())
@@ -218,19 +220,19 @@ func TestAReportWithANewGPUOfAModelBeingPurgedStoresItsModel(t *testing.T) {
 	if _, err := hold.Exec(t.Context(), `SELECT 1 FROM device_model_names WHERE device_model_id = $1 FOR UPDATE`, purged.UUID()); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 2)
+	monitor, done := f.monitor(t), make(chan error, 2)
 	go func() {
 		_, err := store.Purge(ctx, purged)
 		done <- err
 	}()
-	f.untilWaiting(t, 1, done)
+	untilWaiting(t, monitor, 1, done)
 	r := f.report(now.Add(time.Minute))
 	r.DeviceList = devices(a, gpu("gpu-2", "c", "A100", 80*gib))
 	go func() {
 		_, err := f.agents.ReportFromEnvironment(context.WithoutCancel(t.Context()), f.write(l), r)
 		done <- err
 	}()
-	f.untilWaiting(t, 2, done)
+	untilWaiting(t, monitor, 2, done)
 	if err := hold.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
