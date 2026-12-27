@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -154,6 +155,10 @@ func kernelGroupResponse(g session.KernelGroup) gen.KernelGroup {
 	for i, p := range g.PreopenPorts {
 		out.PreopenPorts[i] = int(p)
 	}
+	if g.DeviceModelID != nil {
+		id := g.DeviceModelID.UUID()
+		out.DeviceModelId = &id
+	}
 	if g.ImageID != nil {
 		id := g.ImageID.UUID()
 		out.ImageId = &id
@@ -261,7 +266,7 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 	var err error
 	out.KernelGroup, err = kernelGroupInput(kernelGroupFields{
 		image: b.ImageId, resources: b.Resources, shmem: b.Shmem, environ: b.Environ, mounts: b.Mounts,
-		ports: b.PreopenPorts, bootstrap: b.BootstrapScript,
+		ports: b.PreopenPorts, bootstrap: b.BootstrapScript, deviceModel: b.DeviceModelId,
 	})
 	if err != nil {
 		return out, err
@@ -270,7 +275,7 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 		for _, g := range *b.KernelGroups {
 			kg, err := kernelGroupInput(kernelGroupFields{
 				role: g.Role, replicas: g.ReplicaCount, image: g.ImageId, resources: g.Resources, shmem: g.Shmem,
-				environ: g.Environ, mounts: g.Mounts, ports: g.PreopenPorts, bootstrap: g.BootstrapScript,
+				environ: g.Environ, mounts: g.Mounts, ports: g.PreopenPorts, bootstrap: g.BootstrapScript, deviceModel: g.DeviceModelId,
 			})
 			if err != nil {
 				return out, err
@@ -292,10 +297,13 @@ type kernelGroupFields struct {
 	mounts    *[]gen.KernelGroupVFolderMountInput
 	ports     *[]int
 	bootstrap *string
+	// deviceModel is the requested device model.
+	deviceModel *openapi_types.UUID
 }
 
 func kernelGroupInput(f kernelGroupFields) (session.KernelGroupInput, error) {
 	out := session.KernelGroupInput{Role: f.role, ReplicaCount: int32Ptr(f.replicas), ImageID: idPtr[entity.ImageKind](f.image), BootstrapScript: f.bootstrap}
+	out.DeviceModelID = idPtr[devicemodelentity.Kind](f.deviceModel)
 	if f.resources != nil {
 		for _, r := range *f.resources {
 			out.Resources = append(out.Resources, session.SlotInput{SlotName: r.SlotName, Quantity: r.Quantity})
