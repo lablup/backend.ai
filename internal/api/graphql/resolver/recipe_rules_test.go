@@ -1,12 +1,16 @@
 package resolver_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -22,7 +26,9 @@ type recipeCase struct {
 // domain/recipe cannot import the packages of the creates and repeats their rules; a case
 // fails when the two decide a value differently.
 func TestRecipeRulesMatchTheCreates(t *testing.T) {
-	for _, tc := range append(sessionRecipeCases(), deploymentRecipeCases()...) {
+	cases := append(sessionRecipeCases(), deploymentRecipeCases()...)
+	cases = append(cases, revisionRecipeCases()...)
+	for _, tc := range append(cases, modelRecipeCases()...) {
 		_, got := recipe.Parse(tc.kind, []byte(tc.raw))
 		want := tc.create()
 		if (got == nil) != (want == nil) {
@@ -76,6 +82,32 @@ func sessionRecipeCases() []recipeCase {
 	}
 	for _, n := range []int32{session.MinTier - 1, session.MinTier, session.MaxTier, session.MaxTier + 1} {
 		add(fmt.Sprintf(`{"tier":%d}`, n), session.CreateInput{Tier: &n})
+	}
+	zero := int32(0)
+	for _, quantity := range []string{"-1", "0", "1.5"} {
+		group(`{"resources":[{"slotName":"cpu","quantity":"`+quantity+`"}]}`,
+			session.KernelGroupInput{Resources: []session.SlotInput{{SlotName: "cpu", Quantity: quantity}}})
+	}
+	for _, mem := range []string{"1023", "1024", "1025"} {
+		shmem := int64(1024)
+		group(`{"shmem":{"expr":"1k"},"resources":[{"slotName":"mem","quantity":"`+mem+`"}]}`,
+			session.KernelGroupInput{Shmem: &shmem, Resources: []session.SlotInput{{SlotName: "mem", Quantity: mem}}})
+	}
+	group(`{"resources":[{"slotName":"cpu","quantity":"1"},{"slotName":"cpu","quantity":"1"}]}`,
+		session.KernelGroupInput{Resources: []session.SlotInput{{SlotName: "cpu", Quantity: "1"}, {SlotName: "cpu", Quantity: "1"}}})
+	group(`{"environ":[{"key":"A","value":""},{"key":"A","value":""}]}`,
+		session.KernelGroupInput{Environ: []session.EnvironInput{{Key: "A"}, {Key: "A"}}})
+	dest := "/a"
+	group(`{"mounts":[{"mountDestination":"/a"},{"mountDestination":"/a"}]}`,
+		session.KernelGroupInput{Mounts: []session.MountInput{{MountDestination: &dest}, {MountDestination: &dest}}})
+	main := session.KernelGroupInput{Role: session.MainRole}
+	add(`{"kernelGroups":[{"role":"sub"}]}`, session.CreateInput{KernelGroups: []session.KernelGroupInput{{Role: "sub"}}})
+	add(`{"kernelGroups":[{"role":"main"},{"role":"main"}]}`, session.CreateInput{KernelGroups: []session.KernelGroupInput{main, main}})
+	add(`{"kernelGroups":[{"role":"main","replicaCount":0}]}`,
+		session.CreateInput{KernelGroups: []session.KernelGroupInput{{Role: session.MainRole, ReplicaCount: &zero}}})
+	for _, n := range []int32{session.MaxClusterSize - 1, session.MaxClusterSize} {
+		add(fmt.Sprintf(`{"kernelGroups":[{"role":"main"},{"role":"sub","replicaCount":%d}]}`, n),
+			session.CreateInput{KernelGroups: []session.KernelGroupInput{main, {Role: "sub", ReplicaCount: &n}}})
 	}
 	many := session.KernelGroupInput{Mounts: make([]session.MountInput, deployment.MaxMounts+1)}
 	group(`{"mounts":`+list(deployment.MaxMounts+1, func(int) string { return "{}" })+`}`, many)
@@ -154,6 +186,83 @@ func deploymentRecipeCases() []recipeCase {
 	for _, n := range []int{deployment.MaxBootstrapLength, deployment.MaxBootstrapLength + 1} {
 		script := text(n)
 		revision(`{"bootstrapScript":"`+script+`"}`, deployment.RevisionInput{BootstrapScript: &script})
+	}
+	return out
+}
+
+func revisionRecipeCases() []recipeCase {
+	var out []recipeCase
+	create := func(raw string, in deployment.CreateInput) {
+		in.Name = "n"
+		out = append(out, recipeCase{kind: recipe.KindDeployment, raw: raw, create: in.Validate})
+	}
+	revision := func(raw string, r deployment.RevisionInput) {
+		create(`{"initialRevision":`+raw+`}`, deployment.CreateInput{Revision: r})
+	}
+	for _, n := range []int32{-1, 0, 1, 65535, 65536} {
+		create(fmt.Sprintf(`{"routePort":%d}`, n), deployment.CreateInput{RoutePort: &n})
+		create(fmt.Sprintf(`{"replicaCount":%d}`, n), deployment.CreateInput{ReplicaCount: &n})
+		create(fmt.Sprintf(`{"revisionHistoryLimit":%d}`, n), deployment.CreateInput{RevisionHistoryLimit: &n})
+		revision(fmt.Sprintf(`{"clusterSize":%d}`, n), deployment.RevisionInput{ClusterSize: &n})
+		revision(fmt.Sprintf(`{"ports":[{"port":%d,"protocol":"TCP"}]}`, n),
+			deployment.RevisionInput{Ports: []deployment.Port{{Port: n, Protocol: deployment.PortTCP}}})
+	}
+	for _, v := range []float64{-1, 0} {
+		revision(fmt.Sprintf(`{"terminationGracePeriod":%v}`, v), deployment.RevisionInput{TerminationGracePeriod: &v})
+	}
+	for _, n := range []int{deployment.MaxPorts, deployment.MaxPorts + 1} {
+		var ports []deployment.Port
+		for i := range n {
+			ports = append(ports, deployment.Port{Port: int32(i + 1), Protocol: deployment.PortTCP})
+		}
+		revision(`{"ports":`+list(n, func(i int) string { return fmt.Sprintf(`{"port":%d,"protocol":"TCP"}`, i+1) })+`}`,
+			deployment.RevisionInput{Ports: ports})
+	}
+	twice := deployment.Port{Port: 1, Protocol: deployment.PortTCP}
+	revision(`{"ports":[{"port":1,"protocol":"TCP"},{"port":1,"protocol":"TCP"}]}`,
+		deployment.RevisionInput{Ports: []deployment.Port{twice, twice}})
+	revision(`{"ports":[],"healthCheck":{"port":80}}`,
+		deployment.RevisionInput{HealthCheck: &deployment.HealthCheckInput{Port: 80}})
+	for _, n := range []int{deployment.MaxMountPathLength, deployment.MaxMountPathLength + 1} {
+		path := "/" + text(n-1)
+		revision(`{"mounts":[{"mountDestination":"`+path+`"}]}`,
+			deployment.RevisionInput{Mounts: []deployment.MountInput{{Destination: &path}}})
+		revision(`{"mounts":[{"subpath":"`+path+`"}]}`,
+			deployment.RevisionInput{Mounts: []deployment.MountInput{{Subpath: &path}}})
+	}
+	return out
+}
+
+func modelRecipeCases() []recipeCase {
+	var out []recipeCase
+	add := func(raw string, create func() error) {
+		out = append(out, recipeCase{kind: recipe.KindModelDeployment, raw: `{"initialRevision":` + raw + `}`, create: create})
+	}
+	revision := func(raw string, r deployment.RevisionInput) {
+		add(raw, func() error { return r.Validate(errcode.Create) })
+	}
+	for _, n := range []int{deployment.MaxPresetValues, deployment.MaxPresetValues + 1} {
+		var values []deployment.PresetValueInput
+		for range n {
+			id := entity.NewID[entity.RuntimeVariantPresetKind](uuid.Must(uuid.NewV7()))
+			values = append(values, deployment.PresetValueInput{RuntimeVariantPresetID: id})
+		}
+		revision(`{"presetValues":`+list(n, func(int) string { return `{"value":""}` })+`}`,
+			deployment.RevisionInput{PresetValues: values})
+	}
+	for _, n := range []int{deployment.MaxDefinitionPath, deployment.MaxDefinitionPath + 1} {
+		path := text(n)
+		revision(`{"modelMountConfig":{"definitionPath":"`+path+`"}}`,
+			deployment.RevisionInput{ModelMount: &deployment.ModelMountInput{DefinitionPath: &path}})
+	}
+	for _, d := range []string{"", "models", "/models", "/" + text(deployment.MaxMountPathLength)} {
+		add(`{"modelMountConfig":{"mountDestination":"`+d+`"}}`, func() error {
+			_, err := deployment.ServeModel(errcode.Create, deployment.ModelSources{
+				Definitions: []json.RawMessage{json.RawMessage(`{"models":[{"name":"m","service":{"port":80,"start_command":"a"}}]}`)},
+				Destination: &d,
+			})
+			return err
+		})
 	}
 	return out
 }
