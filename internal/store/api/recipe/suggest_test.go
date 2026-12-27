@@ -292,6 +292,39 @@ func (e *env) deployed(t *testing.T, group entity.ResourceGroupID, kind recipe.K
 	return made, id
 }
 
+func TestSuggestAsksTheUpdateOfTheKindOfTheRecipe(t *testing.T) {
+	deployments, models := entity.DeploymentKind{}.Type(), modeldeployment.Kind{}.Type()
+	cases := map[string]struct {
+		kind    recipe.Kind
+		granted entity.Type
+		refused bool
+	}{
+		"a deployment with its own":       {kind: recipe.KindDeployment, granted: deployments},
+		"a deployment with the other":     {kind: recipe.KindDeployment, granted: models, refused: true},
+		"a model deployment with its own": {kind: recipe.KindModelDeployment, granted: models},
+		"a model deployment with the other": {
+			kind: recipe.KindModelDeployment, granted: deployments, refused: true,
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.launcher(t)
+			made, id := e.deployed(t, e.group(t, "h", e.h100, nil), c.kind)
+			seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
+				{On: c.granted, Perm: rbac.PermissionUpdate},
+			}})
+			got, err := e.store.Suggest(e.member, recipe.SuggestInput{RecipeID: made.ID, DeploymentID: &id})
+			if c.refused {
+				require.ErrorIs(t, err, errcode.Forbidden)
+				return
+			}
+			require.NoError(t, err)
+			require.NotEmpty(t, got.Suggested)
+		})
+	}
+}
+
 func TestSuggestForADeployment(t *testing.T) {
 	for _, kind := range []recipe.Kind{recipe.KindDeployment, recipe.KindModelDeployment} {
 		t.Run(string(kind), func(t *testing.T) {
