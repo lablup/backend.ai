@@ -74,7 +74,7 @@ A device model is a new entity in the resource group of entities (`resource`). A
 | Update | Only the devices that differ from the last report are written |
 | Replaced device | When another UUID is reported at a position, the old device stays as a missing one and the new one is recorded |
 | Missing device | The time is recorded and the device leaves the placement. A running kernel is not ended. The time is cleared when the same UUID returns. The row is deleted 7 days after it went missing when no record of a kernel refers to it |
-| Merge | Only between models of the same memory. 409 while a kernel waits for its allocation. The references of requests, placements and devices move together |
+| Merge | Only between models of the same memory. 409 while a kernel waits for its allocation. The model names and the references of requests, placements and devices move together to the model that stays, so the next report of a node does not create a merged model again |
 | Allocation | The worker watches the allocation of the ResourceClaim and records it with the state of the kernel. A kernel that ended before is shown as unknown. The memory received of a device that is not shared is that of the device |
 | Total and free count | Not stored but computed. Only the devices that are not missing, of agents that can take sessions, count. The free count leaves out reserved devices too |
 | Existing columns | `device_count`, `device_memory` and `device_shareable` of `agent_resources` are dropped after the placement and the placement calculation API read the new data |
@@ -87,14 +87,14 @@ Rejected: one slot per device model (`cuda.h100`). Limits and usage would be spl
 
 ![Requesting and placing by device model](BEP-1105/placement.svg)
 
-A kernel group can choose one `deviceModelId` with `cudaDevices` or `cuda.mem`. The placement decides the agent and the device model and records them on the kernel; a request that chose none gets one of the models of that node. Kubernetes allocates only devices of that model, so the free count of the placement and the real allocation count the same model.
+A kernel group can choose one `deviceModelId` with `cudaDevices` or `cuda.mem`. The placement decides the agent and the device model and records them on the kernel; a request that chose none gets one of the models of that node or its devices without a model. Kubernetes allocates only devices of the decided one, so the free count of the placement and the real allocation count the same devices.
 
 | Item | Rule |
 |---|---|
 | Candidate node | For whole devices, a node with enough free devices of the chosen model. For a memory share, a node where the model has a shareable device and the request is within the memory of one device and the free memory of the shareable devices |
 | Free count | Computed per model and memory: all devices, less those placed whole, less the sum of the shares ÷ the device memory, rounded up. A kernel with a recorded allocation counts only devices that are not missing |
-| Request without a model | In the order of today, the first node where the devices of one model meet the request. Of the models there that meet it, the one with the smallest memory. On a tie, the one with more free devices |
-| Devices without a model | Counted together by memory. They take only requests without a model, and the claim asks for a device without a model name |
+| Request without a model | In the order of today, the first node where the devices of one model, or the devices without a model of one memory, meet the request. Of those there that meet it: the smaller memory, then a named model, then more free devices |
+| Devices without a model | Counted as one group per memory. They are candidates only for a request without a model, also on a node that has only such devices, and the claim asks for a device without a model name |
 | `cuda.mem` | The settlement is the decided memory × number of devices (BEP-1091). The capacity of a node is the sum of all device memory and changes in the same step as the placement |
 | ResourceClaim | Whole devices and memory shares both ask only for devices of the decided memory and model name. With several names in the model, any of them matches |
 | No node can meet it | A model with no recorded device in the resource group is rejected with 400 at the create, and at the activation of a deployment revision. Otherwise the session waits, and the placement calculation API answers the shortage |
