@@ -46845,7 +46845,7 @@ type Kernel implements Node {
   """
   agent: Agent
   """
-  The GPUs the kernel got. ` + "`" + `[]` + "`" + ` for a kernel that got none and ` + "`" + `null` + "`" + ` when they are unknown: the kernel ran and ended before they were recorded.
+  The GPUs the kernel got. ` + "`" + `[]` + "`" + ` for a kernel that got none and ` + "`" + `null` + "`" + ` when they are unknown: the kernel ran and ended before they were recorded. A kernel that asked for a GPU also answers ` + "`" + `[]` + "`" + ` until it ends or they are recorded.
   """
   devices: [KernelDevice!]
   """

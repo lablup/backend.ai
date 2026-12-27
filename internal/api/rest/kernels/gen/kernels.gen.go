@@ -240,7 +240,7 @@ type Kernel struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// KernelDevice One GPU a kernel got. The identity and the location of the device are `null` unless the caller may read the agent.
+// KernelDevice One GPU a kernel got. The identity and the location of the device are `null` unless the caller may read the agent, and `attributes` is left out then.
 type KernelDevice struct {
 	// AgentDeviceId UUID of the device of the node. `null` unless the caller may read the agent.
 	AgentDeviceId *openapi_types.UUID `json:"agent_device_id"`
@@ -275,7 +275,7 @@ type KernelDevice struct {
 
 // KernelDeviceList The GPUs of a kernel.
 type KernelDeviceList struct {
-	// Devices The GPUs the kernel got. Empty for a kernel that got none and `null` when they are unknown.
+	// Devices The GPUs the kernel got. Empty for a kernel that got none and `null` when they are unknown. A kernel that asked for a GPU also answers an empty list until it ends or they are recorded.
 	Devices *[]KernelDevice `json:"devices"`
 }
 

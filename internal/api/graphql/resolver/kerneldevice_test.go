@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -50,9 +51,11 @@ func TestKernelDevicesField(t *testing.T) {
 		`"devices":[{"memory":"1024","deviceUuid":null,"agentDevice":null}]`: {{Memory: "1024"}},
 	} {
 		reads := 0
-		root := &resolver.Resolver{}
+		// NewHandler takes root to make the loaders of a request; the long wait keeps the two
+		// kernels in one batch on a slow machine.
+		root := &resolver.Resolver{Options: resolver.Options{NodeWait: 200 * time.Millisecond}}
 		root.UseSessions(kernelDevices{list: list, reads: &reads})
-		h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), nil)
+		h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), root)
 		body, err := json.Marshal(map[string]any{"query": `{ a: kernel(id: "` + uuid.Must(uuid.NewV7()).String() + `") { devices { memory deviceUuid agentDevice { pool } } } b: kernel(id: "` +
 			uuid.Must(uuid.NewV7()).String() + `") { devices { memory deviceUuid agentDevice { pool } } } }`})
 		if err != nil {
@@ -62,7 +65,7 @@ func TestKernelDevicesField(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if got := rec.Body.String(); strings.Count(got, want) != 2 || reads == 0 {
+		if got := rec.Body.String(); strings.Count(got, want) != 2 || reads != 1 {
 			t.Errorf("want %s twice, got %s (%d reads)", want, got, reads)
 		}
 	}

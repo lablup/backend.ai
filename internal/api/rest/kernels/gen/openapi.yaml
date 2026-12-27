@@ -186,7 +186,7 @@ components:
         - updated_at
       type: object
     KernelDevice:
-      description: One GPU a kernel got. The identity and the location of the device are `null` unless the caller may read the agent.
+      description: One GPU a kernel got. The identity and the location of the device are `null` unless the caller may read the agent, and `attributes` is left out then.
       properties:
         agent_device_id:
           description: UUID of the device of the node. `null` unless the caller may read the agent.
@@ -235,7 +235,7 @@ components:
       description: The GPUs of a kernel.
       properties:
         devices:
-          description: The GPUs the kernel got. Empty for a kernel that got none and `null` when they are unknown.
+          description: The GPUs the kernel got. Empty for a kernel that got none and `null` when they are unknown. A kernel that asked for a GPU also answers an empty list until it ends or they are recorded.
           items:
             $ref: '#/components/schemas/KernelDevice'
           nullable: true

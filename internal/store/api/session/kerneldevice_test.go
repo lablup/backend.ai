@@ -100,6 +100,18 @@ func TestKernelDevices(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE kernels SET started_at = now() WHERE id = $1`, unknown.UUID()); err != nil {
 		t.Fatal(err)
 	}
+	// A kernel from before cuda.mem holds its GPU in cuda.device or cuda.shares.
+	var earlier []entity.KernelID
+	for _, slot := range []string{session.SlotCudaDevice, session.SlotCudaShares} {
+		f.Slot(slot)
+		id, _ := f.Kernel(sessionstoretest.KernelSpec{Session: newSession(), Agent: &agents[0], State: "terminated"})
+		f.Allocate(id, slot, 1)
+		if _, err := pool.Exec(t.Context(), `UPDATE kernels SET started_at = now() WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		earlier = append(earlier, entity.NewFieldID[entity.KernelKind](id))
+	}
+	cancelled := kernel(agents[0], "cancelled")
 	bare, _ := f.Kernel(sessionstoretest.KernelSpec{Session: newSession(), State: "terminated"})
 	none := entity.NewFieldID[entity.KernelKind](bare)
 
@@ -131,7 +143,15 @@ func TestKernelDevices(t *testing.T) {
 		return out
 	}
 
-	mine := read(owner, got[0], unknown, none)
+	mine := read(owner, got[0], unknown, none, cancelled, earlier[0], earlier[1])
+	for _, id := range earlier {
+		if d := mine[id]; d != nil {
+			t.Errorf("GPU in an earlier slot = %#v, want nil", d)
+		}
+	}
+	if d := mine[cancelled]; d == nil || len(d) != 0 {
+		t.Errorf("cancelled before it ran = %#v, want empty", d)
+	}
 	if d := mine[got[0]]; len(d) != 1 || d[0].Memory != "1024" || d[0].DeviceModelID == nil || d[0].DeviceModelID.UUID() != model || d[0].Node != nil {
 		t.Errorf("without READ of the agent = %+v", d)
 	}

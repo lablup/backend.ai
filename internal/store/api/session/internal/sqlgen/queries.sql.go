@@ -1089,12 +1089,17 @@ SELECT k.id, k.session_id, k.state, (k.started_at IS NOT NULL)::bool AS started,
     (g.cuda_devices > 0 OR EXISTS (
         SELECT 1 FROM resource_allocations al
         JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
-        WHERE al.kernel_id = k.id AND t.slot_name = 'cuda.mem' AND al.requested > 0
+        WHERE al.kernel_id = k.id AND t.slot_name = ANY($1::text[]) AND al.requested > 0
     ))::bool AS gpu
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
-WHERE k.id = ANY($1::uuid[])
+WHERE k.id = ANY($2::uuid[])
 `
+
+type ListKernelDeviceRecordsParams struct {
+	GpuSlots []string
+	Ids      []uuid.UUID
+}
 
 type ListKernelDeviceRecordsRow struct {
 	ID        uuid.UUID
@@ -1106,8 +1111,8 @@ type ListKernelDeviceRecordsRow struct {
 }
 
 // What session.KernelDeviceRecord reads of each kernel.
-func (q *Queries) ListKernelDeviceRecords(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListKernelDeviceRecordsRow, error) {
-	rows, err := db.Query(ctx, listKernelDeviceRecords, ids)
+func (q *Queries) ListKernelDeviceRecords(ctx context.Context, db DBTX, arg ListKernelDeviceRecordsParams) ([]ListKernelDeviceRecordsRow, error) {
+	rows, err := db.Query(ctx, listKernelDeviceRecords, arg.GpuSlots, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
