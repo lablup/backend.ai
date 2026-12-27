@@ -132,6 +132,27 @@ func listCases() []rejected {
 	}
 }
 
+// commonGroups are common settings with kernel groups and a configuration of a GPU.
+func commonGroups(t *testing.T, r *recipe.Revision, config string) {
+	t.Helper()
+	r.Common = parse(t, recipe.KindSession,
+		`{"kernelGroups":[{"role":"main","resources":[{"slotName":"cuda.device","quantity":"1"}]}]}`)
+	r.Configurations[0].Settings = parse(t, recipe.KindSession, config)
+}
+
+func groupCases() []rejected {
+	change := func(config string) func(*testing.T, *recipe.Revision) {
+		return func(t *testing.T, r *recipe.Revision) { commonGroups(t, r, config) }
+	}
+	return []rejected{
+		{"the common settings have kernelGroups", change(`{"resources":[{"slotName":"cpu","quantity":"1"}]}`)},
+		{"the common settings have kernelGroups", change(`{"clusterSize":2}`)},
+		{"no empty device model", func(_ *testing.T, r *recipe.Revision) {
+			r.Configurations[0].Condition.DeviceModelIDs = []devicemodelentity.DeviceModelID{{}}
+		}},
+	}
+}
+
 func inputCases() []rejected {
 	inputs := func(in ...recipe.Input) func(*testing.T, *recipe.Revision) {
 		return func(_ *testing.T, r *recipe.Revision) { r.Inputs = in }
@@ -161,7 +182,7 @@ func inputCases() []rejected {
 
 func TestCheckRejects(t *testing.T) {
 	cases := append(conditionCases(), listCases()...)
-	for _, tc := range append(cases, inputCases()...) {
+	for _, tc := range append(append(cases, inputCases()...), groupCases()...) {
 		r := revision(t)
 		tc.change(t, &r)
 		err := r.Check()
@@ -267,5 +288,19 @@ func TestCheckedRevisionCompares(t *testing.T) {
 	want := recipe.DeviceCondition{Type: recipe.ConditionNamed, DeviceModelIDs: ids}
 	if got := r.Configurations[0].Condition; !got.Equal(want) {
 		t.Errorf("conditions of the same models differ: %v and %v", got, want)
+	}
+	reversed := recipe.DeviceCondition{
+		Type: recipe.ConditionNamed, DeviceModelIDs: []devicemodelentity.DeviceModelID{ids[1], ids[0]},
+	}
+	if !reversed.Equal(want) {
+		t.Errorf("conditions of the models in another order differ")
+	}
+	deleted, none := folderInput("m", "/m"), folderInput("m", "/m")
+	ref := recipe.DeletedReference()
+	deleted.DefaultVFolderID, deleted.Options = &ref, []string{}
+	for _, pair := range [][2][]recipe.Input{{{deleted}, {none}}, {nil, {}}} {
+		if same, err := recipe.EqualInputs(pair[0], pair[1]); err != nil || !same {
+			t.Errorf("EqualInputs(%v, %v) = %v, %v, want equal", pair[0], pair[1], same, err)
+		}
 	}
 }
