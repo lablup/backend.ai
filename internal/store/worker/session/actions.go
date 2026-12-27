@@ -335,7 +335,8 @@ func (s *Store) recordFailed(ctx context.Context, tx pgx.Tx, a session.Answer) (
 }
 
 // ObserveCandidates returns at most o.Limit current kernels in o.State that have a runtime
-// object and are not in o.Skip, leaving out the kernels within the backoff of a failure.
+// object and are not in o.Skip, leaving out the kernels within the backoff of a failure and,
+// unless o.State is terminating, the kernels observed failed.
 func (s *Store) ObserveCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error) {
 	rows, err := s.q.ObserveCandidates(ctx, s.pool, sqlgen.ObserveCandidatesParams{
 		FromState: string(o.State), Skip: kernelUUIDs(o.Skip), Phase: phaseOf(session.PhaseObserve),

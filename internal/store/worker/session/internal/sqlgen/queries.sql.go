@@ -3045,7 +3045,8 @@ SELECT k.id
 FROM kernels k
 WHERE k.is_current AND k.state = $1 AND NOT (k.id = ANY($2::uuid[]))
     AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text)
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'failed')
+    AND (k.state = 'terminating'
+        OR NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'failed'))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -3073,6 +3074,7 @@ type ObserveCandidatesParams struct {
 	Lim         int32
 }
 
+// A kernel observed failed is observed again only while it is terminating, so its end is confirmed.
 func (q *Queries) ObserveCandidates(ctx context.Context, db DBTX, arg ObserveCandidatesParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, observeCandidates,
 		arg.FromState,
