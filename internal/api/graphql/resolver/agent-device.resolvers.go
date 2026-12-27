@@ -9,6 +9,8 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // DeviceModel is the resolver for the deviceModel field.
@@ -22,6 +24,23 @@ func (r *agentDeviceResolver) DeviceModel(ctx context.Context, obj *gen.AgentDev
 	}
 	v, _ := n.(*gen.DeviceModel)
 	return v, nil
+}
+
+// Sessions is the resolver for the sessions field.
+func (r *agentDeviceResolver) Sessions(ctx context.Context, obj *gen.AgentDevice, filter *gen.SessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := underSessionSearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Agents.ListDeviceSessions(ctx, agentID(obj.AgentID), entity.NewFieldID[agent.NodeDeviceKind](obj.FieldID), in)
+	if err != nil {
+		return nil, err
+	}
+	return r.sessionPage(ctx, ops, res)
 }
 
 // AgentDevice returns gen.AgentDeviceResolver implementation.
