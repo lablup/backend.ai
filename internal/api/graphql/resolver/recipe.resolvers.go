@@ -50,6 +50,11 @@ func (r *recipeResolver) CurrentRevision(ctx context.Context, obj *gen.Recipe) (
 	return obj.CurrentRevision, nil
 }
 
+// Images is the resolver for the images field.
+func (r *recipeConfigurationResolver) Images(ctx context.Context, obj *gen.RecipeConfiguration) ([]*gen.RecipeImageReference, error) {
+	return obj.Images, nil
+}
+
 // DeviceModels is the resolver for the deviceModels field.
 func (r *recipeDeviceConditionResolver) DeviceModels(ctx context.Context, obj *gen.RecipeDeviceCondition) ([]*gen.DeviceModel, error) {
 	out := make([]*gen.DeviceModel, 0, len(obj.DeviceModels))
@@ -75,6 +80,27 @@ func (r *recipeDeviceSupportResolver) VerifiedBy(ctx context.Context, obj *gen.R
 	return r.recipeUser(ctx, obj.VerifiedBy)
 }
 
+// Image is the resolver for the image field.
+func (r *recipeImageReferenceResolver) Image(ctx context.Context, obj *gen.RecipeImageReference) (*gen.Image, error) {
+	if obj.Image == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.Image](ctx, r.Resolver, imageTypeName, obj.Image.EntityID)
+}
+
+// DefaultVfolder is the resolver for the defaultVfolder field.
+func (r *recipeInputItemResolver) DefaultVfolder(ctx context.Context, obj *gen.RecipeInputItem) (*gen.VFolder, error) {
+	if obj.DefaultVfolder == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.VFolder](ctx, r.Resolver, vfolderTypeName, obj.DefaultVfolder.EntityID)
+}
+
+// Inputs is the resolver for the inputs field.
+func (r *recipeRevisionResolver) Inputs(ctx context.Context, obj *gen.RecipeRevision) ([]*gen.RecipeInputItem, error) {
+	return obj.Inputs, nil
+}
+
 // Configurations is the resolver for the configurations field.
 func (r *recipeRevisionResolver) Configurations(ctx context.Context, obj *gen.RecipeRevision) ([]*gen.RecipeConfiguration, error) {
 	return obj.Configurations, nil
@@ -85,8 +111,18 @@ func (r *recipeRevisionResolver) DeviceSupports(ctx context.Context, obj *gen.Re
 	return obj.DeviceSupports, nil
 }
 
+// Images is the resolver for the images field.
+func (r *recipeRevisionResolver) Images(ctx context.Context, obj *gen.RecipeRevision) ([]*gen.RecipeImageReference, error) {
+	return obj.Images, nil
+}
+
 // Recipe returns gen.RecipeResolver implementation.
 func (r *Resolver) Recipe() gen.RecipeResolver { return &recipeResolver{r} }
+
+// RecipeConfiguration returns gen.RecipeConfigurationResolver implementation.
+func (r *Resolver) RecipeConfiguration() gen.RecipeConfigurationResolver {
+	return &recipeConfigurationResolver{r}
+}
 
 // RecipeDeviceCondition returns gen.RecipeDeviceConditionResolver implementation.
 func (r *Resolver) RecipeDeviceCondition() gen.RecipeDeviceConditionResolver {
@@ -98,12 +134,23 @@ func (r *Resolver) RecipeDeviceSupport() gen.RecipeDeviceSupportResolver {
 	return &recipeDeviceSupportResolver{r}
 }
 
+// RecipeImageReference returns gen.RecipeImageReferenceResolver implementation.
+func (r *Resolver) RecipeImageReference() gen.RecipeImageReferenceResolver {
+	return &recipeImageReferenceResolver{r}
+}
+
+// RecipeInputItem returns gen.RecipeInputItemResolver implementation.
+func (r *Resolver) RecipeInputItem() gen.RecipeInputItemResolver { return &recipeInputItemResolver{r} }
+
 // RecipeRevision returns gen.RecipeRevisionResolver implementation.
 func (r *Resolver) RecipeRevision() gen.RecipeRevisionResolver { return &recipeRevisionResolver{r} }
 
 type (
 	recipeResolver                struct{ *Resolver }
+	recipeConfigurationResolver   struct{ *Resolver }
 	recipeDeviceConditionResolver struct{ *Resolver }
 	recipeDeviceSupportResolver   struct{ *Resolver }
+	recipeImageReferenceResolver  struct{ *Resolver }
+	recipeInputItemResolver       struct{ *Resolver }
 	recipeRevisionResolver        struct{ *Resolver }
 )

@@ -700,6 +700,22 @@ models:
         resolver: true
       deviceSupports:
         resolver: true
+      inputs:
+        resolver: true
+      images:
+        resolver: true
+  RecipeConfiguration:
+    fields:
+      images:
+        resolver: true
+  RecipeImageReference:
+    fields:
+      image:
+        resolver: true
+  RecipeInputItem:
+    fields:
+      defaultVfolder:
+        resolver: true
   RecipeDeviceCondition:
     fields:
       deviceModels:

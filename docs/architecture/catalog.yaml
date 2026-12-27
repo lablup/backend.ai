@@ -38,7 +38,7 @@ panels:
       - id: device_recipe
         type: Recipe
         state: partial
-        with: [RecipeRevision, RecipeConfiguration, RecipeDeviceSupport]
+        with: [RecipeRevision, RecipeConfiguration, RecipeDeviceSupport, RecipeInputItem]
         label: {en: "Recipe", ko: "레시피"}
         note: {en: "Settings per device. Read by id only", ko: "장치별 설정. 단건 조회만 있음"}
         tables: [recipes, recipe_revisions, recipe_configurations, recipe_device_supports, recipe_references]

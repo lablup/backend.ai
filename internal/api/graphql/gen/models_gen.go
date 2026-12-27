@@ -12227,6 +12227,8 @@ type RecipeConfiguration struct {
 	Settings any `json:"settings"`
 	// The devices the configuration is for.
 	DeviceCondition *RecipeDeviceCondition `json:"deviceCondition"`
+	// The images the settings of this configuration refer to.
+	Images []*RecipeImageReference `json:"images"`
 }
 
 func (RecipeConfiguration) IsNode() {}
@@ -12269,6 +12271,16 @@ func (RecipeDeviceSupport) IsNode() {}
 // The Globally Unique ID of this object
 func (this RecipeDeviceSupport) GetID() string { return this.ID }
 
+// Added in 27.01.0. An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
+type RecipeImageReference struct {
+	// Field of the settings that refers to the image, such as `imageId` or `kernelGroups.<role>.imageId`.
+	Path string `json:"path"`
+	// Whether the image was purged.
+	Deleted bool `json:"deleted"`
+	// The image. `null` after the image is purged or when the caller may not read it.
+	Image *Image `json:"image,omitempty"`
+}
+
 // Added in 27.01.0. A value of a recipe that differs from user to user.
 type RecipeInputItem struct {
 	// Name of the input.
@@ -12283,6 +12295,8 @@ type RecipeInputItem struct {
 	Default any `json:"default,omitempty"`
 	// Where the value goes.
 	Target *RecipeInputTarget `json:"target"`
+	// Default folder of a `VFOLDER` input. `null` for no default, after the folder is purged or when the caller may not read it.
+	DefaultVfolder *VFolder `json:"defaultVfolder,omitempty"`
 }
 
 // Added in 27.01.0. Where the value of an input goes: exactly one field is set, unless the runtime variant preset was deleted.
@@ -12313,6 +12327,8 @@ type RecipeRevision struct {
 	Configurations []*RecipeConfiguration `json:"configurations"`
 	// The status of each device of the configurations, and the unsupported devices.
 	DeviceSupports []*RecipeDeviceSupport `json:"deviceSupports"`
+	// The images the common settings refer to.
+	Images []*RecipeImageReference `json:"images"`
 }
 
 func (RecipeRevision) IsNode() {}
