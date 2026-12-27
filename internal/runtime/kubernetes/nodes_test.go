@@ -229,17 +229,20 @@ func TestNodesCountsOnlyTheDevicesWithTheAttributesOfTheDeviceClass(t *testing.T
 	}
 }
 
-// poolSlice is a slice of the pool of the node with a generation, the number of slices of it and
-// the devices, each of 40Gi.
-func poolSlice(name, pool string, generation, count int64, devices ...resourcev1.Device) *resourcev1.ResourceSlice {
+// poolSlice is a slice of a pool of the node with the devices, each of 40Gi.
+func poolSlice(name string, pool resourcev1.ResourcePool, devices ...resourcev1.Device) *resourcev1.ResourceSlice {
 	node := "gpu"
 	for i := range devices {
 		devices[i].Capacity = map[resourcev1.QualifiedName]resourcev1.DeviceCapacity{"memory": {Value: resource.MustParse("40Gi")}}
 	}
 	return &resourcev1.ResourceSlice{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: resourcev1.ResourceSliceSpec{
 		Driver: "gpu.nvidia.com", NodeName: &node, Devices: devices,
-		Pool: resourcev1.ResourcePool{Name: pool, Generation: generation, ResourceSliceCount: count},
+		Pool: pool,
 	}}
+}
+
+func poolOf(name string, generation, slices int64) resourcev1.ResourcePool {
+	return resourcev1.ResourcePool{Name: name, Generation: generation, ResourceSliceCount: slices}
 }
 
 func TestNodesListsTheDevicesOfTheCompletePools(t *testing.T) {
@@ -249,10 +252,10 @@ func TestNodesListsTheDevicesOfTheCompletePools(t *testing.T) {
 	}}
 	e := newEnv(t, func(o *kubernetes.Options) { o.GPUModelAttribute = "example.com/model" },
 		node("gpu", true, corev1.ConditionTrue, false),
-		poolSlice("old", "whole", 1, 1, resourcev1.Device{Name: "stale"}),
-		poolSlice("new", "whole", 2, 1, named, resourcev1.Device{Name: "d1"}),
-		poolSlice("half-old", "half", 1, 1, resourcev1.Device{Name: "stale"}),
-		poolSlice("half-new", "half", 2, 2, resourcev1.Device{Name: "d2"}),
+		poolSlice("old", poolOf("whole", 1, 1), resourcev1.Device{Name: "stale"}),
+		poolSlice("new", poolOf("whole", 2, 1), named, resourcev1.Device{Name: "d1"}),
+		poolSlice("half-old", poolOf("half", 1, 1), resourcev1.Device{Name: "stale"}),
+		poolSlice("half-new", poolOf("half", 2, 2), resourcev1.Device{Name: "d2"}),
 	)
 	e.start(t)
 	got, err := e.rt.Nodes(t.Context())

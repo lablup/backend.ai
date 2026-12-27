@@ -41,14 +41,15 @@ func TestAKernelGetsTheDevicesTheNodeReportRecorded(t *testing.T) {
 	}
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 
-	// The fixture makes no graph node, which the registration of an agent needs.
-	var groupName string
-	if err := e.Pool.QueryRow(ctx, `WITH n AS (INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('resource_group', $1))
-		SELECT name FROM resource_groups WHERE id = $1`, e.GroupA).Scan(&groupName); err != nil {
-		t.Fatal(err)
-	}
+	// The registration of an agent needs a resource group with a graph node, which the fixture
+	// of the sessions does not make.
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `WITH p AS (INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('devices', 'fifo', '{}') RETURNING id),
+			g AS (INSERT INTO resource_groups (name, scheduling_profile_id) SELECT 'devices', id FROM p RETURNING id)
+			INSERT INTO virtual_entities (entity_type, entity_id) SELECT 'resource_group', id FROM g`, nil)
+	})
 	if _, err := agents.Report(ctx, agent.Report{
-		Name: "cluster-a_node-a", ObservedAt: time.Now(), Status: agent.StatusAlive, ResourceGroup: groupName,
+		Name: "cluster-a_node-a", ObservedAt: time.Now(), Status: agent.StatusAlive, ResourceGroup: "devices",
 		Architecture: "x86_64", Version: "k8s",
 		DeviceList: &agent.DeviceList{Devices: []agent.Device{
 			{UUID: "GPU-a", Driver: "gpu.nvidia.com", Pool: "node-a", Name: "gpu-0", Model: "H100", Memory: "85899345920"},
