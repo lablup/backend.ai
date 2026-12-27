@@ -82,7 +82,7 @@ func TestClassifyOperationsByTheDataFile(t *testing.T) {
 	entry := func(name, entity, action string) operation {
 		return operation{
 			API: apiGraphQL, Name: name, Entity: entity, Action: action,
-			Permissions: []string{}, Status: statusUnknown, Reason: noPermissions,
+			Permissions: []string{}, Status: statusUnknown, Reason: noPermissions, Requirements: []requirement{},
 		}
 	}
 	want := []operation{entry("createSession", "session", actionCreate), entry("unlinkDomainResourceGroup", "access", actionLink)}

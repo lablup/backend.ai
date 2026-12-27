@@ -68,6 +68,8 @@ type operation struct {
 	Permissions []string `json:"permissions"`
 	Status      string   `json:"status"`
 	Reason      string   `json:"reason"`
+	// Requirements has one entry for each of Permissions, in the same order.
+	Requirements []requirement `json:"requirements"`
 }
 
 type role struct {
