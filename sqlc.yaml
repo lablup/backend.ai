@@ -99,6 +99,8 @@ overrides:
       - {column: deployment_revisions.device_model_id, go_type: *device_model_id_ptr}
       - {column: deployment_revisions.image_id, go_type: &image_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID, pointer: true}}
       - {column: deployment_revisions.model_vfolder_id, go_type: *v_folder_id_ptr}
+      - {column: deployment_revisions.recipe_configuration_id, go_type: &workload_configuration_id {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: ConfigurationID, package: recipe, pointer: true}}
+      - {column: deployment_revisions.recipe_revision_id, go_type: &workload_revision_id {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: RevisionID, package: recipe, pointer: true}}
       - {column: deployment_revisions.resource_group_id, go_type: &resource_group_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID, pointer: true}}
       - {column: deployment_revisions.revision_preset_id, go_type: &deployment_preset_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentPresetID, pointer: true}}
       - {column: deployment_revisions.runtime_variant_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantID, pointer: true}}
@@ -110,6 +112,8 @@ overrides:
       - {column: model_revisions.image_id, go_type: *image_id_ptr}
       - {column: model_revisions.model_deployment_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/modeldeployment, type: ModelDeploymentID, package: modeldeployment}}
       - {column: model_revisions.model_vfolder_id, go_type: *v_folder_id_ptr}
+      - {column: model_revisions.recipe_configuration_id, go_type: *workload_configuration_id}
+      - {column: model_revisions.recipe_revision_id, go_type: *workload_revision_id}
       - {column: model_revisions.revision_preset_id, go_type: *deployment_preset_id_ptr}
       - {column: model_revisions.runtime_variant_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantID, pointer: true}}
       - {column: deployments.creator_id, go_type: *user_id_ptr}
@@ -316,6 +320,8 @@ overrides:
       - {column: sessions.id, go_type: *session_id}
       - {column: sessions.network_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: NetworkID, pointer: true}}
       - {column: sessions.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+      - {column: sessions.recipe_configuration_id, go_type: *workload_configuration_id}
+      - {column: sessions.recipe_revision_id, go_type: *workload_revision_id}
       - {column: sessions.resource_group_id, go_type: *resource_group_id}
       - {column: sessions.session_group_id, go_type: &session_group_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionGroupID, pointer: true}}
       - {column: sessions.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID, pointer: true}}
