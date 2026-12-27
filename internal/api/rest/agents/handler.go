@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/agentapi"
 	"github.com/lablup/backend.ai/internal/api/kernelapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/agents/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
@@ -32,6 +33,7 @@ type Handler struct {
 	kernels kernelapi.Ops
 	// sessions reads the details of the sessions of an agent.
 	sessions sessionapi.Ops
+	recipes  recipeapi.RevisionReader
 }
 
 // Stores are the stores the handlers of the tag call.
@@ -43,12 +45,14 @@ type Stores struct {
 	Kernels kernelapi.Ops
 	// Sessions reads the details of the sessions of an agent: the session Ops.
 	Sessions sessionapi.Ops
+	// Recipes reads the recipes those sessions started from.
+	Recipes recipeapi.RevisionReader
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
 func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Agents, images: stores.Images, kernels: stores.Kernels, sessions: stores.Sessions}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Agents, images: stores.Images, kernels: stores.Kernels, sessions: stores.Sessions, recipes: stores.Recipes}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

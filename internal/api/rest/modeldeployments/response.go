@@ -1,15 +1,18 @@
 package modeldeploymentsrest
 
 import (
+	"context"
 	"encoding/json"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/modeldeployments/gen"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -23,6 +26,25 @@ func response(m deployment.ModelDeployment) gen.ModelDeployment {
 	return out
 }
 
+// revisionResponses converts model revisions with one read of the recipes they started from.
+func (h *Handler) revisionResponses(ctx context.Context, vs []deployment.ModelRevision) ([]gen.ModelRevision, error) {
+	sources := make([]recipeentity.Source, len(vs))
+	for i, v := range vs {
+		sources[i] = v.Recipe
+	}
+	refs, err := recipeapi.ReadRefs(ctx, h.recipes, sources)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]gen.ModelRevision, len(vs))
+	for i, v := range vs {
+		out[i] = revisionResponse(v)
+		ref := refs.Of(v.Recipe)
+		out[i].RecipeId, out[i].RecipeRevisionId, out[i].RecipeConfigurationId = ref.RecipeID, ref.RevisionID, ref.ConfigurationID
+	}
+	return out, nil
+}
+
 func revisionResponse(v deployment.ModelRevision) gen.ModelRevision {
 	m := v.ModelMount
 	out := gen.ModelRevision{
@@ -30,6 +52,7 @@ func revisionResponse(v deployment.ModelRevision) gen.ModelRevision {
 		ClusterMode: gen.ClusterMode(deployment.ClusterModeName(v.ClusterMode)), ClusterSize: int(v.ClusterSize),
 		ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), ImageId: idPtr(v.ImageID),
 		RuntimeVariantId: idPtr(v.RuntimeVariantID), RevisionPresetId: idPtr(v.RevisionPresetID), DeviceModelId: idPtr(v.DeviceModelID), CreatedAt: v.CreatedAt,
+		RecipeChangedFields: recipeapi.ChangedFields(v.Recipe),
 		ModelMountConfig: gen.ModelMountConfig{
 			MountDestination: m.Destination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
 			Permission: gen.VFolderMountPermission(deployment.MountPermissionName(m.Permission)), VfolderId: idPtr(m.VFolderID),

@@ -71,7 +71,7 @@ func (s *agentSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Valida
 		// leaves out an entity the agent tag needs.
 		panic("mount the agent tag: " + err.Error())
 	}
-	agentsrest.Mount(mux, baseURL, agentsrest.Stores{Agents: s.store, Images: p.images.store, Kernels: p.kernels.store, Sessions: p.sessions.ops}, v)
+	agentsrest.Mount(mux, baseURL, agentsrest.Stores{Agents: s.store, Images: p.images.store, Kernels: p.kernels.store, Sessions: p.sessions.ops, Recipes: p.sessions.recipes}, v)
 }
 
 func (s *agentSlot) connect(r *resolver.Resolver) error {

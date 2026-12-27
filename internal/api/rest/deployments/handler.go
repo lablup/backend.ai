@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/deployments/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
@@ -24,13 +25,22 @@ import (
 // Story has written answer 501 (unimplemented.go).
 type Handler struct {
 	ops deploymentapi.Ops
+	// recipes reads the recipes the revisions started from.
+	recipes recipeapi.RevisionReader
+}
+
+// Stores are the stores the handlers of the tag call.
+type Stores struct {
+	Deployments deploymentapi.Ops
+	// Recipes reads the recipes the revisions started from.
+	Recipes recipeapi.RevisionReader
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops deploymentapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: st.Deployments, recipes: st.Recipes}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

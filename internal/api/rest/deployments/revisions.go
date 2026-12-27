@@ -8,10 +8,12 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/deployments/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -36,7 +38,11 @@ func (h *Handler) AddDeploymentRevision(ctx context.Context, req gen.AddDeployme
 	if err != nil {
 		return nil, err
 	}
-	return gen.AddDeploymentRevision201JSONResponse(revisionResponse(v)), nil
+	out, err := h.revisionResponses(ctx, []deployment.Revision{v})
+	if err != nil {
+		return nil, err
+	}
+	return gen.AddDeploymentRevision201JSONResponse(out[0]), nil
 }
 
 // GetDeploymentRevision reads a revision by id.
@@ -45,7 +51,11 @@ func (h *Handler) GetDeploymentRevision(ctx context.Context, req gen.GetDeployme
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetDeploymentRevision200JSONResponse(revisionResponse(v)), nil
+	out, err := h.revisionResponses(ctx, []deployment.Revision{v})
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetDeploymentRevision200JSONResponse(out[0]), nil
 }
 
 // SearchDeploymentRevisionsOfDeployment reads one page of the revisions of a deployment.
@@ -61,7 +71,11 @@ func (h *Handler) SearchDeploymentRevisionsOfDeployment(ctx context.Context, req
 	if err != nil {
 		return nil, err
 	}
-	return gen.SearchDeploymentRevisionsOfDeployment200JSONResponse(revisionPage(res)), nil
+	out, err := h.revisionPage(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchDeploymentRevisionsOfDeployment200JSONResponse(out), nil
 }
 
 // AdminSearchDeploymentRevisions reads one page of the revisions of the whole table.
@@ -77,7 +91,11 @@ func (h *Handler) AdminSearchDeploymentRevisions(ctx context.Context, req gen.Ad
 	if err != nil {
 		return nil, err
 	}
-	return gen.AdminSearchDeploymentRevisions200JSONResponse(revisionPage(res)), nil
+	out, err := h.revisionPage(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AdminSearchDeploymentRevisions200JSONResponse(out), nil
 }
 
 func adminRevisionFilterOf(f *gen.DeploymentRevisionFilter) *gen.AdminDeploymentRevisionFilter {
@@ -172,12 +190,28 @@ func clusterModeFilter(f *gen.ClusterModeEnumFilter) (*query.EnumFilter[deployme
 	return &out, nil
 }
 
-func revisionPage(res query.Result[deployment.Revision]) gen.DeploymentRevisionPage {
-	out := gen.DeploymentRevisionPage{Items: make([]gen.DeploymentRevision, 0, len(res.Items)), TotalCount: res.Total}
-	for _, v := range res.Items {
-		out.Items = append(out.Items, revisionResponse(v))
+// revisionResponses converts revisions with one read of the recipes they started from.
+func (h *Handler) revisionResponses(ctx context.Context, vs []deployment.Revision) ([]gen.DeploymentRevision, error) {
+	sources := make([]recipeentity.Source, len(vs))
+	for i, v := range vs {
+		sources[i] = v.Recipe
 	}
-	return out
+	refs, err := recipeapi.ReadRefs(ctx, h.recipes, sources)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]gen.DeploymentRevision, len(vs))
+	for i, v := range vs {
+		out[i] = revisionResponse(v)
+		ref := refs.Of(v.Recipe)
+		out[i].RecipeId, out[i].RecipeRevisionId, out[i].RecipeConfigurationId = ref.RecipeID, ref.RevisionID, ref.ConfigurationID
+	}
+	return out, nil
+}
+
+func (h *Handler) revisionPage(ctx context.Context, res query.Result[deployment.Revision]) (gen.DeploymentRevisionPage, error) {
+	items, err := h.revisionResponses(ctx, res.Items)
+	return gen.DeploymentRevisionPage{Items: items, TotalCount: res.Total}, err
 }
 
 func jsonAny(raw json.RawMessage) gen.JSON {
@@ -192,7 +226,7 @@ func revisionResponse(v deployment.Revision) gen.DeploymentRevision {
 		Id: v.ID.UUID(), DeploymentId: v.DeploymentID.UUID(), RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(deployment.ClusterModeName(v.ClusterMode)),
 		ClusterSize: int(v.ClusterSize), ResourceOpts: jsonAny(v.ResourceOpts), Environ: jsonAny(v.Environ), RuntimeVariantId: idPtr(v.RuntimeVariantID),
 		StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, CallbackUrl: v.CallbackURL,
-		TerminationGracePeriod: float32(v.TerminationGracePeriod), CreatedAt: v.CreatedAt,
+		TerminationGracePeriod: float32(v.TerminationGracePeriod), CreatedAt: v.CreatedAt, RecipeChangedFields: recipeapi.ChangedFields(v.Recipe),
 		ResourceSlots: make([]gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]gen.DeploymentRevisionMount, 0, len(v.Mounts)),
 		PresetValues: make([]gen.DeploymentRevisionPresetValue, 0, len(v.PresetValues)),
 	}

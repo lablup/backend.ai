@@ -158,7 +158,7 @@ func sessionOrders(keys []gen.SessionOrderBy) ([]query.Order[session.OrderField]
 // designated agent ids), then reads the answer into the session type of this tag, which the
 // same schema generates.
 func (h *Handler) sessionResponses(ctx context.Context, ss []session.Session) ([]gen.Session, error) {
-	converted, err := sessionsrest.Responses(ctx, sessionsrest.Stores{Sessions: h.sessions}, ss)
+	converted, err := sessionsrest.Responses(ctx, sessionsrest.Stores{Sessions: h.sessions, Recipes: h.recipes}, ss)
 	if err != nil {
 		return nil, err
 	}
