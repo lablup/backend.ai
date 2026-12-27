@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/gpufit"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
 
@@ -49,45 +49,42 @@ func (c scheduleCursor) before(o scheduleCursor) bool {
 // the sessions behind them are not placed. It reads pages until the limit is filled, at most
 // maxSchedulePages of them. A scan that stops at that bound goes on from there the next time,
 // after the first page, so every session is reached.
+//
+// It reads with no snapshot: a session that changes its place between two pages is returned once,
+// and one wrongly returned waits in the placement, which checks again under the lock of the agent.
 func (s *Store) scheduleCandidates(ctx context.Context, t session.Transition, sc session.Scan) ([]entity.SessionID, error) {
 	var out []entity.SessionID
 	var next *scheduleCursor
-	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		scan := gpuScan{placing: placing{q: s.q, devices: s.devices, tx: tx}, nodes: map[entity.AgentID]gpufit.Node{}, seen: map[string]bool{}}
-		params := scheduleParams(t, sc)
-		saved := s.resume.Load()
-		for page := range maxSchedulePages {
-			rows, err := s.q.ScheduleCandidates(ctx, tx, params)
-			if err != nil {
-				return err
-			}
-			fits, err := scan.fits(ctx, rows)
-			if err != nil {
-				return err
-			}
-			for _, r := range rows {
-				if fits[r.ID] && len(out) < int(params.Lim) {
-					out = append(out, r.ID)
-				}
-			}
-			if len(out) >= int(params.Lim) || len(rows) < int(params.Lim) || params.Lim == 0 {
-				return nil
-			}
-			last := cursorOf(rows[len(rows)-1])
-			if page == 0 && saved != nil && last.before(*saved) {
-				last = saved
-			}
-			if page == maxSchedulePages-1 {
-				next = last
-			}
-			id := last.id.UUID()
-			params.AfterID, params.AfterTier = uuid.NullUUID{UUID: id, Valid: true}, last.tier
-			params.AfterCreatedAt.Time, params.AfterCreatedAt.Valid = last.createdAt, true
+	scan := gpuScan{q: s.q, devices: s.devices, db: s.pool, nodes: map[entity.AgentID]gpufit.Node{}, seen: map[string]bool{}}
+	params := scheduleParams(t, sc)
+	saved := s.resume.Load()
+	for page := range maxSchedulePages {
+		rows, err := s.q.ScheduleCandidates(ctx, s.pool, params)
+		if err != nil {
+			return nil, err
 		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
+		fits, err := scan.fits(ctx, rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if fits[r.ID] && len(out) < int(params.Lim) && !slices.Contains(out, r.ID) {
+				out = append(out, r.ID)
+			}
+		}
+		if len(out) >= int(params.Lim) || len(rows) < int(params.Lim) || params.Lim == 0 {
+			break
+		}
+		last := cursorOf(rows[len(rows)-1])
+		if page == 0 && saved != nil && last.before(*saved) {
+			last = saved
+		}
+		if page == maxSchedulePages-1 {
+			next = last
+		}
+		id := last.id.UUID()
+		params.AfterID, params.AfterTier = uuid.NullUUID{UUID: id, Valid: true}, last.tier
+		params.AfterCreatedAt.Time, params.AfterCreatedAt.Valid = last.createdAt, true
 	}
 	s.resume.Store(next)
 	return out, nil
@@ -96,7 +93,9 @@ func (s *Store) scheduleCandidates(ctx context.Context, t session.Transition, sc
 // gpuScan is what one scan reads once: the devices of each agent, and whether the kernels of one
 // shape fit.
 type gpuScan struct {
-	placing placing
+	q       *sqlgen.Queries
+	devices *devicecount.Store
+	db      sqlgen.DBTX
 	nodes   map[entity.AgentID]gpufit.Node
 	seen    map[string]bool
 }
@@ -115,7 +114,7 @@ func (g gpuScan) fits(ctx context.Context, rows []sqlgen.ScheduleCandidatesRow) 
 	for i, r := range rows {
 		ids[i] = r.ID.UUID()
 	}
-	found, err := g.placing.q.ScheduleKernels(ctx, g.placing.tx, ids)
+	found, err := g.q.ScheduleKernels(ctx, g.db, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read the kernels of the sessions to schedule: %w", err)
 	}
@@ -169,7 +168,7 @@ func (g gpuScan) session(ctx context.Context, row sqlgen.ScheduleCandidatesRow, 
 		for i, k := range group {
 			ids[i], reqs[i] = k.id, k.req
 		}
-		agents, err := g.placing.q.FindAgents(ctx, g.placing.tx, sqlgen.FindAgentsParams{
+		agents, err := g.q.FindAgents(ctx, g.db, sqlgen.FindAgentsParams{
 			ResourceGroupID: row.ResourceGroupID, Strict: row.AgentSelectionPolicy == string(session.AgentStrict),
 			SessionID: row.ID, KernelIds: ids,
 		})
@@ -208,7 +207,7 @@ func (g gpuScan) read(ctx context.Context, agents []sqlgen.FindAgentsRow) error 
 	if len(ids) == 0 {
 		return nil
 	}
-	read, err := g.placing.devices.Agents(ctx, g.placing.tx, ids)
+	read, err := g.devices.Agents(ctx, g.db, ids)
 	if err != nil {
 		return fmt.Errorf("read the devices of the agents: %w", err)
 	}

@@ -6,7 +6,6 @@ import (
 	"math/big"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -59,8 +58,8 @@ type Agent struct {
 }
 
 // Agents returns the devices and the holds of the agents, in the order of the ids. The two reads agree only in a transaction with a snapshot or with the agents
-// locked.
-func (s *Store) Agents(ctx context.Context, tx pgx.Tx, agents []entity.AgentID) ([]Agent, error) {
+// locked; a caller that checks its result again under the lock may pass a pool.
+func (s *Store) Agents(ctx context.Context, q sqlgen.DBTX, agents []entity.AgentID) ([]Agent, error) {
 	wrap := func(err error) error {
 		return db.TranslateError(fmt.Errorf("read the devices of the agents: %w", err), "agent", errcode.Read)
 	}
@@ -68,11 +67,11 @@ func (s *Store) Agents(ctx context.Context, tx pgx.Tx, agents []entity.AgentID) 
 	for i, a := range agents {
 		ids[i] = a.UUID()
 	}
-	deviceRows, err := s.q.ListAgentDevices(ctx, tx, ids)
+	deviceRows, err := s.q.ListAgentDevices(ctx, q, ids)
 	if err != nil {
 		return nil, wrap(err)
 	}
-	holdRows, err := s.q.ListAgentDeviceHolds(ctx, tx, ids)
+	holdRows, err := s.q.ListAgentDeviceHolds(ctx, q, ids)
 	if err != nil {
 		return nil, wrap(err)
 	}
