@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
 // CreateRecipe is the resolver for the createRecipe field.
@@ -23,6 +25,36 @@ func (r *mutationResolver) CreateRecipe(ctx context.Context, input gen.CreateRec
 		return nil, err
 	}
 	v, err := ops.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return recipeNode(v)
+}
+
+// AddRecipeRevision is the resolver for the addRecipeRevision field.
+func (r *mutationResolver) AddRecipeRevision(ctx context.Context, id uuid.UUID, input gen.AddRecipeRevisionInput) (*gen.RecipeRevision, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	in, err := recipeRevisionInput(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.AddRevision(ctx, recipeID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return recipeRevisionNode(recipeID(id), v)
+}
+
+// ActivateRecipeRevision is the resolver for the activateRecipeRevision field.
+func (r *mutationResolver) ActivateRecipeRevision(ctx context.Context, id uuid.UUID, input gen.ActivateRecipeRevisionInput) (*gen.Recipe, error) {
+	ops, err := r.recipes()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.ActivateRevision(ctx, recipeID(id), entity.NewFieldID[recipeentity.RevisionKind](input.RevisionID))
 	if err != nil {
 		return nil, err
 	}
@@ -65,6 +97,11 @@ func (r *recipeResolver) Creator(ctx context.Context, obj *gen.Recipe) (*gen.Use
 // CurrentRevision is the resolver for the currentRevision field.
 func (r *recipeResolver) CurrentRevision(ctx context.Context, obj *gen.Recipe) (*gen.RecipeRevision, error) {
 	return obj.CurrentRevision, nil
+}
+
+// Revisions is the resolver for the revisions field.
+func (r *recipeResolver) Revisions(ctx context.Context, obj *gen.Recipe, filter *gen.RecipeRevisionFilter, orderBy []*gen.RecipeRevisionOrderBy, limit *int, offset *int) (*gen.RecipeRevisionPage, error) {
+	return r.recipeRevisionsOf(ctx, recipeID(obj.EntityID), filter, orderBy, limit, offset)
 }
 
 // Images is the resolver for the images field.

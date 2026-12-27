@@ -348,35 +348,22 @@ func recipeCreateInput(ctx context.Context, in gen.CreateRecipeInput) (recipe.Cr
 		return out, err
 	}
 	written := writtenInput(ctx)
-	decoded, err := json.Marshal(in.CommonSettings)
+	common, err := recipeWrittenSettings(written.field("commonSettings"), in.CommonSettings, "common: ")
 	if err != nil {
-		return out, recipeapi.InputError("common: " + err.Error())
-	}
-	common, err := written.field("commonSettings").json(decoded)
-	if err != nil {
-		return out, recipeapi.InputError("common: " + err.Error())
+		return out, err
 	}
 	if out.Common, err = recipeapi.CommonSettings(out.Kind, common); err != nil {
 		return out, err
 	}
-	for i, v := range in.Inputs {
-		item, err := recipeInput(v, written.field("inputs").item(i))
-		if err != nil {
-			return out, err
-		}
-		out.Inputs = append(out.Inputs, item)
+	if out.Inputs, err = recipeInputs(in.Inputs, written.field("inputs")); err != nil {
+		return out, err
 	}
 	for i, c := range in.Configurations {
 		g := recipe.Configuration{Name: c.Name, Order: int32(i), Condition: recipeCondition(c.DeviceCondition)}
 		if c.Settings != nil {
-			path := "configurations." + c.Name + ": "
-			decoded, err := json.Marshal(c.Settings)
+			raw, err := recipeWrittenSettings(written.field("configurations").item(i).field("settings"), c.Settings, "configurations."+c.Name+": ")
 			if err != nil {
-				return out, recipeapi.InputError(path + err.Error())
-			}
-			raw, err := written.field("configurations").item(i).field("settings").json(decoded)
-			if err != nil {
-				return out, recipeapi.InputError(path + err.Error())
+				return out, err
 			}
 			if g.Settings, err = recipeapi.ConfigurationSettings(out.Kind, c.Name, raw); err != nil {
 				return out, err
@@ -384,12 +371,42 @@ func recipeCreateInput(ctx context.Context, in gen.CreateRecipeInput) (recipe.Cr
 		}
 		out.Configurations = append(out.Configurations, g)
 	}
-	for _, u := range in.UnsupportedDevices {
-		out.Unsupported = append(out.Unsupported, recipe.UnsupportedDevice{
-			DeviceModelID: deviceModelID(u.DeviceModelID), Reason: u.Reason,
-		})
+	out.Unsupported = recipeUnsupported(in.UnsupportedDevices)
+	return out, nil
+}
+
+// recipeWrittenSettings is the settings of the item of path as the request wrote them; decoded
+// is the value the resolver got.
+func recipeWrittenSettings(written writtenValue, decoded any, path string) ([]byte, error) {
+	raw, err := json.Marshal(decoded)
+	if err != nil {
+		return nil, recipeapi.InputError(path + err.Error())
+	}
+	out, err := written.json(raw)
+	if err != nil {
+		return nil, recipeapi.InputError(path + err.Error())
 	}
 	return out, nil
+}
+
+func recipeInputs(in []*gen.RecipeInputItemInput, written writtenValue) ([]recipe.Input, error) {
+	var out []recipe.Input
+	for i, v := range in {
+		item, err := recipeInput(v, written.item(i))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+func recipeUnsupported(in []*gen.UnsupportedRecipeDeviceInput) []recipe.UnsupportedDevice {
+	var out []recipe.UnsupportedDevice
+	for _, u := range in {
+		out = append(out, recipe.UnsupportedDevice{DeviceModelID: deviceModelID(u.DeviceModelID), Reason: u.Reason})
+	}
+	return out
 }
 
 func recipeInput(in *gen.RecipeInputItemInput, written writtenValue) (recipe.Input, error) {

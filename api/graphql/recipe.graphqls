@@ -319,6 +319,39 @@ type Recipe implements Node {
   The current revision.
   """
   currentRevision: RecipeRevision!
+  """
+  The revisions of the recipe. With no order the newest comes first.
+  """
+  revisions(filter: RecipeRevisionFilter = null, orderBy: [RecipeRevisionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): RecipeRevisionPage!
+}
+
+"""
+Added in 27.01.0. One page of the revisions of a recipe.
+"""
+type RecipeRevisionPage {
+  """
+  The revisions of the page.
+  """
+  items: [RecipeRevision!]!
+  """
+  Number of revisions that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Condition of a search on the revisions of a recipe. The operators that are set apply together.
+"""
+input RecipeRevisionFilter {
+  revisionNumber: IntFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the revision search.
+"""
+input RecipeRevisionOrderBy @oneOf {
+  revisionNumber: OrderDirection = null @goTag(key: "validate", value: "required")
 }
 
 extend type Query {
@@ -493,3 +526,46 @@ extend type Mutation {
   createRecipe(input: CreateRecipeInput!): Recipe!
 }
 
+
+"""
+Added in 27.01.0. A new revision of a recipe. It holds every setting of the revision: a value left out is not taken from the revision before.
+"""
+input AddRecipeRevisionInput {
+  """
+  Settings every configuration starts from, in the form and with the limits of `commonSettings` of `CreateRecipeInput`.
+  """
+  commonSettings: JSON!
+  """
+  The values that differ from user to user, at most 100.
+  """
+  inputs: [RecipeInputItemInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
+  """
+  The run configurations, 1 to 20. Their order here is their order in the recipe.
+  """
+  configurations: [RecipeConfigurationInput!]! @goTag(key: "validate", value: "min=1,max=20,dive")
+  """
+  The device models the recipe does not run on, at most 100.
+  """
+  unsupportedDevices: [UnsupportedRecipeDeviceInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
+}
+
+"""
+Added in 27.01.0. The revision to make current.
+"""
+input ActivateRecipeRevisionInput {
+  """
+  `fieldId` of a revision of the recipe.
+  """
+  revisionId: UUID! @goTag(key: "validate", value: "required")
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Add a revision to a recipe and make it current. It needs the update permission of the recipe and the read permission of the images and folders named. A configuration keeps the verified devices of the revision with the previous number when the common settings, the inputs and its own settings are the same. A deleted recipe answers a conflict.
+  """
+  addRecipeRevision(id: UUID!, input: AddRecipeRevisionInput!): RecipeRevision!
+  """
+  Added in 27.01.0. Make a saved revision of a recipe current. Its settings are not checked again. It needs the update permission of the recipe. A revision of another recipe is not found, and a deleted recipe answers a conflict.
+  """
+  activateRecipeRevision(id: UUID!, input: ActivateRecipeRevisionInput!): Recipe!
+}
