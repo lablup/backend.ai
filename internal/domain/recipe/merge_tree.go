@@ -1,6 +1,7 @@
 package recipe
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
@@ -371,10 +372,9 @@ func project(merged, request tree) tree {
 }
 
 func same(a, b jsontext.Value) bool {
-	x, y := a.Clone(), b.Clone()
-	// An integer keeps every digit: the canonical form of a number is a float64.
-	exact := jsontext.CanonicalizeRawInts(false)
-	return x.Canonicalize(exact) == nil && y.Canonicalize(exact) == nil && string(x) == string(y)
+	x, errX := comparedValue(a)
+	y, errY := comparedValue(b)
+	return errX == nil && errY == nil && bytes.Equal(x, y)
 }
 
 func changes(path string, recipe, written tree) []string {

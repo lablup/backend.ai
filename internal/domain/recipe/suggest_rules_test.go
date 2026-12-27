@@ -40,6 +40,20 @@ func TestSuggestRejectsACombinationWithoutAFit(t *testing.T) {
 	}
 }
 
+func TestSuggestAsksNoFitOfAnExcludedCombination(t *testing.T) {
+	r := recipe.SuggestionRequest{
+		Groups:         []recipe.SuggestionGroup{group(1, "g", gpu(1, "H100", 80), gpu(2, "L4", 24))},
+		Configurations: []recipe.SuggestionConfiguration{generic("generic", 1, "40g")},
+		Unsupported:    []recipe.UnsupportedDevice{{DeviceModelID: model(1), Reason: "no"}},
+	}
+	got := suggest(t, r)
+	for device, want := range map[byte]recipe.ExclusionType{1: recipe.ExcludedUnsupported, 2: recipe.ExcludedMemory} {
+		if excluded := reasons(got, "generic", model(device)); !slices.Equal(excluded, []recipe.ExclusionType{want}) {
+			t.Errorf("reasons of device %d %v, want %v", device, excluded, want)
+		}
+	}
+}
+
 // Verified comes before the start, and the start before the order of the configuration.
 func TestSuggestOrderTellsVerifiedFromStartNow(t *testing.T) {
 	r := recipe.SuggestionRequest{

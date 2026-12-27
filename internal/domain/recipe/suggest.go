@@ -18,8 +18,8 @@ type SuggestionRequest struct {
 	Unsupported    []UnsupportedDevice
 	// Verified holds the supports marked verified; any other one is unverified.
 	Verified map[SupportKey]bool
-	// Fits holds the fit of each combination. One the configuration does not exclude by itself
-	// has to be in it.
+	// Fits holds the fit of each combination. It has to hold one for a combination that nothing
+	// else excludes: not the device, not the condition and not a deleted reference.
 	Fits map[Combination]Fit
 }
 
@@ -306,15 +306,21 @@ func matches(reasons []ExclusionReason) bool {
 	})
 }
 
+// fitted is what the fit of a combination tells.
+type fitted struct {
+	reasons []ExclusionReason
+	waits   []WaitType
+}
+
 // fit returns the reasons and the waits of a configuration that matches the device. A
-// combination the configuration does not exclude by itself has to have a fit.
-func (s *suggester) fit(g SuggestionConfiguration, key Combination) ([]ExclusionReason, []WaitType, error) {
+// combination that is not excluded yet has to have a fit.
+func (s *suggester) fit(g SuggestionConfiguration, key Combination, excluded bool) (fitted, error) {
 	var reasons []ExclusionReason
 	var waits []WaitType
 	fit, ok := s.request.Fits[key]
 	broken := fit.ImageUnusable || len(g.DeletedReferences) > 0
-	if (!ok || fit.Placement == "" || fit.Limit == "") && !broken {
-		return nil, nil, fmt.Errorf("configuration %s: a combination has no fit", g.Name)
+	if (!ok || fit.Placement == "" || fit.Limit == "") && !broken && !excluded {
+		return fitted{}, fmt.Errorf("configuration %s: a combination has no fit", g.Name)
 	}
 	switch fit.Placement {
 	case PlacementNow:
@@ -337,7 +343,7 @@ func (s *suggester) fit(g SuggestionConfiguration, key Combination) ([]Exclusion
 		refs := slices.Sorted(slices.Values(g.DeletedReferences))
 		reasons = append(reasons, ExclusionReason{Type: ExcludedDeletedReference, References: refs})
 	}
-	return reasons, waits, nil
+	return fitted{reasons: reasons, waits: waits}, nil
 }
 
 func (s *suggester) add(g SuggestionConfiguration, group SuggestionGroup, d SuggestionDevice, reasons []ExclusionReason) error {
@@ -345,11 +351,11 @@ func (s *suggester) add(g SuggestionConfiguration, group SuggestionGroup, d Sugg
 	at := position{order: g.Order, otherGroup: !group.Default, group: group.Name, device: d.Name, deviceID: d.ModelID}
 	var waits []WaitType
 	if matches(reasons) {
-		more, w, err := s.fit(g, key)
+		f, err := s.fit(g, key, len(reasons) > 0)
 		if err != nil {
 			return err
 		}
-		reasons, waits = append(reasons, more...), w
+		reasons, waits = append(reasons, f.reasons...), f.waits
 	}
 	if len(reasons) > 0 {
 		s.excluded = append(s.excluded, excluded{position: at, exclusion: Exclusion{Combination: key, Reasons: reasons}})

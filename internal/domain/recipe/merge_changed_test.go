@@ -37,6 +37,11 @@ func TestMergeNamesTheChangedFields(t *testing.T) {
 			request: definition("9007199254740993"),
 			changed: []string{"initialRevision.modelDefinition"},
 		},
+		{
+			name: "a number written another way, as jsonb gives it back", kind: model,
+			common:  definition("1e21"),
+			request: definition("1000000000000000000000"),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := recipe.Merge(recipe.MergeInput{Common: parse(t, tc.kind, tc.common), Request: request(t, tc.kind, tc.request)})
