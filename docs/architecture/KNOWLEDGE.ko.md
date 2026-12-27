@@ -94,6 +94,7 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 
 `go run ./tools/figure structure` 는 이 상자를 table, 그 사이의 외래 키, 두 API 의 연산과 함께 JSON 으로 출력합니다.
 연산은 이름으로 엔티티와 동작에 잇고, 이름 규칙에 맞지 않는 연산은 `api/operations.yaml` 에 작성합니다. 어느 쪽에도 없는 연산은 `unclassified` 에 나옵니다.
+집계는 `search`, 활성화와 비활성화는 `update` 입니다.
 
 ### 작업
 

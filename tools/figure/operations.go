@@ -153,12 +153,36 @@ func cutAny(name string, prefixes ...string) (string, bool) {
 	return name, false
 }
 
+// The verbs that are no action themselves.
+const (
+	verbEnable    = "enable"
+	verbDisable   = "disable"
+	verbAggregate = "aggregate"
+)
+
+// verbAction returns the action of the first word of a mutation or of a REST operation. A GraphQL
+// mutation has no get, search or aggregate.
+func verbAction(api, verb string) (string, bool) {
+	switch verb {
+	case verbEnable, verbDisable:
+		return actionUpdate, true
+	case verbAggregate:
+		return actionSearch, api == apiREST
+	case actionGet, actionSearch:
+		return verb, api == apiREST
+	default:
+		return verb, slices.Contains(actions(), verb)
+	}
+}
+
 // classify returns the entity and the action of an operation by its name, or why it has none.
 //
 // A name is `[access][bulk]<verb>[My]<name>`; access is admin, scoped, my, public or readable,
-// and bulk is partialBulk or atomicBulk. The name is that of an entity or of a type of its box,
-// plural for a search. A GraphQL query has no verb: `<name>` is a get and `<access><names>` a
-// search. A REST search may name the parent it is under (`search<Names>Of<Parent>`).
+// and bulk is partialBulk or atomicBulk. The verb is an action, enable or disable for an update,
+// or in REST aggregate for a search. The name is that of an entity or of a type of its box,
+// plural for a REST search and aggregate. A GraphQL query has no verb: `<name>` is a get,
+// `<access><names>` a search and `<access><name>Aggregate[s]` a search. A REST search may name
+// the parent it is under (`search<Names>Of<Parent>`).
 func (n nouns) classify(op apiOperation) (target, string) {
 	name, access := cutAny(snake(op.name), "admin_", "scoped_", "my_", "public_", "readable_")
 	name, _ = cutAny(name, "partial_bulk_", "atomic_bulk_")
@@ -167,19 +191,19 @@ func (n nouns) classify(op apiOperation) (target, string) {
 			if e := n.one[name]; e != "" {
 				return target{e, actionGet}, ""
 			}
-		} else if e := n.many[strings.TrimSuffix(name, "_connection")]; e != "" {
+		} else if e := n.listed(name); e != "" {
 			return target{e, actionSearch}, ""
 		}
 		return target{}, "the query is not the get or the search of an entity"
 	}
 	verb, rest, _ := strings.Cut(name, "_")
-	// A GraphQL mutation has no get or search.
-	if !slices.Contains(actions(), verb) || (op.api == apiGraphQL && (verb == actionGet || verb == actionSearch)) {
+	action, ok := verbAction(op.api, verb)
+	if !ok {
 		return target{}, "the name does not start with an action"
 	}
 	rest, _ = cutAny(rest, "my_")
 	var entity string
-	if verb == actionSearch {
+	if action == actionSearch {
 		child, parent, under := strings.Cut(strings.TrimSuffix(rest, "_cursor"), "_of_")
 		if !under || n.one[parent] != "" {
 			entity = n.many[child]
@@ -191,14 +215,24 @@ func (n nouns) classify(op apiOperation) (target, string) {
 		return target{}, "no entity has the name after the action"
 	}
 	if op.api == apiREST && !fits(op, verb) {
-		return target{}, fmt.Sprintf("%s %s does not fit the action %s", op.method, op.path, verb)
+		return target{}, fmt.Sprintf("%s %s does not fit the verb %s", op.method, op.path, verb)
 	}
-	return target{entity, verb}, ""
+	return target{entity, action}, ""
 }
 
-// fits reports whether the method and the path of a REST operation are those of the action.
-func fits(op apiOperation, action string) bool {
-	switch action {
+// listed returns the entity a GraphQL query with an access lists or aggregates, or "".
+func (n nouns) listed(name string) string {
+	if of, ok := strings.CutSuffix(strings.TrimSuffix(name, "s"), "_aggregate"); ok {
+		return n.one[of]
+	}
+	return n.many[strings.TrimSuffix(name, "_connection")]
+}
+
+// fits reports whether the method and the path of a REST operation are those of the verb.
+func fits(op apiOperation, verb string) bool {
+	switch verb {
+	case verbAggregate:
+		return op.method == "POST" && strings.HasSuffix(op.path, "/aggregate")
 	case actionGet:
 		return op.method == "GET"
 	case actionSearch:

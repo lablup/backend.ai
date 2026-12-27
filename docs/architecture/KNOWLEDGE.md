@@ -119,6 +119,7 @@ The figures have every entity and field of the API. The parts of an entity that 
 
 `go run ./tools/figure structure` prints these boxes with their tables, the foreign keys between them and the operations of both APIs as JSON.
 An operation is linked to an entity and an action by its name, and one outside the naming rules is written in `api/operations.yaml`. An operation in neither is listed in `unclassified`.
+An aggregate is a `search`, and enable and disable are an `update`.
 
 ### Workloads
 

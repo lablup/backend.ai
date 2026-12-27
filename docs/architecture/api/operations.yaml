@@ -17,6 +17,23 @@ graphql:
   group_volume:
     link: [unlinkResourceGroupStorageVolume]
   idle_checker_binding:
+    update:
+      - enableDomainIdleChecker
+      - partialBulkEnableDomainIdleChecker
+      - enableProjectIdleChecker
+      - partialBulkEnableProjectIdleChecker
+      - enableResourceGroupIdleChecker
+      - partialBulkEnableResourceGroupIdleChecker
+      - enableUserIdleChecker
+      - partialBulkEnableUserIdleChecker
+      - disableDomainIdleChecker
+      - partialBulkDisableDomainIdleChecker
+      - disableProjectIdleChecker
+      - partialBulkDisableProjectIdleChecker
+      - disableResourceGroupIdleChecker
+      - partialBulkDisableResourceGroupIdleChecker
+      - disableUserIdleChecker
+      - partialBulkDisableUserIdleChecker
     link:
       - linkDomainIdleChecker
       - unlinkDomainIdleChecker
@@ -69,6 +86,23 @@ rest:
   group_volume:
     link: [unlinkResourceGroupStorageVolume]
   idle_checker_binding:
+    update:
+      - enableDomainIdleChecker
+      - partialBulkEnableDomainIdleChecker
+      - enableProjectIdleChecker
+      - partialBulkEnableProjectIdleChecker
+      - enableResourceGroupIdleChecker
+      - partialBulkEnableResourceGroupIdleChecker
+      - enableUserIdleChecker
+      - partialBulkEnableUserIdleChecker
+      - disableDomainIdleChecker
+      - partialBulkDisableDomainIdleChecker
+      - disableProjectIdleChecker
+      - partialBulkDisableProjectIdleChecker
+      - disableResourceGroupIdleChecker
+      - partialBulkDisableResourceGroupIdleChecker
+      - disableUserIdleChecker
+      - partialBulkDisableUserIdleChecker
     link:
       - linkDomainIdleChecker
       - unlinkDomainIdleChecker
