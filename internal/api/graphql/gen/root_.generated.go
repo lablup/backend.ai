@@ -41002,9 +41002,13 @@ input CreateDeploymentInput {
   """
   projectId: UUID! @goTag(key: "validate", value: "required")
   """
-  UUID of the resource group.
+  UUID of the resource group. Needed without ` + "`" + `recipe` + "`" + `; with it, left out takes that of the chosen suggestion.
   """
-  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  resourceGroupId: UUID = null
+  """
+  Added in 27.01.0. The recipe to start from. With it ` + "`" + `resourceGroupId` + "`" + ` and ` + "`" + `initialRevision` + "`" + ` can be left out. Not with a revision preset or a model.
+  """
+  recipe: RecipeStartInput = null
   """
   Name. 1 to 256 characters, not only spaces.
   """
@@ -41042,9 +41046,9 @@ input CreateDeploymentInput {
   """
   agentIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,unique")
   """
-  The first revision. It is activated.
+  The first revision. It is activated. Needed without ` + "`" + `recipe` + "`" + `.
   """
-  initialRevision: InitialDeploymentRevisionInput!
+  initialRevision: InitialDeploymentRevisionInput = null
 }
 
 """
@@ -41776,6 +41780,10 @@ input DeploymentRevisionOrderBy @oneOf {
 Added in 27.01.0. Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant's default model definition, the preset, the model folder's ` + "`" + `model-definition.yaml` + "`" + ` (when the runtime variant reads it), and the request.
 """
 input AddDeploymentRevisionInput {
+  """
+  Added in 27.01.0. The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset or a model.
+  """
+  recipe: RecipeStartInput = null
   """
   UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
   """
@@ -54501,7 +54509,7 @@ extend type Mutation {
 }
 
 """
-Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, ports or preset values replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
 """
 input RecipeStartInput {
   """

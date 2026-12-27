@@ -280,13 +280,15 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     resource_opts, environ, startup_command,
     bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
-    health_check_expected_status_code, metrics_port, metrics_path, device_model_id)
+    health_check_expected_status_code, metrics_port, metrics_path, device_model_id, recipe_revision_id,
+    recipe_configuration_id, recipe_changed_fields)
 VALUES (@deployment_id, @revision_number, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @environ::jsonb, @startup_command, @bootstrap_script, @callback_url,
     @termination_grace_period, sqlc.narg(health_check_port), sqlc.narg(health_check_path),
     sqlc.narg(health_check_interval), sqlc.narg(health_check_max_retries), sqlc.narg(health_check_initial_delay),
     sqlc.narg(health_check_max_wait_time), sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port),
-    sqlc.narg(metrics_path), sqlc.narg(device_model_id))
+    sqlc.narg(metrics_path), sqlc.narg(device_model_id), sqlc.narg(recipe_revision_id),
+    sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[])
 RETURNING id;
 
 -- name: InsertRevisionSlots :exec

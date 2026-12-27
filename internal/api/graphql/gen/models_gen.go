@@ -63,6 +63,8 @@ type AddBootstrapScriptRevisionInput struct {
 
 // Added in 27.01.0. Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant's default model definition, the preset, the model folder's `model-definition.yaml` (when the runtime variant reads it), and the request.
 type AddDeploymentRevisionInput struct {
+	// Added in 27.01.0. The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset or a model.
+	Recipe *RecipeStartInput `json:"recipe,omitempty"`
 	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
 	// UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
@@ -4279,8 +4281,10 @@ type CreateDeploymentAutoScalingRuleInput struct {
 type CreateDeploymentInput struct {
 	// UUID of the project.
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
-	// UUID of the resource group.
-	ResourceGroupID uuid.UUID `json:"resourceGroupId" validate:"required"`
+	// UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.
+	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
+	// Added in 27.01.0. The recipe to start from. With it `resourceGroupId` and `initialRevision` can be left out. Not with a revision preset or a model.
+	Recipe *RecipeStartInput `json:"recipe,omitempty"`
 	// Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
@@ -4299,8 +4303,8 @@ type CreateDeploymentInput struct {
 	RevisionHistoryLimit *int `json:"revisionHistoryLimit,omitempty" validate:"omitnil,min=1"`
 	// UUIDs of the agents to link. They have to be in the resource group.
 	AgentIds []uuid.UUID `json:"agentIds,omitempty" validate:"omitnil,unique"`
-	// The first revision. It is activated.
-	InitialRevision *InitialDeploymentRevisionInput `json:"initialRevision"`
+	// The first revision. It is activated. Needed without `recipe`.
+	InitialRevision *InitialDeploymentRevisionInput `json:"initialRevision,omitempty"`
 }
 
 // Added in 27.01.0. Input for creating a deployment revision preset. The rank is not an input: it is the largest rank of the runtime variant plus 100.
@@ -12641,7 +12645,7 @@ type RecipeScopeTypeEnumFilter struct {
 	NotIn []RecipeScopeType `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
-// Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+// Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, ports or preset values replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
 type RecipeStartInput struct {
 	// UUID of the recipe. It must be of the kind of the create and not deleted. The caller needs the read permission of the recipe.
 	RecipeID uuid.UUID `json:"recipeId" validate:"required"`

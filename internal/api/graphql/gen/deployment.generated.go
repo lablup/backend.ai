@@ -3634,7 +3634,7 @@ func (ec *executionContext) unmarshalInputCreateDeploymentInput(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"projectId", "resourceGroupId", "name", "tags", "openToPublic", "routePort", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "agentIds", "initialRevision"}
+	fieldsInOrder := [...]string{"projectId", "resourceGroupId", "recipe", "name", "tags", "openToPublic", "routePort", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "agentIds", "initialRevision"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -3650,11 +3650,18 @@ func (ec *executionContext) unmarshalInputCreateDeploymentInput(ctx context.Cont
 			it.ProjectID = data
 		case "resourceGroupId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceGroupId"))
-			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.ResourceGroupID = data
+		case "recipe":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("recipe"))
+			data, err := ec.unmarshalORecipeStartInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeStartInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Recipe = data
 		case "name":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -3720,7 +3727,7 @@ func (ec *executionContext) unmarshalInputCreateDeploymentInput(ctx context.Cont
 			it.AgentIds = data
 		case "initialRevision":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("initialRevision"))
-			data, err := ec.unmarshalNInitialDeploymentRevisionInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐInitialDeploymentRevisionInput(ctx, v)
+			data, err := ec.unmarshalOInitialDeploymentRevisionInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐInitialDeploymentRevisionInput(ctx, v)
 			if err != nil {
 				return it, err
 			}

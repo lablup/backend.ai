@@ -84,6 +84,7 @@ func (w createWrite) Requirement() rbac.Requirement {
 // References are the READ of the image and the folders of the revision and of each agent.
 func (w createWrite) References() []rbac.Requirement {
 	refs := revisionReferences(errcode.Create, w.in.Revision, w.images)
+	refs = append(refs, recipeReferences(errcode.Create, w.in.Started)...)
 	for _, id := range w.in.AgentIDs {
 		refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadAgentOperation(errcode.Create), ID: id.Runtime()})
 	}
@@ -91,6 +92,9 @@ func (w createWrite) References() []rbac.Requirement {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.Deployment, error) {
+	if err := w.s.lockStartRecipe(ctx, tx, errcode.Create, w.in.Started); err != nil {
+		return deployment.Deployment{}, err
+	}
 	return row.Create(ctx, w.s.std.Graph, tx, createSpec{s: w.s, in: w.in, user: w.user, images: w.images})
 }
 
@@ -237,7 +241,7 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 // deployment it is the one that serves the model, under the id of the deployment.
 func (c createSpec) firstRevision(ctx context.Context, tx pgx.Tx, dep entity.DeploymentID, st settledCreate) (newRevision, error) {
 	s, in, op := c.s, c.in, errcode.Create
-	first := newRevision{dep: dep, name: in.Name, group: in.ResourceGroupID, in: in.Revision, v: st.values}
+	first := newRevision{dep: dep, name: in.Name, group: in.ResourceGroupID, in: in.Revision, v: st.values, started: in.Started}
 	if c.owned == nil {
 		return first, nil
 	}

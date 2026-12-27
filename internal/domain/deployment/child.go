@@ -274,6 +274,10 @@ type CreateInput struct {
 type AddRevisionInput struct {
 	DeploymentID entity.DeploymentID
 	Revision     RevisionInput
+	// Recipe, RecipeDeviceModelID and Started are as those of CreateInput.
+	Recipe              *recipeentity.Request
+	RecipeDeviceModelID *devicemodelentity.DeviceModelID
+	Started             *recipeentity.Start
 }
 
 // ActivateInput is the input of the activation of a revision.

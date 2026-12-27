@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/deployments/gen"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -16,16 +20,27 @@ import (
 func (h *Handler) CreateDeployment(ctx context.Context, req gen.CreateDeploymentRequestObject) (gen.CreateDeploymentResponseObject, error) {
 	b := req.Body
 	in := deployment.CreateInput{
-		ProjectID:       entity.NewID[entity.ProjectKind](b.ProjectId),
-		ResourceGroupID: entity.NewID[entity.ResourceGroupKind](b.ResourceGroupId),
-		Name:            b.Name,
-		OpenToPublic:    b.OpenToPublic,
-		Strategy:        b.Strategy,
+		ProjectID:    entity.NewID[entity.ProjectKind](b.ProjectId),
+		Name:         b.Name,
+		OpenToPublic: b.OpenToPublic,
+		Strategy:     b.Strategy,
 	}
 	if b.Tags != nil {
 		in.Tags = *b.Tags
 	}
 	var err error
+	if b.Recipe != nil {
+		if in.Recipe, err = recipeRequest(*b.Recipe); err != nil {
+			return nil, err
+		}
+		in.RecipeDeviceModelID = deviceModelID(b.Recipe.DeviceModelId)
+	}
+	switch {
+	case b.ResourceGroupId != nil:
+		in.ResourceGroupID = entity.NewID[entity.ResourceGroupKind](*b.ResourceGroupId)
+	case b.Recipe == nil:
+		return nil, deploymentapi.InvalidInput(errcode.Create, "resource_group_id is needed without recipe")
+	}
 	if in.RoutePort, err = deploymentapi.Int32Ptr(errcode.Create, "route_port", b.RoutePort); err != nil {
 		return nil, err
 	}
@@ -45,8 +60,13 @@ func (h *Handler) CreateDeployment(ctx context.Context, req gen.CreateDeployment
 			in.AgentIDs = append(in.AgentIDs, entity.NewID[entity.AgentKind](id))
 		}
 	}
-	if in.Revision, err = revisionInput(errcode.Create, *b.InitialRevision); err != nil {
-		return nil, err
+	switch {
+	case b.InitialRevision != nil:
+		if in.Revision, err = revisionInput(errcode.Create, *b.InitialRevision); err != nil {
+			return nil, err
+		}
+	case b.Recipe == nil:
+		return nil, deploymentapi.InvalidInput(errcode.Create, "initial_revision is needed without recipe")
 	}
 	in.Revision.Activate = true
 	d, err := h.ops.Create(ctx, in)
@@ -117,12 +137,15 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 		g := float64(*b.TerminationGracePeriod)
 		in.TerminationGracePeriod = &g
 	}
+	// An empty list is kept apart from one left out: it replaces that of a recipe.
 	if b.ResourceSlots != nil {
+		in.Slots = make([]deployment.SlotInput, 0, len(*b.ResourceSlots))
 		for _, s := range *b.ResourceSlots {
 			in.Slots = append(in.Slots, deployment.SlotInput{SlotName: s.SlotName, Quantity: s.Quantity})
 		}
 	}
 	if b.PresetValues != nil {
+		in.PresetValues = make([]deployment.PresetValueInput, 0, len(*b.PresetValues))
 		for _, v := range *b.PresetValues {
 			in.PresetValues = append(in.PresetValues, deployment.PresetValueInput{
 				RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](v.RuntimeVariantPresetId), Value: v.Value,
@@ -170,6 +193,7 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 // setServing converts the ports, the health check and the metrics endpoint.
 func setServing(op errcode.Operation, b gen.InitialDeploymentRevisionInput, in *deployment.RevisionInput) error {
 	if b.Ports != nil {
+		in.Ports = make([]deployment.Port, 0, len(*b.Ports))
 		for _, p := range *b.Ports {
 			n, err := deploymentapi.Int32(op, "port", p.Port)
 			if err != nil {
@@ -202,4 +226,29 @@ func setServing(op errcode.Operation, b gen.InitialDeploymentRevisionInput, in *
 	}
 	in.HealthCheck = &check
 	return nil
+}
+
+// recipeRequest converts the recipe of a request.
+func recipeRequest(in gen.RecipeStartInput) (*recipeentity.Request, error) {
+	out := &recipeentity.Request{RecipeID: entity.NewID[recipeentity.Kind](in.RecipeId)}
+	if in.RevisionId != nil {
+		out.RevisionID = new(entity.NewFieldID[recipeentity.RevisionKind](*in.RevisionId))
+	}
+	if in.ConfigurationId != nil {
+		out.ConfigurationID = new(entity.NewFieldID[recipeentity.ConfigurationKind](*in.ConfigurationId))
+	}
+	if in.Inputs == nil {
+		return out, nil
+	}
+	var err error
+	out.Inputs, err = recipeapi.Inputs(*in.Inputs)
+	return out, err
+}
+
+// deviceModelID converts an optional id of a device model.
+func deviceModelID(v *openapi_types.UUID) *devicemodelentity.DeviceModelID {
+	if v == nil {
+		return nil
+	}
+	return new(entity.NewID[devicemodelentity.Kind](*v))
 }

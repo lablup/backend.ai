@@ -90,6 +90,9 @@ components:
           x-deprecated-reason: Use createModelDeployment or addModelRevision.
           x-oapi-codegen-extra-tags:
             validate: omitnil,dive
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset or a model.
         resource_opts:
           $ref: '#/components/schemas/JSON'
           description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
@@ -419,9 +422,7 @@ components:
             validate: omitnil,unique
         initial_revision:
           $ref: '#/components/schemas/InitialDeploymentRevisionInput'
-          x-go-type: '*InitialDeploymentRevisionInput'
-          x-oapi-codegen-extra-tags:
-            validate: required
+          description: The first revision. Needed without `recipe`.
         name:
           description: Name. 1 to 256 characters, not only spaces.
           maxLength: 256
@@ -438,6 +439,9 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: required
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe to start from. With it `resource_group_id` and `initial_revision` can be left out. Not with a revision preset or a model.
         replica_count:
           description: Number of replicas, 0 or more.
           minimum: 0
@@ -445,11 +449,9 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=0
         resource_group_id:
-          description: UUID of the resource group.
+          description: UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.
           format: uuid
           type: string
-          x-oapi-codegen-extra-tags:
-            validate: required
         revision_history_limit:
           description: Number of revisions to keep, 1 or more.
           minimum: 1
@@ -480,9 +482,7 @@ components:
           type: array
       required:
         - project_id
-        - resource_group_id
         - name
-        - initial_revision
       type: object
     DateTimeFilter:
       description: Filter for datetime fields supporting range and equality operations.
@@ -2348,6 +2348,37 @@ components:
           items:
             $ref: '#/components/schemas/FieldError'
           type: array
+      type: object
+    RecipeStartInput:
+      description: The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, ports or preset values replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+      properties:
+        configuration_id:
+          description: UUID of the run configuration of the revision.
+          format: uuid
+          type: string
+        device_model_id:
+          description: UUID of the device model to request.
+          format: uuid
+          type: string
+        inputs:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: 'Values of the inputs of the recipe: an object from the name of an input to its value. A `vfolder` input takes the UUID of a folder.'
+          x-go-type: json.RawMessage
+          x-go-type-import:
+            path: encoding/json
+        recipe_id:
+          description: UUID of the recipe. It must be of the kind of the create and not deleted. The caller needs the read permission of the recipe.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        revision_id:
+          description: UUID of the revision of the recipe. The current revision when left out.
+          format: uuid
+          type: string
+      required:
+        - recipe_id
       type: object
     Replica:
       description: One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.

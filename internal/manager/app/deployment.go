@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	deploymentsrest "github.com/lablup/backend.ai/internal/api/rest/deployments"
 	modeldeploymentsrest "github.com/lablup/backend.ai/internal/api/rest/modeldeployments"
 	"github.com/lablup/backend.ai/internal/api/validate"
@@ -23,7 +25,7 @@ import (
 // its store, the REST tags it mounts and the Ops it gives the GraphQL resolver.
 type deploymentSlot struct {
 	store *deploymentstore.Store
-	ops   deploymentOps
+	ops   deploymentapi.Ops
 	// recipes reads the recipes the revisions started from.
 	recipes *recipestore.Store
 }
@@ -84,7 +86,8 @@ func (s *deploymentSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	s.store, s.ops, s.recipes = store, deploymentOps{Store: store, writer: writer}, recipes.store
+	s.store, s.recipes = store, recipes.store
+	s.ops = recipeapi.WithDeploymentRecipes(deploymentOps{Store: store, writer: writer}, recipes.store)
 	return nil
 }
 

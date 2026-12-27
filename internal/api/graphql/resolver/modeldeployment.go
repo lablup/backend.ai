@@ -83,7 +83,7 @@ func modelRevisionNode(v deployment.ModelRevision) *gen.ModelRevision {
 // fields they share mean the same.
 func modelCreateInput(in gen.CreateModelDeploymentInput) (deployment.CreateInput, error) {
 	out := gen.CreateDeploymentInput{
-		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, Name: in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic,
+		ProjectID: in.ProjectID, ResourceGroupID: &in.ResourceGroupID, Name: in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic,
 		RoutePort: in.RoutePort, ReplicaCount: in.ReplicaCount, Strategy: in.Strategy, StrategySettings: in.StrategySettings,
 		RevisionHistoryLimit: in.RevisionHistoryLimit, AgentIds: in.AgentIds,
 	}
@@ -94,7 +94,7 @@ func modelCreateInput(in gen.CreateModelDeploymentInput) (deployment.CreateInput
 			PresetValues: r.PresetValues, ModelMountConfig: r.ModelMountConfig, ModelDefinition: r.ModelDefinition, Mounts: r.Mounts,
 		}
 	}
-	return deploymentCreateInput(out)
+	return deploymentCreateInput(out, writtenValue{})
 }
 
 func (r *Resolver) modelDeploymentNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {

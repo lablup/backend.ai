@@ -246,13 +246,15 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     resource_opts, environ, startup_command,
     bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
-    health_check_expected_status_code, metrics_port, metrics_path, device_model_id)
+    health_check_expected_status_code, metrics_port, metrics_path, device_model_id, recipe_revision_id,
+    recipe_configuration_id, recipe_changed_fields)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7::jsonb, $8::jsonb, $9, $10, $11,
     $12, $13, $14,
     $15, $16, $17,
     $18, $19, $20,
-    $21, $22)
+    $21, $22, $23,
+    $24, $25::text[])
 RETURNING id
 `
 
@@ -279,6 +281,9 @@ type CreateRevisionParams struct {
 	MetricsPort                   pgtype.Int4
 	MetricsPath                   pgtype.Text
 	DeviceModelID                 *devicemodel.DeviceModelID
+	RecipeRevisionID              *recipe.RevisionID
+	RecipeConfigurationID         *recipe.ConfigurationID
+	RecipeChangedFields           []string
 }
 
 func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisionParams) (uuid.UUID, error) {
@@ -305,6 +310,9 @@ func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisio
 		arg.MetricsPort,
 		arg.MetricsPath,
 		arg.DeviceModelID,
+		arg.RecipeRevisionID,
+		arg.RecipeConfigurationID,
+		arg.RecipeChangedFields,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)

@@ -504,6 +504,10 @@ Added in 27.01.0. Input for adding a revision to a deployment. The values are me
 """
 input AddDeploymentRevisionInput {
   """
+  Added in 27.01.0. The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset or a model.
+  """
+  recipe: RecipeStartInput = null
+  """
   UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
   """
   revisionPresetId: UUID = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")

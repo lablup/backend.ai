@@ -1693,13 +1693,20 @@ func (ec *executionContext) unmarshalInputAddDeploymentRevisionInput(ctx context
 		asMap["activate"] = false
 	}
 
-	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "deviceModelId", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "ports", "healthCheck", "metricsEndpoint", "modelDefinition", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod", "activate"}
+	fieldsInOrder := [...]string{"recipe", "revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "deviceModelId", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "ports", "healthCheck", "metricsEndpoint", "modelDefinition", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod", "activate"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
+		case "recipe":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("recipe"))
+			data, err := ec.unmarshalORecipeStartInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeStartInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Recipe = data
 		case "revisionPresetId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionPresetId"))
 			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
@@ -3435,11 +3442,6 @@ func (ec *executionContext) marshalNDeploymentRevisionPresetValue2ᚖgithubᚗco
 	return ec._DeploymentRevisionPresetValue(ctx, sel, v)
 }
 
-func (ec *executionContext) unmarshalNInitialDeploymentRevisionInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐInitialDeploymentRevisionInput(ctx context.Context, v any) (*InitialDeploymentRevisionInput, error) {
-	res, err := ec.unmarshalInputInitialDeploymentRevisionInput(ctx, v)
-	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
 func (ec *executionContext) marshalNModelMountConfig2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfig(ctx context.Context, sel ast.SelectionSet, v *ModelMountConfig) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "ModelMountConfig!")
@@ -3580,6 +3582,14 @@ func (ec *executionContext) unmarshalODeploymentRevisionPortInput2ᚕᚖgithub�
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) unmarshalOInitialDeploymentRevisionInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐInitialDeploymentRevisionInput(ctx context.Context, v any) (*InitialDeploymentRevisionInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputInitialDeploymentRevisionInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalOModelMountConfig2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfig(ctx context.Context, sel ast.SelectionSet, v *ModelMountConfig) graphql.Marshaler {

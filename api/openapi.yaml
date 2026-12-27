@@ -125,6 +125,9 @@ components:
             $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
           type: array
           x-deprecated-reason: Use createModelDeployment or addModelRevision.
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset or a model.
         resource_opts:
           $ref: '#/components/schemas/JSON'
           description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
@@ -9078,6 +9081,7 @@ components:
           type: array
         initial_revision:
           $ref: '#/components/schemas/InitialDeploymentRevisionInput'
+          description: The first revision. Needed without `recipe`.
         name:
           description: Name. 1 to 256 characters, not only spaces.
           maxLength: 256
@@ -9090,12 +9094,15 @@ components:
           description: UUID of the project.
           format: uuid
           type: string
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe to start from. With it `resource_group_id` and `initial_revision` can be left out. Not with a revision preset or a model.
         replica_count:
           description: Number of replicas, 0 or more.
           minimum: 0
           type: integer
         resource_group_id:
-          description: UUID of the resource group.
+          description: UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.
           format: uuid
           type: string
         revision_history_limit:
@@ -9122,9 +9129,7 @@ components:
           type: array
       required:
         - project_id
-        - resource_group_id
         - name
-        - initial_revision
       type: object
     CreateDeploymentRevisionPresetInput:
       description: 'Input for creating a deployment revision preset. The rank is not an input: it is the largest rank of the runtime variant plus 100.'
@@ -25707,7 +25712,7 @@ components:
           type: array
       type: object
     RecipeStartInput:
-      description: The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+      description: The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, ports or preset values replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
       properties:
         configuration_id:
           description: UUID of the run configuration of the revision.

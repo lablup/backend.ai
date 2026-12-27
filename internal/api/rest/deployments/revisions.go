@@ -34,7 +34,14 @@ func (h *Handler) AddDeploymentRevision(ctx context.Context, req gen.AddDeployme
 		return nil, err
 	}
 	rev.Activate = b.Activate != nil && *b.Activate
-	v, err := h.ops.AddRevision(ctx, deployment.AddRevisionInput{DeploymentID: deploymentID(req.DeploymentId), Revision: rev})
+	in := deployment.AddRevisionInput{DeploymentID: deploymentID(req.DeploymentId), Revision: rev}
+	if b.Recipe != nil {
+		if in.Recipe, err = recipeRequest(*b.Recipe); err != nil {
+			return nil, err
+		}
+		in.RecipeDeviceModelID = deviceModelID(b.Recipe.DeviceModelId)
+	}
+	v, err := h.ops.AddRevision(ctx, in)
 	if err != nil {
 		return nil, err
 	}

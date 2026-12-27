@@ -192,7 +192,7 @@ func (r *deploymentResolver) EntityLabels(ctx context.Context, obj *gen.Deployme
 
 // CreateDeployment is the resolver for the createDeployment field.
 func (r *mutationResolver) CreateDeployment(ctx context.Context, input gen.CreateDeploymentInput) (*gen.Deployment, error) {
-	in, err := deploymentCreateInput(input)
+	in, err := deploymentCreateInput(input, writtenInput(ctx))
 	if err != nil {
 		return nil, err
 	}
