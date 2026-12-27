@@ -97,6 +97,77 @@ func (h *Handler) AdminSearchDeviceModels(ctx context.Context, req gen.AdminSear
 	return gen.AdminSearchDeviceModels200JSONResponse(page(res)), nil
 }
 
+// UpdateDeviceModel changes the fields sent.
+func (h *Handler) UpdateDeviceModel(ctx context.Context, req gen.UpdateDeviceModelRequestObject) (gen.UpdateDeviceModelResponseObject, error) {
+	v, err := h.ops.Update(ctx, deviceModelID(req.DeviceModelId), updateInput(*req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateDeviceModel200JSONResponse(response(v)), nil
+}
+
+// PurgeDeviceModel deletes a device model.
+func (h *Handler) PurgeDeviceModel(ctx context.Context, req gen.PurgeDeviceModelRequestObject) (gen.PurgeDeviceModelResponseObject, error) {
+	v, err := h.ops.Purge(ctx, deviceModelID(req.DeviceModelId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeDeviceModel200JSONResponse(response(v)), nil
+}
+
+// PartialBulkUpdateDeviceModel updates each device model of the items.
+func (h *Handler) PartialBulkUpdateDeviceModel(ctx context.Context, req gen.PartialBulkUpdateDeviceModelRequestObject) (gen.PartialBulkUpdateDeviceModelResponseObject, error) {
+	items := make([]devicemodel.UpdateItem, len(req.Body.Items))
+	for i, it := range req.Body.Items {
+		items[i] = devicemodel.UpdateItem{ID: deviceModelID(it.Id), Input: updateInput(*it.Input)}
+	}
+	res, err := h.ops.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkUpdateDeviceModel200JSONResponse(payload(res)), nil
+}
+
+// PartialBulkPurgeDeviceModel deletes each device model of the ids.
+func (h *Handler) PartialBulkPurgeDeviceModel(ctx context.Context, req gen.PartialBulkPurgeDeviceModelRequestObject) (gen.PartialBulkPurgeDeviceModelResponseObject, error) {
+	ids := make([]devicemodelentity.DeviceModelID, len(req.Body.Ids))
+	for i, id := range req.Body.Ids {
+		ids[i] = deviceModelID(id)
+	}
+	res, err := h.ops.PartialBulkPurge(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkPurgeDeviceModel200JSONResponse(payload(res)), nil
+}
+
+// MergeDeviceModels merges one device model into another.
+func (h *Handler) MergeDeviceModels(ctx context.Context, req gen.MergeDeviceModelsRequestObject) (gen.MergeDeviceModelsResponseObject, error) {
+	v, err := h.ops.Merge(ctx, devicemodel.MergeInput{TargetID: deviceModelID(req.Body.TargetId), SourceID: deviceModelID(req.Body.SourceId)})
+	if err != nil {
+		return nil, err
+	}
+	return gen.MergeDeviceModels200JSONResponse(response(v)), nil
+}
+
+func updateInput(b gen.UpdateDeviceModelInput) devicemodel.UpdateInput {
+	return devicemodel.UpdateInput{DisplayName: b.DisplayName, Vendor: b.Vendor, Generation: b.Generation}
+}
+
+func payload(res query.Partial[devicemodelentity.DeviceModelID, devicemodel.DeviceModel]) gen.PartialBulkDeviceModelPayload {
+	out := gen.PartialBulkDeviceModelPayload{
+		Successes: make([]gen.DeviceModel, 0, len(res.Successes)),
+		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, v := range res.Successes {
+		out.Successes = append(out.Successes, response(v))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: devicemodelapi.FailureMessage(f.Err)})
+	}
+	return out
+}
+
 func deviceModelID(id openapi_types.UUID) devicemodelentity.DeviceModelID {
 	return domainentity.NewID[devicemodelentity.Kind](id)
 }

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -176,6 +177,15 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
+// MergeDeviceModelsInput Input for merging two device models.
+type MergeDeviceModelsInput struct {
+	// SourceId UUID of the device model that is merged into the target and purged.
+	SourceId openapi_types.UUID `json:"source_id" validate:"required"`
+
+	// TargetId UUID of the device model that stays.
+	TargetId openapi_types.UUID `json:"target_id" validate:"required"`
+}
+
 // OrderDirection Order direction for sorting.
 type OrderDirection string
 
@@ -186,6 +196,45 @@ type PageInput struct {
 
 	// Offset The number of rows to skip.
 	Offset *int `json:"offset,omitempty"`
+}
+
+// PartialBulkDeviceModelPayload Result of a partial bulk operation on device models. A device model that could not be processed is in failed and is not an error of the request, so the client has to check failed.
+type PartialBulkDeviceModelPayload struct {
+	// Failed The device models not processed, each with the reason.
+	Failed []PartialBulkFailure `json:"failed"`
+
+	// Successes The device models processed, as they stand after the request.
+	Successes []DeviceModel `json:"successes"`
+}
+
+// PartialBulkFailure One entity a partial bulk operation named and did not process.
+type PartialBulkFailure struct {
+	// Id ID of the entity the failed item named.
+	Id openapi_types.UUID `json:"id"`
+
+	// Message Reason the item failed.
+	Message string `json:"message"`
+}
+
+// PartialBulkPurgeDeviceModelInput Input for purging several device models, each answered for separately.
+type PartialBulkPurgeDeviceModelInput struct {
+	// Ids UUIDs of the device models to purge. At least one and at most 100, and a device model at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// PartialBulkUpdateDeviceModelInput Input for updating several device models, each answered for separately.
+type PartialBulkUpdateDeviceModelInput struct {
+	// Items The device models to update. At least one and at most 100, and a device model at most once.
+	Items []PartialBulkUpdateDeviceModelItemInput `json:"items" validate:"min=1,max=100,unique=Id,dive"`
+}
+
+// PartialBulkUpdateDeviceModelItemInput One device model of a partial bulk update with its fields.
+type PartialBulkUpdateDeviceModelItemInput struct {
+	// Id UUID of the device model to update.
+	Id openapi_types.UUID `json:"id" validate:"required"`
+
+	// Input A field left out stays as it is, and vendor and generation sent as null are cleared. The memory cannot be changed.
+	Input *UpdateDeviceModelInput `json:"input" validate:"required"`
 }
 
 // Problem The body of an error response (application/problem+json).
@@ -311,14 +360,47 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
+// UpdateDeviceModelInput A field left out stays as it is, and vendor and generation sent as null are cleared. The memory cannot be changed.
+type UpdateDeviceModelInput struct {
+	// DisplayName Name shown to users, 1 to 256 characters.
+	DisplayName *string `json:"display_name,omitempty" validate:"omitnil,min=1,max=256"`
+
+	// Generation Generation of the device, 1 to 256 characters. null clears it.
+	Generation patch.Value[string] `json:"generation,omitzero" validate:"omitnil,min=1,max=256"`
+
+	// Vendor Vendor of the device, 1 to 256 characters. null clears it.
+	Vendor patch.Value[string] `json:"vendor,omitzero" validate:"omitnil,min=1,max=256"`
+}
+
+// MergeDeviceModelsJSONRequestBody defines body for MergeDeviceModels for application/json ContentType.
+type MergeDeviceModelsJSONRequestBody = MergeDeviceModelsInput
+
+// PartialBulkPurgeDeviceModelJSONRequestBody defines body for PartialBulkPurgeDeviceModel for application/json ContentType.
+type PartialBulkPurgeDeviceModelJSONRequestBody = PartialBulkPurgeDeviceModelInput
+
+// PartialBulkUpdateDeviceModelJSONRequestBody defines body for PartialBulkUpdateDeviceModel for application/json ContentType.
+type PartialBulkUpdateDeviceModelJSONRequestBody = PartialBulkUpdateDeviceModelInput
+
 // PublicSearchDeviceModelsJSONRequestBody defines body for PublicSearchDeviceModels for application/json ContentType.
 type PublicSearchDeviceModelsJSONRequestBody = PublicSearchDeviceModelsInput
 
 // AdminSearchDeviceModelsJSONRequestBody defines body for AdminSearchDeviceModels for application/json ContentType.
 type AdminSearchDeviceModelsJSONRequestBody = AdminSearchDeviceModelsInput
 
+// UpdateDeviceModelJSONRequestBody defines body for UpdateDeviceModel for application/json ContentType.
+type UpdateDeviceModelJSONRequestBody = UpdateDeviceModelInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices and the kernels of the source move to the target and the source is purged.
+	// (POST /v2/device-models/merge)
+	MergeDeviceModels(w http.ResponseWriter, r *http.Request)
+	// PartialBulkPurgeDeviceModel Purge several device models (superadmin only). Each item is answered for separately.
+	// (POST /v2/device-models/partial-bulk-purge)
+	PartialBulkPurgeDeviceModel(w http.ResponseWriter, r *http.Request)
+	// PartialBulkUpdateDeviceModel Update several device models (superadmin only). Each item is answered for separately.
+	// (POST /v2/device-models/partial-bulk-update)
+	PartialBulkUpdateDeviceModel(w http.ResponseWriter, r *http.Request)
 	// PublicSearchDeviceModels Search the device models every authenticated user may read. With no limit the page has 10 device models.
 	// (POST /v2/device-models/public/search)
 	PublicSearchDeviceModels(w http.ResponseWriter, r *http.Request)
@@ -328,6 +410,12 @@ type ServerInterface interface {
 	// GetDeviceModel Get a device model by its UUID. Every authenticated user may read it.
 	// (GET /v2/device-models/{device_model_id})
 	GetDeviceModel(w http.ResponseWriter, r *http.Request, deviceModelId openapi_types.UUID)
+	// UpdateDeviceModel Update a device model (superadmin only). A field left out stays as it is.
+	// (PATCH /v2/device-models/{device_model_id})
+	UpdateDeviceModel(w http.ResponseWriter, r *http.Request, deviceModelId openapi_types.UUID)
+	// PurgeDeviceModel Purge a device model (superadmin only). The row and the model names drivers report for it are removed; the next report of a node with one of the names makes a new device model.
+	// (POST /v2/device-models/{device_model_id}/purge)
+	PurgeDeviceModel(w http.ResponseWriter, r *http.Request, deviceModelId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -338,6 +426,48 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// MergeDeviceModels operation middleware
+func (siw *ServerInterfaceWrapper) MergeDeviceModels(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MergeDeviceModels(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkPurgeDeviceModel operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkPurgeDeviceModel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkPurgeDeviceModel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkUpdateDeviceModel operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkUpdateDeviceModel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkUpdateDeviceModel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // PublicSearchDeviceModels operation middleware
 func (siw *ServerInterfaceWrapper) PublicSearchDeviceModels(w http.ResponseWriter, r *http.Request) {
@@ -384,6 +514,58 @@ func (siw *ServerInterfaceWrapper) GetDeviceModel(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetDeviceModel(w, r, deviceModelId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateDeviceModel operation middleware
+func (siw *ServerInterfaceWrapper) UpdateDeviceModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device_model_id" -------------
+	var deviceModelId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device_model_id", r.PathValue("device_model_id"), &deviceModelId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device_model_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateDeviceModel(w, r, deviceModelId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeDeviceModel operation middleware
+func (siw *ServerInterfaceWrapper) PurgeDeviceModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device_model_id" -------------
+	var deviceModelId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device_model_id", r.PathValue("device_model_id"), &deviceModelId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device_model_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeDeviceModel(w, r, deviceModelId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -514,10 +696,165 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/device-models/{device_model_id}", wrapper.GetDeviceModel)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/device-models/{device_model_id}", wrapper.UpdateDeviceModel)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/device-models/{device_model_id}/purge", wrapper.PurgeDeviceModel)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/device-models/merge", wrapper.MergeDeviceModels)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/device-models/partial-bulk-purge", wrapper.PartialBulkPurgeDeviceModel)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/device-models/partial-bulk-update", wrapper.PartialBulkUpdateDeviceModel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/device-models/public/search", wrapper.PublicSearchDeviceModels)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/device-models/search", wrapper.AdminSearchDeviceModels)
 
 	return m
+}
+
+type MergeDeviceModelsRequestObject struct {
+	Body *MergeDeviceModelsJSONRequestBody
+}
+
+type MergeDeviceModelsResponseObject interface {
+	VisitMergeDeviceModelsResponse(w http.ResponseWriter) error
+}
+
+type MergeDeviceModels200JSONResponse DeviceModel
+
+func (response MergeDeviceModels200JSONResponse) VisitMergeDeviceModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeDeviceModels400ApplicationProblemPlusJSONResponse Problem
+
+func (response MergeDeviceModels400ApplicationProblemPlusJSONResponse) VisitMergeDeviceModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeDeviceModels403ApplicationProblemPlusJSONResponse Problem
+
+func (response MergeDeviceModels403ApplicationProblemPlusJSONResponse) VisitMergeDeviceModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeDeviceModels404ApplicationProblemPlusJSONResponse Problem
+
+func (response MergeDeviceModels404ApplicationProblemPlusJSONResponse) VisitMergeDeviceModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeDeviceModels409ApplicationProblemPlusJSONResponse Problem
+
+func (response MergeDeviceModels409ApplicationProblemPlusJSONResponse) VisitMergeDeviceModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkPurgeDeviceModelRequestObject struct {
+	Body *PartialBulkPurgeDeviceModelJSONRequestBody
+}
+
+type PartialBulkPurgeDeviceModelResponseObject interface {
+	VisitPartialBulkPurgeDeviceModelResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkPurgeDeviceModel200JSONResponse PartialBulkDeviceModelPayload
+
+func (response PartialBulkPurgeDeviceModel200JSONResponse) VisitPartialBulkPurgeDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkPurgeDeviceModel400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkPurgeDeviceModel400ApplicationProblemPlusJSONResponse) VisitPartialBulkPurgeDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateDeviceModelRequestObject struct {
+	Body *PartialBulkUpdateDeviceModelJSONRequestBody
+}
+
+type PartialBulkUpdateDeviceModelResponseObject interface {
+	VisitPartialBulkUpdateDeviceModelResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkUpdateDeviceModel200JSONResponse PartialBulkDeviceModelPayload
+
+func (response PartialBulkUpdateDeviceModel200JSONResponse) VisitPartialBulkUpdateDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateDeviceModel400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkUpdateDeviceModel400ApplicationProblemPlusJSONResponse) VisitPartialBulkUpdateDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type PublicSearchDeviceModelsRequestObject struct {
@@ -656,8 +993,146 @@ func (response GetDeviceModel404ApplicationProblemPlusJSONResponse) VisitGetDevi
 	return err
 }
 
+type UpdateDeviceModelRequestObject struct {
+	DeviceModelId openapi_types.UUID `json:"device_model_id"`
+	Body          *UpdateDeviceModelJSONRequestBody
+}
+
+type UpdateDeviceModelResponseObject interface {
+	VisitUpdateDeviceModelResponse(w http.ResponseWriter) error
+}
+
+type UpdateDeviceModel200JSONResponse DeviceModel
+
+func (response UpdateDeviceModel200JSONResponse) VisitUpdateDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDeviceModel400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateDeviceModel400ApplicationProblemPlusJSONResponse) VisitUpdateDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDeviceModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateDeviceModel403ApplicationProblemPlusJSONResponse) VisitUpdateDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDeviceModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateDeviceModel404ApplicationProblemPlusJSONResponse) VisitUpdateDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeviceModelRequestObject struct {
+	DeviceModelId openapi_types.UUID `json:"device_model_id"`
+}
+
+type PurgeDeviceModelResponseObject interface {
+	VisitPurgeDeviceModelResponse(w http.ResponseWriter) error
+}
+
+type PurgeDeviceModel200JSONResponse DeviceModel
+
+func (response PurgeDeviceModel200JSONResponse) VisitPurgeDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeviceModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeviceModel403ApplicationProblemPlusJSONResponse) VisitPurgeDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeviceModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeviceModel404ApplicationProblemPlusJSONResponse) VisitPurgeDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeviceModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeviceModel409ApplicationProblemPlusJSONResponse) VisitPurgeDeviceModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// MergeDeviceModels Merge two device models of the same memory (superadmin only). The model names, the node devices and the kernels of the source move to the target and the source is purged.
+	// (POST /v2/device-models/merge)
+	MergeDeviceModels(ctx context.Context, request MergeDeviceModelsRequestObject) (MergeDeviceModelsResponseObject, error)
+	// PartialBulkPurgeDeviceModel Purge several device models (superadmin only). Each item is answered for separately.
+	// (POST /v2/device-models/partial-bulk-purge)
+	PartialBulkPurgeDeviceModel(ctx context.Context, request PartialBulkPurgeDeviceModelRequestObject) (PartialBulkPurgeDeviceModelResponseObject, error)
+	// PartialBulkUpdateDeviceModel Update several device models (superadmin only). Each item is answered for separately.
+	// (POST /v2/device-models/partial-bulk-update)
+	PartialBulkUpdateDeviceModel(ctx context.Context, request PartialBulkUpdateDeviceModelRequestObject) (PartialBulkUpdateDeviceModelResponseObject, error)
 	// PublicSearchDeviceModels Search the device models every authenticated user may read. With no limit the page has 10 device models.
 	// (POST /v2/device-models/public/search)
 	PublicSearchDeviceModels(ctx context.Context, request PublicSearchDeviceModelsRequestObject) (PublicSearchDeviceModelsResponseObject, error)
@@ -667,6 +1142,12 @@ type StrictServerInterface interface {
 	// GetDeviceModel Get a device model by its UUID. Every authenticated user may read it.
 	// (GET /v2/device-models/{device_model_id})
 	GetDeviceModel(ctx context.Context, request GetDeviceModelRequestObject) (GetDeviceModelResponseObject, error)
+	// UpdateDeviceModel Update a device model (superadmin only). A field left out stays as it is.
+	// (PATCH /v2/device-models/{device_model_id})
+	UpdateDeviceModel(ctx context.Context, request UpdateDeviceModelRequestObject) (UpdateDeviceModelResponseObject, error)
+	// PurgeDeviceModel Purge a device model (superadmin only). The row and the model names drivers report for it are removed; the next report of a node with one of the names makes a new device model.
+	// (POST /v2/device-models/{device_model_id}/purge)
+	PurgeDeviceModel(ctx context.Context, request PurgeDeviceModelRequestObject) (PurgeDeviceModelResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -709,6 +1190,99 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// MergeDeviceModels operation middleware
+func (sh *strictHandler) MergeDeviceModels(w http.ResponseWriter, r *http.Request) {
+	var request MergeDeviceModelsRequestObject
+
+	var body MergeDeviceModelsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MergeDeviceModels(ctx, request.(MergeDeviceModelsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MergeDeviceModels")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MergeDeviceModelsResponseObject); ok {
+		if err := validResponse.VisitMergeDeviceModelsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkPurgeDeviceModel operation middleware
+func (sh *strictHandler) PartialBulkPurgeDeviceModel(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkPurgeDeviceModelRequestObject
+
+	var body PartialBulkPurgeDeviceModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkPurgeDeviceModel(ctx, request.(PartialBulkPurgeDeviceModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkPurgeDeviceModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkPurgeDeviceModelResponseObject); ok {
+		if err := validResponse.VisitPartialBulkPurgeDeviceModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkUpdateDeviceModel operation middleware
+func (sh *strictHandler) PartialBulkUpdateDeviceModel(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkUpdateDeviceModelRequestObject
+
+	var body PartialBulkUpdateDeviceModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkUpdateDeviceModel(ctx, request.(PartialBulkUpdateDeviceModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkUpdateDeviceModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkUpdateDeviceModelResponseObject); ok {
+		if err := validResponse.VisitPartialBulkUpdateDeviceModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // PublicSearchDeviceModels operation middleware
@@ -792,6 +1366,65 @@ func (sh *strictHandler) GetDeviceModel(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDeviceModelResponseObject); ok {
 		if err := validResponse.VisitGetDeviceModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateDeviceModel operation middleware
+func (sh *strictHandler) UpdateDeviceModel(w http.ResponseWriter, r *http.Request, deviceModelId openapi_types.UUID) {
+	var request UpdateDeviceModelRequestObject
+
+	request.DeviceModelId = deviceModelId
+
+	var body UpdateDeviceModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateDeviceModel(ctx, request.(UpdateDeviceModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateDeviceModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateDeviceModelResponseObject); ok {
+		if err := validResponse.VisitUpdateDeviceModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeDeviceModel operation middleware
+func (sh *strictHandler) PurgeDeviceModel(w http.ResponseWriter, r *http.Request, deviceModelId openapi_types.UUID) {
+	var request PurgeDeviceModelRequestObject
+
+	request.DeviceModelId = deviceModelId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeDeviceModel(ctx, request.(PurgeDeviceModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeDeviceModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeDeviceModelResponseObject); ok {
+		if err := validResponse.VisitPurgeDeviceModelResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

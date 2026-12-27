@@ -8217,6 +8217,14 @@ type ManagerVersion struct {
 	Commit string `json:"commit"`
 }
 
+// Added in 27.01.0. Input for merging two device models.
+type MergeDeviceModelsInput struct {
+	// UUID of the device model that stays.
+	TargetID uuid.UUID `json:"targetId" validate:"required"`
+	// UUID of the device model that is merged into the target and purged.
+	SourceID uuid.UUID `json:"sourceId" validate:"required"`
+}
+
 // Added in 27.01.0. A chart a user saved, a field of the user.
 type MetricChart struct {
 	// The Globally Unique ID of this object
@@ -9454,6 +9462,14 @@ type PartialBulkDeploymentRevisionPresetPayload struct {
 	Failed []*PartialBulkFailure `json:"failed"`
 }
 
+// Added in 27.01.0. Result of a partial bulk operation on device models. A device model that could not be processed is in `failed` and is not an error of the request, so the client has to check `failed`.
+type PartialBulkDeviceModelPayload struct {
+	// The device models processed, as they stand after the request.
+	Successes []*DeviceModel `json:"successes"`
+	// The device models not processed, each with the reason.
+	Failed []*PartialBulkFailure `json:"failed"`
+}
+
 // Added in 27.01.0. Input for disabling several domain and idle checker pairs, each answered for separately.
 type PartialBulkDisableDomainIdleCheckerInput struct {
 	// The pairs. At least one and at most 100, and a pair at most once.
@@ -9939,6 +9955,12 @@ type PartialBulkPurgeDeploymentAutoScalingRuleInput struct {
 // Added in 27.01.0. Input for purge several deployment revision presets, each answered for separately.
 type PartialBulkPurgeDeploymentRevisionPresetInput struct {
 	// UUIDs of the deployment revision presets to purge. At least one and at most 100, and a deployment revision preset at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Input for purging several device models, each answered for separately.
+type PartialBulkPurgeDeviceModelInput struct {
+	// UUIDs of the device models to purge. At least one and at most 100, and a device model at most once.
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
@@ -10782,6 +10804,20 @@ type PartialBulkUpdateDeploymentRevisionPresetItemInput struct {
 	ID uuid.UUID `json:"id" validate:"required"`
 	// Fields to update on the deployment revision preset.
 	Input *UpdateDeploymentRevisionPresetInput `json:"input"`
+}
+
+// Added in 27.01.0. Input for updating several device models, each answered for separately.
+type PartialBulkUpdateDeviceModelInput struct {
+	// The device models to update. At least one and at most 100, and a device model at most once.
+	Items []*PartialBulkUpdateDeviceModelItemInput `json:"items" validate:"min=1,max=100,unique=ID,dive"`
+}
+
+// Added in 27.01.0. One device model of a partial bulk update with its fields.
+type PartialBulkUpdateDeviceModelItemInput struct {
+	// UUID of the device model to update.
+	ID uuid.UUID `json:"id" validate:"required"`
+	// Fields to update on the device model.
+	Input *UpdateDeviceModelInput `json:"input"`
 }
 
 // Added in 27.01.0. Input for updating several domains, each answered for separately.
@@ -17136,6 +17172,16 @@ type UpdateDeploymentRevisionPresetInput struct {
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
 	// The defaults of the deployment. Changing `strategy` needs `strategySettings`.
 	DeploymentDefaults *UpdatePresetDeploymentDefaultsInput `json:"deploymentDefaults,omitempty"`
+}
+
+// Added in 27.01.0. Input for updating a device model. A field left out stays as it is, and `vendor` and `generation` sent as `null` are cleared. The memory cannot be changed.
+type UpdateDeviceModelInput struct {
+	// Name shown to users, 1 to 256 characters.
+	DisplayName *string `json:"displayName,omitempty" validate:"omitnil,min=1,max=256"`
+	// Vendor of the device, 1 to 256 characters. `null` clears it.
+	Vendor graphql.Omittable[*string] `json:"vendor,omitempty" validate:"omitnil,min=1,max=256"`
+	// Generation of the device, 1 to 256 characters. `null` clears it.
+	Generation graphql.Omittable[*string] `json:"generation,omitempty" validate:"omitnil,min=1,max=256"`
 }
 
 // Added in 27.01.0. Input for updating a domain. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.

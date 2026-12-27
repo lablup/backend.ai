@@ -10,19 +10,24 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/api/devicemodelapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // deviceModels is an Ops that answers one device model and keeps the last search input.
 type deviceModels struct {
+	devicemodelapi.Ops
 	item     devicemodel.DeviceModel
 	searched devicemodel.SearchInput
+	updated  devicemodel.UpdateInput
+	merged   devicemodel.MergeInput
 }
 
 func (f *deviceModels) Get(context.Context, devicemodelentity.DeviceModelID) (devicemodel.DeviceModel, error) {
@@ -40,6 +45,16 @@ func (f *deviceModels) GlobalSearch(_ context.Context, in devicemodel.SearchInpu
 
 func (f *deviceModels) PublicSearch(ctx context.Context, in devicemodel.SearchInput) (query.Result[devicemodel.DeviceModel], error) {
 	return f.GlobalSearch(ctx, in)
+}
+
+func (f *deviceModels) Update(_ context.Context, _ devicemodelentity.DeviceModelID, in devicemodel.UpdateInput) (devicemodel.DeviceModel, error) {
+	f.updated = in
+	return f.item, nil
+}
+
+func (f *deviceModels) Merge(_ context.Context, in devicemodel.MergeInput) (devicemodel.DeviceModel, error) {
+	f.merged = in
+	return f.item, nil
 }
 
 func postDeviceModels(t *testing.T, ops *deviceModels, q string) response {
@@ -79,5 +94,20 @@ func TestDeviceModelReads(t *testing.T) {
 	if len(r.Errors) != 0 || len(ops.searched.Filter.Or) != 1 || ops.searched.Filter.Or[0].Vendor == nil ||
 		!strings.Contains(string(r.Data["deviceModel"]), id.UUID().String()) {
 		t.Errorf("data = %s, input = %+v, errors = %+v", r.Data["deviceModel"], ops.searched, r.Errors)
+	}
+}
+
+func TestDeviceModelWrites(t *testing.T) {
+	id := entity.NewID[devicemodelentity.Kind](uuid.Must(uuid.NewV7()))
+	source := entity.NewID[devicemodelentity.Kind](uuid.Must(uuid.NewV7()))
+	ops := &deviceModels{item: devicemodel.DeviceModel{ID: id, DisplayName: "H100", Memory: "1"}}
+
+	r := postDeviceModels(t, ops, `mutation { updateDeviceModel(id: "`+id.UUID().String()+`", input: {vendor: null, generation: "Hopper"}) { displayName } }`)
+	if len(r.Errors) != 0 || ops.updated.DisplayName != nil || !ops.updated.Vendor.IsNull() || ops.updated.Generation != patch.Set("Hopper") {
+		t.Errorf("input = %+v, errors = %+v", ops.updated, r.Errors)
+	}
+	r = postDeviceModels(t, ops, `mutation { mergeDeviceModels(input: {targetId: "`+id.UUID().String()+`", sourceId: "`+source.UUID().String()+`"}) { displayName } }`)
+	if len(r.Errors) != 0 || ops.merged != (devicemodel.MergeInput{TargetID: id, SourceID: source}) {
+		t.Errorf("input = %+v, errors = %+v", ops.merged, r.Errors)
 	}
 }
