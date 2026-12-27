@@ -3,16 +3,19 @@ package recipestore
 import (
 	"errors"
 
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/recipe/internal/sqlgen"
-
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/recipe/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -34,6 +37,11 @@ type Store struct {
 	q     *sqlgen.Queries
 	graph *graph.Writer
 	gate  *rbacstore.Gate
+
+	spec     *search.Spec
+	searcher *search.Searcher[recipe.Recipe]
+	orders   search.OrderMap[recipe.OrderField]
+	filters  search.FilterSpec[recipe.Filter]
 }
 
 // New returns the Store. It builds the sqlc queries.
@@ -54,12 +62,34 @@ func New(d Deps) (*Store, error) {
 	case d.Wakeup == nil:
 		return nil, errors.New("recipe store: Wakeup is required")
 	}
+	spec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.Recipes,
+		Entity:    recipe.Type(),
+		ID:        schema.RecipesID,
+		CreatedAt: schema.RecipesCreatedAt,
+		Scopes: map[entity.Type]schema.AnyCol{
+			entity.ProjectKind{}.Type(): schema.RecipesProjectID,
+			entity.UserKind{}.Type():    schema.RecipesUserID,
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
 		std:   standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		q:     sqlgen.New(),
 		graph: d.Graph,
 		gate:  d.Gate,
+
+		spec:     spec,
+		searcher: search.New(spec, idScanner{}),
+		filters:  newFilters(),
+		orders: search.OrderMap[recipe.OrderField]{
+			recipe.OrderCreatedAt: search.Col(schema.RecipesCreatedAt),
+			recipe.OrderUpdatedAt: search.Col(schema.RecipesUpdatedAt),
+			recipe.OrderName:      search.Col(schema.RecipesName),
+		},
 	}
 	s.rows = recipeRows{s: s}
 	return s, nil

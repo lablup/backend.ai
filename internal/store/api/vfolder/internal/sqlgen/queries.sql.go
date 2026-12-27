@@ -469,6 +469,70 @@ func (q *Queries) GetVFolder(ctx context.Context, db DBTX, id entity.VFolderID) 
 	return i, err
 }
 
+const getVFolders = `-- name: GetVFolders :many
+SELECT id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at
+FROM vfolders
+WHERE id = ANY($1::uuid[])
+`
+
+type GetVFoldersRow struct {
+	ID                     entity.VFolderID
+	Name                   string
+	ProjectID              entity.ProjectID
+	StorageVolumeID        *entity.StorageVolumeID
+	UnmanagedPath          pgtype.Text
+	QuotaScopeID           string
+	UsageMode              string
+	DefaultMountPermission string
+	Cloneable              bool
+	CreatorID              *entity.UserID
+	SourceVfolderID        *entity.VFolderID
+	State                  string
+	DesiredState           string
+	ForceRequestedAt       pgtype.Timestamptz
+	DeletedAt              pgtype.Timestamptz
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+}
+
+func (q *Queries) GetVFolders(ctx context.Context, db DBTX, ids []uuid.UUID) ([]GetVFoldersRow, error) {
+	rows, err := db.Query(ctx, getVFolders, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetVFoldersRow{}
+	for rows.Next() {
+		var i GetVFoldersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.ProjectID,
+			&i.StorageVolumeID,
+			&i.UnmanagedPath,
+			&i.QuotaScopeID,
+			&i.UsageMode,
+			&i.DefaultMountPermission,
+			&i.Cloneable,
+			&i.CreatorID,
+			&i.SourceVfolderID,
+			&i.State,
+			&i.DesiredState,
+			&i.ForceRequestedAt,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getVolumeForCreate = `-- name: GetVolumeForCreate :one
 SELECT id, state, storage_group_id
 FROM storage_volumes

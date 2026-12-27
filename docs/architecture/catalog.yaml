@@ -37,10 +37,10 @@ panels:
         tables: [session_template_kernel_groups, session_template_kernel_group_vfolder_mounts]
       - id: device_recipe
         type: Recipe
-        state: partial
+        state: exists
         with: [RecipeRevision, RecipeConfiguration, RecipeDeviceSupport, RecipeInputItem]
         label: {en: "Recipe", ko: "레시피"}
-        note: {en: "Settings per device. Created, read by id and marked verified per device only", ko: "장치별 설정. 생성, 단건 조회, 장치 검증 표시만 있음"}
+        note: {en: "Settings per device. Searched by scope, marked verified per device", ko: "장치별 설정. 범위별 검색, 장치 검증 표시"}
         tables: [recipes, recipe_revisions, recipe_configurations, recipe_device_supports, recipe_references]
   - id: automatic
     group: catalog

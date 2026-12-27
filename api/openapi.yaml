@@ -2157,6 +2157,33 @@ components:
               type: array
           type: object
       description: 'Filter for the top-level project usage bucket search: the properties of ProjectUsageBucketFilter, and AND, OR, NOT.'
+    AdminRecipeFilter:
+      allOf:
+        - $ref: '#/components/schemas/RecipeFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminRecipeFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminRecipeFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminRecipeFilter'
+              minItems: 1
+              type: array
+            labels:
+              $ref: '#/components/schemas/EntityLabelRelationFilter'
+              description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+          type: object
+      description: 'Filter for the top-level search of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.'
     AdminReplicaFilter:
       allOf:
         - $ref: '#/components/schemas/ReplicaFilter'
@@ -3216,6 +3243,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the project search. The page arguments are those of PageInput.
+    AdminSearchRecipesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminRecipeFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/RecipeOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of a search of recipes. The page arguments are those of PageInput.
     AdminSearchReplicasInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -18144,6 +18185,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the search of the caller's own projects. The page arguments are those of PageInput.
+    MySearchRecipesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedRecipeFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/RecipeOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of a search of recipes. The page arguments are those of PageInput.
     MySearchRoleUsersInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -24747,6 +24802,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the metric preset search. The page arguments are those of PageInput.
+    PublicSearchRecipesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedRecipeFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/RecipeOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of a search of recipes. The page arguments are those of PageInput.
     PublicSearchResourcePresetsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -25105,6 +25174,28 @@ components:
         - verified
         - unsupported
       type: string
+    RecipeFilter:
+      description: Filter on the fields of a recipe. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        kind:
+          $ref: '#/components/schemas/RecipeKindEnumFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        project_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        scope_type:
+          $ref: '#/components/schemas/RecipeScopeTypeEnumFilter'
+        state:
+          $ref: '#/components/schemas/RecipeStateEnumFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        user_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
     RecipeImageReference:
       description: An image the settings of a recipe refer to. The READ of the recipe does not give the READ of the image.
       properties:
@@ -25247,6 +25338,53 @@ components:
         - deployment
         - model_deployment
       type: string
+    RecipeKindEnumFilter:
+      description: 'Filter for RecipeKind: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/RecipeKind'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/RecipeKind'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/RecipeKind'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/RecipeKind'
+          minItems: 1
+          type: array
+      type: object
+    RecipeOrderBy:
+      description: Order of a recipe search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+      type: object
+    RecipePage:
+      description: One page of a recipe search.
+      properties:
+        items:
+          description: The recipes of the page.
+          items:
+            $ref: '#/components/schemas/Recipe'
+          type: array
+        total_count:
+          description: Number of recipes that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
     RecipeRevision:
       description: One revision of a recipe.
       properties:
@@ -25283,6 +25421,26 @@ components:
         - inputs
         - images
       type: object
+    RecipeScope:
+      description: The scope of a scoped recipe search. The ids of every list are ORed, and at least one id is needed.
+      properties:
+        project_ids:
+          description: UUIDs of the projects. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+        user_ids:
+          description: UUIDs of the users. At most 100.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+      type: object
     RecipeScopeInput:
       description: 'The scope of a new recipe: exactly one property is set.'
       maxProperties: 1
@@ -25307,12 +25465,52 @@ components:
         - project
         - user
       type: string
+    RecipeScopeTypeEnumFilter:
+      description: 'Filter for RecipeScopeType: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/RecipeScopeType'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/RecipeScopeType'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/RecipeScopeType'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/RecipeScopeType'
+          minItems: 1
+          type: array
+      type: object
     RecipeState:
       description: 'The state of a recipe: `ready` or `deleted` (soft deleted, restorable).'
       enum:
         - ready
         - deleted
       type: string
+    RecipeStateEnumFilter:
+      description: 'Filter for RecipeState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/RecipeState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/RecipeState'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/RecipeState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/RecipeState'
+          minItems: 1
+          type: array
+      type: object
     RedirectCallbackForm:
       description: The form of a POST callback of the IdP. The fields below are the ones the redirect kinds send (OIDC form_post, OAuth2, SAML). The server passes every field of the form to the plugin of the instance, the declared ones and the others (iss, SAMLart), which the plugin reads as it needs.
       properties:
@@ -29775,6 +29973,33 @@ components:
               type: array
           type: object
       description: 'Filter for the scoped project usage bucket search: the properties of ProjectUsageBucketFilter, and AND, OR, NOT.'
+    ScopedRecipeFilter:
+      allOf:
+        - $ref: '#/components/schemas/RecipeFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedRecipeFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedRecipeFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedRecipeFilter'
+              minItems: 1
+              type: array
+            labels:
+              $ref: '#/components/schemas/EntityLabelRelationFilter'
+              description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
+          type: object
+      description: 'Filter for the scoped and public searches of a recipe: the properties of RecipeFilter, the labels, and AND, OR, NOT.'
     ScopedResourceAllocationAggregate:
       description: The answer of the scoped aggregate of resource allocations for one scope. A scope the caller may not read is answered with `error` and no `total`.
       properties:
@@ -30482,6 +30707,24 @@ components:
             - scope
           type: object
       description: The scope, the filter, the order and the page of the scoped project search. The page arguments are those of PageInput.
+    ScopedSearchRecipesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedRecipeFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/RecipeOrderBy'
+              minItems: 1
+              type: array
+            scope:
+              $ref: '#/components/schemas/RecipeScope'
+          required:
+            - scope
+          type: object
+      description: The filter, the order and the page of a search of recipes. The page arguments are those of PageInput.
     ScopedSearchResourceAllocationsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -56337,6 +56580,130 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The recipe is deleted or the configuration is of an earlier revision.
       summary: Mark a device of a run configuration of the current revision as verified, recording the caller and the time, and return the support of the device. A device already verified keeps them. Needs the update permission of the recipe; a public recipe needs a superadmin. A generic configuration takes a device model with at least its memory that no other configuration names and the revision does not mark unsupported.
+      tags:
+        - recipes
+  /v2/recipes/my/search:
+    post:
+      operationId: mySearchRecipes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchRecipesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipePage'
+          description: A page of recipes.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search the recipes of the caller. Without a condition on `state`, only the `ready` recipes are returned.
+      tags:
+        - recipes
+  /v2/recipes/public/search:
+    post:
+      operationId: publicSearchRecipes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicSearchRecipesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipePage'
+          description: A page of recipes.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search the public recipes. Every user reads them. Without a condition on `state`, only the `ready` recipes are returned.
+      tags:
+        - recipes
+  /v2/recipes/scoped/search:
+    post:
+      operationId: scopedSearchRecipes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchRecipesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipePage'
+          description: A page of recipes.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `ready` recipes are returned.
+      tags:
+        - recipes
+  /v2/recipes/search:
+    post:
+      operationId: adminSearchRecipes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchRecipesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipePage'
+          description: A page of recipes.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
       tags:
         - recipes
   /v2/replica-groups/{replica_group_id}:

@@ -21,8 +21,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// recipeRows is the recipes table as the standard operations see it: standard.Rows and
-// standard.BulkRows.
+// recipeRows is the recipes table as the standard operations see it: standard.Rows,
+// standard.BulkRows, standard.Searchable and standard.Filler.
 type recipeRows struct {
 	s *Store
 }
