@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
 
 // deviceRow is one device of a report, as RecordKernelDevices reads it.
@@ -58,10 +59,11 @@ func (s *Store) recordDevices(ctx context.Context, tx pgx.Tx, rows []deviceRow) 
 	if len(recorded) == 0 {
 		return nil
 	}
-	if err := s.q.LockKernelDeviceModels(ctx, tx, recorded); err != nil {
+	locked, err := s.q.LockKernelDeviceModels(ctx, tx, recorded)
+	if err != nil {
 		return fmt.Errorf("lock the device models of the kernels: %w", err)
 	}
-	if err := s.q.FillKernelDeviceModels(ctx, tx, recorded); err != nil {
+	if err := s.q.FillKernelDeviceModels(ctx, tx, sqlgen.FillKernelDeviceModelsParams{KernelIds: recorded, ModelIds: locked}); err != nil {
 		return fmt.Errorf("fill the device models of the kernels: %w", err)
 	}
 	return nil

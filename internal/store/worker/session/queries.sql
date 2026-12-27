@@ -1530,10 +1530,10 @@ recorded AS (
 )
 SELECT DISTINCT kernel_id FROM recorded;
 
--- name: LockKernelDeviceModels :exec
+-- name: LockKernelDeviceModels :many
 -- Locks the device models of the devices of the kernels in the order of their ids, as a merge
 -- locks its two, before FillKernelDeviceModels refers to them.
-SELECT id FROM device_models
+SELECT id::uuid AS id FROM device_models
 WHERE id IN (
     SELECT d.device_model_id
     FROM kernel_devices kd
@@ -1546,11 +1546,13 @@ FOR KEY SHARE;
 -- name: FillKernelDeviceModels :exec
 -- Sets the device model and device memory of the kernels from their devices. Devices of several
 -- models or memories leave both empty; devices with no model give the memory only. A value an
--- ended kernel has stays.
+-- ended kernel has stays. A device model that is not locked, which a merge put on a device after
+-- the lock, leaves both empty for the node report to fill.
 WITH got AS (
     SELECT kd.kernel_id,
         count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) <= 1
-            AND count(d.device_model_id) IN (0, count(*)) AS one_kind,
+            AND count(d.device_model_id) IN (0, count(*))
+            AND bool_and(d.device_model_id IS NULL OR d.device_model_id = ANY(@model_ids::uuid[])) AS one_kind,
         (array_agg(d.device_model_id))[1]::uuid AS device_model_id, min(d.memory)::numeric AS memory
     FROM kernel_devices kd
     JOIN agent_devices d ON d.id = kd.agent_device_id

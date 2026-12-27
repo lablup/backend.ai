@@ -1,6 +1,7 @@
 package workeragent_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -43,23 +44,24 @@ func (f *environmentFixture) kernelModel(t *testing.T, kernel uuid.UUID) string 
 
 func TestADeviceModelThatADeviceGetsLaterFillsTheKernelsThatGotIt(t *testing.T) {
 	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
 	now := time.Now()
 	unnamed := []agent.Device{gpu("gpu-0", "a", "", 80*gib), gpu("gpu-1", "b", "", 80*gib), gpu("gpu-2", "c", "", 80*gib)}
-	f.send(t, now, devices(unnamed...))
+	f.send(t, l, now, devices(unnamed...))
 	running := f.got(t, "running", "gpu-0")
 	mixed := f.got(t, "running", "gpu-1", "gpu-2")
 	ended := f.got(t, "terminated", "gpu-0")
 
 	named := []agent.Device{gpu("gpu-0", "a", "H100", 80*gib), gpu("gpu-1", "b", "H100", 80*gib), gpu("gpu-2", "c", "A100", 80*gib)}
-	f.send(t, now.Add(time.Minute), devices(named...))
+	f.send(t, l, now.Add(time.Minute), devices(named...))
 	want(t, []string{f.kernelModel(t, running), f.kernelModel(t, mixed), f.kernelModel(t, ended)}, "H100", "-", "-")
 
 	// A report with no kernel to fill writes no kernel.
 	versions := `SELECT concat_ws(' ', id, xmin) FROM kernels ORDER BY id`
 	before := f.strings(t, versions)
-	f.send(t, now.Add(2*time.Minute), devices(named...))
+	f.send(t, l, now.Add(2*time.Minute), devices(named...))
 	named[0].Shareable = true
-	f.send(t, now.Add(3*time.Minute), devices(named...))
+	f.send(t, l, now.Add(3*time.Minute), devices(named...))
 	want(t, f.strings(t, versions), before...)
 }
 
@@ -67,8 +69,9 @@ func TestADeviceModelThatADeviceGetsLaterFillsTheKernelsThatGotIt(t *testing.T) 
 // other.
 func TestAKernelRecordedWhileAReportNamesItsDeviceIsFilledByTheNextReport(t *testing.T) {
 	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
 	now := time.Now()
-	f.send(t, now, devices(gpu("gpu-0", "a", "", 80*gib)))
+	f.send(t, l, now, devices(gpu("gpu-0", "a", "", 80*gib)))
 	kernel := f.got(t, "running")
 	observation, err := f.pool.Begin(t.Context())
 	if err != nil {
@@ -79,19 +82,20 @@ func TestAKernelRecordedWhileAReportNamesItsDeviceIsFilledByTheNextReport(t *tes
 		SELECT $1, id, memory FROM agent_devices`, kernel); err != nil {
 		t.Fatal(err)
 	}
-	f.send(t, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	f.send(t, l, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
 	if err := observation.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	f.send(t, now.Add(2*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	f.send(t, l, now.Add(2*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
 	want(t, []string{f.kernelModel(t, kernel)}, "H100")
 }
 
 // A running kernel observed on another agent keeps the agent id of the earlier one.
 func TestAKernelThatHoldsTheIDOfAnotherAgentIsFilled(t *testing.T) {
 	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
 	now := time.Now()
-	f.send(t, now, devices(gpu("gpu-0", "a", "", 80*gib)))
+	f.send(t, l, now, devices(gpu("gpu-0", "a", "", 80*gib)))
 	kernel := f.got(t, "running", "gpu-0")
 	err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
@@ -103,7 +107,7 @@ func TestAKernelThatHoldsTheIDOfAnotherAgentIsFilled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.send(t, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	f.send(t, l, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
 	want(t, []string{f.kernelModel(t, kernel)}, "H100")
 }
 
@@ -111,8 +115,9 @@ func TestAKernelThatHoldsTheIDOfAnotherAgentIsFilled(t *testing.T) {
 // the records it has not committed.
 func TestAKernelAnObservationHoldsIsLeftToTheNextReport(t *testing.T) {
 	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
 	now := time.Now()
-	f.send(t, now, devices(gpu("gpu-0", "a", "", 80*gib)))
+	f.send(t, l, now, devices(gpu("gpu-0", "a", "", 80*gib)))
 	kernel := f.got(t, "running", "gpu-0")
 	observation, err := f.pool.Begin(t.Context())
 	if err != nil {
@@ -122,11 +127,26 @@ func TestAKernelAnObservationHoldsIsLeftToTheNextReport(t *testing.T) {
 	if _, err := observation.Exec(t.Context(), `SELECT 1 FROM kernels WHERE id = $1 FOR KEY SHARE`, kernel); err != nil {
 		t.Fatal(err)
 	}
-	f.send(t, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	f.send(t, l, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
 	want(t, []string{f.kernelModel(t, kernel)}, "-")
 	if err := observation.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	f.send(t, now.Add(2*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	f.send(t, l, now.Add(2*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
 	want(t, []string{f.kernelModel(t, kernel)}, "H100")
+}
+
+// An observation leaves both values empty when a merge commits before it fills the kernel.
+func TestAKernelThatHasNeitherDeviceModelNorMemoryGetsBoth(t *testing.T) {
+	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
+	now := time.Now()
+	f.send(t, l, now, devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	kernel := f.got(t, "running", "gpu-0")
+	if _, err := f.pool.Exec(t.Context(), `UPDATE kernels SET device_memory = NULL WHERE id = $1`, kernel); err != nil {
+		t.Fatal(err)
+	}
+	f.send(t, l, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	want(t, []string{f.kernelModel(t, kernel)}, "H100")
+	want(t, f.strings(t, `SELECT device_memory::bigint::text FROM kernels WHERE id = $1`, kernel), fmt.Sprint(80*gib))
 }
