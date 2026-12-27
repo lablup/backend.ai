@@ -6,26 +6,21 @@ on:
       - 'src/ai/backend/manager/models/**'
       - 'src/ai/backend/manager/api/**'
       - 'VERSION'
+      - '.github/workflows/update-api-schema.yml'
 
 jobs:
-  api-updated:
+  generate-api-schema:
+    # The API docs of a release branch are updated at release time (`/release`).
+    if: ${{ !startsWith(github.head_ref, 'backport/') }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
-    - name: Calculate the fetch depth
-      run: |
-        if [ "$GITHUB_EVENT_NAME" == "pull_request" ]; then
-          echo "GIT_FETCH_DEPTH=$(( ${{ github.event.pull_request.commits }} + 1 ))" >> "${GITHUB_ENV}"
-        else
-          echo "GIT_FETCH_DEPTH=2" >> "${GITHUB_ENV}"
-        fi
-    - name: Checkout the revision with minimal required history
+    - name: Checkout the pull request head
       uses: actions/checkout@v6
       with:
-        fetch-depth: ${{ env.GIT_FETCH_DEPTH }}
-        ref: ${{ github.head_ref }}
-        token: ${{ secrets.OCTODOG }}
+        ref: ${{ github.event.pull_request.head.sha }}
+        persist-credentials: false
         lfs: false
     - name: Extract Python version from pants.toml
       run: |
@@ -70,26 +65,72 @@ jobs:
         ./backend.ai mgr api dump-gql-schema --v2 --output docs/manager/graphql-reference/v2-schema.graphql
         ./backend.ai mgr api generate-supergraph --config configs/graphql/supergraph.yaml -o docs/manager/graphql-reference
         ./backend.ai mgr api dump-openapi --output docs/manager/rest-reference/openapi.json
-    - name: Make commit message for changing change log file
+    - name: Upload the api schema dump
+      uses: actions/upload-artifact@v5
+      with:
+        name: api-schema
+        path: |
+          docs/manager/graphql-reference/schema.graphql
+          docs/manager/graphql-reference/v2-schema.graphql
+          docs/manager/graphql-reference/supergraph.graphql
+          docs/manager/rest-reference/openapi.json
+        if-no-files-found: error
+        retention-days: 7
+
+  # Runs no code from the pull request (pants, repository scripts, local actions),
+  # so its steps stay inline in this file.
+  check-api-schema:
+    needs: generate-api-schema
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout the pull request head
+      uses: actions/checkout@v6
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        persist-credentials: false
+        lfs: false
+    - name: Download the api schema dump
+      uses: actions/download-artifact@v6
+      with:
+        name: api-schema
+        path: ${{ runner.temp }}/api-schema
+    - name: Compare the api schema dump with the pull request
+      env:
+        SCHEMA_DIR: ${{ runner.temp }}/api-schema
+        RUN_ID: ${{ github.run_id }}
+        REPOSITORY: ${{ github.repository }}
       run: |
-        git add docs/manager/graphql-reference/schema.graphql
-        git add docs/manager/graphql-reference/v2-schema.graphql
-        git add docs/manager/graphql-reference/supergraph.graphql
-        git add docs/manager/rest-reference/openapi.json
-        author_name=$(git show -q --pretty='format:%an')
-        author_email=$(git show -q --pretty='format:%ae')
-        git config user.email "$author_email"
-        git config user.name "$author_name"
-        if [ -n "$(git diff --staged)" ]; then
-          git commit \
-            -m "chore: update api schema dump" \
-            --author="$author_name <$author_email>" \
-            --trailer "Co-authored-by: octodog <mu001@lablup.com>"
-          git push
+        stale=()
+        for file in \
+          graphql-reference/schema.graphql \
+          graphql-reference/v2-schema.graphql \
+          graphql-reference/supergraph.graphql \
+          rest-reference/openapi.json
+        do
+          if ! cmp -s "$SCHEMA_DIR/$file" "docs/manager/$file"; then
+            stale+=("docs/manager/$file")
+          fi
+        done
+        if [ "${#stale[@]}" -eq 0 ]; then
+          echo "The API docs match the code."
+          exit 0
         fi
+        # `gh run download` does not overwrite a file, so download elsewhere and copy.
+        command="dir=\$(mktemp -d) && gh run download $RUN_ID -R $REPOSITORY -n api-schema -D \"\$dir\" && cp -R \"\$dir\"/. docs/manager/"
+        for file in "${stale[@]}"; do
+          echo "::error file=$file::$file differs from the API docs generated from this pull request"
+        done
+        echo "Run this in the repository root within 7 days, then commit the files:"
+        echo
+        echo "  $command"
+        echo
+        echo "::error::Update the API docs with: $command"
+        exit 1
 
   graphql-inspector:
-    needs: api-updated
+    needs: generate-api-schema
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -97,8 +138,36 @@ jobs:
       checks: write
     steps:
       - uses: actions/checkout@v6
+      - name: Download the api schema dump
+        uses: actions/download-artifact@v6
+        with:
+          name: api-schema
+          path: ${{ runner.temp }}/api-schema
+      - name: Put the generated schema in the workspace
+        env:
+          SCHEMA_DIR: ${{ runner.temp }}/api-schema
+        run: cp "$SCHEMA_DIR/graphql-reference/schema.graphql" docs/manager/graphql-reference/schema.graphql
+      # Compared with the tip of the base branch, a change made there after the
+      # pull request forked would show up as removed by the pull request.
+      - name: Find the merge base
+        id: merge-base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          sha=$(gh api "repos/$REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq .merge_base_commit.sha)
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::No merge base of $BASE_SHA and $HEAD_SHA"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: graphql-hive/graphql-inspector@c0ecb19ad21de709b80ed897041a4976c079c718  # v4.0.0
         with:
-          schema: '${{ github.base_ref }}:docs/manager/graphql-reference/schema.graphql'
+          schema: '${{ steps.merge-base.outputs.sha }}:docs/manager/graphql-reference/schema.graphql'
+          # With the merge (the default), the action reads the new schema from the
+          # pull request's merge ref on GitHub instead of the workspace.
+          experimental_merge: false
           rules: |
             gql-inspector-checker.js
