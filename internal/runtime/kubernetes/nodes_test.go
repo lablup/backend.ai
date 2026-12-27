@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -225,5 +226,52 @@ func TestNodesCountsOnlyTheDevicesWithTheAttributesOfTheDeviceClass(t *testing.T
 	e.start(t)
 	if d := gpuDevices(t, e, "gpu"); d == nil || d.Count != 1 || d.Memory != "10737418240" {
 		t.Errorf("devices = %+v, want the device of the smallest memory without the filter", d)
+	}
+}
+
+// poolSlice is a slice of the pool of the node with a generation, the number of slices of it and
+// the devices, each of 40Gi.
+func poolSlice(name, pool string, generation, count int64, devices ...resourcev1.Device) *resourcev1.ResourceSlice {
+	node := "gpu"
+	for i := range devices {
+		devices[i].Capacity = map[resourcev1.QualifiedName]resourcev1.DeviceCapacity{"memory": {Value: resource.MustParse("40Gi")}}
+	}
+	return &resourcev1.ResourceSlice{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: resourcev1.ResourceSliceSpec{
+		Driver: "gpu.nvidia.com", NodeName: &node, Devices: devices,
+		Pool: resourcev1.ResourcePool{Name: pool, Generation: generation, ResourceSliceCount: count},
+	}}
+}
+
+func TestNodesListsTheDevicesOfTheCompletePools(t *testing.T) {
+	str := func(v string) resourcev1.DeviceAttribute { return resourcev1.DeviceAttribute{StringValue: &v} }
+	named := resourcev1.Device{Name: "d0", Attributes: map[resourcev1.QualifiedName]resourcev1.DeviceAttribute{
+		"example.com/model": str("H100"), "architecture": str("Hopper"), "uuid": str("GPU-a"),
+	}}
+	e := newEnv(t, func(o *kubernetes.Options) { o.GPUModelAttribute = "example.com/model" },
+		node("gpu", true, corev1.ConditionTrue, false),
+		poolSlice("old", "whole", 1, 1, resourcev1.Device{Name: "stale"}),
+		poolSlice("new", "whole", 2, 1, named, resourcev1.Device{Name: "d1"}),
+		poolSlice("half-old", "half", 1, 1, resourcev1.Device{Name: "stale"}),
+		poolSlice("half-new", "half", 2, 2, resourcev1.Device{Name: "d2"}),
+	)
+	e.start(t)
+	got, err := e.rt.Nodes(t.Context())
+	if err != nil || len(got) != 1 || got[0].DeviceList == nil {
+		t.Fatalf("Nodes = %+v, %v", got, err)
+	}
+	list := got[0].DeviceList
+	if want := []agent.DevicePool{{Driver: "gpu.nvidia.com", Name: "half"}}; !slices.Equal(list.UnknownPools, want) {
+		t.Errorf("unknown pools = %v, want %v", list.UnknownPools, want)
+	}
+	if len(list.Devices) != 2 {
+		t.Fatalf("devices = %+v, want d0 and d1 of the newest generation", list.Devices)
+	}
+	d0, d1 := list.Devices[0], list.Devices[1]
+	if d0.Name != "d0" || d0.Pool != "whole" || d0.UUID != "GPU-a" || d0.Model != "H100" || d0.Generation != "Hopper" ||
+		d0.Memory != "42949672960" || !strings.Contains(string(d0.Attributes), `"uuid":{"string":"GPU-a"}`) {
+		t.Errorf("d0 = %+v", d0)
+	}
+	if d1.Name != "d1" || d1.UUID != "" || d1.Model != "" || d1.Generation != "" || string(d1.Attributes) != "{}" {
+		t.Errorf("d1 = %+v, want no UUID, model or generation", d1)
 	}
 }

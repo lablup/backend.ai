@@ -1,7 +1,9 @@
 package kubernetes
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"slices"
@@ -25,7 +27,10 @@ const milliPerCore = 1000
 // what a session settles, with the number of devices, that memory and the number of devices that
 // several claims can share (allowMultipleAllocations), which a memory share needs. A device without
 // the memory capacity, or without the attributes of Options.GPUDeviceAttributes, is not counted, nor is one larger than the smallest device of the node (a request of whole devices selects devices of that memory),
-// and a node with no device reports no GPU slot. It fails with an error to retry until the cache is
+// and a node with no device reports no GPU slot.
+//
+// Each report also lists every GPU of the node, of any memory, by the newest generation of its
+// pool. A pool whose newest generation lacks a slice is unknown and lists no device. It fails with an error to retry until the cache is
 // synchronized.
 func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	l, err := r.cache.view()
@@ -36,7 +41,12 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the nodes: %w", err)
 	}
-	gpus, err := r.gpuDevices(l)
+	slicesOf, err := l.slices.List(labels.Everything())
+	if err != nil {
+		return nil, fmt.Errorf("list the resource slices: %w", err)
+	}
+	gpus := r.gpuDevices(slicesOf)
+	lists, err := r.deviceLists(slicesOf)
 	if err != nil {
 		return nil, err
 	}
@@ -58,10 +68,14 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 				Devices: &agent.Devices{Count: g.count, Memory: g.smallest.String(), Shareable: g.shareable},
 			})
 		}
+		devices := lists[n.Name]
+		if devices == nil {
+			devices = &agent.DeviceList{}
+		}
 		out = append(out, agent.Report{
 			Name: r.opts.EnvironmentName + "_" + n.Name, ObservedAt: now, Status: agent.StatusAlive,
 			ResourceGroup: r.opts.ResourceGroup, Architecture: BackendArch(n.Status.NodeInfo.Architecture), Version: n.Status.NodeInfo.KubeletVersion,
-			Capacities: caps, NodeLabelValue: &value,
+			Capacities: caps, DeviceList: devices, NodeLabelValue: &value,
 		})
 	}
 	slices.SortFunc(out, func(a, b agent.Report) int {
@@ -94,23 +108,19 @@ type gpuDevice struct {
 // publishes no memory capacity or lacks an attribute of GPUDeviceAttributes is left out. Only the
 // devices of the smallest memory of a node count: a request of whole devices selects the devices of
 // that memory, so the larger ones stay out of the capacity and the count.
-func (r *Runtime) gpuDevices(l *listers) (map[string]gpus, error) {
-	slicesOf, err := l.slices.List(labels.Everything())
-	if err != nil {
-		return nil, fmt.Errorf("list the resource slices: %w", err)
-	}
+func (r *Runtime) gpuDevices(slicesOf []*resourcev1.ResourceSlice) map[string]gpus {
 	byNode := map[string][]gpuDevice{}
 	for _, s := range slicesOf {
 		if s.Spec.Driver != r.opts.GPUDriver || s.Spec.NodeName == nil {
 			continue
 		}
 		for _, d := range s.Spec.Devices {
-			c, ok := lookup(r.opts, d.Capacity, r.opts.GPUMemoryCapacity)
-			if !ok || c.Value.Sign() <= 0 || !r.isGPU(d) {
+			memory, ok := r.gpuMemory(d)
+			if !ok {
 				continue
 			}
 			byNode[*s.Spec.NodeName] = append(byNode[*s.Spec.NodeName], gpuDevice{
-				memory: big.NewInt(c.Value.Value()), shareable: d.AllowMultipleAllocations != nil && *d.AllowMultipleAllocations,
+				memory: big.NewInt(memory), shareable: shareable(d),
 			})
 		}
 	}
@@ -133,7 +143,105 @@ func (r *Runtime) gpuDevices(l *listers) (map[string]gpus, error) {
 		}
 		out[node] = g
 	}
+	return out
+}
+
+// gpuMemory is the memory in bytes of a device that is a GPU with memory.
+func (r *Runtime) gpuMemory(d resourcev1.Device) (int64, bool) {
+	c, ok := lookup(r.opts, d.Capacity, r.opts.GPUMemoryCapacity)
+	if !ok || c.Value.Sign() <= 0 || !r.isGPU(d) {
+		return 0, false
+	}
+	return c.Value.Value(), true
+}
+
+func shareable(d resourcev1.Device) bool {
+	return d.AllowMultipleAllocations != nil && *d.AllowMultipleAllocations
+}
+
+// devicePool is the newest generation of a pool: the slices seen of it, the number of slices it
+// has and the nodes any generation of the pool names.
+type devicePool struct {
+	generation, seen, want int64
+	nodes                  map[string]bool
+}
+
+// deviceLists lists the GPUs of each node, in the order of their pool and name, and the pools
+// that are not known because their newest generation lacks a slice.
+func (r *Runtime) deviceLists(slicesOf []*resourcev1.ResourceSlice) (map[string]*agent.DeviceList, error) {
+	pools := map[string]*devicePool{}
+	for _, s := range slicesOf {
+		if s.Spec.Driver != r.opts.GPUDriver {
+			continue
+		}
+		p := pools[s.Spec.Pool.Name]
+		if p == nil {
+			p = &devicePool{nodes: map[string]bool{}}
+			pools[s.Spec.Pool.Name] = p
+		}
+		if s.Spec.Pool.Generation > p.generation {
+			p.generation, p.seen = s.Spec.Pool.Generation, 0
+		}
+		if s.Spec.Pool.Generation == p.generation {
+			p.seen, p.want = p.seen+1, s.Spec.Pool.ResourceSliceCount
+		}
+		if s.Spec.NodeName != nil {
+			p.nodes[*s.Spec.NodeName] = true
+		}
+	}
+	out := map[string]*agent.DeviceList{}
+	listOf := func(node string) *agent.DeviceList {
+		if out[node] == nil {
+			out[node] = &agent.DeviceList{}
+		}
+		return out[node]
+	}
+	for name, p := range pools {
+		if p.seen == p.want {
+			continue
+		}
+		for node := range p.nodes {
+			l := listOf(node)
+			l.UnknownPools = append(l.UnknownPools, agent.DevicePool{Driver: r.opts.GPUDriver, Name: name})
+		}
+	}
+	for _, s := range slicesOf {
+		p := pools[s.Spec.Pool.Name]
+		if s.Spec.Driver != r.opts.GPUDriver || s.Spec.NodeName == nil || s.Spec.Pool.Generation != p.generation || p.seen != p.want {
+			continue
+		}
+		for _, d := range s.Spec.Devices {
+			memory, ok := r.gpuMemory(d)
+			if !ok {
+				continue
+			}
+			attributes, err := json.Marshal(d.Attributes)
+			if err != nil {
+				return nil, fmt.Errorf("encode the attributes of the device %s: %w", d.Name, err)
+			}
+			if d.Attributes == nil {
+				attributes = []byte("{}")
+			}
+			l := listOf(*s.Spec.NodeName)
+			l.Devices = append(l.Devices, agent.Device{
+				UUID: r.stringAttribute(d, r.opts.GPUUUIDAttribute), Driver: s.Spec.Driver, Pool: s.Spec.Pool.Name, Name: d.Name,
+				Model: r.stringAttribute(d, r.opts.GPUModelAttribute), Generation: r.stringAttribute(d, r.opts.GPUGenerationAttribute),
+				Memory: strconv.FormatInt(memory, 10), Shareable: shareable(d), Attributes: attributes,
+			})
+		}
+	}
+	for _, l := range out {
+		slices.SortFunc(l.Devices, func(a, b agent.Device) int { return cmp.Or(cmp.Compare(a.Pool, b.Pool), cmp.Compare(a.Name, b.Name)) })
+	}
 	return out, nil
+}
+
+// stringAttribute is the string value of the attribute of a device, empty when it has none.
+func (r *Runtime) stringAttribute(d resourcev1.Device, name string) string {
+	if a, ok := lookup(r.opts, d.Attributes, name); ok && a.StringValue != nil {
+		return *a.StringValue
+	}
+	return ""
 }
 
 // lookup reads a qualified name of a device: the key is `domain/name`, or only the name for a
