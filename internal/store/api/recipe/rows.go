@@ -21,8 +21,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// recipeRows is the recipes table as the standard operations see it: standard.Rows and
-// standard.BulkRows.
+// recipeRows is the recipes table as the standard operations see it: standard.BulkRows,
+// standard.Lifetime (the soft delete and the restore), standard.Immediate (the purge, at
+// once) and standard.Edit.
 type recipeRows struct {
 	s *Store
 }
@@ -30,7 +31,18 @@ type recipeRows struct {
 func (recipeRows) Type() entity.Type { return recipe.Type() }
 
 func (recipeRows) Ops() standard.Ops {
-	return standard.Ops{Get: recipe.GetOperation(), BulkGet: recipe.BulkGetOperation()}
+	return standard.Ops{
+		Get:                   recipe.GetOperation(),
+		Update:                recipe.UpdateOperation(),
+		SoftDelete:            recipe.SoftDeleteOperation(),
+		Restore:               recipe.RestoreOperation(),
+		Purge:                 recipe.PurgeOperation(),
+		BulkGet:               recipe.BulkGetOperation(),
+		PartialBulkUpdate:     recipe.PartialBulkUpdateOperation(),
+		PartialBulkSoftDelete: recipe.PartialBulkSoftDeleteOperation(),
+		PartialBulkRestore:    recipe.PartialBulkRestoreOperation(),
+		PartialBulkPurge:      recipe.PartialBulkPurgeOperation(),
+	}
 }
 
 func (recipeRows) ValidateIDs(op errcode.Operation, ids []recipeentity.RecipeID) error {

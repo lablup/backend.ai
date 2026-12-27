@@ -108,3 +108,33 @@ WHERE s.id = ANY(@ids::uuid[]);
 SELECT id, recipe_id, number, common_settings, inputs, created_at
 FROM recipe_revisions
 WHERE id = ANY(@ids::uuid[]);
+
+-- name: LockRecipe :one
+SELECT state FROM recipes WHERE id = @id FOR UPDATE;
+
+-- name: GetRecipeState :one
+SELECT state FROM recipes WHERE id = @id;
+
+-- name: UpdateRecipe :one
+UPDATE recipes
+SET name = COALESCE(sqlc.narg(name)::varchar, name),
+    description = CASE WHEN @clear_description::boolean THEN NULL ELSE COALESCE(sqlc.narg(description)::text, description) END,
+    updated_at = now()
+WHERE id = @id AND state = 'ready'
+RETURNING id;
+
+-- name: SoftDeleteRecipe :one
+UPDATE recipes SET state = 'deleted', deleted_at = now(), updated_at = now()
+WHERE id = @id AND state = 'ready'
+RETURNING id;
+
+-- name: RestoreRecipe :one
+-- A recipe of a project or a user is restored while that one is ready.
+UPDATE recipes SET state = 'ready', deleted_at = NULL, updated_at = now()
+WHERE recipes.id = @id AND state = 'deleted'
+  AND (recipes.project_id IS NULL OR EXISTS (SELECT 1 FROM projects p WHERE p.id = recipes.project_id AND p.state = 'ready'))
+  AND (recipes.user_id IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = recipes.user_id AND u.state = 'ready'))
+RETURNING id;
+
+-- name: DeleteRecipe :execrows
+DELETE FROM recipes WHERE id = @id AND state = 'deleted';

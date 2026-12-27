@@ -13,6 +13,10 @@
 //     the recipe. It is what a workload that started from a recipe shows.
 //     BulkGetRevisionsByConfiguration and BulkGetRevisionsByDeviceSupport read the revision of
 //     a row under it the same way.
+//   - Update changes the name and the description of a recipe that is not deleted. SoftDelete
+//     and Restore move its state; a restore needs a ready project or user and a free name.
+//   - Purge deletes a deleted recipe with its revisions at once. The foreign keys of the
+//     sessions and the revisions that started from it empty their references.
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     recipeRows. They read any number of recipes with the same number of statements.
 //

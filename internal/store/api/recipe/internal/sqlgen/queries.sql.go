@@ -164,6 +164,18 @@ func (q *Queries) CreateUnsupportedDevice(ctx context.Context, db DBTX, arg Crea
 	return err
 }
 
+const deleteRecipe = `-- name: DeleteRecipe :execrows
+DELETE FROM recipes WHERE id = $1 AND state = 'deleted'
+`
+
+func (q *Queries) DeleteRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) (int64, error) {
+	result, err := db.Exec(ctx, deleteRecipe, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getRecipeProjectState = `-- name: GetRecipeProjectState :one
 
 SELECT state FROM projects WHERE id = $1 FOR SHARE
@@ -173,6 +185,17 @@ SELECT state FROM projects WHERE id = $1 FOR SHARE
 // the recipe, or the create reads the state the soft delete wrote.
 func (q *Queries) GetRecipeProjectState(ctx context.Context, db DBTX, id entity.ProjectID) (string, error) {
 	row := db.QueryRow(ctx, getRecipeProjectState, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
+const getRecipeState = `-- name: GetRecipeState :one
+SELECT state FROM recipes WHERE id = $1
+`
+
+func (q *Queries) GetRecipeState(ctx context.Context, db DBTX, id recipe.RecipeID) (string, error) {
+	row := db.QueryRow(ctx, getRecipeState, id)
 	var state string
 	err := row.Scan(&state)
 	return state, err
@@ -416,6 +439,17 @@ func (q *Queries) ListRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) (
 	return items, nil
 }
 
+const lockRecipe = `-- name: LockRecipe :one
+SELECT state FROM recipes WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) (string, error) {
+	row := db.QueryRow(ctx, lockRecipe, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
 const lockRecipeCreator = `-- name: LockRecipeCreator :one
 
 SELECT id FROM users WHERE id = $1 FOR KEY SHARE
@@ -648,6 +682,22 @@ func (q *Queries) RecipeRevisionOwners(ctx context.Context, db DBTX, ids []uuid.
 	return items, nil
 }
 
+const restoreRecipe = `-- name: RestoreRecipe :one
+UPDATE recipes SET state = 'ready', deleted_at = NULL, updated_at = now()
+WHERE recipes.id = $1 AND state = 'deleted'
+  AND (recipes.project_id IS NULL OR EXISTS (SELECT 1 FROM projects p WHERE p.id = recipes.project_id AND p.state = 'ready'))
+  AND (recipes.user_id IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = recipes.user_id AND u.state = 'ready'))
+RETURNING id
+`
+
+// A recipe of a project or a user is restored while that one is ready.
+func (q *Queries) RestoreRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) (recipe.RecipeID, error) {
+	row := db.QueryRow(ctx, restoreRecipe, id)
+	var id_2 recipe.RecipeID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const setCurrentRevision = `-- name: SetCurrentRevision :exec
 UPDATE recipes SET current_revision_id = $1 WHERE id = $2
 `
@@ -660,4 +710,45 @@ type SetCurrentRevisionParams struct {
 func (q *Queries) SetCurrentRevision(ctx context.Context, db DBTX, arg SetCurrentRevisionParams) error {
 	_, err := db.Exec(ctx, setCurrentRevision, arg.RevisionID, arg.ID)
 	return err
+}
+
+const softDeleteRecipe = `-- name: SoftDeleteRecipe :one
+UPDATE recipes SET state = 'deleted', deleted_at = now(), updated_at = now()
+WHERE id = $1 AND state = 'ready'
+RETURNING id
+`
+
+func (q *Queries) SoftDeleteRecipe(ctx context.Context, db DBTX, id recipe.RecipeID) (recipe.RecipeID, error) {
+	row := db.QueryRow(ctx, softDeleteRecipe, id)
+	var id_2 recipe.RecipeID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const updateRecipe = `-- name: UpdateRecipe :one
+UPDATE recipes
+SET name = COALESCE($1::varchar, name),
+    description = CASE WHEN $2::boolean THEN NULL ELSE COALESCE($3::text, description) END,
+    updated_at = now()
+WHERE id = $4 AND state = 'ready'
+RETURNING id
+`
+
+type UpdateRecipeParams struct {
+	Name             pgtype.Text
+	ClearDescription bool
+	Description      pgtype.Text
+	ID               recipe.RecipeID
+}
+
+func (q *Queries) UpdateRecipe(ctx context.Context, db DBTX, arg UpdateRecipeParams) (recipe.RecipeID, error) {
+	row := db.QueryRow(ctx, updateRecipe,
+		arg.Name,
+		arg.ClearDescription,
+		arg.Description,
+		arg.ID,
+	)
+	var id recipe.RecipeID
+	err := row.Scan(&id)
+	return id, err
 }
