@@ -1,6 +1,8 @@
 package modeldeploymentsrest
 
 import (
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/modeldeployments/gen"
@@ -63,7 +65,8 @@ func createInput(b gen.CreateModelDeploymentInput) (deployment.CreateInput, erro
 		return in, err
 	}
 	if b.Recipe != nil {
-		if in.Recipe, in.RecipeDeviceModelID, err = recipeRequest(*b.Recipe, op); err != nil {
+		in.RecipeDeviceModelID = idPtrIn[devicemodelentity.Kind](b.Recipe.DeviceModelId)
+		if in.Recipe, err = recipeRequest(*b.Recipe, op); err != nil {
 			return in, err
 		}
 	}
@@ -161,13 +164,14 @@ func addRevisionInput(b gen.AddModelRevisionInput) (deployment.AddModelRevisionI
 	rev.Activate = b.Activate != nil && *b.Activate
 	out := deployment.AddModelRevisionInput{Revision: rev}
 	if err == nil && b.Recipe != nil {
-		out.Recipe, out.RecipeDeviceModelID, err = recipeRequest(*b.Recipe, errcode.Update)
+		out.RecipeDeviceModelID = idPtrIn[devicemodelentity.Kind](b.Recipe.DeviceModelId)
+		out.Recipe, err = recipeRequest(*b.Recipe, errcode.Update)
 	}
 	return out, err
 }
 
 // recipeRequest converts the recipe of a create or of a new model revision.
-func recipeRequest(in gen.RecipeStartInput, op errcode.Operation) (*recipeentity.Request, *devicemodelentity.DeviceModelID, error) {
+func recipeRequest(in gen.RecipeStartInput, op errcode.Operation) (*recipeentity.Request, error) {
 	out := &recipeentity.Request{RecipeID: entity.NewID[recipeentity.Kind](in.RecipeId)}
 	if in.RevisionId != nil {
 		out.RevisionID = new(entity.NewFieldID[recipeentity.RevisionKind](*in.RevisionId))
@@ -175,16 +179,12 @@ func recipeRequest(in gen.RecipeStartInput, op errcode.Operation) (*recipeentity
 	if in.ConfigurationId != nil {
 		out.ConfigurationID = new(entity.NewFieldID[recipeentity.ConfigurationKind](*in.ConfigurationId))
 	}
-	var device *devicemodelentity.DeviceModelID
-	if id := in.DeviceModelId; id != nil {
-		device = new(entity.NewID[devicemodelentity.Kind](*id))
-	}
 	if in.Inputs == nil {
-		return out, device, nil
+		return out, nil
 	}
 	var err error
 	out.Inputs, err = recipeapi.Inputs(recipeapi.Request{Type: modeldeployment.Kind{}.Type(), Op: op}, *in.Inputs)
-	return out, device, err
+	return out, err
 }
 
 // updateInput converts the body of an update.
@@ -219,4 +219,12 @@ func updateInput(b gen.UpdateModelDeploymentInput) (deployment.ModelUpdateInput,
 		in.DeployingTimeoutSecs = patch.Set(*timeout)
 	}
 	return in, nil
+}
+
+// idPtrIn is the id a request names, nil for none.
+func idPtrIn[K entity.Kind](id *openapi_types.UUID) *entity.ID[K] {
+	if id == nil {
+		return nil
+	}
+	return new(entity.NewID[K](*id))
 }
