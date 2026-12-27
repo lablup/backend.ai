@@ -308,6 +308,82 @@ func (q *Queries) ListImageSessionIDs(ctx context.Context, db DBTX, imageID *ent
 	return items, nil
 }
 
+const listImagesByID = `-- name: ListImagesByID :many
+SELECT id, name, registry, project, image, tag, architecture, config_digest, size_bytes,
+       is_local, type::text AS type, accelerators, labels, label_overrides, customized,
+       creator_id, namespace_id, desired_state, state, last_used_at, created_at, updated_at
+FROM images
+WHERE id = ANY($1::uuid[])
+`
+
+type ListImagesByIDRow struct {
+	ID             entity.ImageID
+	Name           string
+	Registry       string
+	Project        pgtype.Text
+	Image          string
+	Tag            pgtype.Text
+	Architecture   string
+	ConfigDigest   string
+	SizeBytes      int64
+	IsLocal        bool
+	Type           string
+	Accelerators   pgtype.Text
+	Labels         []byte
+	LabelOverrides []byte
+	Customized     bool
+	CreatorID      *entity.UserID
+	NamespaceID    entity.ContainerRegistryNamespaceID
+	DesiredState   pgtype.Text
+	State          string
+	LastUsedAt     pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) ListImagesByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListImagesByIDRow, error) {
+	rows, err := db.Query(ctx, listImagesByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImagesByIDRow{}
+	for rows.Next() {
+		var i ListImagesByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Registry,
+			&i.Project,
+			&i.Image,
+			&i.Tag,
+			&i.Architecture,
+			&i.ConfigDigest,
+			&i.SizeBytes,
+			&i.IsLocal,
+			&i.Type,
+			&i.Accelerators,
+			&i.Labels,
+			&i.LabelOverrides,
+			&i.Customized,
+			&i.CreatorID,
+			&i.NamespaceID,
+			&i.DesiredState,
+			&i.State,
+			&i.LastUsedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublicNamespaceIDs = `-- name: ListPublicNamespaceIDs :many
 SELECT id
 FROM container_registry_namespaces

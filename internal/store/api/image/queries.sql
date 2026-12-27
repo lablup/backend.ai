@@ -5,6 +5,13 @@ SELECT id, name, registry, project, image, tag, architecture, config_digest, siz
 FROM images
 WHERE id = @id;
 
+-- name: ListImagesByID :many
+SELECT id, name, registry, project, image, tag, architecture, config_digest, size_bytes,
+       is_local, type::text AS type, accelerators, labels, label_overrides, customized,
+       creator_id, namespace_id, desired_state, state, last_used_at, created_at, updated_at
+FROM images
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: LockImage :one
 SELECT id, state, desired_state
 FROM images

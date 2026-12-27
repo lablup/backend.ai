@@ -7,6 +7,8 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge and their partial
 //     bulk forms are one line each that calls internal/store/api/standard with imageRows. An
 //     image is never created here: a scan or a session commit makes it.
+//     imageRows is a standard.BulkRows: BulkGet reads any number of images with the same
+//     number of statements.
 //   - Update changes the type, the labels an administrator set (`label_overrides`) and the
 //     resource limits (`image_resource_limits`), each list as a whole, and writes the
 //     accelerators the labels give. It writes none of the scanned columns. An image whose

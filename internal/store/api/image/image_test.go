@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -360,6 +361,38 @@ func TestGlobalSearchFillsTheResourceLimits(t *testing.T) {
 	if got := res.Items[0].ResourceLimits; len(got) != 1 || got[0].SlotName != "cpu" || *got[0].Max != "4.5" {
 		t.Errorf("resource limits = %+v, want the cpu limit", got)
 	}
+}
+
+// A bulk get answers each image as a get does, in the order of the ids.
+func TestBulkGetReadsAsGetDoes(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	ns := e.Namespace(t, "reg")
+	limited, plain := e.Image(t, ns, "limited", scanned), e.Image(t, ns, "plain", `{}`)
+	_, err := e.Store.Update(e.Admin, limited, image.UpdateInput{ResourceLimits: patch.Set([]image.ResourceLimit{{SlotName: "cpu", Min: new("1"), Max: new("4.5")}})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := entity.NewID[entity.ImageKind](uuid.Must(uuid.NewV7()))
+	res, err := e.Store.BulkGet(e.Admin, []entity.ImageID{plain, missing, limited})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []image.Image
+	for _, id := range []entity.ImageID{plain, limited} {
+		img, err := e.Store.Get(e.Admin, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, img)
+	}
+	require.Equal(t, want, res.Successes)
+	if len(res.Failed) != 1 || res.Failed[0].ID != missing {
+		t.Fatalf("failed = %+v, want the missing image", res.Failed)
+	}
+	wantKind(t, res.Failed[0].Err, errcode.NotFound)
 }
 
 func TestNotConditionsMatchTheNullColumns(t *testing.T) {
