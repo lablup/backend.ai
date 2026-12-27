@@ -170,6 +170,16 @@ func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
 	// Without a recipe the resource group and the first revision are needed as before.
 	create("bare", http.StatusBadRequest, map[string]any{}, "")
 
+	// A recipe with no first revision starts when the request writes what it misses.
+	empty := made("no-revision", "model_deployment", map[string]any{}, inputs, configuration("cpu", cpu, map[string]any{}))
+	create("missing", http.StatusBadRequest, map[string]any{"recipe": using(empty)}, "no combination")
+	got = post("user", "/v2/model-deployments", map[string]any{
+		"project_id": w.Project, "name": "written", "recipe": using(empty), "initial_revision": map[string]any{
+			"image_id": w.Image, "runtime_variant_id": variant, "resource_slots": []any{map[string]any{"slot_name": "cpu", "quantity": "1"}},
+		},
+	})
+	wantStatus(t, "written", got, http.StatusCreated)
+
 	terminated := post("user", "/v2/model-deployments/"+cpuOnly+"/terminate", map[string]any{})
 	wantStatus(t, "terminate", terminated, http.StatusAccepted)
 	add("terminated", cpuOnly, http.StatusConflict, map[string]any{"recipe": using(plain)}, "")
