@@ -293,10 +293,9 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/metricsendpoint$
             - github.com/lablup/backend.ai/internal/domain/export$
             - github.com/lablup/backend.ai/internal/domain/metric$
-            - github.com/lablup/backend.ai/internal/domain/gpufit$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export, metric and gpufit of domain
+              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export and metric of domain
         api:
           list-mode: lax
           files:
@@ -359,8 +358,6 @@ linters:
             # encrypts and decrypts for every store.
             - github.com/lablup/backend.ai/internal/domain/entityext$
             - github.com/lablup/backend.ai/internal/domain/secret$
-            # gpufit is the free GPU count of BEP-1105: devicecount reads it for both servers.
-            - github.com/lablup/backend.ai/internal/domain/gpufit$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
               desc: entity code lives only in store/api/<entity> and store/worker/<entity>

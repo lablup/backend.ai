@@ -13,6 +13,19 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 )
 
+// node counts an agent as an entity store does.
+func node(a devicecount.Agent) gpufit.Node {
+	devices := make([]gpufit.Device, len(a.Devices))
+	for i, d := range a.Devices {
+		devices[i] = gpufit.Device(d)
+	}
+	holds := make([]gpufit.Hold, len(a.Holds))
+	for i, h := range a.Holds {
+		holds[i] = gpufit.Hold(h)
+	}
+	return gpufit.NewNode(a.ID, devices, holds)
+}
+
 // Of 8 devices one is gone. The kernels: 3 whole devices with no record of the devices, a share
 // that got a device, one that got the gone device, a freed one, and on the second agent one with
 // no group and no devices.
@@ -74,11 +87,15 @@ func TestNodesCountsTheDevicesAndTheHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := []entity.AgentID{entity.NewID[entity.AgentKind](old), entity.NewID[entity.AgentKind](agent), entity.NewID[entity.AgentKind](empty)}
-	nodes, err := dbtest.InTxValue(t, pool, func(tx pgx.Tx) ([]gpufit.Node, error) {
-		return devicecount.New().Nodes(t.Context(), tx, ids)
+	agents, err := dbtest.InTxValue(t, pool, func(tx pgx.Tx) ([]devicecount.Agent, error) {
+		return devicecount.New().Agents(t.Context(), tx, ids)
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	nodes := make([]gpufit.Node, len(agents))
+	for i, a := range agents {
+		nodes[i] = node(a)
 	}
 	if len(nodes) != 3 || nodes[0].ID != ids[0] || nodes[1].ID != ids[1] || len(nodes[2].Groups) != 0 {
 		t.Fatalf("nodes = %+v, want the three agents in the order of the ids", nodes)

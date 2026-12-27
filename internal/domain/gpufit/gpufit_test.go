@@ -20,7 +20,10 @@ func gib(n int64) *big.Rat { return new(big.Rat).SetInt64(n << 30) }
 func devices(first, n int, model *devicemodel.DeviceModelID, memory int64) []gpufit.Device {
 	out := make([]gpufit.Device, n)
 	for i := range out {
-		out[i] = gpufit.Device{ID: uuid.UUID{14: 1, 15: byte(first + i)}, Model: model, Memory: gib(memory)}
+		out[i] = gpufit.Device{ID: uuid.UUID{14: 1, 15: byte(first + i)}, Memory: gib(memory)}
+		if model != nil {
+			out[i].Model = model.UUID()
+		}
 	}
 	return out
 }
@@ -51,7 +54,7 @@ func of(model *devicemodel.DeviceModelID, r gpufit.Request) gpufit.Request {
 }
 
 func TestWholeDevicesLeaveTheFreeCount(t *testing.T) {
-	n := node([]gpufit.Hold{{Devices: 3, Memory: gib(240), Model: h100(), DeviceMemory: gib(80)}}, devices(0, 8, h100(), 80))
+	n := node([]gpufit.Hold{{Devices: 3, Memory: gib(240), Model: h100().UUID(), DeviceMemory: gib(80)}}, devices(0, 8, h100(), 80))
 	if got := n.Groups[0].Free(); got != 5 || n.Unrecorded {
 		t.Errorf("Free() = %d, unrecorded %v, want 5 and false", got, n.Unrecorded)
 	}
@@ -59,7 +62,7 @@ func TestWholeDevicesLeaveTheFreeCount(t *testing.T) {
 
 func TestSharesTakeTheCeilingOfTheirSum(t *testing.T) {
 	hold := func(memory int64) gpufit.Hold {
-		return gpufit.Hold{Memory: gib(memory), Model: h100(), DeviceMemory: gib(80)}
+		return gpufit.Hold{Memory: gib(memory), Model: h100().UUID(), DeviceMemory: gib(80)}
 	}
 	n := node([]gpufit.Hold{hold(50), hold(40)}, shareable(devices(0, 4, h100(), 80)))
 	g := n.Groups[0]
@@ -70,7 +73,7 @@ func TestSharesTakeTheCeilingOfTheirSum(t *testing.T) {
 
 func TestAGoneDeviceIsNotCounted(t *testing.T) {
 	// The kernel got device 0 and a device that is gone.
-	n := node([]gpufit.Hold{{Devices: 2, Memory: gib(160), Model: h100(), DeviceMemory: gib(80), Received: []gpufit.Received{
+	n := node([]gpufit.Hold{{Devices: 2, Memory: gib(160), Model: h100().UUID(), DeviceMemory: gib(80), Received: []gpufit.Received{
 		{DeviceID: uuid.UUID{14: 1}, Memory: gib(80)}, {DeviceID: uuid.UUID{14: 9}, Memory: gib(80)},
 	}}}, devices(0, 3, h100(), 80))
 	if g := n.Groups[0]; g.Total != 3 || g.Free() != 2 || n.Unrecorded {
@@ -95,11 +98,18 @@ func TestAHoldWithNoRecordMarksTheNode(t *testing.T) {
 	}
 }
 
+// One group of 80 GiB with a device that cannot be shared and one that can.
+func mixedSharing(holds ...gpufit.Hold) gpufit.Node {
+	return node(holds, devices(0, 1, h100(), 80), shareable(devices(1, 1, h100(), 80)))
+}
+
 func TestPlace(t *testing.T) {
 	mixed := node(nil, devices(0, 1, h100(), 80), devices(1, 1, a100(), 40))
 	unnamed := node(nil, devices(0, 2, nil, 80))
 	shared := node(nil, shareable(devices(0, 2, h100(), 80)))
 	exclusive := node(nil, devices(0, 2, h100(), 80))
+	// The held kernel has a group and no recorded device.
+	held := mixedSharing(gpufit.Hold{Devices: 1, Memory: gib(80), Model: h100().UUID(), DeviceMemory: gib(80)})
 	for name, tc := range map[string]struct {
 		node gpufit.Node
 		reqs []gpufit.Request
@@ -115,6 +125,13 @@ func TestPlace(t *testing.T) {
 		"an earlier kernel takes its share":              {shared, []gpufit.Request{share(80), share(80), share(1)}, nil},
 		"an earlier kernel takes its devices":            {exclusive, []gpufit.Request{whole(1), whole(2)}, nil},
 		"whole devices leave no shareable memory":        {shared, []gpufit.Request{whole(2), share(1)}, nil},
+		"a whole device and a share of a mixed group": {
+			mixedSharing(), []gpufit.Request{whole(1), share(80)},
+			[]*devicemodel.DeviceModelID{h100(), h100()},
+		},
+		"a share beside an unrecorded device":          {held, []gpufit.Request{share(80)}, []*devicemodel.DeviceModelID{h100()}},
+		"a device beside an unrecorded device":         {held, []gpufit.Request{whole(1)}, []*devicemodel.DeviceModelID{h100()}},
+		"no room for both beside an unrecorded device": {held, []gpufit.Request{whole(1), share(80)}, nil},
 		"kernels of two models": {
 			mixed, []gpufit.Request{of(a100(), whole(1)), of(h100(), whole(1))},
 			[]*devicemodel.DeviceModelID{a100(), h100()},

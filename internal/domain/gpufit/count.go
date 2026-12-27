@@ -12,8 +12,8 @@ import (
 // Device is a device of a node that is not gone.
 type Device struct {
 	ID uuid.UUID
-	// Model is nil for a device whose driver reports no model name.
-	Model *devicemodel.DeviceModelID
+	// Model is the id of the device model, the nil id for a device whose driver reports no name.
+	Model uuid.UUID
 	// Memory is in bytes.
 	Memory    *big.Rat
 	Shareable bool
@@ -25,15 +25,17 @@ type Hold struct {
 	Devices int32
 	// Memory is the cuda.mem the kernel holds.
 	Memory *big.Rat
-	// Model and DeviceMemory are the group the placement chose; both are nil when none is recorded.
-	Model        *devicemodel.DeviceModelID
+	// Model and DeviceMemory are the group the placement chose: the nil id and nil when none is
+	// recorded.
+	Model        uuid.UUID
 	DeviceMemory *big.Rat
 	// Received are the devices the kernel got, gone ones included.
 	Received []Received
 }
 
-// Received is one device a kernel got.
-type Received struct {
+// Received is one device a kernel got. It is an alias, so a Hold converts from a struct of another
+// package with the same fields.
+type Received = struct {
 	DeviceID uuid.UUID
 	Memory   *big.Rat
 }
@@ -123,12 +125,13 @@ func NewNode(id entity.AgentID, devices []Device, holds []Hold) Node {
 	byID := make(map[uuid.UUID]Device, len(devices))
 	for _, d := range devices {
 		byID[d.ID] = d
-		k := keyOf(d.Model, d.Memory)
+		model := ModelID(d.Model)
+		k := keyOf(model, d.Memory)
 		i, ok := at[k]
 		if !ok {
 			i = len(n.Groups)
 			at[k] = i
-			n.Groups = append(n.Groups, Group{Model: d.Model, Memory: d.Memory, Shared: new(big.Rat)})
+			n.Groups = append(n.Groups, Group{Model: model, Memory: d.Memory, Shared: new(big.Rat)})
 		}
 		n.Groups[i].Total++
 		if d.Shareable {
@@ -144,7 +147,7 @@ func NewNode(id entity.AgentID, devices []Device, holds []Hold) Node {
 				if !ok {
 					continue
 				}
-				i := at[keyOf(d.Model, d.Memory)]
+				i := at[keyOf(ModelID(d.Model), d.Memory)]
 				switch {
 				case h.Devices == 0:
 					n.Groups[i].Shared.Add(n.Groups[i].Shared, r.Memory)
@@ -157,7 +160,7 @@ func NewNode(id entity.AgentID, devices []Device, holds []Hold) Node {
 		case h.DeviceMemory == nil:
 			n.Unrecorded = true
 		default:
-			i, ok := at[keyOf(h.Model, h.DeviceMemory)]
+			i, ok := at[keyOf(ModelID(h.Model), h.DeviceMemory)]
 			switch {
 			case !ok:
 			case h.Devices == 0:
