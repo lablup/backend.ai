@@ -2,13 +2,12 @@ package workersession_test
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"math/big"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -28,7 +27,7 @@ type parityAgent struct {
 	id    uuid.UUID
 	arch  string
 	rooms map[uuid.UUID]room
-	// gpu is the devices the agent reports with its cuda.mem capacity.
+	// gpu is the devices of the agent, with no model name.
 	gpu *gpu
 	// shareable is the number of devices that several claims can share, nil when it is not reported.
 	shareable *int32
@@ -94,6 +93,16 @@ func (p *parity) agent(a parityAgent) {
 			}
 			p.e.Exec(tx, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, prereserved, reserved, used, device_count, device_memory, device_shareable)
 				VALUES (@p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9)`, args)
+		}
+		if a.gpu == nil {
+			return
+		}
+		shareable := a.gpu.count
+		if a.shareable != nil {
+			shareable = *a.shareable
+		}
+		for i := range a.gpu.count {
+			p.device(tx, a.id, agentDevice{memory: a.gpu.memory, shareable: i < shareable})
 		}
 	})
 }
@@ -224,53 +233,6 @@ func (p *parity) askDevices(kernel uuid.UUID, n int32) {
 	})
 }
 
-// devices reads the devices of the agents the way the API reads them.
-func (p *parity) devices(ctx context.Context, tx pgx.Tx, nodes []session.PlacementNode) error {
-	for i := range nodes {
-		var memory string
-		var free, shareable int32
-		err := tx.QueryRow(ctx, `SELECT device_memory::text, COALESCE(device_shareable, 0), agent_free_cuda_devices(agent_id) FROM agent_resources WHERE agent_id = $1 AND device_count IS NOT NULL`, nodes[i].ID).Scan(&memory, &shareable, &free)
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		mem, _ := new(big.Rat).SetString(memory)
-		nodes[i].Devices = &session.PlacementDevices{Memory: mem, Shareable: shareable, Free: free}
-	}
-	return nil
-}
-
-// gpuAsk reads what the kernels ask of the GPU: the whole devices, and the largest memory of a
-// kernel that asks for memory.
-func (p *parity) gpuAsk(ctx context.Context, tx pgx.Tx, kernels []uuid.UUID, req *session.PlacementRequest) error {
-	rows, err := tx.Query(ctx, `SELECT g.cuda_devices, al.requested::text
-		FROM kernels k
-		JOIN kernel_groups g ON g.id = k.kernel_group_id
-		LEFT JOIN resource_allocations al ON al.kernel_id = k.id AND al.resource_slot_type_id = $2 AND al.freed_at IS NULL
-		WHERE k.id = ANY($1)`, kernels, p.cuda)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var devices int32
-		var requested *string
-		if err := rows.Scan(&devices, &requested); err != nil {
-			return err
-		}
-		req.Devices += devices
-		if requested == nil || devices > 0 {
-			continue
-		}
-		if q, _ := new(big.Rat).SetString(*requested); q.Sign() > 0 && (req.Share == nil || q.Cmp(req.Share) > 0) {
-			req.Share = q
-		}
-	}
-	return rows.Err()
-}
-
 // placement reads the rows the way the API reads them and returns the agent Placement picks.
 func (p *parity) placement(ctx context.Context, tx pgx.Tx, kernels []uuid.UUID, strict bool) (uuid.UUID, bool, error) {
 	nodes, err := p.nodes(ctx, tx)
@@ -282,13 +244,7 @@ func (p *parity) placement(ctx context.Context, tx pgx.Tx, kernels []uuid.UUID, 
 			return uuid.Nil, false, err
 		}
 	}
-	if err := p.devices(ctx, tx, nodes); err != nil {
-		return uuid.Nil, false, err
-	}
 	req := session.PlacementRequest{}
-	if err := p.gpuAsk(ctx, tx, kernels, &req); err != nil {
-		return uuid.Nil, false, err
-	}
 	if req.Demand, err = p.demand(ctx, tx, kernels); err != nil {
 		return uuid.Nil, false, err
 	}
@@ -304,34 +260,38 @@ func (p *parity) placement(ctx context.Context, tx pgx.Tx, kernels []uuid.UUID, 
 	return n.ID, ok, nil
 }
 
-// same asserts that FindAgent of the worker and Placement pick the same agent, or none.
+// same asserts that FindAgents of the worker and Placement pick the same agent, or none.
 func (p *parity) same(kernels []uuid.UUID, strict bool, want uuid.UUID) {
 	p.e.T.Helper()
 	p.e.Tx(func(tx pgx.Tx) {
 		ctx := p.e.T.Context()
-		found, err := sqlgen.New().FindAgent(ctx, tx, sqlgen.FindAgentParams{
+		rows, err := sqlgen.New().FindAgents(ctx, tx, sqlgen.FindAgentsParams{
 			ResourceGroupID: entity.NewID[entity.ResourceGroupKind](p.e.GroupA), SessionID: entity.NewID[entity.SessionKind](p.session),
-			Strict: strict, KernelIds: kernels,
+			Strict: strict, KernelIds: kernels, MaxAgents: pgtype.Int4{Int32: 1, Valid: true},
 		})
-		sqlOK := err == nil
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err != nil {
 			p.e.T.Fatal(err)
+		}
+		sqlOK, found := len(rows) > 0, uuid.Nil
+		if sqlOK {
+			found = rows[0].ID.UUID()
 		}
 		got, goOK, err := p.placement(ctx, tx, kernels, strict)
 		if err != nil {
 			p.e.T.Fatal(err)
 		}
-		if sqlOK != goOK || (sqlOK && found.UUID() != got) {
-			p.e.T.Fatalf("FindAgent = %v, %v; Placement = %v, %v", found.UUID(), sqlOK, got, goOK)
+		if sqlOK != goOK || (sqlOK && found != got) {
+			p.e.T.Fatalf("FindAgents = %v, %v; Placement = %v, %v", found, sqlOK, got, goOK)
 		}
-		if want == uuid.Nil && sqlOK || want != uuid.Nil && (!sqlOK || found.UUID() != want) {
-			p.e.T.Fatalf("picked %v, %v; want %v", found.UUID(), sqlOK, want)
+		if want == uuid.Nil && sqlOK || want != uuid.Nil && (!sqlOK || found != want) {
+			p.e.T.Fatalf("picked %v, %v; want %v", found, sqlOK, want)
 		}
 	})
 }
 
-// FindAgent of the worker and session.Placement, which the compute schedule of the API uses,
-// pick the same agent for the same rows.
+// FindAgents of the worker and session.Placement, which the compute schedule of the API uses,
+// pick the same agent for the same rows of a request with no GPU. The GPU rules of the placement
+// are in gpu_placement_test.
 func TestFindAgentAndPlacementPickTheSameAgent(t *testing.T) {
 	a, b, c := agentID(1), agentID(2), agentID(3)
 	t.Run("the lowest id that fits", func(t *testing.T) {
@@ -444,95 +404,5 @@ func TestFindAgentAndPlacementPickTheSameAgent(t *testing.T) {
 			}
 		})
 		p.same([]uuid.UUID{second}, false, b)
-	})
-}
-
-// The GPU rules of FindAgent and of Placement agree.
-func TestFindAgentAndPlacementAgreeOnTheGPU(t *testing.T) {
-	a, b := agentID(1), agentID(2)
-	gib := func(n int) string { return fmt.Sprint(int64(n) << 30) }
-	t.Run("a share over the memory of one device", func(t *testing.T) {
-		p := newParity(t)
-		p.ask(p.kernels[0], p.cuda, gib(50))
-		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{2, gib(40)}})
-		p.agent(parityAgent{id: b, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{1, gib(80)}})
-		p.same(p.kernels, false, b)
-	})
-	t.Run("a share goes to an agent with a shareable device", func(t *testing.T) {
-		none, one := int32(0), int32(1)
-		p := newParity(t)
-		p.ask(p.kernels[0], p.cuda, gib(10))
-		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{2, gib(40)}, shareable: &none})
-		p.same(p.kernels, false, uuid.Nil)
-		p.agent(parityAgent{id: b, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{2, gib(40)}, shareable: &one})
-		p.same(p.kernels, false, b)
-		p.ask(p.kernels[0], p.cuda, "0")
-		p.askDevices(p.kernels[0], 1)
-		p.same(p.kernels, false, a)
-	})
-	t.Run("a share of an agent that reports no devices", func(t *testing.T) {
-		p := newParity(t)
-		p.ask(p.kernels[0], p.cuda, gib(50))
-		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}})
-		p.same(p.kernels, false, a)
-	})
-	t.Run("a node without a GPU takes no GPU session", func(t *testing.T) {
-		p := newParity(t)
-		p.ask(p.kernels[0], p.cuda, gib(1))
-		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8")}})
-		p.same(p.kernels, false, uuid.Nil)
-		p.askDevices(p.kernels[0], 1)
-		p.ask(p.kernels[0], p.cuda, "0")
-		p.same(p.kernels, false, uuid.Nil)
-	})
-	t.Run("whole devices need that many free devices", func(t *testing.T) {
-		p := newParity(t)
-		p.ask(p.kernels[0], p.cuda, "0")
-		p.askDevices(p.kernels[0], 2)
-		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(40))}, gpu: &gpu{1, gib(40)}})
-		p.agent(parityAgent{id: b, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{2, gib(40)}})
-		p.same(p.kernels, false, b)
-	})
-	t.Run("whole devices take the memory of the devices from the slot", func(t *testing.T) {
-		p := newParity(t)
-		p.ask(p.kernels[0], p.cuda, "0")
-		p.askDevices(p.kernels[0], 2)
-		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: {capacity: gib(80), prereserved: "0", reserved: gib(10), used: "0"}}, gpu: &gpu{2, gib(40)}})
-		p.same(p.kernels, false, uuid.Nil)
-	})
-	t.Run("devices held by whole-device kernels and by shares are not free", func(t *testing.T) {
-		p := newParity(t)
-		p.ask(p.kernels[0], p.cuda, "0")
-		p.askDevices(p.kernels[0], 1)
-		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{2, gib(40)}})
-		p.agent(parityAgent{id: b, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{2, gib(40)}})
-		p.same(p.kernels, false, a)
-		// The first session settles 1 device on a: 40 GiB reserved, 1 device free there.
-		p.e.Tx(func(tx pgx.Tx) {
-			p.e.Exec(tx, `UPDATE kernels SET agent_id = @p1 WHERE id = @p2`, pgx.NamedArgs{"p1": a, "p2": p.kernels[0]})
-			got, err := sqlgen.New().ReserveAllocations(t.Context(), tx, sqlgen.ReserveAllocationsParams{KernelIds: p.kernels, AgentIds: []uuid.UUID{a}})
-			if err != nil || got.Reserved != got.Expected || got.Expected != 2 {
-				t.Fatalf("reserve = %+v, %v", got, err)
-			}
-			var reserved string
-			if err := tx.QueryRow(t.Context(), `SELECT reserved::text FROM resource_allocations WHERE kernel_id = $1 AND resource_slot_type_id = $2`, p.kernels[0], p.cuda).Scan(&reserved); err != nil {
-				t.Fatal(err)
-			}
-			if want := gib(40) + ".000000"; reserved != want {
-				t.Errorf("reserved = %s, want the memory of one device, %s", reserved, want)
-			}
-			var free int32
-			if err := tx.QueryRow(t.Context(), `SELECT agent_free_cuda_devices($1)`, a).Scan(&free); err != nil || free != 1 {
-				t.Errorf("free devices of a = %d, %v, want 1", free, err)
-			}
-		})
-		p.e.Tx(func(tx pgx.Tx) {
-			p.e.Exec(tx, `UPDATE agent_resources SET reserved = @p2 WHERE agent_id = @p1 AND resource_slot_type_id = @p3`, pgx.NamedArgs{"p1": b, "p2": gib(10), "p3": p.cuda})
-		})
-		// Shares of 10 GiB hold one device of b, so a request of 2 devices fits neither agent.
-		second := p.otherGroupKernel("x86_64")
-		p.ask(second, p.cuda, "0")
-		p.askDevices(second, 2)
-		p.same([]uuid.UUID{second}, false, uuid.Nil)
 	})
 }

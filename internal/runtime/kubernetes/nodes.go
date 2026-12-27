@@ -22,12 +22,12 @@ const milliPerCore = 1000
 // Nodes returns one report per Ready, schedulable node that has the node label key, named
 // `<environment name>_<node name>`, with the value of the label.
 // The capacities are the allocatable CPU (cores) and memory
-// (bytes) of the node and, for a node with GPUs, the GPU slot (cuda.mem): the number of the devices
-// of the DRA ResourceSlices of the GPU driver on it times the memory of the smallest one, which is
-// what a session settles, with the number of devices, that memory and the number of devices that
-// several claims can share (allowMultipleAllocations), which a memory share needs. A device without
-// the memory capacity, or without the attributes of Options.GPUDeviceAttributes, is not counted, nor is one larger than the smallest device of the node (a request of whole devices selects devices of that memory),
-// and a node with no device reports no GPU slot.
+// (bytes) of the node and, for a node with GPUs, the GPU slot (cuda.mem): the sum of the memory of
+// the devices of the DRA ResourceSlices of the GPU driver on it. A device without the memory
+// capacity, or without the attributes of Options.GPUDeviceAttributes, is not counted, and a node
+// with no device reports no GPU slot. The slot also has the memory of the smallest device, the
+// number of devices of that memory and the number of them that several claims can share
+// (allowMultipleAllocations).
 //
 // Each report also lists every GPU of the node, of any memory, by the newest generation of its
 // pool. A pool whose newest generation lacks a slice is unknown and lists no device. It fails with an error to retry until the cache is
@@ -64,7 +64,7 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 		}
 		if g, ok := gpus[n.Name]; ok {
 			caps = append(caps, agent.Capacity{
-				SlotName: r.opts.GPUSlot, Capacity: new(big.Int).Mul(g.smallest, big.NewInt(int64(g.count))).String(),
+				SlotName: r.opts.GPUSlot, Capacity: g.total.String(),
 				Devices: &agent.Devices{Count: g.count, Memory: g.smallest.String(), Shareable: g.shareable},
 			})
 		}
@@ -90,9 +90,10 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	return out, nil
 }
 
-// gpus is the GPUs of a node: the number of devices with memory, the number of them that several
-// claims can share and the memory of the smallest one, in bytes.
+// gpus is the GPUs of a node: the memory of all of them, and of the devices of the smallest
+// memory the number, the number of them that several claims can share and that memory, in bytes.
 type gpus struct {
+	total     *big.Int
 	count     int32
 	shareable int32
 	smallest  *big.Int
@@ -105,9 +106,7 @@ type gpuDevice struct {
 }
 
 // gpuDevices reads the devices of the ResourceSlices of the GPU driver by node. A device that
-// publishes no memory capacity or lacks an attribute of GPUDeviceAttributes is left out. Only the
-// devices of the smallest memory of a node count: a request of whole devices selects the devices of
-// that memory, so the larger ones stay out of the capacity and the count.
+// publishes no memory capacity or lacks an attribute of GPUDeviceAttributes is left out.
 func (r *Runtime) gpuDevices(slicesOf []*resourcev1.ResourceSlice) map[string]gpus {
 	byNode := map[string][]gpuDevice{}
 	for _, s := range slicesOf {
@@ -126,8 +125,9 @@ func (r *Runtime) gpuDevices(slicesOf []*resourcev1.ResourceSlice) map[string]gp
 	}
 	out := make(map[string]gpus, len(byNode))
 	for node, devices := range byNode {
-		g := gpus{smallest: devices[0].memory}
+		g := gpus{total: new(big.Int), smallest: devices[0].memory}
 		for _, d := range devices {
+			g.total.Add(g.total, d.memory)
 			if d.memory.Cmp(g.smallest) < 0 {
 				g.smallest = d.memory
 			}
