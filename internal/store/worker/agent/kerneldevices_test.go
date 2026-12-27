@@ -106,3 +106,27 @@ func TestAKernelThatHoldsTheIDOfAnotherAgentIsFilled(t *testing.T) {
 	f.send(t, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
 	want(t, []string{f.kernelModel(t, kernel)}, "H100")
 }
+
+// An observation that replaces the records of a kernel holds its key, and the fill does not read
+// the records it has not committed.
+func TestAKernelAnObservationHoldsIsLeftToTheNextReport(t *testing.T) {
+	f := newEnvironment(t)
+	now := time.Now()
+	f.send(t, now, devices(gpu("gpu-0", "a", "", 80*gib)))
+	kernel := f.got(t, "running", "gpu-0")
+	observation, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = observation.Rollback(t.Context()) }()
+	if _, err := observation.Exec(t.Context(), `SELECT 1 FROM kernels WHERE id = $1 FOR KEY SHARE`, kernel); err != nil {
+		t.Fatal(err)
+	}
+	f.send(t, now.Add(time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	want(t, []string{f.kernelModel(t, kernel)}, "-")
+	if err := observation.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.send(t, now.Add(2*time.Minute), devices(gpu("gpu-0", "a", "H100", 80*gib)))
+	want(t, []string{f.kernelModel(t, kernel)}, "H100")
+}

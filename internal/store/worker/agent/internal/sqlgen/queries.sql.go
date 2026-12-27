@@ -596,10 +596,11 @@ func (q *Queries) LockFillDeviceModels(ctx context.Context, db DBTX, ids []uuid.
 }
 
 const lockFillKernels = `-- name: LockFillKernels :many
-SELECT id FROM kernels WHERE id = ANY($1::uuid[]) FOR NO KEY UPDATE SKIP LOCKED
+SELECT id FROM kernels WHERE id = ANY($1::uuid[]) FOR UPDATE SKIP LOCKED
 `
 
-// A kernel another transaction holds is left to the next report, so the fill waits for none.
+// A kernel another transaction holds is left to the next report, so the fill waits for none. FOR
+// UPDATE also skips a kernel an observation is recording the devices of.
 func (q *Queries) LockFillKernels(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, lockFillKernels, ids)
 	if err != nil {

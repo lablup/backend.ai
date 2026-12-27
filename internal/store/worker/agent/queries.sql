@@ -271,8 +271,9 @@ HAVING count(DISTINCT d.memory) = 1 AND count(DISTINCT d.device_model_id) = 1 AN
 SELECT id::uuid AS id FROM device_models WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 
 -- name: LockFillKernels :many
--- A kernel another transaction holds is left to the next report, so the fill waits for none.
-SELECT id FROM kernels WHERE id = ANY(@ids::uuid[]) FOR NO KEY UPDATE SKIP LOCKED;
+-- A kernel another transaction holds is left to the next report, so the fill waits for none. FOR
+-- UPDATE also skips a kernel an observation is recording the devices of.
+SELECT id FROM kernels WHERE id = ANY(@ids::uuid[]) FOR UPDATE SKIP LOCKED;
 
 -- name: FillKernelDeviceModels :exec
 -- Reads the devices again after the kernels are locked. Only a locked device model is written.
