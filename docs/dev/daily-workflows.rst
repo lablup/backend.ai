@@ -792,9 +792,7 @@ What the script does, in the order that matters:
   :doc:`/dev/version-management-and-upgrades`.
 
 * ``NEXT_RELEASE_VERSION`` is not advanced here.  When an ``X.Y.0rc1`` cuts
-  ``X.Y``, ``create-version-branch.yml`` opens a PR advancing it on ``main`` to
-  ``X.(Y+1).0``.  For a year rollover, set the ``NEXT_DEV_VERSION`` repository
-  variable (e.g. ``27.1.0``) before the rc1 merges, and clear it afterwards.
+  ``X.Y``, it is advanced after the merge, as in `Making a new release branch`_.
 
 Then, by hand:
 
@@ -811,7 +809,17 @@ Then, by hand:
   publishes the release**: it triggers ``ci.yml``'s ``make-final-release``, which
   builds the wheels and SCIEs and uploads them to the GitHub Release and PyPI.
   Later rc tags are published the same way; the ``X.Y.0rc1`` that cuts a line is
-  the one exception -- a workflow tags it, as in `Making a new release branch`_.
+  the one exception -- a script tags it, as in `Making a new release branch`_.
+
+* After a final release, bring its ``CHANGELOG/X.Y.md`` back to ``main``.  The
+  script opens the pull request, or prints why there is nothing to carry over:
+
+  .. code-block:: console
+
+      $ git switch main && git pull --ff-only
+      $ git fetch --tags origin
+      $ .github/scripts/sync-changelog-to-main.sh <version> --dry-run
+      $ .github/scripts/sync-changelog-to-main.sh <version>
 
 * When making a new major release, snapshot of prior release's final DB migration history
   should be dumped. This will later help to fill out missing gaps of DB revisions when
@@ -841,17 +849,31 @@ its first rc are one action.**
   ``NEXT_RELEASE_VERSION``, the regenerated schema dumps, ``CHANGELOG/X.Y.md``,
   and the registry entry for ``X.Y``.
 
-* Nothing is tagged or branched by hand.  On the merge, the
-  ``create-version-branch.yml`` workflow reads the ``release: X.Y.0rc1`` subject
-  of the merge commit and creates the tag ``X.Y.0rc1`` **and** the branch ``X.Y``
-  at that same commit in one push.  The branch therefore starts with zero commits
+* After the merge, run the following in a clean checkout, with your own ``gh``
+  login and the permission to push tags and version branches to ``origin``
+  (``lablup/backend.ai``):
+
+  .. code-block:: console
+
+      $ git fetch --tags origin main
+      $ commit=$(gh pr view <release-pr> --json mergeCommit --jq .mergeCommit.oid)
+      $ git switch --detach "$commit"
+      $ .github/scripts/create-version-branch.sh "$commit"
+      $ uv run --no-project --python 3.13 -- .github/scripts/bump-next-release-on-main.sh "$commit"
+      $ git switch main
+
+* ``create-version-branch.sh`` reads the ``release: X.Y.0rc1`` subject of the
+  merge commit and creates the tag ``X.Y.0rc1`` **and** the branch ``X.Y`` at
+  that same commit in one push.  The branch therefore starts with zero commits
   of its own, and ``X.Y.0rc1`` is a common ancestor of both branches -- never
   tagged again from the branch.  A tag or branch that is already there is never
-  moved: the workflow fails instead, and cutting the line again means deleting
+  moved: the script fails instead, and cutting the line again means deleting
   them first.
 
-* Nothing else is done to ``main``.  It keeps developing the next version, and
-  the release script has already pointed ``NEXT_RELEASE_VERSION`` at it.
+* ``bump-next-release-on-main.sh`` opens a pull request that freezes the
+  ``NEXT_RELEASE_VERSION`` references of ``main`` to ``X.Y.0`` and advances it to
+  ``X.(Y+1).0``.  For a year rollover, add ``--next <version>`` (e.g.
+  ``--next 27.1.0``).  After a failure, run only this script again.
 
 From the cut onwards the two branches follow different rules:
 

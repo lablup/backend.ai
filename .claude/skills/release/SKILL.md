@@ -97,10 +97,7 @@ scripts/release.sh --lts {target_version} [webui_version]
 - For a patch release, compare with the previous tag of the same version branch: `git diff {previous_tag} -- docs/manager/rest-reference docs/manager/graphql-reference`. If a field, type or API endpoint is gone, report it to the user before creating the PR
 
 **Advancing NEXT_RELEASE_VERSION:**
-- `release.sh` does not advance it. When an `X.Y.0rc1` release PR merges and cuts `X.Y`, `create-version-branch.yml` opens a `release: freeze X.Y.0 and bump NEXT_RELEASE_VERSION to X.(Y+1).0` PR against `main`
-- That PR also freezes `main`'s `NEXT_RELEASE_VERSION` references to `X.Y.0`, the same value the version branch freezes them to at its final release. When it rewrites a migration's `# Part of:` marker, it carries the `allow:migration-edit` label
-- No PR is opened when `main` is already at that version or past it
-- For a year rollover or a sprint skip, set the `NEXT_DEV_VERSION` repository variable (for example `27.1.0`) before the rc1 merges, and clear it afterwards
+- `release.sh` does not advance it. For an `X.Y.0rc1`, it is advanced after the release PR merges (Phase 5)
 
 **Error handling:**
 - If towncrier fails, check `pyproject.toml` towncrier config and `changes/` directory
@@ -221,6 +218,67 @@ Release Prepared
   API docs:    {matches | updated | generation failed}
   RC Merged:   {list of merged RC versions, or "N/A"}
 ```
+
+### Phase 5: After the Release PR Merges
+
+No workflow does these steps. The release manager runs them with their own `gh` login. Ask the user before running a command that pushes.
+
+**Requirements:**
+- `gh auth login` is done
+- `origin` is `lablup/backend.ai`, and the user can push tags and version branches to it
+- `uv` is installed
+- The working tree is clean
+
+**For an `X.Y.0rc1` (released on `main`):**
+
+Do not tag it by hand. Check out the merge commit of the release PR and cut the release line:
+
+```bash
+git fetch --tags origin main
+commit=$(gh pr view {release_pr_number} --json mergeCommit --jq .mergeCommit.oid)
+git switch --detach "$commit"
+.github/scripts/create-version-branch.sh "$commit"
+```
+
+- It creates the tag `X.Y.0rc1` and the branch `X.Y` at the merge commit in one push. The tag push publishes the release
+- It fails when the tag or the branch is already there. Neither is moved
+- Add the branch `X.Y` to the repository ruleset (`docs/dev/daily-workflows.rst`, "Version branch rulesets")
+
+Then, on the same checkout, open the PR that advances `NEXT_RELEASE_VERSION` on `main`:
+
+```bash
+uv run --no-project --python 3.13 -- .github/scripts/bump-next-release-on-main.sh "$commit" --dry-run
+uv run --no-project --python 3.13 -- .github/scripts/bump-next-release-on-main.sh "$commit"
+git switch main
+```
+
+- It opens `release: freeze X.Y.0 and bump NEXT_RELEASE_VERSION to X.(Y+1).0` against `main`
+- For a year rollover or a sprint skip, add `--next {version}` (for example `--next 27.1.0`)
+- That PR also freezes `main`'s `NEXT_RELEASE_VERSION` references to `X.Y.0`, the same value the version branch freezes them to at its final release. When it rewrites a migration's `# Part of:` marker, it carries the `allow:migration-edit` label
+- No PR is opened when `main` is already at that version or past it
+- After a failure, run this command again, not `create-version-branch.sh`
+
+**For any other release (released on the version branch):**
+
+Tag the merge commit and push the tag. The tag push publishes the release:
+
+```bash
+git fetch origin
+git tag {version} $(gh pr view {release_pr_number} --json mergeCommit --jq .mergeCommit.oid)
+git push origin {version}
+```
+
+**For a final release (`X.Y.Z`), carry its changelog back to `main`:**
+
+```bash
+git switch main && git pull --ff-only
+git fetch --tags origin
+.github/scripts/sync-changelog-to-main.sh {version} --dry-run
+.github/scripts/sync-changelog-to-main.sh {version}
+```
+
+- It opens `release: sync CHANGELOG/X.Y.md of {version} to main`, or prints why there is nothing to carry over
+- Running it again revises the same PR
 
 ## Error Handling
 

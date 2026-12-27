@@ -1060,13 +1060,11 @@ msgid ""
 "selection.  See :doc:`/dev/version-management-and-upgrades`."
 msgstr ""
 
-#: ../../dev/daily-workflows.rst:792 772b51226611401692a8a605c8c32077
+#: ../../dev/daily-workflows.rst:794
 msgid ""
-"``NEXT_RELEASE_VERSION`` is not advanced here.  When an ``X.Y.0rc1`` cuts"
-" ``X.Y``, ``create-version-branch.yml`` opens a PR advancing it on "
-"``main`` to ``X.(Y+1).0``.  For a year rollover, set the "
-"``NEXT_DEV_VERSION`` repository variable (e.g. ``27.1.0``) before the rc1"
-" merges, and clear it afterwards."
+"``NEXT_RELEASE_VERSION`` is not advanced here.  When an ``X.Y.0rc1`` "
+"cuts ``X.Y``, it is advanced after the merge, as in `Making a new "
+"release branch`_."
 msgstr ""
 
 #: ../../dev/daily-workflows.rst:797 430290d3e30d48d98f290e978b3c9276
@@ -1087,15 +1085,22 @@ msgid ""
 " released version's notes are complete on their own."
 msgstr ""
 
-#: ../../dev/daily-workflows.rst:807 0ccb454d78004f199702046f48aa0e43
+#: ../../dev/daily-workflows.rst:807
 msgid ""
-"After the merge, tag the merge commit with the bare version (``26.9.0``, "
-"no ``v`` prefix, lightweight) and push the tag.  **Pushing the tag is "
-"what publishes the release**: it triggers ``ci.yml``'s ``make-final-"
-"release``, which builds the wheels and SCIEs and uploads them to the "
-"GitHub Release and PyPI. Later rc tags are published the same way; the "
-"``X.Y.0rc1`` that cuts a line is the one exception -- a workflow tags it,"
-" as in `Making a new release branch`_."
+"After the merge, tag the merge commit with the bare version "
+"(``26.9.0``, no ``v`` prefix, lightweight) and push the tag.  "
+"**Pushing the tag is what publishes the release**: it triggers "
+"``ci.yml``'s ``make-final-release``, which builds the wheels and SCIEs"
+" and uploads them to the GitHub Release and PyPI. Later rc tags are "
+"published the same way; the ``X.Y.0rc1`` that cuts a line is the one "
+"exception -- a script tags it, as in `Making a new release branch`_."
+msgstr ""
+
+#: ../../dev/daily-workflows.rst:814
+msgid ""
+"After a final release, bring its ``CHANGELOG/X.Y.md`` back to "
+"``main``.  The script opens the pull request, or prints why there is "
+"nothing to carry over:"
 msgstr ""
 
 #: ../../dev/daily-workflows.rst:814 addb90b1093b447dac7f7acae88ef4d7
@@ -1142,23 +1147,31 @@ msgid ""
 "``CHANGELOG/X.Y.md``, and the registry entry for ``X.Y``."
 msgstr ""
 
-#: ../../dev/daily-workflows.rst:842 917c0438c10646e2aa1acd4b501bd80e
+#: ../../dev/daily-workflows.rst:852
 msgid ""
-"Nothing is tagged or branched by hand.  On the merge, the ``create-"
-"version-branch.yml`` workflow reads the ``release: X.Y.0rc1`` subject of "
-"the merge commit and creates the tag ``X.Y.0rc1`` **and** the branch "
-"``X.Y`` at that same commit in one push.  The branch therefore starts "
-"with zero commits of its own, and ``X.Y.0rc1`` is a common ancestor of "
-"both branches -- never tagged again from the branch.  A tag or branch "
-"that is already there is never moved: the workflow fails instead, and "
-"cutting the line again means deleting them first."
+"After the merge, run the following in a clean checkout, with your own "
+"``gh`` login and the permission to push tags and version branches to "
+"``origin`` (``lablup/backend.ai``):"
 msgstr ""
 
-#: ../../dev/daily-workflows.rst:851 65a77cb0fcf442c3ad86da60ad009646
+#: ../../dev/daily-workflows.rst:865
 msgid ""
-"Nothing else is done to ``main``.  It keeps developing the next version, "
-"and the release script has already pointed ``NEXT_RELEASE_VERSION`` at "
-"it."
+"``create-version-branch.sh`` reads the ``release: X.Y.0rc1`` subject "
+"of the merge commit and creates the tag ``X.Y.0rc1`` **and** the "
+"branch ``X.Y`` at that same commit in one push.  The branch therefore "
+"starts with zero commits of its own, and ``X.Y.0rc1`` is a common "
+"ancestor of both branches -- never tagged again from the branch.  A "
+"tag or branch that is already there is never moved: the script fails "
+"instead, and cutting the line again means deleting them first."
+msgstr ""
+
+#: ../../dev/daily-workflows.rst:873
+msgid ""
+"``bump-next-release-on-main.sh`` opens a pull request that freezes the"
+" ``NEXT_RELEASE_VERSION`` references of ``main`` to ``X.Y.0`` and "
+"advances it to ``X.(Y+1).0``.  For a year rollover, add ``--next "
+"<version>`` (e.g. ``--next 27.1.0``).  After a failure, run only this "
+"script again."
 msgstr ""
 
 #: ../../dev/daily-workflows.rst:854 0884392437d24a44b8e907f6e761c8b5
