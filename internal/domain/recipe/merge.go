@@ -74,7 +74,15 @@ func Merge(in MergeInput) (Merged, error) {
 		if err != nil {
 			return Merged{}, err
 		}
-		out.Changed = changedFields(recipe.tree, requested.tree, layers[len(layers)-1])
+		before, err := m.canonical(recipe.tree)
+		if err != nil {
+			return Merged{}, err
+		}
+		after, err := m.canonical(requested.tree)
+		if err != nil {
+			return Merged{}, err
+		}
+		out.Changed = changedFields(before, after, layers[len(layers)-1])
 	}
 	for _, name := range slices.Sorted(maps.Keys(final.applied)) {
 		if !recipe.holds(final.applied[name], values[name]) {
@@ -182,6 +190,21 @@ func (m merger) layers(settings ...Settings) ([]tree, error) {
 	return out, nil
 }
 
+// canonical writes a merged tree in the form of checked settings, so that two merges compare.
+// A tree the checks refuse is written too: decode checks the result.
+func (m merger) canonical(merged tree) (tree, error) {
+	s := emptySettings(m.in.Common)
+	if err := json.Unmarshal(merged.raw(), s); err != nil {
+		return nil, invalid(err.Error())
+	}
+	s.normalize(&checker{})
+	raw, err := Marshal(s)
+	if err != nil {
+		return nil, err
+	}
+	return readTree(raw), nil
+}
+
 // built is the merge of the layers with the inputs put in.
 type built struct {
 	tree tree
@@ -264,13 +287,18 @@ func (m merger) build(layers []tree, values map[string]string) (built, error) {
 	return out, nil
 }
 
-// modelDestination is where the recipe mounts the model folder.
+// modelDestination is where the recipe mounts the model folder. As for the create, an empty
+// destination, which a configuration may write over the common one, is the default.
 func (m merger) modelDestination(layers []tree) string {
-	out := defaultModelDestination
+	out := ""
 	for _, l := range layers {
-		if d := l.object("initialRevision").object("modelMountConfig").text("mountDestination"); d != "" {
-			out = d
+		mount := l.object("initialRevision").object("modelMountConfig")
+		if _, ok := mount["mountDestination"]; ok {
+			out = mount.text("mountDestination")
 		}
+	}
+	if out == "" {
+		return defaultModelDestination
 	}
 	return out
 }

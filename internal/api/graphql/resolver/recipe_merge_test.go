@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"encoding/json"
 	"encoding/json/jsontext"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -117,4 +119,35 @@ func TestMergedRecipeIsAccepted(t *testing.T) {
 			t.Errorf("ValidateModel = %v of %+v", err, in)
 		}
 	})
+}
+
+// An empty destination of the model mount is the default one, as the create reads it.
+func TestMergedRecipeModelDestination(t *testing.T) {
+	const id = `"0199a000-0000-7000-8000-000000000001"`
+	parsed := func(raw string) recipe.Settings {
+		s, err := recipe.Parse(recipe.KindModelDeployment, []byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	got, err := recipe.Merge(recipe.MergeInput{
+		Common:        parsed(`{"initialRevision":{"modelMountConfig":{"mountDestination":"/common"}}}`),
+		Configuration: parsed(`{"initialRevision":{"modelMountConfig":{"mountDestination":""}}}`),
+		Inputs:        []recipe.Input{folderDefault("model", deployment.DefaultModelMountDestination, id)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mount := got.Settings.(*recipe.ModelDeploymentSettings).InitialRevision.ModelMountConfig
+	served, err := deployment.ServeModel(errcode.Create, deployment.ModelSources{
+		Definitions: []json.RawMessage{json.RawMessage(`{"models":[{"name":"m","service":{"port":80,"start_command":"a"}}]}`)},
+		Destination: mount.MountDestination,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mount.VFolderID == nil || served.Destination != deployment.DefaultModelMountDestination {
+		t.Errorf("model folder = %v at %q, want the folder of the input at the destination of the create", mount.VFolderID, served.Destination)
+	}
 }

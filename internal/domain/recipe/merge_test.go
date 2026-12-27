@@ -262,9 +262,47 @@ func partialMergeCases() []mergeCase {
 	}
 }
 
+// groupedChangeCases are requests over common kernel groups that also write top level values.
+func groupedChangeCases() []mergeCase {
+	const kind = recipe.KindSession
+	main := func(env string) string { return `[{"role":"main",` + env + `},{"role":"sub"}]` }
+	common := `{"kernelGroups":` + main(environ("A", "1", "C", "3")) + `,` + environ("B", "2") + `}`
+	want := func(mainEnv, subEnv string) string {
+		return `{"kernelGroups":[{"role":"main",` + mainEnv + `},{"role":"sub",` + subEnv + `}]}`
+	}
+	unchanged := want(environ("A", "1", "B", "2", "C", "3"), environ("B", "2"))
+	return []mergeCase{
+		{
+			name: "the same groups and top values are no change", kind: kind, common: common,
+			request: `{"kernelGroups":` + main(environ("C", "3", "A", "1")) + `,` + environ("B", "2") + `}`,
+			want:    unchanged,
+		},
+		{
+			// The recipe lists B of the configuration after A, the request before it.
+			name: "another order of environ is no change", kind: kind,
+			common:  `{"kernelGroups":` + main(environ("A", "1", "C", "3")) + `}`,
+			config:  `{` + environ("B", "2") + `}`,
+			request: `{"kernelGroups":` + main(environ("A", "1", "C", "3")) + `}`,
+			want:    unchanged,
+		},
+		{
+			name: "a top value that differs beside the same groups", kind: kind, common: common,
+			request: `{"kernelGroups":` + main(environ("A", "1", "C", "3")) + `,` + environ("B", "9") + `}`,
+			want:    want(environ("A", "1", "B", "9", "C", "3"), environ("B", "9")),
+			changed: []string{"environ.B"},
+		},
+		{
+			name: "a group that differs beside the same top value", kind: kind, common: common,
+			request: `{"kernelGroups":` + main(environ("A", "9", "C", "3")) + `,` + environ("B", "2") + `}`,
+			want:    want(environ("A", "9", "B", "2", "C", "3"), environ("B", "2")),
+			changed: []string{"kernelGroups"},
+		},
+	}
+}
+
 func TestMerge(t *testing.T) {
 	cases := append(sessionMergeCases(), deploymentMergeCases()...)
-	for _, tc := range append(cases, partialMergeCases()...) {
+	for _, tc := range append(append(cases, partialMergeCases()...), groupedChangeCases()...) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := tc.merge(t)
 			if err != nil {
@@ -298,6 +336,7 @@ func TestMergeRejects(t *testing.T) {
 		{"inputs.model", mergeCase{inputs: []recipe.Input{modelFolder()}, values: value("model", `"x"`)}},
 		{"kernelGroups", mergeCase{common: grouped, request: `{"imageId":` + imageA + `}`}},
 		{"kernelGroups", mergeCase{common: grouped, config: `{"clusterSize":2}`}},
+		{"kernelGroups", mergeCase{common: grouped, request: `{"resources":[]}`}},
 		{"deviceModelId", mergeCase{common: grouped, request: `{"deviceModelId":` + presetA + `}`}},
 		{"shmem", mergeCase{common: `{"shmem":{"expr":"1k"}}`, request: `{"resources":[{"slotName":"mem","quantity":"1"}]}`}},
 	} {

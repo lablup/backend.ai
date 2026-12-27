@@ -47,7 +47,7 @@ func (c *checker) modelFolder(r *Revision) {
 		if !ok {
 			continue
 		}
-		destination := defaultModelDestination
+		destination := ""
 		var mounts []Mount
 		for _, s := range []*ModelDeploymentSettings{common, override} {
 			revision := s.InitialRevision
@@ -55,9 +55,12 @@ func (c *checker) modelFolder(r *Revision) {
 				continue
 			}
 			mounts = append(mounts, revision.Mounts...)
-			if m := revision.ModelMountConfig; m != nil && m.MountDestination != nil && *m.MountDestination != "" {
+			if m := revision.ModelMountConfig; m != nil && m.MountDestination != nil {
 				destination = *m.MountDestination
 			}
+		}
+		if destination == "" {
+			destination = defaultModelDestination
 		}
 		mounted := slices.ContainsFunc(mounts, func(m Mount) bool {
 			return m.MountDestination != nil && *m.MountDestination == destination

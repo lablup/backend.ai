@@ -155,6 +155,13 @@ func groupCases() []rejected {
 			r.Configurations[0].Condition = recipe.DeviceCondition{Type: recipe.ConditionCPU}
 		}},
 		{"the model folder is mounted there", func(t *testing.T, r *recipe.Revision) {
+			r.Common = parse(t, recipe.KindModelDeployment, `{"initialRevision":{"modelMountConfig":{"mountDestination":"/c"},`+
+				`"resourceSlots":[{"slotName":"cuda.device","quantity":"1"}]}}`)
+			r.Configurations[0].Settings = parse(t, recipe.KindModelDeployment, `{"initialRevision":{`+
+				`"modelMountConfig":{"mountDestination":""},"mounts":[{"mountDestination":"/models"}]}}`)
+			r.Inputs = []recipe.Input{folderInput("m", "/models")}
+		}},
+		{"the model folder is mounted there", func(t *testing.T, r *recipe.Revision) {
 			r.Configurations[0].Settings = parse(t, recipe.KindModelDeployment,
 				`{"initialRevision":{"mounts":[{"mountDestination":"/models","subpath":"a"}]}}`)
 			r.Inputs = []recipe.Input{folderInput("m", "/models")}

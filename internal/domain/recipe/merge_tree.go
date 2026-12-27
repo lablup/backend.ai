@@ -139,7 +139,7 @@ func mergeLayers(layers []tree) (stacked, error) {
 				delete(out, key)
 			}
 		} else if winner >= 0 {
-			if layer["clusterSize"] != nil || layer["imageId"] != nil || len(layer.list("resources")) > 0 {
+			if layer["clusterSize"] != nil || layer["imageId"] != nil || layer["resources"] != nil {
 				return stacked{}, invalid("kernelGroups are given below: write kernelGroups, not clusterSize, imageId or resources")
 			}
 		}
@@ -285,30 +285,52 @@ func (t target) put(holder tree, value string) {
 }
 
 // changedFields names the values the request writes that differ from those of the recipe.
-// merged is the merge of the recipe and the request, so that both sides are final values. The
-// device model is that of the chosen combination, not a change.
+// recipe is the merge of the recipe alone and merged the one with the request, both written in
+// one form. The device model is that of the chosen combination, not a change.
 func changedFields(recipe, merged, request tree) []string {
-	groups, after := recipe.list("kernelGroups"), merged.list("kernelGroups")
-	if groups == nil || request["kernelGroups"] != nil {
-		for _, group := range after {
-			delete(group, "deviceModelId")
-		}
-		if after != nil {
-			merged.setList("kernelGroups", after)
-		}
-		return changes("", recipe, project(merged, request))
-	}
 	top := maps.Clone(request)
 	delete(top, "deviceModelId")
-	for key := range groupValues(request) {
-		delete(top, key)
+	delete(top, "kernelGroups")
+	groups, after := recipe.list("kernelGroups"), merged.list("kernelGroups")
+	if after == nil {
+		return changes("", recipe, project(merged, top))
 	}
-	out := changes("", recipe, project(merged, top))
-	for i, group := range groups {
-		out = append(out, changes("", group, project(after[i], groupValues(request)))...)
+	var out []string
+	if groups == nil {
+		out = append(changes("", recipe, project(merged, top)), "kernelGroups")
+	} else {
+		for key := range groupValues(top) {
+			delete(top, key)
+		}
+		out = append(changes("", recipe, project(merged, top)), groupChanges(groups, after, groupValues(request))...)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// groupChanges compares the kernel groups of the two merges by role. A difference is named by
+// the top level value of the request that writes it, else kernelGroups.
+func groupChanges(before, after []tree, top tree) []string {
+	var out []string
+	written := changes("", tree{}, top)
+	if len(before) != len(after) {
+		out = append(out, "kernelGroups")
+	}
+	for _, group := range after {
+		delete(group, "deviceModelId")
+		old, ok := findItem(before, "role", group.text("role"))
+		if !ok {
+			out = append(out, "kernelGroups")
+			continue
+		}
+		for _, path := range append(changes("", old, group), changes("", group, old)...) {
+			if !slices.Contains(written, path) {
+				path = "kernelGroups"
+			}
+			out = append(out, path)
+		}
+	}
+	return out
 }
 
 // project returns what merged holds at the places request writes.
