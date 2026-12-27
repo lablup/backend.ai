@@ -680,7 +680,7 @@ type CreateSessionInput struct {
 	// ProjectId UUID of the project. It must be `READY`.
 	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
 
-	// Recipe The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one.
+	// Recipe The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
 	Recipe *RecipeStartInput `json:"recipe,omitempty"`
 
 	// ResourceGroupId UUID of the resource group. Left out picks one the project and the domain may use, and with `recipe` that of the chosen suggestion.
@@ -1331,7 +1331,7 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
-// RecipeStartInput The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one.
+// RecipeStartInput The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
 type RecipeStartInput struct {
 	// ConfigurationId UUID of the run configuration of the revision.
 	ConfigurationId *openapi_types.UUID `json:"configuration_id,omitempty"`

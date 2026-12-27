@@ -12641,7 +12641,7 @@ type RecipeScopeTypeEnumFilter struct {
 	NotIn []RecipeScopeType `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
-// Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one.
+// Added in 27.01.0. The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
 type RecipeStartInput struct {
 	// UUID of the recipe. It must be of the kind of the create and not deleted. The caller needs the read permission of the recipe.
 	RecipeID uuid.UUID `json:"recipeId" validate:"required"`
