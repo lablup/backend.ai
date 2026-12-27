@@ -22,10 +22,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-type dropAudit struct{}
-
-func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
-
 type env struct {
 	pool  *pgxpool.Pool
 	store *devicemodelstore.Store
@@ -102,7 +98,7 @@ func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *devicem
 	store, err := devicemodelstore.New(devicemodelstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      gate,
-		Audit:     dropAudit{},
+		Audit:     audit.New(),
 		Positions: writepos.New(),
 		Graph:     graph.New(),
 	})
