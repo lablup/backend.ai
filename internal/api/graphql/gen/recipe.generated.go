@@ -22,6 +22,7 @@ type RecipeResolver interface {
 	Creator(ctx context.Context, obj *Recipe) (*User, error)
 
 	CurrentRevision(ctx context.Context, obj *Recipe) (*RecipeRevision, error)
+	Revisions(ctx context.Context, obj *Recipe, filter *RecipeRevisionFilter, orderBy []*RecipeRevisionOrderBy, limit *int, offset *int) (*RecipeRevisionPage, error)
 }
 type RecipeConfigurationResolver interface {
 	Images(ctx context.Context, obj *RecipeConfiguration) ([]*RecipeImageReference, error)
@@ -50,6 +51,44 @@ type RecipeRevisionResolver interface {
 // endregion ************************** generated!.gotpl **************************
 
 // region    ***************************** args.gotpl *****************************
+
+func (ec *executionContext) field_Recipe_revisions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*RecipeRevisionFilter, error) {
+			return ec.unmarshalORecipeRevisionFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*RecipeRevisionOrderBy, error) {
+			return ec.unmarshalORecipeRevisionOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
+	return args, nil
+}
 
 // endregion ***************************** args.gotpl *****************************
 
@@ -473,6 +512,50 @@ func (ec *executionContext) fieldContext_Recipe_currentRevision(_ context.Contex
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RecipeRevision(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Recipe_revisions(ctx context.Context, field graphql.CollectedField, obj *Recipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Recipe_revisions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Recipe().Revisions(ctx, obj, fc.Args["filter"].(*RecipeRevisionFilter), fc.Args["orderBy"].([]*RecipeRevisionOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RecipeRevisionPage) graphql.Marshaler {
+			return ec.marshalNRecipeRevisionPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Recipe_revisions(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Recipe",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RecipeRevisionPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Recipe_revisions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -1537,9 +1620,169 @@ func (ec *executionContext) fieldContext_RecipeRevision_images(_ context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _RecipeRevisionPage_items(ctx context.Context, field graphql.CollectedField, obj *RecipeRevisionPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RecipeRevisionPage_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*RecipeRevision) graphql.Marshaler {
+			return ec.marshalNRecipeRevision2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RecipeRevisionPage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecipeRevisionPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RecipeRevision(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecipeRevisionPage_totalCount(ctx context.Context, field graphql.CollectedField, obj *RecipeRevisionPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RecipeRevisionPage_totalCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RecipeRevisionPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RecipeRevisionPage", field, false, false, "Int")
+}
+
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
+
+func (ec *executionContext) unmarshalInputActivateRecipeRevisionInput(ctx context.Context, obj any) (ActivateRecipeRevisionInput, error) {
+	var it ActivateRecipeRevisionInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"revisionId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "revisionId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RevisionID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalActivateRecipeRevisionInput unmarshals raw into the ActivateRecipeRevisionInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalActivateRecipeRevisionInput(ctx context.Context, raw any) (ActivateRecipeRevisionInput, error) {
+	var out ActivateRecipeRevisionInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ActivateRecipeRevisionInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputAddRecipeRevisionInput(ctx context.Context, obj any) (AddRecipeRevisionInput, error) {
+	var it AddRecipeRevisionInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"commonSettings", "inputs", "configurations", "unsupportedDevices"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "commonSettings":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("commonSettings"))
+			data, err := ec.unmarshalNJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CommonSettings = data
+		case "inputs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("inputs"))
+			data, err := ec.unmarshalORecipeInputItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeInputItemInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Inputs = data
+		case "configurations":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("configurations"))
+			data, err := ec.unmarshalNRecipeConfigurationInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeConfigurationInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Configurations = data
+		case "unsupportedDevices":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("unsupportedDevices"))
+			data, err := ec.unmarshalOUnsupportedRecipeDeviceInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUnsupportedRecipeDeviceInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UnsupportedDevices = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalAddRecipeRevisionInput unmarshals raw into the AddRecipeRevisionInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalAddRecipeRevisionInput(ctx context.Context, raw any) (AddRecipeRevisionInput, error) {
+	var out AddRecipeRevisionInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "AddRecipeRevisionInput", raw, &out)
+	return out, err
+}
 
 func (ec *executionContext) unmarshalInputCreateRecipeInput(ctx context.Context, obj any) (CreateRecipeInput, error) {
 	var it CreateRecipeInput
@@ -2154,6 +2397,97 @@ func UnmarshalRecipeInputTargetInput(ctx context.Context, raw any) (RecipeInputT
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputRecipeRevisionFilter(ctx context.Context, obj any) (RecipeRevisionFilter, error) {
+	var it RecipeRevisionFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"revisionNumber", "createdAt"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "revisionNumber":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionNumber"))
+			data, err := ec.unmarshalOIntFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIntFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RevisionNumber = data
+		case "createdAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdAt"))
+			data, err := ec.unmarshalODateTimeFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDateTimeFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatedAt = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalRecipeRevisionFilter unmarshals raw into the RecipeRevisionFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalRecipeRevisionFilter(ctx context.Context, raw any) (RecipeRevisionFilter, error) {
+	var out RecipeRevisionFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "RecipeRevisionFilter", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputRecipeRevisionOrderBy(ctx context.Context, obj any) (RecipeRevisionOrderBy, error) {
+	var it RecipeRevisionOrderBy
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"revisionNumber"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "revisionNumber":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionNumber"))
+			data, err := ec.unmarshalOOrderDirection2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐOrderDirection(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RevisionNumber = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalRecipeRevisionOrderBy unmarshals raw into the RecipeRevisionOrderBy input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalRecipeRevisionOrderBy(ctx context.Context, raw any) (RecipeRevisionOrderBy, error) {
+	var out RecipeRevisionOrderBy
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "RecipeRevisionOrderBy", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputRecipeScopeInput(ctx context.Context, obj any) (RecipeScopeInput, error) {
 	var it RecipeScopeInput
 	if obj == nil {
@@ -2438,6 +2772,12 @@ func (ec *executionContext) _Recipe(ctx context.Context, sel ast.SelectionSet, o
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Recipe_currentRevision(ctx, field, obj)
+				})
+		case "revisions":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Recipe_revisions(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -2867,9 +3207,57 @@ func (ec *executionContext) _RecipeRevision(ctx context.Context, sel ast.Selecti
 	return out
 }
 
+var recipeRevisionPageImplementors = []string{"RecipeRevisionPage"}
+
+func (ec *executionContext) _RecipeRevisionPage(ctx context.Context, sel ast.SelectionSet, obj *RecipeRevisionPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, recipeRevisionPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RecipeRevisionPage")
+		case "items":
+			out.Values[i] = ec._RecipeRevisionPage_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._RecipeRevisionPage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 // endregion **************************** object.gotpl ****************************
 
 // region    ***************************** type.gotpl *****************************
+
+func (ec *executionContext) unmarshalNActivateRecipeRevisionInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐActivateRecipeRevisionInput(ctx context.Context, v any) (ActivateRecipeRevisionInput, error) {
+	res, err := ec.unmarshalInputActivateRecipeRevisionInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNAddRecipeRevisionInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAddRecipeRevisionInput(ctx context.Context, v any) (AddRecipeRevisionInput, error) {
+	res, err := ec.unmarshalInputAddRecipeRevisionInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
 
 func (ec *executionContext) unmarshalNCreateRecipeInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateRecipeInput(ctx context.Context, v any) (CreateRecipeInput, error) {
 	res, err := ec.unmarshalInputCreateRecipeInput(ctx, v)
@@ -3138,12 +3526,41 @@ func (ec *executionContext) marshalNRecipeKind2githubᚗcomᚋlablupᚋbackend�
 	return v
 }
 
+func (ec *executionContext) marshalNRecipeRevision2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionᚄ(ctx context.Context, sel ast.SelectionSet, v []*RecipeRevision) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRecipeRevision2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevision(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNRecipeRevision2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevision(ctx context.Context, sel ast.SelectionSet, v *RecipeRevision) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "RecipeRevision!")
 		return graphql.Null
 	}
 	return ec._RecipeRevision(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNRecipeRevisionOrderBy2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionOrderBy(ctx context.Context, v any) (*RecipeRevisionOrderBy, error) {
+	res, err := ec.unmarshalInputRecipeRevisionOrderBy(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNRecipeRevisionPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionPage(ctx context.Context, sel ast.SelectionSet, v *RecipeRevisionPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "RecipeRevisionPage!")
+		return graphql.Null
+	}
+	return ec._RecipeRevisionPage(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNRecipeScopeInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeScopeInput(ctx context.Context, v any) (*RecipeScopeInput, error) {
@@ -3274,6 +3691,31 @@ func (ec *executionContext) marshalORecipeRevision2ᚖgithubᚗcomᚋlablupᚋba
 		return graphql.Null
 	}
 	return ec._RecipeRevision(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalORecipeRevisionFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionFilter(ctx context.Context, v any) (*RecipeRevisionFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputRecipeRevisionFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalORecipeRevisionOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionOrderByᚄ(ctx context.Context, v any) ([]*RecipeRevisionOrderBy, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*RecipeRevisionOrderBy, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNRecipeRevisionOrderBy2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeRevisionOrderBy(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (ec *executionContext) unmarshalORecipeScopeType2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeScopeTypeᚄ(ctx context.Context, v any) ([]RecipeScopeType, error) {

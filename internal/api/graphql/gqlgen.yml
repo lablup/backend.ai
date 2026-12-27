@@ -721,6 +721,8 @@ models:
         resolver: true
       currentRevision:
         resolver: true
+      revisions:
+        resolver: true
   RecipeRevision:
     fields:
       configurations:

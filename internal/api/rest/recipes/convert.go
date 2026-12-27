@@ -48,11 +48,7 @@ func createInput(b gen.CreateRecipeInput) (recipe.CreateInput, error) {
 	if out.Common, err = recipeapi.CommonSettings(out.Kind, b.CommonSettings); err != nil {
 		return out, err
 	}
-	if b.Inputs != nil {
-		for _, in := range *b.Inputs {
-			out.Inputs = append(out.Inputs, inputItem(in))
-		}
-	}
+	out.Inputs = inputItems(b.Inputs)
 	for i, c := range b.Configurations {
 		g := recipe.Configuration{Name: c.Name, Order: int32(i), Condition: condition(c.DeviceCondition)}
 		if c.Settings != nil {
@@ -62,14 +58,30 @@ func createInput(b gen.CreateRecipeInput) (recipe.CreateInput, error) {
 		}
 		out.Configurations = append(out.Configurations, g)
 	}
-	if b.UnsupportedDevices != nil {
-		for _, u := range *b.UnsupportedDevices {
-			out.Unsupported = append(out.Unsupported, recipe.UnsupportedDevice{
-				DeviceModelID: deviceModelID(u.DeviceModelId), Reason: u.Reason,
-			})
-		}
-	}
+	out.Unsupported = unsupportedDevices(b.UnsupportedDevices)
 	return out, nil
+}
+
+func inputItems(in *[]gen.RecipeInputItemInput) []recipe.Input {
+	if in == nil {
+		return nil
+	}
+	var out []recipe.Input
+	for _, v := range *in {
+		out = append(out, inputItem(v))
+	}
+	return out
+}
+
+func unsupportedDevices(in *[]gen.UnsupportedRecipeDeviceInput) []recipe.UnsupportedDevice {
+	if in == nil {
+		return nil
+	}
+	var out []recipe.UnsupportedDevice
+	for _, u := range *in {
+		out = append(out, recipe.UnsupportedDevice{DeviceModelID: deviceModelID(u.DeviceModelId), Reason: u.Reason})
+	}
+	return out
 }
 
 func inputItem(in gen.RecipeInputItemInput) recipe.Input {

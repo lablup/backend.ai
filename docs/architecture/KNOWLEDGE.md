@@ -153,7 +153,7 @@ A permission every request is checked for that only such code checks is declared
 
 ![Catalog](catalog.svg)
 
-GraphQL and REST create a recipe, read one by id, search them by scope, rename, soft delete, restore and purge one, and mark a device of a run configuration as verified or remove the mark. The "Recipe" box of the overview sums up the deployment preset and the model card of today, which stay entities of their own.
+GraphQL and REST create a recipe, read one by id, search them by scope, rename, soft delete, restore and purge one, mark a device of a run configuration as verified or remove the mark, add a revision, make a saved revision current and list the revisions. The "Recipe" box of the overview sums up the deployment preset and the model card of today, which stay entities of their own.
 
 ### Organization
 

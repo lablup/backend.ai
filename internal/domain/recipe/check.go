@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
@@ -48,11 +49,17 @@ type checker struct {
 	err error
 	// path is the item of a revision the checks are on, written before the message.
 	path string
+	// op is the operation a failed check refuses; empty is a create.
+	op errcode.Operation
 }
 
 func (c *checker) require(ok bool, msg string) {
-	if !ok && c.err == nil {
+	switch {
+	case ok || c.err != nil:
+	case c.op == "":
 		c.err = invalid(c.path + msg)
+	default:
+		c.err = invalidAt(c.op, c.path+msg)
 	}
 }
 

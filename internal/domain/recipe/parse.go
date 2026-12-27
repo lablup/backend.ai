@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // inputRule is what a recipe does not take of one create input.
@@ -79,13 +81,17 @@ func inputRules() map[string]inputRule {
 }
 
 // rejection walks one JSON value of an input and returns the first field a recipe does not take.
-type rejection struct{ rules map[string]inputRule }
+type rejection struct {
+	rules map[string]inputRule
+	// op is the operation the refusal is of.
+	op errcode.Operation
+}
 
 func (r rejection) check(raw jsontext.Value, input, path string) error {
 	if raw.Kind() == '[' {
 		var items []jsontext.Value
 		if err := json.Unmarshal(raw, &items); err != nil {
-			return invalid(err.Error())
+			return invalidAt(r.op, err.Error())
 		}
 		for i, item := range items {
 			if err := r.check(item, input, fmt.Sprintf("%s%d.", path, i)); err != nil {
@@ -99,12 +105,12 @@ func (r rejection) check(raw jsontext.Value, input, path string) error {
 	}
 	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		return invalid(err.Error())
+		return invalidAt(r.op, err.Error())
 	}
 	rule := r.rules[input]
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
 		if reason, ok := rule.rejected[name]; ok {
-			return invalid(fmt.Sprintf("%s%s cannot be written: %s", path, name, reason))
+			return invalidAt(r.op, fmt.Sprintf("%s%s cannot be written: %s", path, name, reason))
 		}
 		if child, ok := rule.children[name]; ok {
 			if err := r.check(fields[name], child, path+name+"."); err != nil {
@@ -123,6 +129,11 @@ func Parse(kind Kind, raw []byte) (Settings, error) { return ParseAt(kind, "", r
 // kind does not have and a field a recipe cannot hold, and checks the values given. A null is
 // a field left out.
 func ParseAt(kind Kind, path string, raw []byte) (Settings, error) {
+	return parseAt(errcode.Create, kind, path, raw)
+}
+
+// parseAt is ParseAt whose refusals are of the operation op.
+func parseAt(op errcode.Operation, kind Kind, path string, raw []byte) (Settings, error) {
 	var (
 		s     Settings
 		input string
@@ -135,18 +146,18 @@ func ParseAt(kind Kind, path string, raw []byte) (Settings, error) {
 	case KindModelDeployment:
 		s, input = &ModelDeploymentSettings{}, "CreateModelDeploymentInput"
 	default:
-		return nil, invalid(fmt.Sprintf("%q is not a recipe kind", string(kind)))
+		return nil, invalidAt(op, fmt.Sprintf("%q is not a recipe kind", string(kind)))
 	}
 	if t := bytes.TrimSpace(raw); len(t) == 0 || t[0] != '{' {
-		return nil, invalid(path + "the settings are a JSON object")
+		return nil, invalidAt(op, path+"the settings are a JSON object")
 	}
-	if err := (rejection{rules: inputRules()}).check(raw, input, path); err != nil {
+	if err := (rejection{rules: inputRules(), op: op}).check(raw, input, path); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(raw, s, json.RejectUnknownMembers(true)); err != nil {
-		return nil, invalid(path + err.Error())
+		return nil, invalidAt(op, path+err.Error())
 	}
-	c := &checker{path: path}
+	c := &checker{path: path, op: op}
 	s.normalize(c)
 	if c.err != nil {
 		return nil, c.err

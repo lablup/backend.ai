@@ -32,6 +32,10 @@ type Ops interface {
 	// BulkGetRevisions of the revision of a run configuration and of a device support.
 	BulkGetRevisionsByConfiguration(ctx context.Context, ids []recipeentity.ConfigurationID) (query.Partial[recipeentity.ConfigurationID, recipe.RevisionOf], error)
 	BulkGetRevisionsByDeviceSupport(ctx context.Context, ids []recipeentity.DeviceSupportID) (query.Partial[recipeentity.DeviceSupportID, recipe.RevisionOf], error)
+
+	AddRevision(ctx context.Context, id recipeentity.RecipeID, in recipe.RevisionInput) (recipe.SavedRevision, error)
+	ActivateRevision(ctx context.Context, id recipeentity.RecipeID, revision recipeentity.RevisionID) (recipe.Recipe, error)
+	SearchRevisions(ctx context.Context, id recipeentity.RecipeID, in recipe.RevisionSearchInput) (query.Result[recipe.SavedRevision], error)
 	capability.GlobalOffsetSearcher[recipe.SearchInput, recipe.Recipe]
 	capability.ScopedOffsetSearcher[recipe.SearchScope, recipe.SearchInput, recipe.Recipe]
 	// MySearch searches the recipes of the acting user.
@@ -157,9 +161,9 @@ func FailureMessage(err error) string {
 	return body.Msg
 }
 
-// InputError is the error of an input of a create that cannot be converted.
-func InputError(msg string) error {
-	return errcode.NewEntity(recipe.Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg)
+// InputError is the error of an input of the write op that cannot be converted.
+func InputError(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(recipe.Type(), op, errcode.InvalidInput).WithMsg(msg)
 }
 
 // SetScope sets the scope type of in, whose project and user ids are set. public is the
@@ -173,7 +177,7 @@ func SetScope(in *recipe.CreateInput, public *bool) error {
 	case public != nil && *public:
 		in.ScopeType = recipe.ScopePublic
 	default:
-		return InputError("scope: public is true")
+		return InputError(errcode.Create, "scope: public is true")
 	}
 	return nil
 }

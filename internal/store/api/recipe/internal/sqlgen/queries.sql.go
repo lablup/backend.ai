@@ -216,6 +216,22 @@ func (q *Queries) GetConfigurationOfRecipe(ctx context.Context, db DBTX, arg Get
 	return id, err
 }
 
+const getLatestRevision = `-- name: GetLatestRevision :one
+SELECT id, number FROM recipe_revisions WHERE recipe_id = $1 ORDER BY number DESC LIMIT 1
+`
+
+type GetLatestRevisionRow struct {
+	ID     recipe.RevisionID
+	Number int32
+}
+
+func (q *Queries) GetLatestRevision(ctx context.Context, db DBTX, recipeID recipe.RecipeID) (GetLatestRevisionRow, error) {
+	row := db.QueryRow(ctx, getLatestRevision, recipeID)
+	var i GetLatestRevisionRow
+	err := row.Scan(&i.ID, &i.Number)
+	return i, err
+}
+
 const getRecipeProjectState = `-- name: GetRecipeProjectState :one
 
 SELECT state FROM projects WHERE id = $1 FOR SHARE
@@ -228,6 +244,24 @@ func (q *Queries) GetRecipeProjectState(ctx context.Context, db DBTX, id entity.
 	var state string
 	err := row.Scan(&state)
 	return state, err
+}
+
+const getRecipeShape = `-- name: GetRecipeShape :one
+
+SELECT kind, scope_type FROM recipes WHERE id = $1
+`
+
+type GetRecipeShapeRow struct {
+	Kind      string
+	ScopeType string
+}
+
+// The kind and the scope of a recipe do not change, so they are read before the write.
+func (q *Queries) GetRecipeShape(ctx context.Context, db DBTX, id recipe.RecipeID) (GetRecipeShapeRow, error) {
+	row := db.QueryRow(ctx, getRecipeShape, id)
+	var i GetRecipeShapeRow
+	err := row.Scan(&i.Kind, &i.ScopeType)
+	return i, err
 }
 
 const getRecipeState = `-- name: GetRecipeState :one
@@ -317,6 +351,37 @@ func (q *Queries) GetRecipes(ctx context.Context, db DBTX, ids []uuid.UUID) ([]G
 		return nil, err
 	}
 	return items, nil
+}
+
+const inheritDeviceSupport = `-- name: InheritDeviceSupport :exec
+
+INSERT INTO recipe_device_supports (revision_id, configuration_id, device_model_id, status, verified_by, verified_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (configuration_id, device_model_id) WHERE configuration_id IS NOT NULL
+DO UPDATE SET status = excluded.status, verified_by = excluded.verified_by, verified_at = excluded.verified_at
+`
+
+type InheritDeviceSupportParams struct {
+	RevisionID      recipe.RevisionID
+	ConfigurationID *recipe.ConfigurationID
+	DeviceModelID   *devicemodel.DeviceModelID
+	Status          string
+	VerifiedBy      *entity.UserID
+	VerifiedAt      pgtype.Timestamptz
+}
+
+// A status kept from the revision before. A generic configuration gets its rows only here
+// and when a device is marked.
+func (q *Queries) InheritDeviceSupport(ctx context.Context, db DBTX, arg InheritDeviceSupportParams) error {
+	_, err := db.Exec(ctx, inheritDeviceSupport,
+		arg.RevisionID,
+		arg.ConfigurationID,
+		arg.DeviceModelID,
+		arg.Status,
+		arg.VerifiedBy,
+		arg.VerifiedAt,
+	)
+	return err
 }
 
 const listConfigurations = `-- name: ListConfigurations :many
@@ -553,13 +618,30 @@ func (q *Queries) LockRecipeForPurge(ctx context.Context, db DBTX, id recipe.Rec
 	return state, err
 }
 
-const lockRecipeImages = `-- name: LockRecipeImages :many
+const lockRecipeForRevision = `-- name: LockRecipeForRevision :one
 
+SELECT kind, state, current_revision_id FROM recipes WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockRecipeForRevisionRow struct {
+	Kind              string
+	State             string
+	CurrentRevisionID *recipe.RevisionID
+}
+
+// The writes of the revisions of one recipe take turns on its row, so that the numbers
+// neither repeat nor skip and a soft delete waits.
+func (q *Queries) LockRecipeForRevision(ctx context.Context, db DBTX, id recipe.RecipeID) (LockRecipeForRevisionRow, error) {
+	row := db.QueryRow(ctx, lockRecipeForRevision, id)
+	var i LockRecipeForRevisionRow
+	err := row.Scan(&i.Kind, &i.State, &i.CurrentRevisionID)
+	return i, err
+}
+
+const lockRecipeImages = `-- name: LockRecipeImages :many
 SELECT id FROM images WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
 `
 
-// The rows a create refers to are locked in the order of their ids before they are written,
-// as the writes that lock several of them take them.
 func (q *Queries) LockRecipeImages(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.ImageID, error) {
 	rows, err := db.Query(ctx, lockRecipeImages, ids)
 	if err != nil {
@@ -617,6 +699,35 @@ func (q *Queries) LockRecipeRuntimeVariants(ctx context.Context, db DBTX, ids []
 	items := []entity.RuntimeVariantID{}
 	for rows.Next() {
 		var id entity.RuntimeVariantID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRecipeUsers = `-- name: LockRecipeUsers :many
+
+
+SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+// The rows a create refers to are locked in the order of their ids before they are written,
+// as the writes that lock several of them take them.
+// The users an added revision keeps as the verifiers of a device.
+func (q *Queries) LockRecipeUsers(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, lockRecipeUsers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -817,8 +928,24 @@ func (q *Queries) RestoreRecipe(ctx context.Context, db DBTX, id recipe.RecipeID
 	return id_2, err
 }
 
+const revisionOfRecipe = `-- name: RevisionOfRecipe :one
+SELECT id FROM recipe_revisions WHERE id = $1 AND recipe_id = $2
+`
+
+type RevisionOfRecipeParams struct {
+	ID       recipe.RevisionID
+	RecipeID recipe.RecipeID
+}
+
+func (q *Queries) RevisionOfRecipe(ctx context.Context, db DBTX, arg RevisionOfRecipeParams) (recipe.RevisionID, error) {
+	row := db.QueryRow(ctx, revisionOfRecipe, arg.ID, arg.RecipeID)
+	var id recipe.RevisionID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const setCurrentRevision = `-- name: SetCurrentRevision :exec
-UPDATE recipes SET current_revision_id = $1 WHERE id = $2
+UPDATE recipes SET current_revision_id = $1, updated_at = now() WHERE id = $2
 `
 
 type SetCurrentRevisionParams struct {

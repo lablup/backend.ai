@@ -38,10 +38,13 @@ type Store struct {
 	graph *graph.Writer
 	gate  *rbacstore.Gate
 
-	spec     *search.Spec
-	searcher *search.Searcher[recipe.Recipe]
-	orders   search.OrderMap[recipe.OrderField]
-	filters  search.FilterSpec[recipe.Filter]
+	revisionSpec   *search.Spec
+	revisions      *search.Searcher[recipe.SavedRevision]
+	revisionOrders search.OrderMap[recipe.RevisionOrderField]
+	spec           *search.Spec
+	searcher       *search.Searcher[recipe.Recipe]
+	orders         search.OrderMap[recipe.OrderField]
+	filters        search.FilterSpec[recipe.Filter]
 }
 
 // New returns the Store. It builds the sqlc queries.
@@ -61,6 +64,16 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("recipe store: Positions is required")
 	case d.Wakeup == nil:
 		return nil, errors.New("recipe store: Wakeup is required")
+	}
+	revisionSpec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.RecipeRevisions,
+		Entity:    recipe.Type(),
+		ID:        schema.RecipeRevisionsID,
+		CreatedAt: schema.RecipeRevisionsCreatedAt,
+		Scopes:    map[entity.Type]schema.AnyCol{recipe.Type(): schema.RecipeRevisionsRecipeID},
+	})
+	if err != nil {
+		return nil, err
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.Recipes,
@@ -82,6 +95,11 @@ func New(d Deps) (*Store, error) {
 		graph: d.Graph,
 		gate:  d.Gate,
 
+		revisionSpec: revisionSpec,
+		revisions:    search.New(revisionSpec, revisionScanner{}),
+		revisionOrders: search.OrderMap[recipe.RevisionOrderField]{
+			recipe.OrderRevisionNumber: search.Col(schema.RecipeRevisionsNumber),
+		},
 		spec:     spec,
 		searcher: search.New(spec, idScanner{}),
 		filters:  newFilters(),
