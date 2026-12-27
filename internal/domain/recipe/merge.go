@@ -44,11 +44,8 @@ func Merge(in MergeInput) (Merged, error) {
 	if err != nil {
 		return Merged{}, err
 	}
-	if in.Request != nil {
-		c := &checker{path: "request: "}
-		if in.Request.normalize(c); c.err != nil {
-			return Merged{}, c.err
-		}
+	if err := checkRequest(in.Request); err != nil {
+		return Merged{}, err
 	}
 	m := merger{in: in}
 	recipeLayers, err := m.layers(in.Common, in.Configuration)
@@ -94,6 +91,16 @@ func Merge(in MergeInput) (Merged, error) {
 	}
 	out.Missing = append(out.Missing, missingFields(final, out.Settings)...)
 	return out, nil
+}
+
+// checkRequest checks what the request writes and writes it in one form, in place.
+func checkRequest(request Settings) error {
+	if request == nil {
+		return nil
+	}
+	c := &checker{path: "request: "}
+	request.normalize(c)
+	return c.err
 }
 
 // userValues checks the values of the user and writes each as the text it is put as.

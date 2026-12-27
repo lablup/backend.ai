@@ -48,6 +48,21 @@ func (in SuggestInput) Check() error {
 type SuggestResult struct {
 	Revision SavedRevision
 	Suggestions
+	// GPUKernels and Refused are what a start needs and the suggestion API does not tell.
+	// GPUKernels tells which kernel groups of a configuration in a resource group ask for a GPU,
+	// with what the session profiles of the group fill in, in the order of the kernel groups; one
+	// entry for settings with none. Its key names no device model.
+	GPUKernels map[Combination][]bool
+	// Refused are the configurations that are neither suggested nor excluded.
+	Refused []Refusal
+}
+
+// Refusal is why a resource group does not take a configuration. The zero resource group is a
+// configuration no group takes.
+type Refusal struct {
+	ResourceGroupID entity.ResourceGroupID
+	Configuration   string
+	Reason          string
 }
 
 // inputName is the name of the input a path of Merge names.

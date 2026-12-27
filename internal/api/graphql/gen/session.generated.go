@@ -2943,7 +2943,7 @@ func (ec *executionContext) unmarshalInputCreateSessionInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"projectId", "userId", "name", "sessionType", "imageId", "deviceModelId", "resources", "shmem", "environ", "mounts", "preopenPorts", "bootstrapScript", "clusterSize", "kernelGroups", "clusterMode", "tier", "priority", "isPreemptible", "agentSelectionPolicy", "interpolation", "resourceGroupId", "agentIds", "dependencies", "networkId", "sessionGroupId", "tag", "callbackUrl", "batch", "sessionTemplateId"}
+	fieldsInOrder := [...]string{"projectId", "userId", "name", "sessionType", "imageId", "deviceModelId", "resources", "shmem", "environ", "mounts", "preopenPorts", "bootstrapScript", "clusterSize", "kernelGroups", "clusterMode", "tier", "priority", "isPreemptible", "agentSelectionPolicy", "interpolation", "resourceGroupId", "agentIds", "dependencies", "networkId", "sessionGroupId", "tag", "callbackUrl", "batch", "sessionTemplateId", "recipe"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -3153,6 +3153,13 @@ func (ec *executionContext) unmarshalInputCreateSessionInput(ctx context.Context
 				return it, err
 			}
 			it.SessionTemplateID = data
+		case "recipe":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("recipe"))
+			data, err := ec.unmarshalORecipeStartInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRecipeStartInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Recipe = data
 		}
 	}
 	return it, nil

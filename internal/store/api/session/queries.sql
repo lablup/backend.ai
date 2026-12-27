@@ -4,6 +4,7 @@ INSERT INTO sessions (
     session_group_id, resource_group_id, project_id, user_id, tag, batch_timeout_sec,
     requested_starts_at, state, callback_url, network_type, network_id,
     agent_selection_policy, handler_options, interpolation, use_sudo,
+    recipe_revision_id, recipe_configuration_id, recipe_changed_fields,
     desired_state, state_changed_at, updated_at
 )
 VALUES (
@@ -11,12 +12,23 @@ VALUES (
     sqlc.narg(session_group_id), @resource_group_id, @project_id, @user_id, sqlc.narg(tag), sqlc.narg(batch_timeout_sec),
     sqlc.narg(requested_starts_at), 'pending', sqlc.narg(callback_url), sqlc.narg(network_type), sqlc.narg(network_id),
     @agent_selection_policy, @handler_options::jsonb, sqlc.narg(interpolation)::jsonb, @use_sudo,
+    sqlc.narg(recipe_revision_id), sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[],
     'running', now(), now()
 )
 RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
     use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
     desired_state, state, result, started_at, terminated_at, created_at, updated_at,
     project_id, user_id, resource_group_id, session_group_id, replica_id;
+
+-- name: LockStartRecipe :one
+-- Holds the recipe a session starts from, so that no delete or purge of it commits before the
+-- session, and reads whether it is deleted. No row is a purged recipe.
+SELECT r.deleted_at
+FROM recipes r
+JOIN recipe_revisions v ON v.recipe_id = r.id
+JOIN recipe_configurations c ON c.revision_id = v.id
+WHERE r.id = @id AND v.id = @revision_id AND c.id = @configuration_id
+FOR SHARE OF r;
 
 -- name: GetSession :one
 SELECT id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,

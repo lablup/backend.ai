@@ -337,8 +337,11 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: required
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe to start from. Not with `session_template_id`.
         resource_group_id:
-          description: UUID of the resource group. Left out picks one the project and the domain may use.
+          description: UUID of the resource group. Left out picks one the project and the domain may use, and with `recipe` that of the chosen suggestion.
           format: uuid
           type: string
         resources:
@@ -665,6 +668,8 @@ components:
           default: null
           description: Not equal to this value
       type: object
+    JSON:
+      description: Any JSON value.
     Kernel:
       description: One kernel of a session. A rerun ends the previous kernel and makes a new row.
       properties:
@@ -1249,6 +1254,37 @@ components:
           items:
             $ref: '#/components/schemas/FieldError'
           type: array
+      type: object
+    RecipeStartInput:
+      description: The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+      properties:
+        configuration_id:
+          description: UUID of the run configuration of the revision.
+          format: uuid
+          type: string
+        device_model_id:
+          description: UUID of the device model to request.
+          format: uuid
+          type: string
+        inputs:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: 'Values of the inputs of the recipe: an object from the name of an input to its value. A `vfolder` input takes the UUID of a folder.'
+          x-go-type: json.RawMessage
+          x-go-type-import:
+            path: encoding/json
+        recipe_id:
+          description: UUID of the recipe. It must be of the kind of the create and not deleted. The caller needs the read permission of the recipe.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        revision_id:
+          description: UUID of the revision of the recipe. The current revision when left out.
+          format: uuid
+          type: string
+      required:
+        - recipe_id
       type: object
     ResourceSlotQuantity:
       description: An amount of one resource slot, such as cpu, mem or cuda.mem.

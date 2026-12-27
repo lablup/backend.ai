@@ -303,8 +303,11 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: required
+        recipe:
+          $ref: '#/components/schemas/RecipeStartInput'
+          description: The recipe to start from. Not with `session_template_id`.
         resource_group_id:
-          description: UUID of the resource group. Left out picks one the project and the domain may use.
+          description: UUID of the resource group. Left out picks one the project and the domain may use, and with `recipe` that of the chosen suggestion.
           format: uuid
           type: string
         resources:

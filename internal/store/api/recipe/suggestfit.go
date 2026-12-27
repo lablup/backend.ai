@@ -1,6 +1,7 @@
 package recipestore
 
 import (
+	"cmp"
 	"context"
 	"math/big"
 	"slices"
@@ -186,34 +187,51 @@ type fitQuery struct {
 	key   recipe.Combination
 }
 
-// startable reports whether a create takes the request of each kernel group: it has an image,
-// which no input can give, it asks for slots,
-// for the GPU in one way, for enabled ones only and for each required one, and its shared memory
-// is smaller than its memory. A create fails on the others whatever the free quantities are.
-func (f suggestFacts) startable(w workload, unit int64) bool {
+// refusal is why no create takes the request of a kernel group, empty when one takes each: it
+// has an image, which no input can give, it asks for slots, for the GPU in one way, for enabled
+// ones only and for each required one, and its shared memory is smaller than its memory. A
+// create fails on the others whatever the free quantities are.
+func (f suggestFacts) refusal(w workload, unit int64) string {
 	for _, group := range w.groups {
-		if group.image == nil || len(group.slots) == 0 {
-			return false
+		if group.image == nil {
+			return reasonNoImage
+		}
+		if len(group.slots) == 0 {
+			return "no resource is requested"
 		}
 		gpu, err := session.ConvertGPUSlots(group.slots, unit)
+		if err != nil {
+			return "the request of the GPU is not one a create takes"
+		}
 		// A profile may ask for the memory and the devices of a GPU at once.
-		if err != nil || !session.ShmemFits(group.shmem, gpu.Slots) {
-			return false
+		if !session.ShmemFits(group.shmem, gpu.Slots) {
+			return "the shared memory is not smaller than the memory"
 		}
 		named := make(map[string]bool, len(gpu.Slots))
 		for _, s := range gpu.Slots {
 			if !slices.Contains(f.slotTypes, s.SlotName) {
-				return false
+				return "the resource slot " + s.SlotName + " is not enabled"
 			}
 			named[s.SlotName] = true
 		}
 		for _, required := range f.requiredSlots {
 			if !named[required] {
-				return false
+				return "the resource slot " + required + " is required"
 			}
 		}
 	}
-	return true
+	return ""
+}
+
+// gpuKernel reports whether a kernel of the converted request holds a GPU.
+func gpuKernel(gpu session.GPUInput) bool {
+	if gpu.Devices > 0 {
+		return true
+	}
+	return slices.ContainsFunc(gpu.Slots, func(s session.SlotInput) bool {
+		v, err := number(s.Quantity)
+		return s.SlotName == session.SlotCudaMem && err == nil && v.Sign() > 0
+	})
 }
 
 // overSize reports whether a session cannot hold the kernels: more than a session has at most, or
@@ -258,8 +276,7 @@ func (f suggestFacts) fit(q fitQuery) (recipe.Fit, error) {
 			}
 			kernel.Demand[s.SlotName] = v
 		}
-		if mem := kernel.Demand[session.SlotCudaMem]; q.device.ModelID != (devicemodelentity.DeviceModelID{}) &&
-			(gpu.Devices > 0 || mem != nil && mem.Sign() > 0) {
+		if q.device.ModelID != (devicemodelentity.DeviceModelID{}) && gpuKernel(gpu) {
 			kernel.DeviceModelID = &q.device.ModelID
 		}
 		count := big.NewRat(int64(group.count)*int64(w.replicas), 1)
@@ -441,8 +458,13 @@ func (f suggestFacts) request(ctx context.Context, revision recipe.SavedRevision
 			if err != nil {
 				return out, err
 			}
-			if refused {
+			if refused != "" {
 				group.Refused = append(group.Refused, c.Name)
+				if why := f.unmerged[c.Name]; why != "" {
+					*f.refused = append(*f.refused, recipe.Refusal{Configuration: c.Name, ResourceGroupID: g.id, Reason: why})
+				} else if refused != reasonUnnamed {
+					*f.refused = append(*f.refused, recipe.Refusal{Configuration: c.Name, ResourceGroupID: g.id, Reason: refused})
+				}
 			}
 		}
 		out.Groups = append(out.Groups, group)
@@ -450,24 +472,48 @@ func (f suggestFacts) request(ctx context.Context, revision recipe.SavedRevision
 	return out, f.place(ctx, out)
 }
 
+// The reasons of a configuration a group does not take that are told apart.
+const (
+	reasonNoImage = "no image"
+	// reasonUnnamed is a configuration the request does not name, which is not told.
+	reasonUnnamed = "not named"
+)
+
 // fits puts the fit of the configuration on each device of the group into the request. It
-// reports whether the group does not take the configuration: not its session type, or slots no
-// create takes.
-func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g *groupFacts, c recipe.SuggestionConfiguration) (bool, error) {
+// returns why the group does not take the configuration, empty when it does: not its session
+// type, or slots no create takes.
+func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g *groupFacts, c recipe.SuggestionConfiguration) (string, error) {
+	if why, ok := f.unmerged[c.Name]; ok {
+		return cmp.Or(why, reasonUnnamed), nil
+	}
 	settings := f.configurations[c.Name].Settings
-	if !session.AllowsKind(g.allowed, sessionKind(settings)) {
-		return true, nil
+	if kind := sessionKind(settings); !session.AllowsKind(g.allowed, kind) {
+		return "the resource group does not allow the session type " + string(kind), nil
 	}
 	// A deleted reference excludes the configuration by itself.
 	if len(c.DeletedReferences) > 0 {
-		return false, nil
+		return "", nil
 	}
 	w := f.workload(settings, g)
 	usable := f.imagesUsable(w)
 	// So does an unusable image. A group with no image is not startable either way.
 	missing := slices.ContainsFunc(w.groups, func(g kernelGroup) bool { return g.image == nil })
-	if missing || usable && !f.startable(w, g.unit) {
-		return true, nil
+	if missing {
+		return reasonNoImage, nil
+	}
+	if usable {
+		if why := f.refusal(w, g.unit); why != "" {
+			return why, nil
+		}
+		gpus := make([]bool, len(w.groups))
+		for i, group := range w.groups {
+			gpu, err := session.ConvertGPUSlots(group.slots, g.unit)
+			if err != nil {
+				return "", err
+			}
+			gpus[i] = gpuKernel(gpu)
+		}
+		f.gpuKernels[recipe.Combination{ResourceGroupID: g.id, Configuration: c.Name}] = gpus
 	}
 	devices := g.devices
 	if c.Condition.Type == recipe.ConditionCPU {
@@ -475,7 +521,7 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 	}
 	for _, d := range devices {
 		if err := ctx.Err(); err != nil {
-			return false, err
+			return "", err
 		}
 		key := recipe.Combination{ResourceGroupID: g.id, Configuration: c.Name, DeviceModelID: d.ModelID}
 		if !usable {
@@ -486,14 +532,14 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 		if c.Condition.Type != recipe.ConditionCPU {
 			var err error
 			if excluded, err = out.DeviceExcludes(c, d); err != nil {
-				return false, err
+				return "", err
 			}
 		}
 		fit, err := f.fit(fitQuery{workload: w, group: g, device: d, place: !excluded, key: key})
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		out.Fits[key] = fit
 	}
-	return false, nil
+	return "", nil
 }

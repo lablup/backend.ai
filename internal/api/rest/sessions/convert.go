@@ -277,6 +277,12 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 		out.Batch = &session.BatchInput{StartupCommand: x.StartupCommand, StartsAt: x.StartsAt, TimeoutSec: int32Ptr(x.TimeoutSec)}
 	}
 	var err error
+	if b.Recipe != nil {
+		if out.Recipe, err = recipeRequest(*b.Recipe); err != nil {
+			return out, err
+		}
+		out.RecipeDeviceModelID = idPtr[devicemodelentity.Kind](b.Recipe.DeviceModelId)
+	}
 	out.KernelGroup, err = kernelGroupInput(kernelGroupFields{
 		image: b.ImageId, resources: b.Resources, shmem: b.Shmem, environ: b.Environ, mounts: b.Mounts,
 		ports: b.PreopenPorts, bootstrap: b.BootstrapScript, deviceModel: b.DeviceModelId,
@@ -299,6 +305,23 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 	return out, nil
 }
 
+// recipeRequest converts the recipe of a create.
+func recipeRequest(in gen.RecipeStartInput) (*recipeentity.Request, error) {
+	out := &recipeentity.Request{RecipeID: entity.NewID[recipeentity.Kind](in.RecipeId)}
+	if in.RevisionId != nil {
+		out.RevisionID = new(entity.NewFieldID[recipeentity.RevisionKind](*in.RevisionId))
+	}
+	if in.ConfigurationId != nil {
+		out.ConfigurationID = new(entity.NewFieldID[recipeentity.ConfigurationKind](*in.ConfigurationId))
+	}
+	if in.Inputs == nil {
+		return out, nil
+	}
+	var err error
+	out.Inputs, err = recipeapi.Inputs(*in.Inputs)
+	return out, err
+}
+
 // kernelGroupFields are the fields the top level of a create and a kernel group of it share.
 type kernelGroupFields struct {
 	role      string
@@ -317,7 +340,12 @@ type kernelGroupFields struct {
 func kernelGroupInput(f kernelGroupFields) (session.KernelGroupInput, error) {
 	out := session.KernelGroupInput{Role: f.role, ReplicaCount: int32Ptr(f.replicas), ImageID: idPtr[entity.ImageKind](f.image), BootstrapScript: f.bootstrap}
 	out.DeviceModelID = idPtr[devicemodelentity.Kind](f.deviceModel)
+	// An empty list is kept apart from one left out: it replaces that of a recipe.
+	if f.ports != nil {
+		out.PreopenPorts = make([]int32, 0, len(*f.ports))
+	}
 	if f.resources != nil {
+		out.Resources = make([]session.SlotInput, 0, len(*f.resources))
 		for _, r := range *f.resources {
 			out.Resources = append(out.Resources, session.SlotInput{SlotName: r.SlotName, Quantity: r.Quantity})
 		}

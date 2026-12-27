@@ -1,20 +1,24 @@
 package resolver
 
 import (
+	"encoding/json/v2"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
-// sessionCreateInput converts the input of createSession.
-func sessionCreateInput(in gen.CreateSessionInput) (session.CreateInput, error) {
+// sessionCreateInput converts the input of createSession. written is the input as the request
+// wrote it.
+func sessionCreateInput(in gen.CreateSessionInput, written writtenValue) (session.CreateInput, error) {
 	out := session.CreateInput{
 		ProjectID:         entity.NewID[entity.ProjectKind](in.ProjectID),
 		Name:              in.Name,
@@ -71,6 +75,14 @@ func sessionCreateInput(in gen.CreateSessionInput) (session.CreateInput, error) 
 		out.Batch = &session.BatchInput{StartupCommand: b.StartupCommand, StartsAt: b.StartsAt, TimeoutSec: int32Ptr(b.TimeoutSec)}
 	}
 	var err error
+	if in.Recipe != nil {
+		if out.Recipe, err = recipeRequest(*in.Recipe, written.field("recipe")); err != nil {
+			return out, err
+		}
+		if id := in.Recipe.DeviceModelID; id != nil {
+			out.RecipeDeviceModelID = new(entity.NewID[devicemodelentity.Kind](*id))
+		}
+	}
 	out.KernelGroup, err = kernelGroupInput(kernelGroupFields{
 		Resources: in.Resources, Shmem: in.Shmem, Environ: in.Environ, Mounts: in.Mounts,
 		Ports: in.PreopenPorts, Bootstrap: in.BootstrapScript, ImageID: in.ImageID, DeviceModelID: in.DeviceModelID,
@@ -89,6 +101,30 @@ func sessionCreateInput(in gen.CreateSessionInput) (session.CreateInput, error) 
 		out.KernelGroups = append(out.KernelGroups, kg)
 	}
 	return out, nil
+}
+
+// recipeRequest converts the recipe of a create.
+func recipeRequest(in gen.RecipeStartInput, written writtenValue) (*recipeentity.Request, error) {
+	out := &recipeentity.Request{RecipeID: entity.NewID[recipeentity.Kind](in.RecipeID)}
+	if in.RevisionID != nil {
+		out.RevisionID = new(entity.NewFieldID[recipeentity.RevisionKind](*in.RevisionID))
+	}
+	if in.ConfigurationID != nil {
+		out.ConfigurationID = new(entity.NewFieldID[recipeentity.ConfigurationKind](*in.ConfigurationID))
+	}
+	if in.Inputs == nil {
+		return out, nil
+	}
+	decoded, err := json.Marshal(in.Inputs)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := written.field("inputs").json(decoded)
+	if err != nil {
+		return nil, err
+	}
+	out.Inputs, err = recipeapi.Inputs(raw)
+	return out, err
 }
 
 // kernelGroupFields are the fields the top level of createSession and a kernel group of it
@@ -116,6 +152,13 @@ func kernelGroupInput(f kernelGroupFields) (session.KernelGroupInput, error) {
 	if f.DeviceModelID != nil {
 		id := entity.NewID[devicemodelentity.Kind](*f.DeviceModelID)
 		out.DeviceModelID = &id
+	}
+	// An empty list is kept apart from one left out: it replaces that of a recipe.
+	if f.Resources != nil {
+		out.Resources = make([]session.SlotInput, 0, len(f.Resources))
+	}
+	if f.Ports != nil {
+		out.PreopenPorts = make([]int32, 0, len(f.Ports))
 	}
 	for _, r := range f.Resources {
 		out.Resources = append(out.Resources, session.SlotInput{SlotName: r.SlotName, Quantity: string(r.Quantity)})

@@ -8,6 +8,7 @@ package gen
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -679,7 +680,10 @@ type CreateSessionInput struct {
 	// ProjectId UUID of the project. It must be `READY`.
 	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
 
-	// ResourceGroupId UUID of the resource group. Left out picks one the project and the domain may use.
+	// Recipe The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+	Recipe *RecipeStartInput `json:"recipe,omitempty"`
+
+	// ResourceGroupId UUID of the resource group. Left out picks one the project and the domain may use, and with `recipe` that of the chosen suggestion.
 	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
 
 	// Resources Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
@@ -887,6 +891,9 @@ type IntFilter struct {
 	// NotEquals Not equal to this value
 	NotEquals *int `json:"not_equals,omitempty"`
 }
+
+// JSON Any JSON value.
+type JSON = any
 
 // Kernel One kernel of a session. A rerun ends the previous kernel and makes a new row.
 type Kernel struct {
@@ -1322,6 +1329,24 @@ type Problem struct {
 type ProblemData struct {
 	// Errors The fields that broke a rule, Present on an input validation error.
 	Errors *[]FieldError `json:"errors,omitempty"`
+}
+
+// RecipeStartInput The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, preopen ports or delimiters replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
+type RecipeStartInput struct {
+	// ConfigurationId UUID of the run configuration of the revision.
+	ConfigurationId *openapi_types.UUID `json:"configuration_id,omitempty"`
+
+	// DeviceModelId UUID of the device model to request.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
+	// Inputs Values of the inputs of the recipe: an object from the name of an input to its value. A `vfolder` input takes the UUID of a folder.
+	Inputs *json.RawMessage `json:"inputs,omitempty"`
+
+	// RecipeId UUID of the recipe. It must be of the kind of the create and not deleted. The caller needs the read permission of the recipe.
+	RecipeId openapi_types.UUID `json:"recipe_id" validate:"required"`
+
+	// RevisionId UUID of the revision of the recipe. The current revision when left out.
+	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
 }
 
 // ResourceSlotQuantity An amount of one resource slot, such as cpu, mem or cuda.mem.

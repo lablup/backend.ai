@@ -20,6 +20,10 @@
 //     free resources or of a remaining limit is a wait, and an input still to choose is listed:
 //     neither excludes.
 //   - Merge makes the settings of one create from the recipe, the inputs and the request.
+//   - Settle takes the first suggestion that has what the request names and whose device
+//     condition the GPU kernels of the final values fit, and merges its configuration. Those
+//     kernels get its device model. It never takes another combination for a named one.
+//   - StartInput.Device is the one device model a request names; two are refused.
 //
 // Merge takes the first value in the order request, user input, run configuration, input
 // default, common settings. Environment variables merge per name and mounts per mount
