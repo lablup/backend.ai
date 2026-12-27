@@ -122,7 +122,12 @@ An operation is linked to an entity and an action by its name, and one outside t
 An aggregate is a `search`, and enable and disable are an `update`.
 
 Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit for `superadmin` and READ for `monitor`.
-A pair without a bit is left out. A permission type of a seed that is no box, such as `scope_admin`, is listed in `unclassified`.
+A pair without a bit is left out. A type of a seed that is no permission type is listed in `unclassified`.
+`domain_admin` and `project_admin` hold UPDATE on `scope_admin`, which says that the role is the administrator of its scope ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)).
+
+The `permissions` of an operation in `operations` are what every request is checked for, as `<entity type>:<bit name>`. The bit names are `read`, `update`, `create`, `soft_delete` and `hard_delete`.
+They are read from the `Requirement()` of the store method that the resolver and the REST handler call. A `References()` that depends on the input is left out.
+A `candidate` is not confirmed by a request. When the permission cannot be settled, the operation is `unknown` with the reason.
 
 ### Workloads
 
