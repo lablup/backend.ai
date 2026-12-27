@@ -98,6 +98,7 @@ type membershipBody struct {
 }
 
 func (s *membershipBody) around(ctx context.Context, c *call, next chain) error {
+	s.changed = nil
 	if s.join && len(s.req.Members) == 0 {
 		return next.run(ctx, c)
 	}

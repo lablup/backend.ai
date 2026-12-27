@@ -163,6 +163,11 @@ func TestMergeMovesEveryReference(t *testing.T) {
 	if err != nil || got.ID != target || got.DisplayName != "H100" {
 		t.Fatalf("Merge = %+v, %v", got, err)
 	}
+	for end, id := range map[string]devicemodelentity.DeviceModelID{"target": target, "source": source} {
+		if n := r.count(t, `SELECT count(*) FROM audit_logs WHERE entity_type = 'device_model' AND entity_id = $1`, id.UUID()); n != 1 {
+			t.Errorf("audit records of the %s = %d, want 1", end, n)
+		}
+	}
 	for _, table := range tables {
 		if n := r.count(t, `SELECT count(*) FROM `+table+` WHERE device_model_id = $1`, target.UUID()); n != 1 {
 			t.Errorf("%s rows of the target = %d, want 1", table, n)
@@ -299,6 +304,32 @@ func TestPurge(t *testing.T) {
 	}
 	if n := r.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_id = $1`, free.UUID()); n != 0 {
 		t.Errorf("graph nodes = %d, want 0", n)
+	}
+}
+
+// A purge is not refused for the recipes that refer to the device model: its supports go, in
+// every revision, and the configuration that named it stays.
+func TestPurgeDeletesRecipeDeviceSupports(t *testing.T) {
+	e := newEnv(t)
+	r := newRefs(t, e)
+	id := e.add(t, deviceModelRow{name: "A", memory: 100})
+	recipe, first, second, configuration := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	r.exec(t, `INSERT INTO recipes (id, name, kind, scope_type) VALUES ($1, 'r', 'session', 'public')`, recipe)
+	r.exec(t, `INSERT INTO recipe_revisions (id, recipe_id, number) VALUES ($1, $3, 1), ($2, $3, 2)`, first, second, recipe)
+	r.exec(t, `INSERT INTO recipe_configurations (id, revision_id, name, rank, device_condition) VALUES ($1, $2, 'c', 1, 'named')`, configuration, first)
+	r.exec(t, `INSERT INTO recipe_device_supports (revision_id, configuration_id, device_model_id, status, verified_at)
+		VALUES ($1, $2, $3, 'verified', now())`, first, configuration, id.UUID())
+	r.exec(t, `INSERT INTO recipe_device_supports (revision_id, device_model_id, status, reason) VALUES ($1, $2, 'unsupported', 'x')`,
+		second, id.UUID())
+
+	if _, err := e.store.Purge(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if n := r.count(t, `SELECT count(*) FROM recipe_device_supports`); n != 0 {
+		t.Errorf("supports = %d, want 0", n)
+	}
+	if n := r.count(t, `SELECT count(*) FROM recipe_configurations WHERE id = $1 AND device_condition = 'named'`, configuration); n != 1 {
+		t.Errorf("configurations = %d, want 1", n)
 	}
 }
 

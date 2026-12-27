@@ -179,11 +179,15 @@ The store is split by the server that uses it. A package only the Manager api us
 - The step list is fixed inside pipeline.
 - A write that changed the permission graph raises the global permission position, so the next read of another user does not go to a standby that has not seen the change.
 - In a read transaction the gate and the body see one snapshot. A write settles contention with a row lock and a conditional update.
-- `WriteBulk` runs its items in the order of their ids (`lockOrder`): the printed form of the item, so a struct item orders by its fields in turn. A field row orders by its owner first. Two bulk writes lock the items they share in the same order.
+- `WriteBulk` runs its items in the order of their ids (`lockOrder`): the printed form of the item, so a struct item orders by its fields in turn. A field row orders by its owner first, unless the writer is `pipeline.IDOrdered`: its rows run in the order of their ids, as the worker, which is not rerun, locks them (artifact revision import and cleanup). The import locks the artifact `FOR SHARE`, so it may deadlock with a bulk write of artifacts; the rerun ends that. Two bulk writes lock the items they share in the same order.
   - The answer keeps the request order, and the audit entries are recorded in it after every item ran. The time of an entry is when its item ran, so a list by time shows the entries in the order the items ran.
   - An item type whose body locks what one of its ids names puts that id first (`datasource.AgentPair` has the agent first: a link change locks its agent).
   - An item sees the writes of the items before it in this order, not in request order: a body does not rely on where its item is in the request.
-  - The order covers the items and the owner of a field row only. Another row an item locks, and the writes inside one item, keep their own order.
+  - The order covers the items and, unless the writer is `IDOrdered`, the owner of a field row only. Another row an item locks, and the writes inside one item, keep their own order.
+- A write transaction that ends in a deadlock (SQLSTATE `40P01`, `db.Deadlocked`) runs again from its start: `DeadlockOptions` of `pipeline.Env`, three runs by default with a short random wait, none after the request context ends. Other errors run once.
+  - Every run starts from the same state, so the answer and the audit entry are those of the last run. A run that is rerun records no entry; the last run records and answers as a single run does.
+  - A deadlocked item of a bulk write reruns all the items, not only that item. In the last run it is the failure of that item.
+  - A body may run more than once: it keeps nothing of an earlier run (a field or a captured slice it appends to is reset at the start of `Write`) and does nothing outside the transaction.
 
 ```go
 func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
@@ -349,7 +353,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - `ReportFromEnvironment` puts an agent of a cluster with a node label key in the group that selects its value. No group: a new agent is not made, a known one stays.
 - The group is read with a `FOR SHARE` lock. A change of its cluster waits for the report and then sees the agent, or commits first and leaves the report without a group.
 - `ReportFromEnvironment` does not move an agent that runs a kernel of an unfinished session, as the move of the API server does without `force`. The row lock is that of the update of the reported columns. A designation alone does not hold the agent.
-- A forced move locks the agent and then the sessions, a placement the sessions and then the agent, so the two can deadlock on a pending session that designates the agent. The placement runs again next cycle; the move answers an internal error.
+- A forced move locks the agent and then the sessions, a placement the sessions and then the agent, so the two can deadlock on a pending session that designates the agent. When the database ends the move, its transaction runs again (the pipeline section) and succeeds after the placement; when it ends the placement, the placement runs again next cycle.
 - The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.
 - The history search of the API server (`store/api/history`) reads `runtime_observations` as well as `transition_history` and merges the two newest first. An observation is a record of the category `observed_state`: `to_state` is its state, `from_state` the state of the previous observation of the same external object, and it has no actor. A condition on the actor or `from_state` excludes the observations. An offset page reads both tables down to the end of the page, so `Options.MaxOffset` bounds the offset. A category condition that selects one table reads that table only. A cursor page orders the items of both tables by `(created_at, id)`, newest first.
 - A session template (`store/api/sessiontemplate`) has no desired state, so its purge deletes the row at once (`standard.PurgeNow`) and only a soft deleted template is purged. Its kernel groups, environment, resource slots and mounts are rows of child tables that an update replaces as a whole.

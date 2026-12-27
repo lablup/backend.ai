@@ -83,6 +83,7 @@ func (w *updateWrite) References() []rbac.Requirement {
 }
 
 func (w *updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (resourcepolicy.ResourcePolicy, error) {
+	w.cleared = nil
 	if err := w.in.Validate(); err != nil {
 		return resourcepolicy.ResourcePolicy{}, err
 	}

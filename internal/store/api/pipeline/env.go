@@ -22,6 +22,8 @@ type Env struct {
 	Gate      *rbacstore.Gate
 	Audit     audit.Recorder
 	Positions *writepos.Recorder
+	// Deadlock is how a write that ends in a deadlock runs again. The zero value is the default.
+	Deadlock DeadlockOptions
 }
 
 // readPool returns the pool a read declared as target runs on. A read that has to see the
@@ -56,7 +58,9 @@ type Readable struct {
 }
 
 // Writer is one write: what it asks the gate and the body that reads, calls the rules and
-// writes. An error of the body is a failure.
+// writes. An error of the body is a failure. A write that ends in a deadlock runs again in a new
+// transaction, so every body of a write may run more than once: it keeps nothing of an earlier
+// run and does nothing outside the transaction.
 type Writer[T any] interface {
 	Requirement() rbac.Requirement
 	Write(ctx context.Context, tx pgx.Tx, g Granted) (T, error)
@@ -178,6 +182,13 @@ type BulkWriter[K comparable, T any] interface {
 	Items() []K
 	Targets(item K) []entity.RuntimeID
 	Write(ctx context.Context, tx pgx.Tx, item K) (T, error)
+}
+
+// IDOrdered is implemented by a BulkWriter of field rows that a write that is not rerun (a
+// worker) locks in the order of their ids: its items run in that order alone. A lock its body
+// takes on an owner is not ordered, and a deadlock with a write of the owner ends by the rerun.
+type IDOrdered interface {
+	OrderByID()
 }
 
 // BulkReader is a partial bulk read, like BulkWriter.

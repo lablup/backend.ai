@@ -8,7 +8,8 @@
 //   - Update, Purge and their partial bulk forms call standard with deviceModelRows. Purge is
 //     immediate: the names drivers report go with the row, so the next report of a node
 //     with one of them makes the device model again. A node device, a kernel, a kernel group or a revision
-//     that refers to it is a Conflict.
+//     that refers to it is a Conflict. A recipe does not block it: its device supports of the
+//     device model go by the foreign key, and a configuration that named no other stays.
 //   - Merge is the one non-standard write. It locks both rows FOR UPDATE in the order of their
 //     ids, so a concurrent report cannot add a reference to the removed one, moves every
 //     column that refers to device_models (the model names, the node devices, the kernels, the
