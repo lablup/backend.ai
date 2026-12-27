@@ -10,6 +10,7 @@
 - **Follow the structure of `BEP-0000-template.md`.** Goals, Non-goals, Design, Impact, Implementation Order, References.
 - **Write one BEP in one file per language.** `BEP-XXXX/` holds figures only. Do not create sub-documents; split a topic that does not fit into separate BEPs. The existing sub-documents stay.
 - **Keep within the length limits of `bep` in `doclint.yaml`.** Change a limit or the first BEP it applies to there. `go run ./tools/doclint check --only bep-length` checks them.
+- **Compare a BEP that changes the structure with the architecture guide.** Write in the design which groups and relations of `docs/architecture/KNOWLEDGE.md` it changes. The implementation PR changes the figures.
 - **Two copies of each body figure, one per language.** `<name>.svg` is English and the `.md` links it; `<name>.ko.svg` is Korean and the `.ko.md` links it.
 
 ## Goals section

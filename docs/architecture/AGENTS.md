@@ -1,0 +1,18 @@
+# Architecture guide: Guardrails
+
+> The figures and the table of what to check: `KNOWLEDGE.md`.
+
+- Do not edit an SVG. Change `<name>.yaml` and draw it again with `go run ./tools/figure`. `tools/figure/data.go` explains the fields.
+- Change the figures in the same PR as the code that changes the structure: an entity or a reference is added or removed, a partial or planned part is implemented, the order of a flow changes.
+- Do not change the `id` of a box or a step. Reviews and documents refer to it.
+- Check the code before you write a state. `exists` can be used through the API, `partial` lacks the part its `note` names, and `planned` is not in the API.
+- When the API gets an entity or a field, decide its group with the questions in `KNOWLEDGE.md` and add it to the figure of that group. Only the entities that decide the structure go in `overview.yaml`. A relation type can go in `with` of a related box.
+- Put the entity that depends on more higher. A line goes down or to the panel right beside, never up.
+- Write the panels it depends on in `uses`, and set `member: true` on a reference that the grouped side holds.
+- Do not add a reference to a group the type may not depend on. When it is needed, agree on it in a BEP, then write the reason in `exceptions` of `overview.yaml`. Do not loosen the check.
+- Set `external: true` on an entity that exists outside and is only registered, and `makes` on one that makes the real thing outside. The difference is whether a purge deletes the real thing.
+- Write a `type` in a `planned` box only when a BEP has settled the name. When the schema gets the type, the check fails so that the state is updated.
+- Set `kind` to `field`, `dangling` or `relation` on a box that is no entity, by the table of the kinds in `KNOWLEDGE.md`.
+- A field or a dangling field has either `owner` (a box of the same panel) or `of` (the types it belongs to, `"*"` for every entity). The tool draws its mark in the box of the entity.
+- Do not write an issue number or a security defect.
+- One figure answers one question. Add a new figure to `KNOWLEDGE.md`, and do not draw what a table can say.

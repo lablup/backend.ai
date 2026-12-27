@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 937" width="980" height="937" role="img" aria-label="Records and settings"><style>
+text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{font-size:13px;font-weight:600;fill:#0f172a}
+.bg{fill:#fff}.band{fill:#eef1f5}.zone{fill:#d9e2ec}.box{stroke-width:1.5}.bar{fill:#64748b}
+.exists{fill:#fff;stroke:#64748b}.partial{fill:#fef3c7;stroke:#b45309;stroke-dasharray:6 3}.planned{fill:#ede9fe;stroke:#6d28d9;stroke-dasharray:2 3}
+.ln{fill:none;stroke:#64748b;stroke-width:1.5}.go{stroke-dasharray:5 4}.frame{fill:none;stroke:#94a3b8}.ah{fill:#64748b}
+@media (prefers-color-scheme: dark){text{fill:#cbd5e1}.t{fill:#f1f5f9}.bg{fill:#0d1117}.band{fill:#1b2230}.zone{fill:#2b3648}.exists{fill:#0d1117;stroke:#94a3b8}.partial{fill:#3b2a06;stroke:#f59e0b}.planned{fill:#2a1f4d;stroke:#a78bfa}.ln{stroke:#94a3b8}.ah,.bar{fill:#94a3b8}}
+</style>
+<rect class="bg" width="980" height="937"/>
+<path class="ln" d="M193 246V266"/><path class="ah" d="M193 272l-4 -6h8z"/>
+<path class="ln" d="M784 246V266"/><path class="ah" d="M784 272l-4 -6h8z"/>
+<rect class="band" x="8" y="8" width="961" height="238" rx="8"/>
+<text class="t" x="18" y="27">Dangling fields</text>
+<text class="s" x="18" y="44">Kept after the entity is purged. Whoever may read the entity may read them</text>
+<text class="s" x="18" y="61">Depends on: Metrics and logs, Rules of the records</text>
+<g id="audit_log"><rect class="box exists" x="16" y="71" width="227" height="67" rx="0"/><rect class="bar" x="16" y="71" width="4" height="67"/><text class="t" x="26" y="92">Audit log</text><text class="s" x="26" y="109">Of any entity. Who did what</text></g>
+<g id="session_metric"><rect class="box partial" x="251" y="71" width="227" height="67" rx="0"/><rect class="bar" x="251" y="71" width="4" height="67"/><text class="t" x="261" y="92">Session metric (partial)</text><text class="s" x="261" y="109">Of a session, in the metric store.</text><text class="s" x="261" y="126">Not collected on Kubernetes yet</text></g>
+<g id="session_log"><rect class="box planned" x="486" y="71" width="227" height="67" rx="0"/><rect class="bar" x="486" y="71" width="4" height="67"/><text class="t" x="496" y="92">Session log (planned)</text><text class="s" x="496" y="109">Of a session, in the log store.</text><text class="s" x="496" y="126">The output of the containers</text></g>
+<g id="usage_bucket"><rect class="box exists" x="721" y="71" width="227" height="67" rx="0"/><rect class="bar" x="721" y="71" width="4" height="67"/><text class="t" x="731" y="92">Usage bucket</text><text class="s" x="731" y="109">Of a resource group. Per domain,</text><text class="s" x="731" y="126">project and user</text></g>
+<g id="transition_history"><rect class="box exists" x="16" y="154" width="227" height="84" rx="0"/><rect class="bar" x="16" y="154" width="4" height="84"/><text class="t" x="26" y="175">Transition history</text><text class="s" x="26" y="192">Of any entity with a state. When</text><text class="s" x="26" y="209">it changed and why</text></g>
+<g id="agent_metric"><rect class="box partial" x="251" y="154" width="227" height="84" rx="0"/><rect class="bar" x="251" y="154" width="4" height="84"/><text class="t" x="261" y="175">Node metric (partial)</text><text class="s" x="261" y="192">Of an agent, in the metric store.</text><text class="s" x="261" y="209">Not collected on Kubernetes yet</text></g>
+<g id="agent_log"><rect class="box planned" x="486" y="154" width="227" height="84" rx="0"/><rect class="bar" x="486" y="154" width="4" height="84"/><text class="t" x="496" y="175">Node log (planned)</text><text class="s" x="496" y="192">Of an agent, in the log store.</text><text class="s" x="496" y="209">Only a superadmin or a monitor</text><text class="s" x="496" y="226">may read it</text></g>
+<rect class="band" x="8" y="272" width="370" height="360" rx="8"/>
+<text class="t" x="18" y="291">Metrics and logs</text>
+<text class="s" x="18" y="308">Read from outside</text>
+<path class="zone" d="M8 499h370v125a8 8 0 0 1 -8 8h-354a8 8 0 0 1 -8 -8z"/>
+<text class="t" x="18" y="516">External</text>
+<g id="metric_chart"><rect class="box exists" x="16" y="318" width="342" height="50" rx="0"/><text class="t" x="26" y="339">Metric chart</text><text class="s" x="26" y="356">A field of the user</text></g>
+<g id="metric_preset"><rect class="box exists" x="16" y="384" width="342" height="50" rx="7"/><text class="t" x="26" y="405">Metric preset</text><text class="s" x="26" y="422">A stored PromQL query</text></g>
+<g id="metric_category"><rect class="box exists" x="16" y="450" width="342" height="33" rx="7"/><text class="t" x="26" y="471">Metric preset category</text></g>
+<g id="data_source"><rect class="box exists" x="16" y="525" width="342" height="33" rx="7"/><text class="t" x="26" y="546">Data source</text></g>
+<g id="data_source_agent"><rect class="box exists" x="34" y="574" width="324" height="50" rx="0"/><rect class="ln" x="37" y="577" width="318" height="44"/><text class="t" x="44" y="595">Data source of an agent</text><text class="s" x="44" y="612">Where an agent sends a signal</text></g>
+<path class="ln" d="M25 558V599H34"/>
+<rect class="band" x="402" y="272" width="173" height="360" rx="8"/>
+<text class="t" x="412" y="291">Records</text>
+<text class="s" x="412" y="308">What went wrong</text>
+<text class="s" x="412" y="325">Depends on: Rules of</text>
+<text class="s" x="412" y="342">the records</text>
+<g id="error_log"><rect class="box exists" x="410" y="352" width="145" height="50" rx="0"/><text class="t" x="420" y="373">Error log</text><text class="s" x="420" y="390">A field of the user</text></g>
+<path class="ln" d="M575 452H593"/><path class="ah" d="M599 452l-6 -4v8z"/>
+<rect class="band" x="599" y="272" width="370" height="360" rx="8"/>
+<text class="t" x="609" y="291">Rules of the records</text>
+<text class="s" x="609" y="308">How long and how open</text>
+<g id="retention_policy"><rect class="box exists" x="607" y="318" width="342" height="33" rx="7"/><text class="t" x="617" y="339">Retention policy</text></g>
+<g id="ip_masking"><rect class="box exists" x="607" y="367" width="342" height="33" rx="7"/><text class="t" x="617" y="388">Client IP masking</text></g>
+<rect class="band" x="8" y="658" width="173" height="219" rx="8"/>
+<text class="t" x="18" y="677">Notification</text>
+<text class="s" x="18" y="694">Who is told</text>
+<g id="notification_rule"><rect class="box exists" x="16" y="704" width="145" height="33" rx="7"/><text class="t" x="26" y="725">Notification rule</text></g>
+<g id="notification_delivery"><rect class="box exists" x="34" y="753" width="127" height="33" rx="0"/><text class="t" x="44" y="774">Delivery</text></g>
+<g id="notification_channel"><rect class="box exists" x="16" y="802" width="145" height="50" rx="7"/><text class="t" x="26" y="823">Notification</text><text class="t" x="26" y="840">channel</text></g>
+<path class="ln" d="M161 720H172V827H167"/><path class="ah" d="M161 827l6 -4v8z"/>
+<path class="ln" d="M25 737V769H34"/>
+<rect class="band" x="205" y="658" width="370" height="219" rx="8"/>
+<text class="t" x="215" y="677">App config</text>
+<text class="s" x="215" y="694">Settings merged over the scopes</text>
+<g id="config_fragment"><rect class="box exists" x="213" y="704" width="342" height="50" rx="7"/><text class="t" x="223" y="725">App config fragment</text><text class="s" x="223" y="742">Per public, domain, project or user scope</text></g>
+<g id="config_allow"><rect class="box exists" x="213" y="770" width="342" height="50" rx="7"/><text class="t" x="223" y="791">App config allow list</text><text class="s" x="223" y="808">Which scope may store a value</text></g>
+<g id="config_definition"><rect class="box exists" x="213" y="836" width="342" height="33" rx="7"/><text class="t" x="223" y="857">App config definition</text></g>
+<path class="ln" d="M555 729H566V852H561"/><path class="ah" d="M555 852l6 -4v8z"/>
+<path class="ln" d="M384 820V830"/><path class="ah" d="M384 836l-4 -6h8z"/>
+<rect class="band" x="599" y="658" width="370" height="219" rx="8"/>
+<text class="t" x="609" y="677">Label</text>
+<text class="s" x="609" y="694">On any entity</text>
+<g id="entity_label"><rect class="box exists" x="607" y="704" width="342" height="50" rx="0"/><text class="t" x="617" y="725">Label</text><text class="s" x="617" y="742">A key and a value on any entity</text></g>
+<rect class="box exists" x="112" y="889" width="22" height="14" rx="3"/><text x="142" y="900">exists</text>
+<rect class="box partial" x="212" y="889" width="22" height="14" rx="3"/><text x="242" y="900">partial</text>
+<rect class="box planned" x="312" y="889" width="22" height="14" rx="3"/><text x="342" y="900">planned</text>
+<path class="ln" d="M418 889v8"/><path class="ah" d="M418 903l-4 -6h8z"/><text x="432" y="900">Depends on</text>
+<rect class="exists" x="112" y="913" width="22" height="14" rx="7"/><text x="142" y="924">Entity</text>
+<rect class="exists" x="212" y="913" width="22" height="14" rx="0"/><text x="242" y="924">Field</text>
+<rect class="exists" x="312" y="913" width="22" height="14" rx="0"/><rect class="bar" x="312" y="913" width="4" height="14"/><text x="342" y="924">Dangling field, kept after its entity</text>
+<rect class="exists" x="585" y="913" width="22" height="14" rx="0"/><rect class="ln" x="588" y="916" width="16" height="8"/><text x="615" y="924">Relation</text>
+</svg>

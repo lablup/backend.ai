@@ -41,6 +41,7 @@ Read the `AGENTS.md` of a directory before you work in it.
 | Directory | Content |
 |---|---|
 | `.github/AGENTS.md` | CI workflow and called script rules |
+| `docs/architecture/AGENTS.md` | Rules of the architecture guide and its figures |
 | `api/AGENTS.md` | API schema sources, commands, code generation and the schema rules |
 | `api/graphql/AGENTS.md` | GraphQL resolver rules |
 | `internal/AGENTS.md` | Go server layer table, import rules, assembly and the index of the package `AGENTS.md` under `internal/` |
@@ -56,6 +57,7 @@ Where documents go:
 - A package contract goes in `doc.go`.
 - A layer boundary goes in the component `AGENTS.md` and in golangci-lint `depguard`.
 - An architecture overview goes in `KNOWLEDGE.md`.
+- The structure and the flows of the whole v2 go in `docs/architecture/KNOWLEDGE.md`. Before you change the structure, find the BEP, the `AGENTS.md` and the checks for it in its table.
 
 ## Rules
 

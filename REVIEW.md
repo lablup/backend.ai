@@ -18,6 +18,8 @@ A change that breaks a structure criterion is Must fix. The rule is in the secti
 | Store pattern: audit record | `internal/store/api/audit/AGENTS.md` |
 | Store pattern: permission graph `Writer` | `internal/store/common/graph/AGENTS.md` |
 | Store pattern: desired state history | `internal/store/common/history/AGENTS.md` |
+| A change of the group or the relations of an entity, or of the order of a flow, without the figures of the architecture guide | `docs/architecture/AGENTS.md` |
+| A change that breaks a relation of the architecture guide with no BEP that agrees on it | The table of the relations in `docs/architecture/KNOWLEDGE.md` |
 | An implementation that differs from the precedent of an entity of the same kind | `store/api/<entity>` and `domain/<entity>` of that entity. A finding names the precedent path |
 
 ## What not to raise

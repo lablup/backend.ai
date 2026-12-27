@@ -74,8 +74,8 @@ terms:
       en: "An identification string registered by app proxy worker nodes."
       ko: "appproxy worker 노드들이 등록하는 식별 문자열입니다."
     note:
-      en: "Will be moved to ingress group later."
-      ko: "앞으로 ingress group 으로 옮깁니다"
+      en: "Replaced with the ingress in v2."
+      ko: "v2 에서 ingress 로 대체합니다"
   - english: "client IP allowlist"
     korean: "클라이언트 IP 허용 목록"
     meaning:
@@ -125,6 +125,14 @@ terms:
       ko: "여러 역할 부여와 cap 을 합쳐 실제로 적용되는 권한입니다."
     avoid:
       ko: ["실효 권한"]
+  - english: "egress policy"
+    korean: "egress 정책"
+    meaning:
+      en: "A policy that defines where the sessions may connect to outside. A session can only narrow it."
+      ko: "세션이 접속할 수 있는 외부 범위를 정하는 정책입니다. 세션은 범위를 좁히기만 합니다."
+    note:
+      en: "Not the NetworkPolicy object of Kubernetes."
+      ko: "Kubernetes 의 NetworkPolicy 객체가 아닙니다"
   - english: "entity share"
     korean: "엔티티 공유"
     meaning:

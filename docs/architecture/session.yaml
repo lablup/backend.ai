@@ -1,0 +1,49 @@
+# The flow of a session from the request to its use. `go generate ./tools/figure` draws it.
+title: {en: Session flow, ko: 세션 실행 흐름}
+enum: SessionState
+lanes:
+  - {id: user, label: {en: User, ko: 사용자}}
+  - {id: api, label: {en: Manager api, ko: Manager api}}
+  - {id: worker, label: {en: Manager worker, ko: Manager worker}}
+  - {id: cluster, label: {en: Kubernetes cluster, ko: Kubernetes 클러스터}}
+steps:
+  - id: request
+    lane: user
+    state: exists
+    operation: createSession
+    label: {en: Request, ko: 세션 요청}
+    note: {en: "project, resource group, image, vfolder", ko: "프로젝트, 자원 그룹, 이미지, vfolder"}
+  - id: accept
+    lane: api
+    state: exists
+    result: PENDING
+    label: {en: Check, ko: 요청 검사}
+    note: {en: permission and session policy, ko: 권한과 세션 정책}
+  - id: place
+    lane: worker
+    state: partial
+    result: PREPARING
+    label: {en: Place, ko: 배치}
+    note: {en: picks an agent within the limits; the volume is not a condition, ko: 한도 안에서 agent 선택. 볼륨은 조건에 없음}
+  - id: prepare
+    lane: cluster
+    state: exists
+    label: {en: Prepare, ko: 준비}
+    note: {en: waits until the PVC is Bound, ko: PVC 가 Bound 일 때까지 대기}
+  - id: create
+    lane: worker
+    state: exists
+    result: CREATING
+    label: {en: Create, ko: 생성 요청}
+    note: {en: asks for a Pod or a Job, ko: Pod 나 Job 요청}
+  - id: start
+    lane: cluster
+    state: exists
+    label: {en: Start, ko: 시작}
+    note: {en: pulls the image and mounts the vfolder, ko: 이미지 pull 과 vfolder mount}
+  - id: observe
+    lane: worker
+    state: exists
+    result: RUNNING
+    label: {en: Observe, ko: 실행 확인}
+    note: {en: reads the state of the Pod, ko: Pod 상태를 읽음}
