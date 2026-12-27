@@ -105,7 +105,8 @@ resolver 와 REST handler 가 호출하는 store 메서드의 `Requirement()` �
 store 를 embed 한 타입과 service 를 거치는 호출은 그 안에서 호출하는 store 메서드까지 따라가며, 그 검사가 서로 다르거나 `References()` 를 읽지 못하면 `unknown` 이다.
 행의 권한을 함께 판정하는 store 동작(`ReadNested`, `ReadNestedSessions`, `ReadReadable`)은 확정하지 않습니다.
 `candidate` 는 실제 요청으로 확인한 값이 아니다. 권한을 정할 수 없으면 `unknown` 과 이유를 낸다.
-store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 못한 `References()` 가 빠질 수 있다(예: `createSession` 은 이미지의 READ 도 검사한다).
+store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 못한 `References()` 가 빠질 수 있다.
+모든 요청에 검사하는 권한인데 그런 코드만 검사하는 것은 write 의 `AlwaysReferenced()` 메서드가 선언한다(`createSession`: 이미지의 READ).
 
 `requirements` 는 `permissions` 의 권한마다 그 비트를 어디에서 요구하는지 같은 순서로 낸다.
 

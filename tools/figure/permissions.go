@@ -499,9 +499,9 @@ func (l *linker) invoke(f *frame, v *value, name string) *value {
 	return l.run(c, nil, f.depth+1)
 }
 
-// requirementCheck is the check of a Writer or Reader: its Requirement, and the References
-// every request has. A store method called directly keeps its candidate without the
-// References() that cannot be read statically (createSession also checks READ of the image).
+// requirementCheck is the check of a Writer or Reader: its Requirement, the References every
+// request has and its AlwaysReferenced. A store method called directly keeps its candidate
+// without the References() that cannot be read statically.
 func (l *linker) requirementCheck(f *frame, w *value) check {
 	c := l.ofRequirement(f, w, l.invoke(f, w, "Requirement"))
 	if c.reason != "" {
@@ -518,7 +518,37 @@ func (l *linker) requirementCheck(f *frame, w *value) check {
 		}
 		c.reqs = mergeRequirements(c.reqs, got.reqs)
 	}
+	ops, read := l.alwaysReferenced(f, w)
+	if !read {
+		return unknownCheck(reasonStatic)
+	}
+	for _, op := range ops {
+		got := l.opCheck(&value{fields: map[string]*value{"Op": op}}, nil)
+		if got.reason != "" {
+			return got
+		}
+		// Each is asked on the one entity referred to.
+		for i := range got.reqs {
+			got.reqs[i].On = onTarget
+		}
+		c.reqs = mergeRequirements(c.reqs, got.reqs)
+	}
 	return c
+}
+
+// alwaysReferenced are the operations of the AlwaysReferenced method of w: those every request
+// is asked on an entity it refers to, where References() and the body cannot tell that
+// statically. It reports false for a method whose body is not one return of a slice literal.
+func (l *linker) alwaysReferenced(f *frame, w *value) ([]*value, bool) {
+	m, ok := l.method(w, "AlwaysReferenced", nil)
+	if !ok {
+		return nil, true
+	}
+	g, ok := l.bind(m, nil, f.depth+1)
+	if !ok || len(g.decl.Body.List) != 1 {
+		return nil, false
+	}
+	return l.returnedSlice(g, g.decl.Body.List[0])
 }
 
 // fixedReferences are the References every request has: those of a body that is one return of

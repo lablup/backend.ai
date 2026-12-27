@@ -170,6 +170,11 @@ func checkPermissions(t *testing.T, s structure) {
 		{apiGraphQL, "updateSessionTemplate", is("session_template:update")},
 		{apiREST, "updateSessionTemplate", is("session_template:update")},
 		{apiGraphQL, "createSessionTemplate", is("session_template:create")},
+		// The read of the image is that of AlwaysReferenced.
+		{apiGraphQL, "createSession", is("image:read", "session:create")},
+		{apiREST, "createSession", is("image:read", "session:create")},
+		{apiGraphQL, "partialBulkCreateSession", is("image:read", "session:create")},
+		{apiREST, "partialBulkCreateSession", is("image:read", "session:create")},
 		{apiGraphQL, "deleteSessionTemplate", is("session_template:soft_delete")},
 		{apiREST, "purgeSessionTemplate", is("session_template:hard_delete")},
 		{apiGraphQL, "partialBulkRestoreSessionTemplate", is("session_template:update")},
@@ -201,6 +206,7 @@ func checkPermissions(t *testing.T, s structure) {
 		{apiGraphQL, "adminUsers", on(onGlobal, "user:read")},
 		{apiGraphQL, "scopedUsers", on(onScope, "user:read")},
 		{apiGraphQL, "createUser", []requirement{scoped("user:create", "domain")}},
+		{apiGraphQL, "createSession", []requirement{on(onTarget, "image:read")[0], scoped("session:create", "")}},
 		{apiREST, "createModelCard", []requirement{scoped("model_card:create", "project"), on(onTarget, "vfolder:read")[0]}},
 		{apiGraphQL, "linkDomainResourceGroup", on(onTarget, "domain:create", "resource_group:create")},
 	} {

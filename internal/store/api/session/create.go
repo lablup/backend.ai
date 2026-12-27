@@ -75,6 +75,15 @@ func (w createWrite) References() []rbac.Requirement {
 	return out
 }
 
+// AlwaysReferenced are the READs of references every create asks, whatever the request: each
+// kernel group has an image (CreateInput.Resolve refuses a group without one), which References
+// asks when the request names it and checkProfileReferences when a session profile fills it in.
+// `figure structure` reads this method, as it cannot read either of the two;
+// TestCreateAsksTheAlwaysReferencedReads fails when this differs from what is asked.
+func (createWrite) AlwaysReferenced() []rbac.SingleOp {
+	return []rbac.SingleOp{session.ReferenceReadOperation(entity.ImageKind{}.Type())}
+}
+
 func (createWrite) AuditTargets(v session.Session) []entity.RuntimeID {
 	return []entity.RuntimeID{v.ID.Runtime()}
 }
