@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -20,6 +21,9 @@ import (
 )
 
 const rounds = 10
+
+// lockWaitLimit ends a test of concurrent writes whose interleaving does not come about.
+const lockWaitLimit = 30 * time.Second
 
 const defaults = `SELECT count(*) FROM data_sources WHERE is_default`
 
@@ -191,6 +195,11 @@ func TestBulkLinkChangesOfDifferentPairsAtOnce(t *testing.T) {
 	first := []datasource.AgentPair{pair(0, 1), pair(1, 0)}
 	second := []datasource.AgentPair{pair(0, 0), pair(1, 1)}
 
+	limit, cancel := context.WithTimeout(t.Context(), lockWaitLimit)
+	defer cancel()
+	admin, cancelAdmin := context.WithTimeout(e.Admin, lockWaitLimit)
+	defer cancelAdmin()
+
 	for _, step := range []struct {
 		name, held string
 		change     func(context.Context, []datasource.AgentPair) (datasourcestore.AgentLinkResults, error)
@@ -210,13 +219,13 @@ func TestBulkLinkChangesOfDifferentPairsAtOnce(t *testing.T) {
 		var wg sync.WaitGroup
 		for i, pairs := range [][]datasource.AgentPair{first, second} {
 			wg.Go(func() {
-				res, err := step.change(e.Admin, pairs)
+				res, err := step.change(admin, pairs)
 				if err == nil && len(res.Failed) > 0 {
 					err = res.Failed[0].Err
 				}
 				errs[i] = err
 			})
-			waitForLockWaits(t, e, i+1)
+			waitForLockWaits(limit, t, e, i+1)
 		}
 		if err := tx.Commit(t.Context()); err != nil {
 			t.Fatal(err)
@@ -229,11 +238,12 @@ func TestBulkLinkChangesOfDifferentPairsAtOnce(t *testing.T) {
 }
 
 // waitForLockWaits returns when n backends of the database wait on a lock.
-func waitForLockWaits(t *testing.T, e *datasourcestoretest.Env, n int) {
+func waitForLockWaits(ctx context.Context, t *testing.T, e *datasourcestoretest.Env, n int) {
 	t.Helper()
-	for e.Count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) < n {
-		if t.Context().Err() != nil {
-			t.Fatal(t.Context().Err())
+	for waiting := 0; waiting < n; {
+		err := e.Pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
+		if err != nil {
+			t.Fatalf("waiting for %d lock waits: %v", n, err)
 		}
 	}
 }

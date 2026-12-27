@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -14,6 +15,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 )
+
+// lockWaitLimit ends a test of concurrent writes whose interleaving does not come about.
+const lockWaitLimit = 30 * time.Second
 
 type bulkAnswer struct {
 	res query.Partial[entity.DomainID, entity.DomainID]
@@ -32,6 +36,10 @@ func TestBulkWritesInOppositeOrdersDoNotDeadlock(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	limit, cancel := context.WithTimeout(t.Context(), lockWaitLimit)
+	defer cancel()
+	actor, cancelActor := context.WithTimeout(ctxOf(rbac.Superadmin), lockWaitLimit)
+	defer cancelActor()
 	lockRow := func(ctx context.Context, tx pgx.Tx, id entity.DomainID) error {
 		_, err := tx.Exec(ctx, `UPDATE probe SET v = v WHERE v = $1`, id.String())
 		return err
@@ -40,7 +48,7 @@ func TestBulkWritesInOppositeOrdersDoNotDeadlock(t *testing.T) {
 	start := func(items []entity.DomainID, around func(context.Context, pgx.Tx, func() error) error) <-chan bulkAnswer {
 		done := make(chan bulkAnswer, 1)
 		go func() {
-			res, err := pipeline.WriteBulk(ctxOf(rbac.Superadmin), env, testBulk[entity.DomainID, entity.DomainID]{
+			res, err := pipeline.WriteBulk(actor, env, testBulk[entity.DomainID, entity.DomainID]{
 				req:     bulkReq(rbac.BulkEntities),
 				items:   items,
 				targets: domainTargets,
@@ -61,10 +69,18 @@ func TestBulkWritesInOppositeOrdersDoNotDeadlock(t *testing.T) {
 		}
 		held = true
 		close(firstLocked)
-		<-release
-		return nil
+		select {
+		case <-release:
+			return nil
+		case <-limit.Done():
+			return limit.Err()
+		}
 	})
-	<-firstLocked
+	select {
+	case <-firstLocked:
+	case <-limit.Done():
+		t.Fatal("the first write did not lock its first item")
+	}
 	pids := make(chan int32, 2)
 	second := start([]entity.DomainID{y, x}, func(ctx context.Context, tx pgx.Tx, lock func() error) error {
 		var pid int32
@@ -77,11 +93,21 @@ func TestBulkWritesInOppositeOrdersDoNotDeadlock(t *testing.T) {
 		}
 		return lock()
 	})
-	waitForLockWait(t, h, <-pids)
+	select {
+	case pid := <-pids:
+		waitForLockWait(limit, t, h, pid)
+	case <-limit.Done():
+		t.Fatal("the second write did not start its first item")
+	}
 	close(release)
 
 	for name, done := range map[string]<-chan bulkAnswer{"first": first, "second": second} {
-		a := <-done
+		var a bulkAnswer
+		select {
+		case a = <-done:
+		case <-limit.Done():
+			t.Fatalf("%s bulk write did not end", name)
+		}
 		if a.err != nil || len(a.res.Failed) != 0 || len(a.res.Successes) != 2 {
 			t.Errorf("%s bulk write: %+v, %v", name, a.res, a.err)
 		}
@@ -89,13 +115,13 @@ func TestBulkWritesInOppositeOrdersDoNotDeadlock(t *testing.T) {
 }
 
 // waitForLockWait returns when the backend pid waits on a lock.
-func waitForLockWait(t *testing.T, h *harness, pid int32) {
+func waitForLockWait(ctx context.Context, t *testing.T, h *harness, pid int32) {
 	t.Helper()
 	for {
 		var waiting bool
-		err := h.pool.QueryRow(t.Context(), `SELECT COALESCE(wait_event_type = 'Lock', false) FROM pg_stat_activity WHERE pid = $1`, pid).Scan(&waiting)
+		err := h.pool.QueryRow(ctx, `SELECT COALESCE(wait_event_type = 'Lock', false) FROM pg_stat_activity WHERE pid = $1`, pid).Scan(&waiting)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("waiting for the lock wait of backend %d: %v", pid, err)
 		}
 		if waiting {
 			return
