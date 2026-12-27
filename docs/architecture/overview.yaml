@@ -1,6 +1,6 @@
 # What depends on more stands higher, and no line goes up. `go generate ./tools/figure`
 # draws it. The fields to use are in tools/figure/data.go.
-title: {en: "The four groups of the entities", ko: "엔티티의 네 묶음"}
+title: {en: "The groups of the entities", ko: "엔티티의 묶음"}
 start:
   label: {en: "User", ko: "사용자"}
   to:

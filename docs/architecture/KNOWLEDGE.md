@@ -41,7 +41,7 @@ When they differ:
 
 ## Every entity belongs to one group
 
-![The four groups of the entities](overview.svg)
+![The groups of the entities](overview.svg)
 
 | Group | Question | May depend on |
 |---|---|---|
