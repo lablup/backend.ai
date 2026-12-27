@@ -92,7 +92,8 @@ field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../prop
 
 API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 마운트처럼 API 에서 따로 식별하지 않는 엔티티의 일부는 그리지 않습니다. 같은 영역의 field 는 속한 엔티티의 아래에 들여서 그리고, 다른 영역이나 그림에 있는 field 는 엔티티 상자 안에 작은 상자로 표시합니다. 모든 엔티티에 있는 field(label, 감사 로그, 상태 변경 기록)는 상자마다 표시하지 않습니다.
 
-`go run ./tools/figure structure` 는 이 상자를 table, 그 사이의 외래 키와 함께 JSON 으로 출력한다.
+`go run ./tools/figure structure` 는 이 상자를 table, 그 사이의 외래 키, 두 API 의 연산과 함께 JSON 으로 출력합니다.
+연산은 이름으로 엔티티와 동작에 잇고, 이름 규칙에 맞지 않는 연산은 `api/operations.yaml` 에 작성합니다. 어느 쪽에도 없는 연산은 `unclassified` 에 나옵니다.
 
 ### 작업
 
@@ -188,6 +189,8 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 | `fieldId` 가 있는 타입을 field 로 그리지 않음 | `go run ./tools/figure` 가 실패 |
 | 엔티티가 판단하는 질문과 맞지 않는 묶음에 있음 | 리뷰에서 위의 질문과 대조 |
 | dangling field 를 다른 종류로 그림 | 리뷰에서 위의 종류 표와 대조 |
+| 상자의 table 이 migration 에 없음 | `go run ./tools/figure` 가 실패 |
+| `api/operations.yaml` 의 연산이 스키마에 없거나, 이름 규칙의 결과와 같음 | `go run ./tools/figure` 가 실패 |
 | 데이터만 변경하고 이미 커밋한 그림을 다시 만들지 않음 | CI 의 `go generate` 뒤 차이 검사가 실패 |
 | 새 그림의 SVG 를 커밋하지 않았거나, 없앤 그림의 SVG 가 남음 | 리뷰에서 PR 의 파일을 확인 |
 | 새 관계나 REST API 에만 있는 엔티티가 그림에 없음 | 리뷰에서 PR 의 API 와 대조 |

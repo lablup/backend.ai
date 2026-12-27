@@ -66,6 +66,7 @@ type operation struct {
 	Action      string   `json:"action"`
 	Permissions []string `json:"permissions"`
 	Status      string   `json:"status"`
+	Reason      string   `json:"reason"`
 }
 
 type role struct {
@@ -105,6 +106,9 @@ func runStructure(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if len(paths) == 0 {
+		return fmt.Errorf("no data file in %s", *dir)
+	}
 	var files []dataFile
 	for _, path := range paths {
 		f, err := loadFigure(path)
@@ -113,7 +117,7 @@ func runStructure(args []string, out io.Writer) error {
 		}
 		files = append(files, dataFile{name: filepath.Base(path), figure: f})
 	}
-	s, err := readStructure(*root, files)
+	s, err := readStructure(*root, filepath.Join(*root, *dir), files)
 	if err != nil {
 		return err
 	}
@@ -127,8 +131,9 @@ func runStructure(args []string, out io.Writer) error {
 	return enc.Encode(s)
 }
 
-// readStructure reads the migrations of the repository and joins them with the data files.
-func readStructure(root string, files []dataFile) (structure, error) {
+// readStructure reads the migrations and the schemas of the repository and joins them with the
+// data files of the directory.
+func readStructure(root, dir string, files []dataFile) (structure, error) {
 	migrations := os.DirFS(filepath.Join(root, "migrations"))
 	tables, err := migration.ParseTables(migrations)
 	if err != nil {
@@ -138,12 +143,30 @@ func readStructure(root string, files []dataFile) (structure, error) {
 	if err != nil {
 		return structure{}, err
 	}
-	return buildStructure(files, tables, constraints)
+	ops, err := readOperations(root)
+	if err != nil {
+		return structure{}, err
+	}
+	defs, err := loadDefinitions(dir)
+	if err != nil {
+		return structure{}, err
+	}
+	return buildStructure(sources{files: files, tables: tables, constraints: constraints, ops: ops, defs: defs})
+}
+
+// sources is what the structure is built from.
+type sources struct {
+	files       []dataFile
+	tables      migration.Tables
+	constraints *migration.Constraints
+	ops         []apiOperation
+	defs        definitions
 }
 
 // buildStructure makes the structure, without the commit. A box that names a table the
-// migrations do not have, or that has no table and is not planned, is an error.
-func buildStructure(files []dataFile, tables migration.Tables, constraints *migration.Constraints) (structure, error) {
+// migrations do not have, or that has no table and is not planned, is an error, and so is a
+// wrong entry of the operations.
+func buildStructure(src sources) (structure, error) {
 	s := structure{
 		FormatVersion: formatVersion,
 		Groups:        []string{},
@@ -156,9 +179,10 @@ func buildStructure(files []dataFile, tables migration.Tables, constraints *migr
 	var problems []error
 	owner := make(map[string]string)
 	names := make(map[string]bool)
-	permissionTypes := permission.EntityTypes()
-	for _, d := range drawnEntities(files) {
-		own, err := d.tablesIn(tables)
+	entityTypes := permission.DeclaredEntityTypes()
+	types := make(map[string][]string)
+	for _, d := range drawnEntities(src.files) {
+		own, err := d.tablesIn(src.tables)
 		if err != nil {
 			problems = append(problems, err)
 			continue
@@ -166,12 +190,12 @@ func buildStructure(files []dataFile, tables migration.Tables, constraints *migr
 		kind := cmp.Or(d.Kind, kindEntity)
 		name := d.ID
 		if kind == kindEntity {
-			// The name is the permission type of the entity, when it has one.
+			// The name is the entity type of the code, when it has one.
 			candidates := append([]string{d.ID}, own...)
 			if len(d.types) > 0 {
 				candidates = append(candidates, snake(d.types[0]))
 			}
-			if i := slices.IndexFunc(candidates, func(c string) bool { return slices.Contains(permissionTypes, c) }); i >= 0 {
+			if i := slices.IndexFunc(candidates, func(c string) bool { return slices.Contains(entityTypes, c) }); i >= 0 {
 				name = candidates[i]
 			}
 		}
@@ -179,6 +203,7 @@ func buildStructure(files []dataFile, tables migration.Tables, constraints *migr
 			problems = append(problems, fmt.Errorf("two boxes are the entity %s", name))
 		}
 		names[name] = true
+		types[name] = d.types
 		for _, t := range own {
 			if o, ok := owner[t]; ok {
 				problems = append(problems, fmt.Errorf("the table %s is in %s and in %s", t, o, name))
@@ -196,15 +221,23 @@ func buildStructure(files []dataFile, tables migration.Tables, constraints *migr
 	slices.Sort(s.Groups)
 	s.Groups = slices.Compact(s.Groups)
 	slices.SortFunc(s.Entities, func(a, b entityEntry) int { return strings.Compare(a.Name, b.Name) })
-	s.Relations = relations(owner, constraints)
-	for table := range tables {
+	s.Relations = relations(owner, src.constraints)
+	for table := range src.tables {
 		if _, ok := owner[table]; !ok {
 			s.Unclassified = append(s.Unclassified, unclassified{
 				Source: "table", Name: table, Reason: "no box of the data files has the table",
 			})
 		}
 	}
-	slices.SortFunc(s.Unclassified, func(a, b unclassified) int { return strings.Compare(a.Name, b.Name) })
+	ops, err := classifyOperations(types, src.ops, src.defs)
+	if err != nil {
+		return structure{}, err
+	}
+	s.Operations = ops.operations
+	s.Unclassified = append(s.Unclassified, ops.rest...)
+	slices.SortFunc(s.Unclassified, func(a, b unclassified) int {
+		return cmp.Or(strings.Compare(a.Source, b.Source), strings.Compare(a.Name, b.Name))
+	})
 	return s, nil
 }
 

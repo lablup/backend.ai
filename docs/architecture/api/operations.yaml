@@ -1,0 +1,115 @@
+# The operations the naming rules of `go run ./tools/figure structure` do not classify, as
+# api (graphql, rest), entity, action and operation names (the field of GraphQL, the operationId of
+# REST). The command fails on a name the schema does not have and on one the rules classify the same.
+graphql:
+  audit_log:
+    search: [adminAuditLogConnection, scopedAuditLogConnection]
+  container_registry:
+    link: [unlinkCredentialContainerRegistry]
+  container_registry_namespace:
+    update: [updateContainerRegistryNamespaceIsGlobal]
+  data_source_agent:
+    link: [unlinkDataSourceAgent, partialBulkUnlinkDataSourceAgent]
+  deployment_revision:
+    create: [addDeploymentRevision]
+  designated_agent:
+    link: [unlinkDeploymentAgent, partialBulkUnlinkDeploymentAgent]
+  group_volume:
+    link: [unlinkResourceGroupStorageVolume]
+  idle_checker_binding:
+    link:
+      - linkDomainIdleChecker
+      - unlinkDomainIdleChecker
+      - partialBulkUnlinkDomainIdleChecker
+      - linkProjectIdleChecker
+      - unlinkProjectIdleChecker
+      - partialBulkUnlinkProjectIdleChecker
+      - linkResourceGroupIdleChecker
+      - unlinkResourceGroupIdleChecker
+      - partialBulkUnlinkResourceGroupIdleChecker
+      - linkUserIdleChecker
+      - unlinkUserIdleChecker
+      - partialBulkUnlinkUserIdleChecker
+  image_alias:
+    create: [addImageAlias]
+    purge: [removeImageAlias]
+  model_revision:
+    create: [addModelRevision]
+  registry_access:
+    link:
+      - unlinkDomainContainerRegistry
+      - partialBulkUnlinkDomainContainerRegistry
+      - unlinkProjectContainerRegistry
+      - partialBulkUnlinkProjectContainerRegistry
+  resource_group_access:
+    link:
+      - unlinkDomainResourceGroup
+      - partialBulkUnlinkDomainResourceGroup
+      - unlinkProjectResourceGroup
+      - partialBulkUnlinkProjectResourceGroup
+      - unlinkUserResourceGroup
+      - partialBulkUnlinkUserResourceGroup
+  role_user:
+    link: [unlinkRoleUser, partialBulkUnlinkRoleUser]
+  transition_history:
+    search: [adminTransitionHistoryConnection, scopedTransitionHistoryConnection]
+  user:
+    get: [myUser]
+rest:
+  container_registry:
+    link: [unlinkCredentialContainerRegistry]
+  container_registry_namespace:
+    update: [updateContainerRegistryNamespaceIsGlobal]
+  data_source_agent:
+    link: [unlinkDataSourceAgent, partialBulkUnlinkDataSourceAgent]
+  deployment_revision:
+    create: [addDeploymentRevision]
+  designated_agent:
+    link: [unlinkDeploymentAgent, partialBulkUnlinkDeploymentAgent]
+  group_volume:
+    link: [unlinkResourceGroupStorageVolume]
+  idle_checker_binding:
+    link:
+      - linkDomainIdleChecker
+      - unlinkDomainIdleChecker
+      - partialBulkUnlinkDomainIdleChecker
+      - linkProjectIdleChecker
+      - unlinkProjectIdleChecker
+      - partialBulkUnlinkProjectIdleChecker
+      - linkResourceGroupIdleChecker
+      - unlinkResourceGroupIdleChecker
+      - partialBulkUnlinkResourceGroupIdleChecker
+      - linkUserIdleChecker
+      - unlinkUserIdleChecker
+      - partialBulkUnlinkUserIdleChecker
+  image_alias:
+    create: [addImageAlias]
+    purge: [removeImageAlias]
+  model_revision:
+    create: [addModelRevision]
+  notification_delivery:
+    search: [searchNotificationRuleDeliveries]
+  registry_access:
+    link:
+      - unlinkDomainContainerRegistry
+      - partialBulkUnlinkDomainContainerRegistry
+      - unlinkProjectContainerRegistry
+      - partialBulkUnlinkProjectContainerRegistry
+  resource_group:
+    search: [searchUsableResourceGroupsOfProject]
+  resource_group_access:
+    link:
+      - unlinkDomainResourceGroup
+      - partialBulkUnlinkDomainResourceGroup
+      - unlinkProjectResourceGroup
+      - partialBulkUnlinkProjectResourceGroup
+      - unlinkUserResourceGroup
+      - partialBulkUnlinkUserResourceGroup
+  role_permission_preset:
+    search: [searchRolePresetPermissions]
+  role_user:
+    link: [unlinkRoleUser, partialBulkUnlinkRoleUser]
+  runtime_variant_preset:
+    search: [searchRuntimeVariantPresetsOfVariant]
+  transition_history:
+    search: [adminSearchTransitionHistoryCursor, scopedSearchTransitionHistoryCursor]
