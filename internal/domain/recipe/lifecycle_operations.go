@@ -17,7 +17,7 @@ func SoftDeleteOperation() rbac.SingleOp {
 
 // RestoreOperation is the restore of one recipe.
 func RestoreOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "restore_recipe", errcode.Restore)}
+	return rbac.SingleOp{Operation: operation(rbac.PermissionSoftDelete, "restore_recipe", errcode.Restore)}
 }
 
 // PurgeOperation is the purge of one recipe.
@@ -37,7 +37,7 @@ func PartialBulkSoftDeleteOperation() rbac.BulkOp {
 
 // PartialBulkRestoreOperation is the partial bulk restore.
 func PartialBulkRestoreOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_restore_recipes", errcode.Restore)}
+	return rbac.BulkOp{Operation: operation(rbac.PermissionSoftDelete, "partial_bulk_restore_recipes", errcode.Restore)}
 }
 
 // PartialBulkPurgeOperation is the partial bulk purge.
