@@ -91,7 +91,7 @@ skill.
 | `bump_next_release_version.py` | Rewrites or prints `NEXT_RELEASE_VERSION` in `meta.py` | auto: `.github/scripts/bump-next-release-on-main.sh` |
 | `.github/scripts/update-maintained-versions.sh` | Registers a newly cut release line in `.github/maintained-versions.yml` and retires the due ones | auto: `release.sh` |
 | `.github/scripts/create-version-branch.sh` | Tags the `X.Y.0rc1` a release commit made and cuts the `X.Y` branch at that same commit | person, on `main` |
-| `.github/scripts/bump-next-release-on-main.sh` | Opens the pull request freezing `main`'s `NEXT_RELEASE_VERSION` references to the `X.Y.0` an `X.Y.0rc1` cut, and advancing `NEXT_RELEASE_VERSION` past that release line (`--next` overrides the target, for example for a year rollover) | person, on `main` |
+| `.github/scripts/bump-next-release-on-main.sh` | Opens the pull request freezing `main`'s references to its next release version to the `X.Y.0` an `X.Y.0rc1` cut, and advancing the next release version of `main` past that release line (`--next` overrides the target, for example for a year rollover) | person, on `main` |
 | `.github/scripts/decide-latest-release.sh` | Prints whether a final release takes the "Latest" mark: no published final release has a higher version | auto: `ci-release.yml` |
 | `.github/scripts/sync-changelog-to-main.sh` | Opens the pull request carrying a final release's `CHANGELOG/X.Y.md` back to `main` | person (`/release`) |
 | `extract-release-changelog.py` | Extracts the tagged version's block for the GitHub release body; fails when it exceeds GitHub's 125,000-character limit | auto: `ci.yml` (release job), `check-version-change.yml` (release PRs that change VERSION) |

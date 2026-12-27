@@ -869,8 +869,8 @@ its first rc are one action.**
   and the registry entry for ``X.Y``.
 
 * The ``X.Y.0rc1`` is released on ``main``.  The steps after its merge, which
-  create the tag and the branch ``X.Y`` and advance ``NEXT_RELEASE_VERSION``,
-  are in the documentation of ``main``.
+  create the tag and the branch ``X.Y`` and advance the next release version of
+  ``main``, are in the documentation of ``main``.
 
 From the cut onwards the two branches follow different rules:
 
