@@ -105,6 +105,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | auto generated file 과 bootstrap script 의 `latestRevision` 은 `requestLoaders.latest` 가 읽는다. 요청의 모든 부모를 BulkGet 하나로, 그 revision 을 `BulkGetRevisions` 하나로 읽는다. 호출자가 읽을 수 없는 부모나 revision 은 그 key 의 에러이고 다른 부모는 답한다. revision 타입의 node loader 는 revision 의 `node(id)` 를 풀고 읽을 수 없는 것은 null 로 답한다 | `internal/api/graphql/resolver/latestrevision.go` |
 | user, project 의 partial bulk create 는 하나씩 만드는 `Create` 를 항목마다 자기 transaction 으로 실행하고, 실패한 항목은 index 와 함께 `Failed` 에 담는다. `unblockUserLogin` 은 user store 의 `UnblockLogin`(user type 의 global UPDATE)이 그 사용자의 email 과 username 의 `login_failures` row 와 그 사용자의 2단계 실패 row 를 삭제한다. 검색은 entity 의 relation 에 거는 filter 를 무시하지 않고 거부한다 | `internal/store/api/user/ops.go`, `internal/store/api/user/unblock.go`, `internal/store/api/project/ops.go` |
 | `Kernel.agent` 는 `requestLoaders.kernelAgents` 로 읽는다: 한 요청의 kernel 을 한 번의 `BulkGetKernels` 로 묶고, 읽을 수 없는 kernel 의 agent 는 null 이다 | `internal/api/graphql/resolver/kernelsearch.go` |
+| `Kernel.devices` 는 kernel id 를 key 로 하는 `requestLoaders.kernelDevices` 로 읽는다. `KernelDevicesOf` 한 번이 row 를 읽고 그 agent 의 READ 를 한 번에 판정한다. null 은 알 수 없음, `[]` 는 없음이다 | `internal/api/graphql/resolver/kerneldevice.go` |
 | `totalCount` 를 고른 경우만 세고, 행 필드를 고른 경우만 행을 읽는다. `pageInfo` 만 고르면 정렬 column 만 limit+1 행 읽는다 | `proposals/BEP-1086/operations.ko.md` |
 
 ## domain 이관에서 정한 범위와 field 대응

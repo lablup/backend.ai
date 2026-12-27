@@ -8155,7 +8155,7 @@ input CreateSessionInput {
   """
   imageId: UUID = null
   """
-  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
   """
   deviceModelId: UUID = null
   """
@@ -8269,7 +8269,7 @@ input CreateSessionKernelGroupInput {
   """
   imageId: UUID = null
   """
-  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+  Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
   """
   deviceModelId: UUID = null
   """
@@ -13112,9 +13112,71 @@ type Kernel implements Node {
   """
   agent: Agent
   """
+  Added in 27.01.0. The GPUs the kernel got. `[]` for a kernel that got none and `null` when they are unknown: the kernel ran and ended before they were recorded. A kernel that asked for a GPU also answers `[]` until it ends or they are recorded.
+  """
+  devices: [KernelDevice!]
+  """
   The resource allocations of the kernel.
   """
   resourceAllocations(filter: ResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
+}
+
+"""
+Added in 27.01.0. One GPU a kernel got. The identity and the location of the device (`agentDeviceId`, `agentDevice`, `deviceUuid`, `driver`, `pool`, `deviceName`, `attributes`) are `null` unless the caller may read the agent.
+"""
+type KernelDevice implements Node {
+  """
+  Added in 27.01.0. The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 27.01.0. UUID of the received device.
+  """
+  fieldId: UUID!
+  """
+  Added in 27.01.0. UUID of the kernel.
+  """
+  kernelId: UUID!
+  """
+  Added in 27.01.0. UUID of the device model. `null` when the driver reports no model name.
+  """
+  deviceModelId: UUID
+  """
+  Added in 27.01.0. The device model of the device. `null` when it has none.
+  """
+  deviceModel: DeviceModel
+  """
+  Added in 27.01.0. Memory of the device the kernel got, in bytes.
+  """
+  memory: Decimal!
+  """
+  Added in 27.01.0. UUID of the device of the node.
+  """
+  agentDeviceId: UUID
+  """
+  Added in 27.01.0. The device of the node.
+  """
+  agentDevice: AgentDevice
+  """
+  Added in 27.01.0. UUID the driver gives the device. Also `null` when the driver gives none.
+  """
+  deviceUuid: String
+  """
+  Added in 27.01.0. Name of the driver that publishes the device.
+  """
+  driver: String
+  """
+  Added in 27.01.0. Name of the resource pool of the device.
+  """
+  pool: String
+  """
+  Added in 27.01.0. Name of the device in its pool.
+  """
+  deviceName: String
+  """
+  Added in 27.01.0. The attributes the driver publishes, as they are.
+  """
+  attributes: JSON
 }
 
 """

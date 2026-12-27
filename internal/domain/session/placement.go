@@ -13,8 +13,8 @@ import (
 type Quantities map[string]*big.Rat
 
 // Placement is the rule that picks the node a request fits on. The compute schedule of the API
-// answers with it. It is the rule of FindAgent of the worker, which placement_parity_test of the
-// worker store checks.
+// answers with it. For a request with no GPU it is the rule of FindAgents of the worker, which
+// placement_parity_test of the worker store checks.
 type Placement struct {
 	Nodes []PlacementNode
 }

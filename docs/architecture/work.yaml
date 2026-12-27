@@ -124,6 +124,14 @@ panels:
         label: {en: "Kernel", ko: "커널"}
         note: {en: "One container", ko: "컨테이너 하나"}
         refs: [{field: kernelGroupId, to: kernel_group, member: true}]
+      - id: kernel_device
+        type: KernelDevice
+        state: exists
+        kind: field
+        owner: session
+        label: {en: "Device of the kernel", ko: "커널이 받은 장치"}
+        note: {en: "A GPU the kernel got", ko: "커널이 받은 GPU"}
+        refs: [{field: kernelId, to: kernel, member: true}]
       - id: allocation
         type: ResourceAllocation
         state: exists

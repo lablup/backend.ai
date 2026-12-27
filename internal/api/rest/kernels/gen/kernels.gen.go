@@ -168,6 +168,9 @@ type DateTimeFilter struct {
 	NotEquals *time.Time `json:"not_equals,omitempty"`
 }
 
+// Decimal Decimal (fixed-point), written as a string.
+type Decimal = string
+
 // FieldError An input field that broke a rule.
 type FieldError struct {
 	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
@@ -179,6 +182,9 @@ type FieldError struct {
 	// Rule The rule the field broke, for example min, max, email.
 	Rule string `json:"rule"`
 }
+
+// JSON Any JSON value.
+type JSON = any
 
 // Kernel One kernel of a session. A rerun ends the previous kernel and makes a new row.
 type Kernel struct {
@@ -232,6 +238,45 @@ type Kernel struct {
 
 	// UpdatedAt Time the kernel was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// KernelDevice One GPU a kernel got. The identity and the location of the device are `null` unless the caller may read the agent, and `attributes` is left out then.
+type KernelDevice struct {
+	// AgentDeviceId UUID of the device of the node. `null` unless the caller may read the agent.
+	AgentDeviceId *openapi_types.UUID `json:"agent_device_id"`
+
+	// Attributes Any JSON value.
+	Attributes *JSON `json:"attributes,omitempty"`
+
+	// DeviceModelId UUID of the device model. `null` when the driver reports no model name.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id"`
+
+	// DeviceName Name of the device in its pool. `null` unless the caller may read the agent.
+	DeviceName *string `json:"device_name"`
+
+	// DeviceUuid UUID the driver gives the device. Also `null` when the driver gives none. `null` unless the caller may read the agent.
+	DeviceUuid *string `json:"device_uuid"`
+
+	// Driver Name of the driver that publishes the device. `null` unless the caller may read the agent.
+	Driver *string `json:"driver"`
+
+	// Id UUID of the received device.
+	Id openapi_types.UUID `json:"id"`
+
+	// KernelId UUID of the kernel.
+	KernelId openapi_types.UUID `json:"kernel_id"`
+
+	// Memory Decimal (fixed-point), written as a string.
+	Memory Decimal `json:"memory"`
+
+	// Pool Name of the resource pool of the device. `null` unless the caller may read the agent.
+	Pool *string `json:"pool"`
+}
+
+// KernelDeviceList The GPUs of a kernel.
+type KernelDeviceList struct {
+	// Devices The GPUs the kernel got. Empty for a kernel that got none and `null` when they are unknown. A kernel that asked for a GPU also answers an empty list until it ends or they are recorded.
+	Devices *[]KernelDevice `json:"devices"`
 }
 
 // KernelFilter Filter on the fields of a kernel. The conditions that are set apply together.
@@ -396,6 +441,9 @@ type ServerInterface interface {
 	// GetKernel Get a kernel. The caller needs the read permission of the session of the kernel.
 	// (GET /v2/kernels/{kernel_id})
 	GetKernel(w http.ResponseWriter, r *http.Request, kernelId openapi_types.UUID)
+	// GetKernelDevices Get the GPUs a kernel got. The caller needs the read permission of the session of the kernel.
+	// (GET /v2/kernels/{kernel_id}/devices)
+	GetKernelDevices(w http.ResponseWriter, r *http.Request, kernelId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -438,6 +486,32 @@ func (siw *ServerInterfaceWrapper) GetKernel(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetKernel(w, r, kernelId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKernelDevices operation middleware
+func (siw *ServerInterfaceWrapper) GetKernelDevices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kernel_id" -------------
+	var kernelId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kernel_id", r.PathValue("kernel_id"), &kernelId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kernel_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKernelDevices(w, r, kernelId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -568,6 +642,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kernels/{kernel_id}", wrapper.GetKernel)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/kernels/{kernel_id}/devices", wrapper.GetKernelDevices)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/kernels/search", wrapper.AdminSearchKernels)
 
 	return m
@@ -673,6 +748,56 @@ func (response GetKernel404ApplicationProblemPlusJSONResponse) VisitGetKernelRes
 	return err
 }
 
+type GetKernelDevicesRequestObject struct {
+	KernelId openapi_types.UUID `json:"kernel_id"`
+}
+
+type GetKernelDevicesResponseObject interface {
+	VisitGetKernelDevicesResponse(w http.ResponseWriter) error
+}
+
+type GetKernelDevices200JSONResponse KernelDeviceList
+
+func (response GetKernelDevices200JSONResponse) VisitGetKernelDevicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKernelDevices403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetKernelDevices403ApplicationProblemPlusJSONResponse) VisitGetKernelDevicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKernelDevices404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetKernelDevices404ApplicationProblemPlusJSONResponse) VisitGetKernelDevicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// AdminSearchKernels Search kernels (a superadmin, a monitor or a role with the global read of kernels). Without a condition on `state`, only the current kernels are returned.
@@ -681,6 +806,9 @@ type StrictServerInterface interface {
 	// GetKernel Get a kernel. The caller needs the read permission of the session of the kernel.
 	// (GET /v2/kernels/{kernel_id})
 	GetKernel(ctx context.Context, request GetKernelRequestObject) (GetKernelResponseObject, error)
+	// GetKernelDevices Get the GPUs a kernel got. The caller needs the read permission of the session of the kernel.
+	// (GET /v2/kernels/{kernel_id}/devices)
+	GetKernelDevices(ctx context.Context, request GetKernelDevicesRequestObject) (GetKernelDevicesResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -775,6 +903,32 @@ func (sh *strictHandler) GetKernel(w http.ResponseWriter, r *http.Request, kerne
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetKernelResponseObject); ok {
 		if err := validResponse.VisitGetKernelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetKernelDevices operation middleware
+func (sh *strictHandler) GetKernelDevices(w http.ResponseWriter, r *http.Request, kernelId openapi_types.UUID) {
+	var request GetKernelDevicesRequestObject
+
+	request.KernelId = kernelId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetKernelDevices(ctx, request.(GetKernelDevicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetKernelDevices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetKernelDevicesResponseObject); ok {
+		if err := validResponse.VisitGetKernelDevicesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -379,7 +379,8 @@ ORDER BY id;
 
 -- name: ComputeAgents :many
 -- The agents of the resource group a session may be placed on: schedulable, with an alive
--- runtime object and no node label value the group does not select. The rule that picks among them is session.Placement, the rule of FindAgent of the worker.
+-- runtime object and no node label value the group does not select. The rule that picks among them is session.Placement: that of
+-- FindAgents of the worker for a request with no GPU, with a GPU rule that differs from the worker's.
 SELECT a.id, a.architecture
 FROM agents a
 WHERE a.resource_group_id = @resource_group_id AND a.schedulable
@@ -442,3 +443,29 @@ SET observed_state = NULL, observed_at = NULL, observed = '{}'
 FROM vfolder_user_directories d
 WHERE d.id = ANY(@ids::uuid[])
     AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text;
+
+-- name: ListKernelDeviceRecords :many
+-- What session.KernelDeviceRecord reads of each kernel.
+SELECT k.id, k.session_id, k.state, (k.started_at IS NOT NULL)::bool AS started, (k.exit_code IS NOT NULL)::bool AS exited,
+    (g.cuda_devices > 0 OR EXISTS (
+        SELECT 1 FROM resource_allocations al
+        JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
+        WHERE al.kernel_id = k.id AND t.slot_name = ANY(@gpu_slots::text[]) AND al.requested > 0
+    ))::bool AS gpu
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.id = ANY(@ids::uuid[]);
+
+-- name: ListKernelDevices :many
+SELECT kd.id, kd.kernel_id, trim_scale(kd.memory)::text AS memory, kd.agent_device_id, d.agent_id, d.device_model_id,
+    d.device_uuid, d.driver, d.pool, d.device_name, d.attributes
+FROM kernel_devices kd
+JOIN agent_devices d ON d.id = kd.agent_device_id
+WHERE kd.kernel_id = ANY(@kernel_ids::uuid[])
+ORDER BY kd.kernel_id, d.driver, d.pool, d.device_name, kd.id;
+
+-- name: ListKernelDeviceOwners :many
+SELECT kd.id, kd.kernel_id, k.session_id
+FROM kernel_devices kd
+JOIN kernels k ON k.id = kd.kernel_id
+WHERE kd.id = ANY(@ids::uuid[]);

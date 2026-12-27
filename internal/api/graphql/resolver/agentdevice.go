@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -29,6 +32,35 @@ func agentDeviceSearchInput(ctx context.Context, filter *gen.AgentDeviceFilter, 
 		}
 	}
 	return in, nil
+}
+
+// agentDeviceNodes reads the devices of nodes of the keys in one call, under the READ of their
+// agents. A device that is missing or unreadable is a nil node and no error.
+func (r *Resolver) agentDeviceNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	var want []agent.NodeDeviceID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, entity.NewFieldID[agent.NodeDeviceKind](k.First))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	res, err := r.Agents.BulkGetDevices(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.AgentDevice, len(res.Successes))
+	for _, v := range res.Successes {
+		found[v.ID.UUID()] = agentDeviceNode(v)
+	}
+	for i, k := range keys {
+		if n, ok := found[k.First]; ok && k.isRow() {
+			out[i] = n
+		}
+	}
+	return out, nil
 }
 
 func agentDeviceNode(v agent.NodeDevice) *gen.AgentDevice {

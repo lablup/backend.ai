@@ -46,6 +46,11 @@ func (r *kernelResolver) Agent(ctx context.Context, obj *gen.Kernel) (*gen.Agent
 	return v, nil
 }
 
+// Devices is the resolver for the devices field.
+func (r *kernelResolver) Devices(ctx context.Context, obj *gen.Kernel) ([]*gen.KernelDevice, error) {
+	return r.loadersOf(ctx).kernelDevices.Load(ctx, obj.FieldID)
+}
+
 // ResourceAllocations is the resolver for the resourceAllocations field.
 func (r *kernelResolver) ResourceAllocations(ctx context.Context, obj *gen.Kernel, filter *gen.ResourceAllocationFilter, orderBy []*gen.ResourceAllocationOrderBy, limit *int, offset *int) (*gen.ResourceAllocationPage, error) {
 	in, err := resourceAllocationSearchInput(ctx, orderBy, limit, offset)

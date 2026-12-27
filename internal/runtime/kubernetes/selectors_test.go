@@ -26,9 +26,19 @@ type gpu struct {
 	memory int64
 }
 
-// selects evaluates the selector on the device. quantity and compareTo, which the cluster adds to
-// CEL, are on integers here.
+// selects evaluates the selector on the device.
 func selects(t *testing.T, selector string, d gpu) bool {
+	t.Helper()
+	attributes := map[string]any{}
+	if d.model != "" {
+		attributes[nvidia] = map[string]any{"productName": d.model}
+	}
+	return selectsAttributes(t, selector, attributes, d.memory)
+}
+
+// selectsAttributes evaluates the selector on a device of the attributes and the memory. quantity
+// and compareTo, which the cluster adds to CEL, are on integers here.
+func selectsAttributes(t *testing.T, selector string, attributes map[string]any, memory int64) bool {
 	t.Helper()
 	env, err := cel.NewEnv(
 		cel.Variable("device", cel.MapType(cel.StringType, cel.DynType)),
@@ -59,13 +69,9 @@ func selects(t *testing.T, selector string, d gpu) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	attributes := map[string]any{}
-	if d.model != "" {
-		attributes[nvidia] = map[string]any{"productName": d.model}
-	}
 	out, _, err := program.Eval(map[string]any{"device": map[string]any{
 		"driver": nvidia, "allowMultipleAllocations": true, "attributes": attributes,
-		"capacity": map[string]any{nvidia: map[string]any{"memory": d.memory}},
+		"capacity": map[string]any{nvidia: map[string]any{"memory": memory}},
 	}})
 	if err != nil {
 		t.Fatalf("evaluate %q: %v", selector, err)
@@ -148,6 +154,17 @@ func TestAClaimOfASettledMemorySelectsDevicesWithNoModelName(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A device whose model name is empty or not a string has no model name.
+func TestAClaimOfASettledMemorySelectsADeviceWhoseNameIsNoName(t *testing.T) {
+	selector, _ := claimRequest(t, memoryShare, settled(gib80))
+	for name, value := range map[string]any{"empty": "", "number": int64(1), "boolean": true} {
+		attributes := map[string]any{nvidia: map[string]any{"productName": value}}
+		if !selectsAttributes(t, selector, attributes, gib80) {
+			t.Errorf("%s: selector %q does not select the device", name, selector)
+		}
 	}
 }
 

@@ -2,6 +2,7 @@ package kernelsrest
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/kernelapi"
@@ -87,6 +88,42 @@ func (h *Handler) GetKernel(ctx context.Context, req gen.GetKernelRequestObject)
 		return nil, res.Failed[0].Err
 	}
 	return gen.GetKernel200JSONResponse(kernelResponse(res.Successes[0])), nil
+}
+
+// GetKernelDevices reads the GPUs a kernel got under the READ of its session.
+func (h *Handler) GetKernelDevices(ctx context.Context, req gen.GetKernelDevicesRequestObject) (gen.GetKernelDevicesResponseObject, error) {
+	id := entity.NewFieldID[entity.KernelKind](req.KernelId)
+	res, err := h.ops.KernelDevicesOf(ctx, []entity.KernelID{id})
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Failed) > 0 {
+		return nil, res.Failed[0].Err
+	}
+	var out gen.KernelDeviceList
+	if list := res.Successes[0].Devices; list != nil {
+		devices := make([]gen.KernelDevice, len(list))
+		for i, d := range list {
+			devices[i] = deviceResponse(d)
+		}
+		out.Devices = &devices
+	}
+	return gen.GetKernelDevices200JSONResponse(out), nil
+}
+
+func deviceResponse(v session.ReceivedDevice) gen.KernelDevice {
+	out := gen.KernelDevice{Id: v.ID.UUID(), KernelId: v.KernelID.UUID(), Memory: v.Memory}
+	if v.DeviceModelID != nil {
+		id := v.DeviceModelID.UUID()
+		out.DeviceModelId = &id
+	}
+	if n := v.Node; n != nil {
+		id := n.AgentDeviceID
+		out.AgentDeviceId, out.DeviceUuid, out.Driver, out.Pool, out.DeviceName = &id, n.DeviceUUID, &n.Driver, &n.Pool, &n.DeviceName
+		attributes := gen.JSON(json.RawMessage(n.Attributes))
+		out.Attributes = &attributes
+	}
+	return out
 }
 
 func kernelResponse(k session.Kernel) gen.Kernel {

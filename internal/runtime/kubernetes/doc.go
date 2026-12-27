@@ -98,10 +98,9 @@
 //
 // Nodes reports the `cuda.mem` capacity of a node as the sum of the memory capacity of the
 // devices its ResourceSlices publish (those with the memory capacity and the attributes of
-// Options.GPUDeviceAttributes), with the device count, the memory of the smallest device and the
-// number of devices that can be shared, counting only the devices of the smallest memory of the
-// node (a request of whole devices selects devices of the device memory of the agent, so a larger
-// device stays out); a node without such devices reports no GPU slot. The selectors of the claims
+// Options.GPUDeviceAttributes), with the memory of the smallest device and, of the devices of that
+// memory, the count and the number that can be shared; a node without such devices reports no GPU
+// slot. The selectors of the claims
 // hold the driver and the attributes of Options.GPUDeviceAttributes too, so Options.GPUDriver must
 // be the driver of the devices of the DeviceClass.
 //

@@ -29,6 +29,7 @@
 //     search and reads the rows with its own query, apart from the session store.
 //   - SearchDevices reads the devices of the node of one agent (`agent_devices`) under the READ
 //     of the agent, the gone ones included, newest first. The worker writes them.
+//     BulkGetDevices reads them by their own id under the READ of the agent of each.
 //   - ListDeviceSessions is a pipeline.ReadNested: one page of the sessions that have a kernel
 //     that used a device of the node, ended sessions included, each session once. The caller needs
 //     the READ of the agent, and a session it may not read is left out before the page is cut.

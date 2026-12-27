@@ -166,7 +166,7 @@ resolver 와 REST handler 가 호출하는 store 메서드의 `Requirement()` �
 
 ![세션 실행 흐름](session.ko.svg)
 
-- 배치는 한도, 남은 자원, 아키텍처로 agent 를 고릅니다(`FindAgent`). vfolder 의 볼륨이 그 클러스터에 준비됐는지는 보지 않습니다.
+- 배치는 한도, 남은 자원, 아키텍처로 agent 를 고르고(`FindAgents`), GPU 요청은 장치 종류마다 남은 수도 봅니다. vfolder 의 볼륨이 그 클러스터에 준비됐는지는 보지 않습니다.
 - 준비 단계는 PVC 가 `Bound` 일 때까지 기다립니다. 기본 10분(`DefaultWaitTimeout`)이 지나면 세션은 이유를 남기고 종료됩니다.
 - 이미지는 Pod 를 만든 뒤에 클러스터가 받습니다.
 

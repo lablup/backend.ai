@@ -4856,7 +4856,7 @@ type CreateSessionInput struct {
 	SessionType *SessionType `json:"sessionType,omitempty" validate:"omitnil,oneof=INTERACTIVE BATCH"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
-	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
@@ -4914,7 +4914,7 @@ type CreateSessionKernelGroupInput struct {
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=1"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
-	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model. Placement does not use it yet.
+	// Added in 27.01.0. UUID of the device model to request. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`), and a device of the model must be recorded on an agent of the resource group. Left out requests no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
 	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
@@ -7721,6 +7721,8 @@ type Kernel struct {
 	KernelGroup *KernelGroup `json:"kernelGroup,omitempty"`
 	// The agent the kernel runs on. `null` before it is placed and when the caller may not read the agent.
 	Agent *Agent `json:"agent,omitempty"`
+	// Added in 27.01.0. The GPUs the kernel got. `[]` for a kernel that got none and `null` when they are unknown: the kernel ran and ended before they were recorded. A kernel that asked for a GPU also answers `[]` until it ends or they are recorded.
+	Devices []*KernelDevice `json:"devices,omitempty"`
 	// The resource allocations of the kernel.
 	ResourceAllocations *ResourceAllocationPage `json:"resourceAllocations"`
 }
@@ -7729,6 +7731,41 @@ func (Kernel) IsNode() {}
 
 // The Globally Unique ID of this object
 func (this Kernel) GetID() string { return this.ID }
+
+// Added in 27.01.0. One GPU a kernel got. The identity and the location of the device (`agentDeviceId`, `agentDevice`, `deviceUuid`, `driver`, `pool`, `deviceName`, `attributes`) are `null` unless the caller may read the agent.
+type KernelDevice struct {
+	// Added in 27.01.0. The Globally Unique ID of this object
+	ID string `json:"id"`
+	// Added in 27.01.0. UUID of the received device.
+	FieldID uuid.UUID `json:"fieldId"`
+	// Added in 27.01.0. UUID of the kernel.
+	KernelID uuid.UUID `json:"kernelId"`
+	// Added in 27.01.0. UUID of the device model. `null` when the driver reports no model name.
+	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
+	// Added in 27.01.0. The device model of the device. `null` when it has none.
+	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
+	// Added in 27.01.0. Memory of the device the kernel got, in bytes.
+	Memory scalar.Decimal `json:"memory"`
+	// Added in 27.01.0. UUID of the device of the node.
+	AgentDeviceID *uuid.UUID `json:"agentDeviceId,omitempty"`
+	// Added in 27.01.0. The device of the node.
+	AgentDevice *AgentDevice `json:"agentDevice,omitempty"`
+	// Added in 27.01.0. UUID the driver gives the device. Also `null` when the driver gives none.
+	DeviceUUID *string `json:"deviceUuid,omitempty"`
+	// Added in 27.01.0. Name of the driver that publishes the device.
+	Driver *string `json:"driver,omitempty"`
+	// Added in 27.01.0. Name of the resource pool of the device.
+	Pool *string `json:"pool,omitempty"`
+	// Added in 27.01.0. Name of the device in its pool.
+	DeviceName *string `json:"deviceName,omitempty"`
+	// Added in 27.01.0. The attributes the driver publishes, as they are.
+	Attributes any `json:"attributes,omitempty"`
+}
+
+func (KernelDevice) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this KernelDevice) GetID() string { return this.ID }
 
 // Added in 27.01.0. Filter on the fields of a kernel. The conditions that are set apply together.
 type KernelFilter struct {
