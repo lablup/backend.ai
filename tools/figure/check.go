@@ -178,6 +178,7 @@ func (f *figure) check(s schema) []string {
 	c.around(f)
 	lanes := make(map[string]bool)
 	for _, l := range f.Lanes {
+		c.id(l.ID)
 		c.text(l.ID, l.Label)
 		lanes[l.ID] = true
 	}

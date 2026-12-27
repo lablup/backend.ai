@@ -93,7 +93,7 @@ A kernel group can choose one `deviceModelId` with `cudaDevices` or `cuda.mem`. 
 |---|---|
 | Candidate node | For whole devices, a node with enough free devices of the chosen model. For a memory share, a node where the model has a shareable device and the request is within the memory of one device and the free memory of the shareable devices |
 | Free count | Computed per model and memory: all devices, less those placed whole, less the sum of the shares ÷ the device memory, rounded up. A kernel with a recorded allocation counts only devices that are not missing |
-| Request without a model | The node is chosen in the order of today, then the smallest memory among the models of that node that meets the request. On a tie, the one with more free devices |
+| Request without a model | In the order of today, the first node where the devices of one model meet the request. Of the models there that meet it, the one with the smallest memory. On a tie, the one with more free devices |
 | Devices without a model | Counted together by memory. They take only requests without a model, and the claim asks for a device without a model name |
 | `cuda.mem` | The settlement is the decided memory × number of devices (BEP-1091). The capacity of a node is the sum of all device memory and changes in the same step as the placement |
 | ResourceClaim | Whole devices and memory shares both ask only for devices of the decided memory and model name. With several names in the model, any of them matches |

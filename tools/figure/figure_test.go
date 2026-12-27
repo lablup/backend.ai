@@ -73,6 +73,7 @@ func TestCheckReportsWhatTheSchemaDoesNotHave(t *testing.T) {
 	}{
 		{"panels that match", testPanels(), func(*figure) {}, nil},
 		{"flow that matches", testFlow(), func(*figure) {}, nil},
+		{"two lanes of one id", testFlow(), func(f *figure) { f.Lanes = append(f.Lanes, f.Lanes[0]) }, []string{`the id "user" is empty or used twice`}},
 		{"removed type", testPanels(), func(f *figure) { low(f).Type = "Gone" }, []string{"project: the schema has no type Gone"}},
 		{"removed field", testPanels(), func(f *figure) { top(f).Refs[0].Field = "gone" }, []string{`session: the type Session has no field "gone"`}},
 		{"planned type that was added", testPanels(), func(f *figure) { low(f).State = statePlanned }, []string{"project: planned, but the schema has the type Project: update its state"}},

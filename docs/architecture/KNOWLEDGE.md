@@ -94,7 +94,7 @@ Decide the group of a new entity with the questions above. When two questions fi
 | Dangling field | Must it stay after its entity is purged | READ of the entity it is about | Kept | Square corners with a thick line at the left |
 | Relation | Does it only join two entities | Those of both entities | Deleted with either | Two lines |
 
-A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Four entities have none either and are managed with the global permission: storage backend type, metric preset, metric preset category and data source. The dangling fields are:
+A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Storage backend type, metric preset, metric preset category and data source belong to no other entity, so the figures draw them as entities, but as an exception they have no permission type and are managed with the global permission. A new entity has a permission type. The dangling fields are:
 
 | Dangling field | About | Stored in | State |
 |---|---|---|---|
