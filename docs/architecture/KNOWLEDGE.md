@@ -117,6 +117,8 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 
 The figures have every entity and field of the API. The parts of an entity that the API does not identify on their own, such as the mounts of a session profile, are not drawn. A field in the same panel as its entity is drawn below it, set in. A field drawn in another panel or figure is named by a small box in the box of its entity. A field every entity has (label, audit log, transition history) is not repeated in each box.
 
+`go run ./tools/figure structure` prints these boxes with their tables and the foreign keys between them as JSON.
+
 ### Workloads
 
 ![Workloads](work.svg)
@@ -151,7 +153,7 @@ Agree in a BEP before a PR breaks one of these.
 |---|---|
 | A session, a vfolder, a network and a deployment belong to a project. An image belongs to a registry namespace | "Refers to" in the figures, `api/graphql/` |
 | A session and a deployment belong to a resource group and do not refer to a cluster. A vfolder refers to a storage volume | "Refers to" in the figures, `api/graphql/` |
-| A resource group has at most one cluster, and one cluster is divided into many resource groups | `migrations/0094_resource_group_clusters.sql` |
+| A resource group has at most one cluster, and one cluster is divided into many resource groups. A pair of a cluster and a label value belongs to one resource group only | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `migrations/0094_resource_group_clusters.sql`, `internal/store/common/groupcluster` |
 | A resource limit or a default does not give access to a resource group. Only the relation to the resource group does | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.md) |
 | The manager api sends no request to a cluster. Only the manager worker does | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 | The GPU and Pod settings of a cluster, the device attribute names included, are on its execution environment | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |

@@ -38,7 +38,7 @@
 <rect class="ext" x="40" y="336" width="680" height="70" rx="10"/>
 <text class="t" x="54" y="358">설치 전에 있어야 함</text>
 <text class="m" x="54" y="378">Gateway API CRD, Envoy Gateway, Gateway 객체, DRA driver(없으면 device plugin)</text>
-<text class="m" x="54" y="396">volume 마다 RWX PVC(NFS 는 numeric id), 전용 노드 pool 의 taint, PSS baseline namespace</text>
+<text class="m" x="54" y="396">volume 마다 RWX PVC(NFS 는 numeric id), 자원 그룹 label 값의 taint, PSS baseline namespace</text>
 <rect class="ext" x="490" y="200" width="230" height="70" rx="10"/>
 <text class="t" x="504" y="222">켜야 하는 기능</text>
 <text class="m" x="504" y="242">PodGroup API(beta)</text>

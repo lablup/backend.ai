@@ -1,0 +1,167 @@
+package recipe
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"maps"
+	"slices"
+)
+
+// inputRule is what a recipe does not take of one create input.
+type inputRule struct {
+	// rejected maps a field to the reason.
+	rejected map[string]string
+	// children maps a field to its input, for the inputs that have a rule.
+	children map[string]string
+}
+
+// inputRules returns the rules by the name of the GraphQL input.
+func inputRules() map[string]inputRule {
+	const (
+		perRun   = "it differs from run to run"
+		outward  = "it opens the workload to the outside"
+		template = "a recipe does not refer to another template"
+		folder   = "a folder is named only as the default of a recipe input"
+		old      = "it is deprecated; write a model deployment recipe"
+	)
+	deployment := map[string]string{
+		"projectId": perRun, "resourceGroupId": perRun, "name": perRun, "agentIds": perRun,
+		"openToPublic": outward,
+	}
+	mountByID := inputRule{rejected: map[string]string{"vfolderId": folder}}
+	return map[string]inputRule{
+		"CreateSessionInput": {
+			rejected: map[string]string{
+				"projectId": perRun, "userId": perRun, "name": perRun, "resourceGroupId": perRun,
+				"agentIds": perRun, "dependencies": perRun, "networkId": perRun, "sessionGroupId": perRun,
+				"callbackUrl": outward, "sessionTemplateId": template,
+			},
+			children: map[string]string{
+				"kernelGroups": "CreateSessionKernelGroupInput", "mounts": "KernelGroupVFolderMountInput",
+				"batch": "SessionBatchInput",
+			},
+		},
+		"CreateSessionKernelGroupInput": {children: map[string]string{"mounts": "KernelGroupVFolderMountInput"}},
+		"KernelGroupVFolderMountInput":  mountByID,
+		"SessionBatchInput":             {rejected: map[string]string{"startsAt": perRun}},
+		"CreateDeploymentInput": {
+			rejected: deployment,
+			children: map[string]string{"initialRevision": "InitialDeploymentRevisionInput"},
+		},
+		"InitialDeploymentRevisionInput": {
+			rejected: map[string]string{
+				"revisionPresetId": old, "runtimeVariantId": old, "presetValues": old,
+				"modelMountConfig": old, "modelDefinition": old, "callbackUrl": outward,
+			},
+			children: map[string]string{"mounts": "DeploymentRevisionMountInput"},
+		},
+		"CreateModelDeploymentInput": {
+			rejected: deployment,
+			children: map[string]string{"initialRevision": "InitialModelRevisionInput"},
+		},
+		"InitialModelRevisionInput": {
+			rejected: map[string]string{"revisionPresetId": template},
+			children: map[string]string{
+				"mounts": "DeploymentRevisionMountInput", "modelMountConfig": "ModelMountConfigInput",
+			},
+		},
+		"DeploymentRevisionMountInput": mountByID,
+		"ModelMountConfigInput":        mountByID,
+	}
+}
+
+// rejection walks one JSON value of an input and returns the first field a recipe does not take.
+type rejection struct{ rules map[string]inputRule }
+
+func (r rejection) check(raw jsontext.Value, input, path string) error {
+	if raw.Kind() == '[' {
+		var items []jsontext.Value
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return invalid(err.Error())
+		}
+		for i, item := range items {
+			if err := r.check(item, input, fmt.Sprintf("%s%d.", path, i)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if raw.Kind() != '{' {
+		return nil
+	}
+	var fields map[string]jsontext.Value
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return invalid(err.Error())
+	}
+	rule := r.rules[input]
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		if reason, ok := rule.rejected[name]; ok {
+			return invalid(fmt.Sprintf("%s%s cannot be written: %s", path, name, reason))
+		}
+		if child, ok := rule.children[name]; ok {
+			if err := r.check(fields[name], child, path+name+"."); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Parse reads the settings of a recipe of kind. It rejects a field the create input of the
+// kind does not have and a field a recipe cannot hold, and checks the values given. A null is
+// a field left out.
+func Parse(kind Kind, raw []byte) (Settings, error) {
+	var (
+		s     Settings
+		input string
+	)
+	switch kind {
+	case KindSession:
+		s, input = &SessionSettings{}, "CreateSessionInput"
+	case KindDeployment:
+		s, input = &DeploymentSettings{}, "CreateDeploymentInput"
+	case KindModelDeployment:
+		s, input = &ModelDeploymentSettings{}, "CreateModelDeploymentInput"
+	default:
+		return nil, invalid(fmt.Sprintf("%q is not a recipe kind", string(kind)))
+	}
+	if t := bytes.TrimSpace(raw); len(t) == 0 || t[0] != '{' {
+		return nil, invalid("the settings are a JSON object")
+	}
+	if err := (rejection{rules: inputRules()}).check(raw, input, ""); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, s, json.RejectUnknownMembers(true)); err != nil {
+		return nil, invalid(err.Error())
+	}
+	c := &checker{}
+	s.normalize(c)
+	if c.err != nil {
+		return nil, c.err
+	}
+	return s, nil
+}
+
+// Marshal writes settings in one form: the same settings give the same bytes.
+func Marshal(s Settings) ([]byte, error) {
+	raw, err := json.Marshal(s, json.Deterministic(true))
+	if err != nil {
+		return nil, fmt.Errorf("write recipe settings: %w", err)
+	}
+	return raw, nil
+}
+
+// Equal reports whether two settings say the same.
+func Equal(a, b Settings) (bool, error) {
+	x, err := Marshal(a)
+	if err != nil {
+		return false, err
+	}
+	y, err := Marshal(b)
+	if err != nil {
+		return false, err
+	}
+	return bytes.Equal(x, y), nil
+}

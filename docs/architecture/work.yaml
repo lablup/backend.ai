@@ -92,6 +92,7 @@ panels:
         owner: deployment
         label: {en: "Designated agent", ko: "지정한 agent"}
         note: {en: "A relation", ko: "연결"}
+        tables: [agent_deployment_relations]
   - id: sessions
     group: work
     label: {en: "Session", ko: "세션"}
@@ -163,3 +164,4 @@ panels:
         owner: vfolder
         label: {en: "Mount policy", ko: "마운트 정책"}
         note: {en: "How one user mounts the vfolder", ko: "사용자마다 마운트하는 방식"}
+        tables: [vfolder_user_mount_policies]

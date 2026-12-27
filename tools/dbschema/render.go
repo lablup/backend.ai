@@ -9,13 +9,15 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
 // render returns the Go source of the constants: `<Table> Table` per table and
 // `<Table><Column> Col[T]` per column, both sorted by name. T is the type of the column in
 // typed, or else the Go type of its SQL type (goTypeOf). A typed column that no table has
 // and a column of an unknown SQL type are errors.
-func render(pkg string, t tables, typed typedColumns) ([]byte, error) {
+func render(pkg string, t migration.Tables, typed typedColumns) ([]byte, error) {
 	seen := map[string]string{}
 	claim := func(ident, what string) error {
 		if !token.IsIdentifier(ident) {

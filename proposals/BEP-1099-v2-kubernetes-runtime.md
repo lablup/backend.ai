@@ -19,6 +19,7 @@ The Machines of the Manager worker run sessions on a Kubernetes cluster and atta
 | Kubernetes runtime implementation | The only runtime implementation is `internal/runtime/fake` | A session on a Kubernetes cluster moves through `running` to `terminated` | BAI-2195 |
 | vfolder mount on Kubernetes | No implementation attaches a vfolder on Kubernetes (`internal/runtime/`) | A vfolder is attached to the kernel Pod with its mount permission | BAI-2195 |
 | Kubernetes cluster requirements and permissions | No list of the permissions the Manager worker needs on a cluster (BEP-1089 assumes a cluster gateway) | After the chart is installed on a 1.37 cluster that meets the requirements, every kube API request and watch of the Manager worker succeeds | BAI-2195 |
+| One cluster divided into several resource groups | Before `0094` a resource group had no cluster and label values (`migrations/0094_resource_group_clusters.sql`) | The nodes of one cluster become agents of several resource groups by their label values | BAI-2781 |
 
 ## Non-goals
 
@@ -31,6 +32,22 @@ The Machines of the Manager worker run sessions on a Kubernetes cluster and atta
 - Image commit and fractional GPU on Kubernetes: follow-ups of BEP-1084 and BEP-1091.
 
 ## Design
+
+Resource groups and Kubernetes clusters are related as follows.
+
+| Target | Rule |
+|---|---|
+| Resource group | Has at most one cluster (it may have none). With a cluster, selects one or more of its node label values, in order. One cluster is divided into several resource groups |
+| Label key and values | The key is one per cluster, registration data of the execution environment (empty: the runtime default). A pair of a cluster and a value belongs to one resource group only |
+| Node | Belongs to only one resource group. A node whose value no resource group selected is not made an agent |
+| Node with a changed value | When it is not a value of the current resource group, no new session is assigned and it leaves the remaining resources. Running sessions are not ended |
+| Move of a node with a changed value | Moves to the group that selects the value once no session uses it. Without such a group it stays in the original one and takes no new session |
+| Resource group change of an agent | A Kubernetes agent is placed only by label, so the API request is rejected. A request to drain an agent and move it is not covered |
+| `fake` execution environment | Has no node labels, so it belongs to only one resource group, without label values |
+
+A resource group with an agent cannot set, change or clear its cluster, and a cluster a resource group selected cannot be deleted and its label key cannot change.
+
+Rejected: several clusters in one resource group. The sum of the remaining resources differs from what one session can use, and a vfolder must be in every cluster.
 
 ### Components and call direction
 
@@ -51,7 +68,7 @@ The Manager api takes requests from users, components and Envoy (ext_authz), mak
 |---|---|
 | Manager worker → kube-apiserver | Requests and watch. A remote or NAT cluster uses the path the installation prepared (existing proxy, VPN) |
 | Credentials | Per cluster, an expiring ServiceAccount token or an exec plugin (IAM). Encrypted with BEP-1065 in the DB, rotated by the administrator, revoked by deleting the RoleBinding. Warned before expiry; on expiry the reconciler of that environment stops. A permission that can run commands as root in every kernel through `pods/exec` |
-| Kubernetes fields of an execution environment | The address, CA, namespace, node pool label, data gid and the GPU and Pod settings are registration data of the execution environment. The GPU settings are the DRA driver, the DeviceClass, the name of the memory capacity of a device, the device attributes and the names of the attributes that give the model name, generation and UUID (`productName`, `architecture` and `uuid` when empty); the Pod settings are the entrypoint image, the kernel ServiceAccount, the prefix of the PVC name, the cluster domain and turning PodGroups off. A value left empty takes the default of the runtime Options, and the api rejects first a value the kube API would reject (a name that is not a DNS subdomain, a device name that is not a C identifier, a prefix that does not make the PVC name a DNS subdomain) by the same rules as the runtime. When a setting changes, the worker builds the runtime of that environment again. The lengths follow the limits of the kube API (63 characters for a driver name, 63 for the domain and 32 for the identifier of a device name, 64 for an attribute value). The runtime makes no pull Secret for the entrypoint image, and when the kernel image has a pull Secret, the Secret of the kernel ServiceAccount is not merged. So the entrypoint image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. Changing the PVC prefix leaves the existing PVC names behind, so rename the PVCs with it. Process tuning values such as the retry interval, the concurrency limit and the periods are Options defaults, not registration data. The api and the stores save and return them as registration data and do not interpret them, and Machines do not read them. The runtime (`internal/runtime/kubernetes`) and its assembly code (`worker/kubernetesenv`, the worker assembly) are the places that build a Kubernetes client. The store returns the registry access values (host, user name, password) with no Kubernetes format, and the runtime assembles the `.dockerconfigjson` of the pull Secret. `k8s.io` and `sigs.k8s.io` are imported only inside `internal/runtime/kubernetes`; test files are an exception |
+| Kubernetes fields of an execution environment | The address, CA, namespace, node label key, data gid and the GPU and Pod settings are registration data of the execution environment. The GPU settings are the DRA driver, the DeviceClass, the name of the memory capacity of a device, the device attributes and the names of the attributes that give the model name, generation and UUID (`productName`, `architecture` and `uuid` when empty); the Pod settings are the entrypoint image, the kernel ServiceAccount, the prefix of the PVC name, the cluster domain and turning PodGroups off. A value left empty takes the default of the runtime Options, and the api rejects first a value the kube API would reject (a name that is not a DNS subdomain, a device name that is not a C identifier, a prefix that does not make the PVC name a DNS subdomain) by the same rules as the runtime. When a setting changes, the worker builds the runtime of that environment again. The lengths follow the limits of the kube API (63 characters for a driver name, 63 for the domain and 32 for the identifier of a device name, 64 for an attribute value). The runtime makes no pull Secret for the entrypoint image, and when the kernel image has a pull Secret, the Secret of the kernel ServiceAccount is not merged. So the entrypoint image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. Changing the PVC prefix leaves the existing PVC names behind, so rename the PVCs with it. Process tuning values such as the retry interval, the concurrency limit and the periods are Options defaults, not registration data. The api and the stores save and return them as registration data and do not interpret them, and Machines do not read them. The runtime (`internal/runtime/kubernetes`) and its assembly code (`worker/kubernetesenv`, the worker assembly) are the places that build a Kubernetes client. The store returns the registry access values (host, user name, password) with no Kubernetes format, and the runtime assembles the `.dockerconfigjson` of the pull Secret. `k8s.io` and `sigs.k8s.io` are imported only inside `internal/runtime/kubernetes`; test files are an exception |
 | Watch owner | The Manager worker that holds the environment lease of the cluster (BEP-1087). Observation writes from both watch and `Observe` are conditioned on the lease `term` and the resourceVersion. When the lease moves, a list resynchronizes. One Manager worker handles one cluster |
 | Kernel logs | When the api records a request row, the Manager worker fetches `pods/log` and stores it in the DB within a size limit, and the client reads the result. Deleted after the retention period (BEP-1086) |
 | Cluster → Manager | No Backend.AI component opens a connection. Envoy's ext_authz, access logs and metrics remote write go out to the Manager (BEP-1092, BEP-1097) |
@@ -103,7 +120,7 @@ When the api records the session and kernel rows, `create_kernels` of the sessio
 |---|---|
 | Name, session | The Pod name is the kernel id; a Job's Pod has the kernel id as `hostname`. The management labels carry the session id, kernel id and kernel group role. The metric scope labels carry the domain, project, user (session owner) and resource group ids, and the deployment id of a replica session; they are not in the spec hash. `restartPolicy: Never` |
 | Image, architecture | Container image, `kubernetes.io/arch` nodeSelector. The kernel spec gains a reference to the registry credential; one pull Secret per registry, created by `PrepareKernel` under a separate label. The watch routine of the Manager worker, every period (`PullSecretSyncPeriod`), deletes the pull Secret of a registry that has no credential any more and replaces the one whose credential changed. When a credential is removed, a Pod that is pulling or is rescheduled gets `ErrImagePull`, and a prepared kernel waits with the reason `missing` |
-| Node | The `AgentID` of the kernel spec (the node sokovan chose) is a preferred nodeAffinity. The actual node is the agent id of the observed Pod, `<cluster ref>_<node name>` |
+| Node | The label values the resource group of the session selected are a required condition, and a taint of the same value is tolerated. The values are read when the Pod is created; a change does not fail a repeated request of a session being created. The `AgentID` of the kernel spec (the node sokovan chose) is a preferred nodeAffinity. The actual node is the agent id of the observed Pod, `<cluster ref>_<node name>` |
 | Resource slots | CPU and memory with requests = limits (shmem included). Accelerator slots are a ResourceClaim of a device class (BEP-1091) |
 | vfolder mount | The kernel spec gains the volume id, the relative path in the volume and the data gid. The volume's PVC is a volume and `subPath` is the relative path. Read-only is `volumeMounts[].readOnly` |
 | User, group | The Pod starts as root and the kernel entrypoint drops to the user uid with main gid = data gid (BEP-1090, BEP-1100). No `fsGroup` |
@@ -133,7 +150,7 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 | DRA | `resource.k8s.io/v1` and the vendor DRA driver, otherwise a device plugin (BEP-1091) |
 | App access | Gateway API CRDs, Envoy Gateway and a Gateway object (BEP-1092). The Manager worker issues the component token of ext_authz, writes it to a Secret and a SecurityPolicy, and rotates it |
 | Storage | A ReadWriteMany PVC per volume. NFS with numeric ids |
-| Nodes | A taint on a dedicated node pool; kernel Pods are placed with a toleration |
+| Nodes | On the nodes that run kernels, the label value the resource group selects and a taint of the same value |
 | Network | Reachable from the Manager worker to kube-apiserver, and from Envoy to the Manager api (ext_authz). The isolation of the kernel Pods needs a CNI that enforces NetworkPolicy |
 | Metrics | `nodes/metrics` read and watch on pods and nodes when the Collector is enabled (BEP-1097) |
 
@@ -157,12 +174,12 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 ## Implementation Order
 
 1. Runtime interface: renamed requests, kernel spec mount, data gid, registry credential
-2. Cluster registration: kube API address, ServiceAccount credential (BEP-1093), the chart with these permissions
+2. Cluster registration: kube API address, credential (BEP-1093), permission chart, label values of resource groups
 3. Kubernetes implementation: `PrepareKernel`, building Pod, Job and headless Service, error classification
 4. Observation: watch by the Manager worker that holds the environment lease, common observation values, resync by list
 5. App access check: ext_authz from Envoy Gateway to the Manager and the token header (`Backend` resource and the like)
 6. Session run on Kubernetes: a session with a vfolder from creation to termination
-7. Upgrade: apply `deploy/k8s/rbac.yaml` first, then the binary and the migration
+7. Upgrade: apply `rbac.yaml`, then binary, migration. First split a group with several clusters (else it stops)
 
 ## References
 

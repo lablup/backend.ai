@@ -92,6 +92,8 @@ field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../prop
 
 API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 마운트처럼 API 에서 따로 식별하지 않는 엔티티의 일부는 그리지 않습니다. 같은 영역의 field 는 속한 엔티티의 아래에 들여서 그리고, 다른 영역이나 그림에 있는 field 는 엔티티 상자 안에 작은 상자로 표시합니다. 모든 엔티티에 있는 field(label, 감사 로그, 상태 변경 기록)는 상자마다 표시하지 않습니다.
 
+`go run ./tools/figure structure` 는 이 상자를 table, 그 사이의 외래 키와 함께 JSON 으로 출력한다.
+
 ### 작업
 
 ![작업](work.ko.svg)
@@ -126,7 +128,7 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 |---|---|
 | 세션, vfolder, 네트워크, 배포는 프로젝트에 속합니다. 이미지는 레지스트리 namespace 에 속합니다 | 그림의 "참조", `api/graphql/` |
 | 세션과 배포는 자원 그룹에 속하고, 클러스터를 직접 참조하지 않습니다. vfolder 는 스토리지 볼륨을 직접 참조합니다 | 그림의 "참조", `api/graphql/` |
-| 자원 그룹은 클러스터 하나까지만 가지고, 클러스터 하나는 여러 자원 그룹으로 나뉩니다 | `migrations/0094_resource_group_clusters.sql` |
+| 자원 그룹은 클러스터 하나까지만 가지고, 클러스터 하나는 여러 자원 그룹으로 나뉩니다. 클러스터와 label 값의 짝은 자원 그룹 하나만 가집니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `migrations/0094_resource_group_clusters.sql`, `internal/store/common/groupcluster` |
 | 자원 한도와 기본값은 자원 그룹의 사용 허용을 주지 않습니다. 허용은 자원 그룹과의 연결로만 줍니다 | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.ko.md) |
 | Manager api 는 클러스터에 요청하지 않습니다. 클러스터에는 Manager worker 만 요청합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
 | 클러스터의 GPU, Pod 설정은 장치 속성 이름을 포함해 실행 환경에 둡니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |

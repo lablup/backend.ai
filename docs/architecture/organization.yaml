@@ -93,6 +93,7 @@ panels:
         kind: field
         owner: user
         label: {en: "SSH key", ko: "SSH 키"}
+        tables: [ssh_keypairs]
       - id: user_token
         state: exists
         in: domain
@@ -100,6 +101,7 @@ panels:
         owner: user
         label: {en: "User token", ko: "사용자 토큰"}
         note: {en: "In the REST API only", ko: "REST API 에만 있음"}
+        tables: [user_tokens]
       - id: login_session
         type: LoginSession
         state: exists
@@ -159,3 +161,4 @@ panels:
         state: exists
         label: {en: "Login method", ko: "로그인 방식"}
         note: {en: "In the REST API only", ko: "REST API 에만 있음"}
+        tables: [auth_providers]
