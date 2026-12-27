@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -154,4 +155,72 @@ func TestTheLifecycleIsDecidedByTheBitsOfTheRecipe(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// A soft delete of the scope and a restore take turns: the restore reads the state the soft
+// delete committed, and the soft delete waits for a restore that read the scope as ready.
+func TestRestoreAndTheSoftDeleteOfItsScopeTakeTurns(t *testing.T) {
+	for table, scope := range map[string]recipe.ScopeType{"projects": recipe.ScopeProject, "users": recipe.ScopeUser} {
+		t.Run(table, func(t *testing.T) {
+			e := newEnv(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			in := e.input(t, "raced")
+			in.ScopeType = scope
+			id := e.user.UUID()
+			if scope == recipe.ScopeProject {
+				in.ProjectID, id = &e.project, e.project.UUID()
+			} else {
+				in.UserID = &e.user
+			}
+			made, err := e.store.Create(e.admin, in)
+			require.NoError(t, err)
+			_, err = e.store.SoftDelete(e.admin, made.ID)
+			require.NoError(t, err)
+
+			done := make(chan error, 1)
+			restore := func() {
+				go func() {
+					_, err := e.store.Restore(e.admin, made.ID)
+					done <- err
+				}()
+				e.waiting(ctx, t)
+			}
+			result := func() error {
+				select {
+				case err := <-done:
+					return err
+				case <-ctx.Done():
+					t.Fatal("the restore did not end")
+					return nil
+				}
+			}
+
+			// The soft delete is not yet committed when the restore reads the scope.
+			deletion := e.hold(ctx, t, `UPDATE `+table+` SET state = 'deleted', deleted_at = now() WHERE id = $1`, id)
+			restore()
+			require.NoError(t, deletion.Commit(ctx))
+			require.ErrorIs(t, result(), errcode.Conflict)
+			_, err = e.pool.Exec(ctx, `UPDATE `+table+` SET state = 'ready', deleted_at = NULL WHERE id = $1`, id)
+			require.NoError(t, err)
+
+			// The restore holds the scope while it waits for the recipe.
+			blocker := e.hold(ctx, t, `SELECT id FROM recipes WHERE id = $1 FOR UPDATE`, made.ID)
+			restore()
+			deleted := make(chan error, 1)
+			go func() {
+				_, err := e.pool.Exec(ctx, `UPDATE `+table+` SET state = 'deleted', deleted_at = now() WHERE id = $1`, id)
+				deleted <- err
+			}()
+			require.Eventually(t, func() bool {
+				var n int
+				err := e.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+					WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
+				return err == nil && n == 2
+			}, 10*time.Second, 20*time.Millisecond, "the soft delete does not wait for the restore")
+			require.NoError(t, blocker.Commit(ctx))
+			require.NoError(t, result())
+			require.NoError(t, <-deleted)
+		})
+	}
 }
