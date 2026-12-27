@@ -5,24 +5,36 @@
 //     configurations, the device supports, the references and the permission graph node, owned
 //     and governed by the public scope, the project or the user. A public recipe needs the
 //     global CREATE, another the CREATE in its scope. The project or the user has to be ready.
+//
 //   - The stored settings and inputs hold no entity id: recipe_references holds those. The
 //     images and virtual folders need the READ of the acting user, decided together, so a
 //     missing one and an unreadable one are refused alike. Runtime variants, their presets and
 //     device models only have to exist.
+//
 //   - BulkGetRevisions reads revisions, current or not, each with its recipe, with the READ of
 //     the recipe. It is what a workload that started from a recipe shows.
 //     BulkGetRevisionsByConfiguration and BulkGetRevisionsByDeviceSupport read the revision of
 //     a row under it the same way.
+//
 //   - Update changes the name and the description of a recipe that is not deleted. SoftDelete
 //     and Restore move its state; a restore needs a ready project or user and a free name,
 //     and holds the row of the project or the user before that of the recipe.
+//
 //   - Purge deletes a deleted recipe with its revisions at once. The foreign keys of the
 //     sessions and the revisions that started from it empty their references.
+//
 //   - VerifyDevice and UnverifyDevice need the UPDATE of the recipe and hold its row. They
 //     change the support of a device of a configuration of the current revision and return it; a
 //     generic configuration has one for a device once it was marked or unmarked.
+//
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     recipeRows. They read any number of recipes with the same number of statements.
+//
+//   - GlobalSearch, ScopedSearch, MySearch and PublicSearch select the ids of a page under the
+//     condition of their scope and read the recipes of the page as BulkGet does, so the count,
+//     the page and the items hold readable recipes only. A scoped search needs the READ in every
+//     project and user; a public one in the public scope. Deleted recipes are left out unless
+//     the filter names the state.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package recipestore

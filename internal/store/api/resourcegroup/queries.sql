@@ -23,6 +23,13 @@ SELECT id, name, description, is_active, is_public, is_default, use_host_network
 FROM resource_groups
 WHERE id = @id;
 
+-- name: ListResourceGroupsByID :many
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, execution_environment_id,
+    ARRAY(SELECT v.value FROM resource_group_node_label_values v WHERE v.resource_group_id = resource_groups.id ORDER BY v.position)::text[] AS node_label_values,
+    created_at, updated_at
+FROM resource_groups
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: GetResourceGroupCluster :one
 SELECT execution_environment_id FROM resource_groups WHERE id = @id;
 

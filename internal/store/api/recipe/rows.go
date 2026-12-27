@@ -21,9 +21,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// recipeRows is the recipes table as the standard operations see it: standard.BulkRows,
-// standard.Lifetime (the soft delete and the restore), standard.Immediate (the purge, at
-// once) and standard.Edit.
+// recipeRows is the recipes table as the standard operations see it: standard.Rows,
+// standard.BulkRows, standard.Searchable, standard.Filler, standard.Lifetime (the soft delete
+// and the restore), standard.Immediate (the purge, at once) and standard.Edit.
 type recipeRows struct {
 	s *Store
 }

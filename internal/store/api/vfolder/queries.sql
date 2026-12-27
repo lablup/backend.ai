@@ -3,6 +3,11 @@ SELECT id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, 
 FROM vfolders
 WHERE id = @id;
 
+-- name: GetVFolders :many
+SELECT id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at
+FROM vfolders
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: LockVFolder :one
 SELECT id, name, project_id, storage_volume_id, unmanaged_path, quota_scope_id, usage_mode, default_mount_permission, cloneable, creator_id, source_vfolder_id, state, COALESCE(desired_state, '')::text AS desired_state, force_requested_at, deleted_at, created_at, updated_at
 FROM vfolders

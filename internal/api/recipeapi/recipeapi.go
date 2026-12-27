@@ -32,6 +32,12 @@ type Ops interface {
 	// BulkGetRevisions of the revision of a run configuration and of a device support.
 	BulkGetRevisionsByConfiguration(ctx context.Context, ids []recipeentity.ConfigurationID) (query.Partial[recipeentity.ConfigurationID, recipe.RevisionOf], error)
 	BulkGetRevisionsByDeviceSupport(ctx context.Context, ids []recipeentity.DeviceSupportID) (query.Partial[recipeentity.DeviceSupportID, recipe.RevisionOf], error)
+	capability.GlobalOffsetSearcher[recipe.SearchInput, recipe.Recipe]
+	capability.ScopedOffsetSearcher[recipe.SearchScope, recipe.SearchInput, recipe.Recipe]
+	// MySearch searches the recipes of the acting user.
+	MySearch(ctx context.Context, in recipe.SearchInput) (query.Result[recipe.Recipe], error)
+	// PublicSearch searches the public recipes.
+	PublicSearch(ctx context.Context, in recipe.SearchInput) (query.Result[recipe.Recipe], error)
 	VerifyDevice(ctx context.Context, in recipe.DeviceMarkInput) (recipe.DeviceSupport, error)
 	UnverifyDevice(ctx context.Context, in recipe.DeviceMarkInput) (recipe.DeviceSupport, error)
 }

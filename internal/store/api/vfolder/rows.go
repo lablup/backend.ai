@@ -21,7 +21,7 @@ import (
 )
 
 // vfolderRows is the vfolders table as the standard operations see it: standard.Edit,
-// standard.Searchable and standard.Filler.
+// standard.BulkRows, standard.Searchable and standard.Filler.
 type vfolderRows struct {
 	s *Store
 }
@@ -57,6 +57,30 @@ func (r vfolderRows) Read(ctx context.Context, tx pgx.Tx, id entity.VFolderID, o
 		return vfolder.VFolder{}, err
 	}
 	return items[0], nil
+}
+
+// ReadMany reads the vfolders of ids and fills them together.
+func (r vfolderRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []entity.VFolderID, op errcode.Operation) (map[entity.VFolderID]vfolder.VFolder, error) {
+	raw := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		raw[i] = id.UUID()
+	}
+	got, err := r.s.q.GetVFolders(ctx, tx, raw)
+	if err != nil {
+		return nil, db.TranslateError(err, vfolder.Type(), op)
+	}
+	items := make([]vfolder.VFolder, len(got))
+	for i, v := range got {
+		items[i] = toVFolder(sqlgen.GetVFolderRow(v))
+	}
+	if err := r.Fill(ctx, tx, items); err != nil {
+		return nil, err
+	}
+	out := make(map[entity.VFolderID]vfolder.VFolder, len(items))
+	for _, v := range items {
+		out[v.ID] = v
+	}
+	return out, nil
 }
 
 func (vfolderRows) Updatable(cur vfolder.VFolder) error { return vfolder.CheckUpdatable(cur.State) }
