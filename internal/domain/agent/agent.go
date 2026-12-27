@@ -195,6 +195,13 @@ func MoveBlocked(sessions []uuid.UUID, deployments int) error {
 	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg(msg)
 }
 
+// MoveOtherCluster is the conflict of a move of an agent to a resource group whose execution
+// environment is not the one of the agent.
+func MoveOtherCluster() error {
+	msg := "the agent cannot move to a resource group of another execution environment"
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg(msg)
+}
+
 // MoveLabeled is the conflict of a move of an agent that has a node label value: its resource
 // group follows the label of its node.
 func MoveLabeled(value string) error {
