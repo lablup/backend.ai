@@ -445,7 +445,7 @@ SELECT k.id, k.session_id, k.state, (k.started_at IS NOT NULL)::bool AS started,
     (g.cuda_devices > 0 OR EXISTS (
         SELECT 1 FROM resource_allocations al
         JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
-        WHERE al.kernel_id = k.id AND t.slot_name = ANY(@gpu_slots::text[]) AND al.requested > 0
+        WHERE al.kernel_id = k.id AND t.slot_name LIKE ANY(@gpu_slot_patterns::text[]) AND al.requested > 0
     ))::bool AS gpu
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id

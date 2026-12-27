@@ -27,6 +27,13 @@ type GPUInput struct {
 	Devices int32
 }
 
+// AllocatedGPUSlotPatterns are the SQL LIKE patterns of the slot names that make an allocation a
+// GPU one: the GPU slots and the MIG slots `cuda.device:<profile>-mig` of an installation
+// upgraded from main. A new request takes no MIG slot (ConvertGPUSlots).
+func AllocatedGPUSlotPatterns() []string {
+	return []string{SlotCudaMem, SlotCudaShares, SlotCudaDevice, SlotCudaDevice + ":%-mig"}
+}
+
 // ConvertGPUSlots turns the GPU input of a kernel group into the slots a session holds. The
 // session create and the compute schedule call it, in CreateInput.Resolve, after the slots are
 // filled from the profiles. A deployment revision does not call it: it stores the slots as given.
