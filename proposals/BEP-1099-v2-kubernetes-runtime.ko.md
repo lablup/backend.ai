@@ -10,7 +10,7 @@ Manager worker 의 Machine 이 같은 runtime interface 로 Kubernetes 클러스
 | Kubernetes runtime 구현 | runtime 구현은 `internal/runtime/fake` 만 있음 | Kubernetes 클러스터에서 세션 하나가 `running` 을 거쳐 `terminated` 로 전이 | BAI-2195 |
 | Kubernetes 의 vfolder mount | Kubernetes 에서 vfolder 를 붙이는 구현이 없음(`internal/runtime/`) | 커널 Pod 에 vfolder 가 mount 권한대로 붙음 | BAI-2195 |
 | Kubernetes 클러스터 요구와 권한 | Manager worker 가 클러스터에 요청할 권한 목록이 없음(BEP-1089 는 cluster gateway 전제) | 요구를 갖춘 1.37 클러스터에 chart 를 설치한 후 Manager worker 의 모든 kube API 요청과 watch 가 성공 | BAI-2195 |
-| 클러스터를 여러 자원 그룹으로 나눔 | 자원 그룹이 클러스터와 label 값을 저장하고(`migrations/0094_resource_group_clusters.sql`) worker 가 그 값의 자원 그룹에 agent 를 등록함(`internal/store/worker/agent/environment.go`) | 클러스터 하나의 노드가 label 값에 따라 여러 자원 그룹의 agent 가 됨 | BAI-2781 |
+| 클러스터를 여러 자원 그룹으로 나눔 | `0094` 전에는 자원 그룹에 클러스터와 label 값이 없었음(`migrations/0094_resource_group_clusters.sql`) | 클러스터 하나의 노드가 label 값에 따라 여러 자원 그룹의 agent 가 됨 | BAI-2781 |
 
 ## 목표가 아닌 것
 

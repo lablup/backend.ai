@@ -126,7 +126,7 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 |---|---|
 | 세션, vfolder, 네트워크, 배포는 프로젝트에 속합니다. 이미지는 레지스트리 namespace 에 속합니다 | 그림의 "참조", `api/graphql/` |
 | 세션과 배포는 자원 그룹에 속하고, 클러스터를 직접 참조하지 않습니다. vfolder 는 스토리지 볼륨을 직접 참조합니다 | 그림의 "참조", `api/graphql/` |
-| 자원 그룹은 클러스터 하나까지만 가지고, 클러스터 하나는 여러 자원 그룹으로 나뉩니다. 클러스터와 label 값의 짝은 자원 그룹 하나만 가집니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `migrations/0094_resource_group_clusters.sql` |
+| 자원 그룹은 클러스터 하나까지만 가지고, 클러스터 하나는 여러 자원 그룹으로 나뉩니다. 클러스터와 label 값의 짝은 자원 그룹 하나만 가집니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `migrations/0094_resource_group_clusters.sql`, `internal/store/common/groupcluster` |
 | 자원 한도와 기본값은 자원 그룹의 사용 허용을 주지 않습니다. 허용은 자원 그룹과의 연결로만 줍니다 | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.ko.md) |
 | Manager api 는 클러스터에 요청하지 않습니다. 클러스터에는 Manager worker 만 요청합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
 

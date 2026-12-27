@@ -19,7 +19,7 @@ The Machines of the Manager worker run sessions on a Kubernetes cluster and atta
 | Kubernetes runtime implementation | The only runtime implementation is `internal/runtime/fake` | A session on a Kubernetes cluster moves through `running` to `terminated` | BAI-2195 |
 | vfolder mount on Kubernetes | No implementation attaches a vfolder on Kubernetes (`internal/runtime/`) | A vfolder is attached to the kernel Pod with its mount permission | BAI-2195 |
 | Kubernetes cluster requirements and permissions | No list of the permissions the Manager worker needs on a cluster (BEP-1089 assumes a cluster gateway) | After the chart is installed on a 1.37 cluster that meets the requirements, every kube API request and watch of the Manager worker succeeds | BAI-2195 |
-| One cluster divided into several resource groups | A resource group stores its cluster and label values (`migrations/0094_resource_group_clusters.sql`), and the worker registers an agent in the group of its value (`internal/store/worker/agent/environment.go`) | The nodes of one cluster become agents of several resource groups by their label values | BAI-2781 |
+| One cluster divided into several resource groups | Before `0094` a resource group had no cluster and label values (`migrations/0094_resource_group_clusters.sql`) | The nodes of one cluster become agents of several resource groups by their label values | BAI-2781 |
 
 ## Non-goals
 
