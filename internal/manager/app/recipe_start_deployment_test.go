@@ -149,6 +149,7 @@ func TestServerStartsADeploymentFromARecipe(t *testing.T) {
 	refused("folder", http.StatusForbidden, map[string]any{"recipe": using(mounted)}, "")
 	w.Exec(t, `UPDATE recipes SET state = 'deleted', deleted_at = now() WHERE id = @id`, pgx.NamedArgs{"id": plain})
 	refused("deleted", http.StatusConflict, map[string]any{"recipe": using(plain)}, "deleted")
+
 }
 
 // A start the recipe cannot be read for is recorded as denied, and a resource group that does not
@@ -187,4 +188,32 @@ func TestServerTellsWhyARecipeStartIsRefused(t *testing.T) {
 	var denied int
 	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs WHERE action_name = 'create_session' AND status = 'denied'`).Scan(&denied))
 	require.Equal(t, 1, denied)
+
+	// A refused add of a revision is recorded as one without a recipe is.
+	w.Exec(t, `UPDATE resource_groups SET allowed_session_types = '{interactive,batch,inference}' WHERE id = @id`, pgx.NamedArgs{"id": w.Group})
+	revision := map[string]any{"image_id": w.Image, "resource_slots": []any{map[string]any{"slot_name": "cpu", "quantity": "1"}}}
+	// The user creates deployments and does not update them.
+	seed.NewRole(t, e.pool, seed.Role{
+		Scope: entity.NewID[entity.ProjectKind](w.Project).Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](w.User)},
+		Grants: []seed.Grant{{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate}},
+	})
+	made := e.post("user", "/v2/deployments", map[string]any{
+		"project_id": w.Project, "resource_group_id": w.Group, "name": "theirs", "initial_revision": revision,
+	})
+	wantStatus(t, "deployment", made, http.StatusCreated)
+	id := made.body["id"].(string)
+	deploymentRecipe := e.made("deployment", "deployment", map[string]any{"initialRevision": map[string]any{
+		"imageId": w.Image, "resourceSlots": []any{e.slot("cpu", "1")},
+	}}, []any{}, e.configuration("cpu", map[string]any{"type": "cpu"}, map[string]any{}))
+	using := func(recipeID string) map[string]any {
+		return map[string]any{"recipe": map[string]any{"recipe_id": recipeID}}
+	}
+	for n, body := range []map[string]any{revision, using(deploymentRecipe), using(recipeID)} {
+		r = e.post("user", "/v2/deployments/"+id+"/revisions", body)
+		require.Equal(t, http.StatusForbidden, r.status, "%v", r.body)
+		var count int
+		require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs WHERE action_name = 'add_deployment_revision'
+			AND entity_type = 'deployment' AND entity_id = $1 AND status = 'denied'`, id).Scan(&count))
+		require.Equal(t, n+1, count)
+	}
 }

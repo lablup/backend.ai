@@ -28,7 +28,7 @@ func (s *Store) Start(ctx context.Context, in recipe.StartInput) (recipe.Started
 	}
 	read := suggestRead{
 		s: s, in: in.SuggestInput, recipe: recipe.Recipe{Kind: in.Kind}, user: acting.ID, target: db.ReadPrimary, start: true,
-		only: in.ConfigurationID,
+		only: in.ConfigurationID, record: in.Record,
 	}
 	if o := in.Owner; o != nil && *o != acting.ID {
 		read.user, read.owner = *o, o
@@ -39,7 +39,7 @@ func (s *Store) Start(ctx context.Context, in recipe.StartInput) (recipe.Started
 		return pipeline.Write(ctx, s.std.Pipeline, failedStart{read: read, err: err})
 	}
 	if v.Kind != in.Kind {
-		return none, errcode.NewEntity(recipe.Type(), errcode.Create, errcode.InvalidInput).
+		return none, errcode.NewEntity(recipe.Type(), in.Operation(), errcode.InvalidInput).
 			WithMsg("the recipe is not of the kind of the request")
 	}
 	device, err := in.Device()

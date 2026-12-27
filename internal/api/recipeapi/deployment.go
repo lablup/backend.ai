@@ -9,6 +9,7 @@ import (
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 )
 
@@ -66,6 +67,7 @@ func (f deploymentsFromRecipes) AddRevision(ctx context.Context, in deployment.A
 		return deployment.Revision{}, err
 	}
 	start.DeploymentID = &in.DeploymentID
+	start.Record = &rbac.SingleRequirement{Op: deployment.AddRevisionOperation(), ID: in.DeploymentID.Runtime()}
 	started, err := f.recipes.Start(ctx, start)
 	if err != nil {
 		return deployment.Revision{}, err

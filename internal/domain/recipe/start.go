@@ -12,6 +12,7 @@ import (
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
 // StartInput is what a create from a recipe is settled from. It is the same for every kind.
@@ -32,6 +33,9 @@ type StartInput struct {
 	Written Settings
 	// Values are the JSON values of the user, by input name.
 	Values map[string]jsontext.Value
+	// Record is what the add of a revision asks and is recorded as, when the start is refused
+	// or its read fails. nil is the update of the deployment, or the create of the kind.
+	Record *rbac.SingleRequirement
 }
 
 // Started is what Settle gives.
@@ -42,8 +46,17 @@ type Started struct {
 	Settings Settings
 }
 
-func startRefusal(msg string) error {
-	return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg)
+// Operation is the operation of the errors of a start: the add of a revision updates its
+// deployment.
+func (in StartInput) Operation() errcode.Operation {
+	if in.DeploymentID != nil {
+		return errcode.Update
+	}
+	return errcode.Create
+}
+
+func (in StartInput) refusal(msg string) error {
+	return errcode.NewEntity(Type(), in.Operation(), errcode.InvalidInput).WithMsg(msg)
 }
 
 // Configuration returns the configuration of the revision the input names, nil when it names
@@ -54,7 +67,7 @@ func (in StartInput) Configuration(revision SavedRevision) (*SavedConfiguration,
 	}
 	i := slices.IndexFunc(revision.Configurations, func(c SavedConfiguration) bool { return c.ID == *in.ConfigurationID })
 	if i < 0 {
-		return nil, startRefusal("the revision has no such run configuration")
+		return nil, in.refusal("the revision has no such run configuration")
 	}
 	return &revision.Configurations[i], nil
 }
@@ -70,7 +83,7 @@ func (in StartInput) Device() (*devicemodelentity.DeviceModelID, error) {
 		}
 		named := entity.NewID[devicemodelentity.Kind](id)
 		if out != nil && *out != named {
-			return nil, startRefusal("the request names two device models")
+			return nil, in.refusal("the request names two device models")
 		}
 		out = &named
 	}
@@ -132,7 +145,7 @@ func Settle(in StartInput, got SuggestResult) (Started, error) {
 			refused = append(refused, r)
 		}
 	}
-	return none, noCombination(got.Excluded, refused, name, matches)
+	return none, in.refusal(noCombination(got.Excluded, refused, name, matches))
 }
 
 // DeviceMismatch is why the GPU kernels of a configuration do not fit its device condition,
@@ -158,7 +171,7 @@ func (in StartInput) settle(revision SavedRevision, configuration SavedConfigura
 		return none, err
 	}
 	if len(merged.Missing) > 0 {
-		return none, startRefusal("required values are missing: " + strings.Join(merged.Missing, ", "))
+		return none, in.refusal("required values are missing: " + strings.Join(merged.Missing, ", "))
 	}
 	if chosen.DeviceModelID.UUID() != uuid.Nil {
 		setDevice(merged.Settings, chosen.DeviceModelID, gpu)
@@ -172,9 +185,9 @@ func (in StartInput) settle(revision SavedRevision, configuration SavedConfigura
 	}, nil
 }
 
-// noCombination is the refusal of a start no suggestion fits, with the reasons of the exclusions
+// noCombination is the message of the refusal of a start no suggestion fits, with the reasons of the exclusions
 // and refusals that have what the input names. It names no resource group and no image.
-func noCombination(excluded []Exclusion, refused []Refusal, name string, matches func(Combination) bool) error {
+func noCombination(excluded []Exclusion, refused []Refusal, name string, matches func(Combination) bool) string {
 	var told []string
 	tell := func(text string) {
 		if !slices.Contains(told, text) {
@@ -202,7 +215,7 @@ func noCombination(excluded []Exclusion, refused []Refusal, name string, matches
 	if len(told) > 0 {
 		msg = fmt.Sprintf("%s: %s", msg, strings.Join(told, "; "))
 	}
-	return startRefusal(msg)
+	return msg
 }
 
 // setDevice puts the device model on each request of a GPU kernel that names none. gpu is as

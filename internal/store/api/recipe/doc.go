@@ -61,7 +61,8 @@
 //     workload keeps the revision it settled, and holds the recipe and checks it again. A
 //     configuration the request cannot be merged with is left out with the reason, and only a
 //     named one is merged. A read that fails, of the recipe too, is recorded by a write that
-//     writes nothing: `denied` for a refusal, else the failure. A deployment recipe on a
+//     writes nothing: `denied` for a refusal, else the failure. The caller of the add
+//     of a revision gives what it is recorded as (StartInput.Record). A deployment recipe on a
 //     deployment a model deployment owns is a conflict, as the add of a revision with no model is.
 //
 //   - GlobalSearch, ScopedSearch, MySearch and PublicSearch select the ids of a page under the

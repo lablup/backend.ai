@@ -57,9 +57,14 @@ type suggestRead struct {
 	// is left out with its reason, and only the configuration of only, when set, is merged.
 	start bool
 	only  *recipeentity.ConfigurationID
+	// record is the requirement of a start for the add of a revision, when its caller gives it.
+	record *rbac.SingleRequirement
 }
 
 func (r suggestRead) Requirement() rbac.Requirement {
+	if r.record != nil {
+		return *r.record
+	}
 	if id := r.in.DeploymentID; id != nil {
 		op := deployment.UpdateOperation()
 		if r.recipe.Kind == recipe.KindModelDeployment {

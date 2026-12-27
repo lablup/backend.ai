@@ -157,3 +157,12 @@ func TestStartInputNamesOneDeviceModel(t *testing.T) {
 	_, err = in.Device()
 	require.ErrorContains(t, err, "two device models")
 }
+
+// The errors of the add of a revision are those of an update.
+func TestSettleTellsTheOperationOfTheStart(t *testing.T) {
+	id := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
+	_, err := recipe.Settle(recipe.StartInput{SuggestInput: recipe.SuggestInput{DeploymentID: &id}}, recipe.SuggestResult{})
+	require.ErrorContains(t, err, "recipe_update_bad-request: no combination")
+	_, err = recipe.Settle(recipe.StartInput{}, recipe.SuggestResult{})
+	require.ErrorContains(t, err, "recipe_create_bad-request: no combination")
+}
