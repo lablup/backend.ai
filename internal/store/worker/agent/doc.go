@@ -18,6 +18,15 @@
 //     restarting and whose last report is older than a time to `lost`, and adds the change to
 //     the observation history. It does not move `observed_at`, so a later report of the agent is
 //     still newer than the stored one and records `alive` again.
+//   - A report with a device list writes the devices of the agent that differ (agent_devices),
+//     in the transaction of the report, so an older report changes none. A device is found by its
+//     UUID, else by its location. A stored device the list lacks gets `gone_at`, except in an unknown
+//     pool; it uses its row again when it comes back. A driver, model name and memory seen for the
+//     first time make a device model with its graph node in the public scope, once even when two
+//     reports see it at the same time (an advisory lock for each). The names and the generation of
+//     an existing device model are not changed.
+//   - PurgeGoneDevices deletes the devices gone for longer than a time that no kernel record
+//     refers to (`routines/agentdevicepurge` calls it).
 //   - PendingImagePurges reads the pending rows of `agent_image_purges`, and FinishImagePurge
 //     ends one with the status `succeeded` or `failed` and the error of each image, once
 //     (`routines/agentimagepurge` calls them).

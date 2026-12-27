@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
 const agentRunsUnfinishedSession = `-- name: AgentRunsUnfinishedSession :one
@@ -93,6 +94,19 @@ type DeleteOtherAgentImagesParams struct {
 func (q *Queries) DeleteOtherAgentImages(ctx context.Context, db DBTX, arg DeleteOtherAgentImagesParams) error {
 	_, err := db.Exec(ctx, deleteOtherAgentImages, arg.AgentID, arg.ObservedAt, arg.ImageIds)
 	return err
+}
+
+const deleteUnusedAgentDevices = `-- name: DeleteUnusedAgentDevices :execrows
+DELETE FROM agent_devices d
+WHERE d.id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernel_devices k WHERE k.agent_device_id = d.id)
+`
+
+func (q *Queries) DeleteUnusedAgentDevices(ctx context.Context, db DBTX, ids []uuid.UUID) (int64, error) {
+	result, err := db.Exec(ctx, deleteUnusedAgentDevices, ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteVacantAgentResources = `-- name: DeleteVacantAgentResources :exec
@@ -311,6 +325,69 @@ func (q *Queries) InsertAgent(ctx context.Context, db DBTX, arg InsertAgentParam
 	return id, err
 }
 
+const insertAgentDevices = `-- name: InsertAgentDevices :exec
+INSERT INTO agent_devices (agent_id, device_model_id, device_uuid, driver, pool, device_name, memory, shareable, attributes)
+SELECT $1::uuid, n.device_model_id, r.device_uuid, r.driver, r.pool, r.device_name, r.memory, r.shareable, r.attributes
+FROM jsonb_to_recordset($2::jsonb) AS r(device_uuid text, driver text, pool text, device_name text,
+        model_name text, memory numeric, shareable boolean, attributes jsonb)
+    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory
+WHERE NOT EXISTS (
+    SELECT 1 FROM agent_devices d
+    WHERE d.agent_id = $1::uuid AND (d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
+        AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name)))
+`
+
+type InsertAgentDevicesParams struct {
+	AgentID uuid.UUID
+	Devices []byte
+}
+
+func (q *Queries) InsertAgentDevices(ctx context.Context, db DBTX, arg InsertAgentDevicesParams) error {
+	_, err := db.Exec(ctx, insertAgentDevices, arg.AgentID, arg.Devices)
+	return err
+}
+
+const insertDeviceModel = `-- name: InsertDeviceModel :one
+INSERT INTO device_models (display_name, generation, memory)
+VALUES ($1, NULLIF($2::text, ''), ($3::text)::numeric)
+RETURNING id
+`
+
+type InsertDeviceModelParams struct {
+	DisplayName string
+	Generation  string
+	Memory      string
+}
+
+func (q *Queries) InsertDeviceModel(ctx context.Context, db DBTX, arg InsertDeviceModelParams) (devicemodel.DeviceModelID, error) {
+	row := db.QueryRow(ctx, insertDeviceModel, arg.DisplayName, arg.Generation, arg.Memory)
+	var id devicemodel.DeviceModelID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertDeviceModelName = `-- name: InsertDeviceModelName :exec
+INSERT INTO device_model_names (driver, model_name, memory, device_model_id)
+VALUES ($1, $2, ($3::text)::numeric, $4)
+`
+
+type InsertDeviceModelNameParams struct {
+	Driver        string
+	ModelName     string
+	Memory        string
+	DeviceModelID devicemodel.DeviceModelID
+}
+
+func (q *Queries) InsertDeviceModelName(ctx context.Context, db DBTX, arg InsertDeviceModelNameParams) error {
+	_, err := db.Exec(ctx, insertDeviceModelName,
+		arg.Driver,
+		arg.ModelName,
+		arg.Memory,
+		arg.DeviceModelID,
+	)
+	return err
+}
+
 const listImagePurgeImages = `-- name: ListImagePurgeImages :many
 SELECT purge_id, image_id, name
 FROM agent_image_purge_images
@@ -391,6 +468,15 @@ func (q *Queries) ListPendingImagePurges(ctx context.Context, db DBTX, arg ListP
 	return items, nil
 }
 
+const lockDeviceModelName = `-- name: LockDeviceModelName :exec
+SELECT pg_advisory_xact_lock(hashtextextended('device_model_name:' || $1::text, 0))
+`
+
+func (q *Queries) LockDeviceModelName(ctx context.Context, db DBTX, key string) error {
+	_, err := db.Exec(ctx, lockDeviceModelName, key)
+	return err
+}
+
 const lockEnvironmentLease = `-- name: LockEnvironmentLease :one
 SELECT term FROM leases
 WHERE name = $1 AND holder = $2 AND term = $3 AND expires_at > now()
@@ -410,6 +496,65 @@ func (q *Queries) LockEnvironmentLease(ctx context.Context, db DBTX, arg LockEnv
 	var term int64
 	err := row.Scan(&term)
 	return term, err
+}
+
+const lockGoneAgentDevices = `-- name: LockGoneAgentDevices :many
+SELECT d.id
+FROM agent_devices d
+WHERE d.gone_at < now() - $1::interval
+    AND NOT EXISTS (SELECT 1 FROM kernel_devices k WHERE k.agent_device_id = d.id)
+ORDER BY d.gone_at, d.id
+LIMIT $2
+FOR UPDATE SKIP LOCKED
+`
+
+type LockGoneAgentDevicesParams struct {
+	Retention pgtype.Interval
+	BatchSize int32
+}
+
+func (q *Queries) LockGoneAgentDevices(ctx context.Context, db DBTX, arg LockGoneAgentDevicesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockGoneAgentDevices, arg.Retention, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markGoneAgentDevices = `-- name: MarkGoneAgentDevices :exec
+UPDATE agent_devices d
+SET gone_at = now(), updated_at = now()
+WHERE d.agent_id = $1 AND d.gone_at IS NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM jsonb_to_recordset($2::jsonb) AS r(device_uuid text, driver text, pool text, device_name text)
+        WHERE d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
+            AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name))
+    AND NOT EXISTS (
+        SELECT 1 FROM jsonb_to_recordset($3::jsonb) AS p(driver text, pool text)
+        WHERE p.driver = d.driver AND p.pool = d.pool)
+`
+
+type MarkGoneAgentDevicesParams struct {
+	AgentID      entity.AgentID
+	Devices      []byte
+	UnknownPools []byte
+}
+
+func (q *Queries) MarkGoneAgentDevices(ctx context.Context, db DBTX, arg MarkGoneAgentDevicesParams) error {
+	_, err := db.Exec(ctx, markGoneAgentDevices, arg.AgentID, arg.Devices, arg.UnknownPools)
+	return err
 }
 
 const markLostAgents = `-- name: MarkLostAgents :many
@@ -458,6 +603,50 @@ func (q *Queries) MarkLostAgents(ctx context.Context, db DBTX, arg MarkLostAgent
 	return items, nil
 }
 
+const missingDeviceModels = `-- name: MissingDeviceModels :many
+SELECT r.driver::text AS driver, r.model_name::text AS model_name, r.memory::text AS memory,
+    coalesce(max(r.generation), '')::text AS generation
+FROM jsonb_to_recordset($1::jsonb) AS r(driver text, model_name text, generation text, memory numeric)
+WHERE r.model_name IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM device_model_names n WHERE n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory)
+GROUP BY r.driver, r.model_name, r.memory
+ORDER BY r.driver, r.model_name, r.memory
+`
+
+type MissingDeviceModelsRow struct {
+	Driver     string
+	ModelName  string
+	Memory     string
+	Generation string
+}
+
+// The combinations of the devices that have a model name and no device model, in the order they
+// are locked. An empty generation is none.
+func (q *Queries) MissingDeviceModels(ctx context.Context, db DBTX, devices []byte) ([]MissingDeviceModelsRow, error) {
+	rows, err := db.Query(ctx, missingDeviceModels, devices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MissingDeviceModelsRow{}
+	for rows.Next() {
+		var i MissingDeviceModelsRow
+		if err := rows.Scan(
+			&i.Driver,
+			&i.ModelName,
+			&i.Memory,
+			&i.Generation,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moveAgentToGroup = `-- name: MoveAgentToGroup :exec
 UPDATE agents
 SET resource_group_id = $1, updated_at = now()
@@ -493,6 +682,17 @@ type NodeLabelGroupParams struct {
 func (q *Queries) NodeLabelGroup(ctx context.Context, db DBTX, arg NodeLabelGroupParams) (entity.ResourceGroupID, error) {
 	row := db.QueryRow(ctx, nodeLabelGroup, arg.EnvironmentID, arg.Value)
 	var id entity.ResourceGroupID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const publicScopeID = `-- name: PublicScopeID :one
+SELECT id FROM global_entities WHERE name = 'public'
+`
+
+func (q *Queries) PublicScopeID(ctx context.Context, db DBTX) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, publicScopeID)
+	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
 }
@@ -566,6 +766,32 @@ func (q *Queries) UnknownSlotNames(ctx context.Context, db DBTX, names []string)
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateAgentDevices = `-- name: UpdateAgentDevices :exec
+UPDATE agent_devices d
+SET device_model_id = n.device_model_id, driver = r.driver, pool = r.pool, device_name = r.device_name,
+    memory = r.memory, shareable = r.shareable, attributes = r.attributes, gone_at = NULL, updated_at = now()
+FROM jsonb_to_recordset($2::jsonb) AS r(device_uuid text, driver text, pool text, device_name text,
+        model_name text, memory numeric, shareable boolean, attributes jsonb)
+    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory
+WHERE d.agent_id = $1
+    AND (d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
+        AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name))
+    AND (d.device_model_id, d.driver, d.pool, d.device_name, d.memory, d.shareable, d.attributes, d.gone_at)
+        IS DISTINCT FROM (n.device_model_id, r.driver, r.pool, r.device_name, r.memory, r.shareable, r.attributes, NULL::timestamptz)
+`
+
+type UpdateAgentDevicesParams struct {
+	AgentID entity.AgentID
+	Devices []byte
+}
+
+// A device is found by its UUID, and one without a UUID by its location. Only a row that differs
+// is written.
+func (q *Queries) UpdateAgentDevices(ctx context.Context, db DBTX, arg UpdateAgentDevicesParams) error {
+	_, err := db.Exec(ctx, updateAgentDevices, arg.AgentID, arg.Devices)
+	return err
 }
 
 const updateAgentFromReport = `-- name: UpdateAgentFromReport :exec

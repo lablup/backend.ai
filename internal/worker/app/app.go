@@ -34,6 +34,7 @@ import (
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
+	"github.com/lablup/backend.ai/internal/worker/routines/agentdevicepurge"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentimagepurge"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentlost"
 	"github.com/lablup/backend.ai/internal/worker/storageproxyclient"
@@ -55,6 +56,11 @@ const (
 	defaultAgentHeartbeatTimeout = time.Minute
 	defaultAgentCheckInterval    = 10 * time.Second
 	defaultAgentLostBatch        = 100
+
+	// A device that has been gone this long and that no kernel record refers to is deleted.
+	defaultGoneDeviceRetention     = 7 * 24 * time.Hour
+	defaultGoneDevicePurgeInterval = time.Hour
+	defaultGoneDevicePurgeBatch    = 100
 
 	// metricQueryTimeout limits one query of an auto scaling metric: a pass reads many
 	// deployments one after the other.
@@ -164,6 +170,7 @@ type Completed struct {
 	listen          listenstore.Options
 	secrets         *secret.Pool
 	agentLost       agentlost.Options
+	devicePurge     agentdevicepurge.Options
 	agentRuntime    agentimagepurge.Runtime
 	agentImagePurge agentimagepurge.Options
 	retention       retentionjob.Options
@@ -327,6 +334,11 @@ func (o Options) Complete() (Completed, error) {
 			CheckInterval:    cmp.Or(o.AgentCheckInterval, defaultAgentCheckInterval),
 			Batch:            defaultAgentLostBatch,
 		},
+		devicePurge: agentdevicepurge.Options{
+			Retention:     defaultGoneDeviceRetention,
+			CheckInterval: defaultGoneDevicePurgeInterval,
+			Batch:         defaultGoneDevicePurgeBatch,
+		},
 		agentRuntime: o.AgentRuntime,
 		agentImagePurge: agentimagepurge.Options{
 			CheckInterval: cmp.Or(o.AgentImagePurgeInterval, defaultAgentImagePurgeInterval),
@@ -436,6 +448,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err := registerAgentLost(rec, pool, c.agentLost); err != nil {
 		return nil, err
 	}
+	if err := registerAgentDevicePurge(rec, pool, c.devicePurge); err != nil {
+		return nil, err
+	}
 	if err := registerAgentImagePurge(rec, pool, c.agentRuntime, c.agentImagePurge); err != nil {
 		return nil, err
 	}
@@ -537,6 +552,19 @@ func registerAgentLost(w *reconcile.Worker, pool *pgxpool.Pool, o agentlost.Opti
 		return err
 	}
 	return w.RegisterRoutine(agentlost.Name, r)
+}
+
+// registerAgentDevicePurge registers the routine that deletes the devices gone for long.
+func registerAgentDevicePurge(w *reconcile.Worker, pool *pgxpool.Pool, o agentdevicepurge.Options) error {
+	st, err := workeragent.New(pool)
+	if err != nil {
+		return err
+	}
+	r, err := agentdevicepurge.New(st, reconcile.SystemClock{}, o)
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(agentdevicepurge.Name, r)
 }
 
 // registerAgentImagePurge registers the routine that sends the image purge requests of the

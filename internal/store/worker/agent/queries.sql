@@ -170,3 +170,80 @@ SELECT a.id
 FROM agents a
 JOIN execution_environments e ON e.id = a.execution_environment_id
 WHERE e.id = @environment_id AND a.name = e.name || '_' || @node::text;
+
+-- name: MissingDeviceModels :many
+-- The combinations of the devices that have a model name and no device model, in the order they
+-- are locked. An empty generation is none.
+SELECT r.driver::text AS driver, r.model_name::text AS model_name, r.memory::text AS memory,
+    coalesce(max(r.generation), '')::text AS generation
+FROM jsonb_to_recordset(@devices::jsonb) AS r(driver text, model_name text, generation text, memory numeric)
+WHERE r.model_name IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM device_model_names n WHERE n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory)
+GROUP BY r.driver, r.model_name, r.memory
+ORDER BY r.driver, r.model_name, r.memory;
+
+-- name: LockDeviceModelName :exec
+SELECT pg_advisory_xact_lock(hashtextextended('device_model_name:' || @key::text, 0));
+
+-- name: PublicScopeID :one
+SELECT id FROM global_entities WHERE name = 'public';
+
+-- name: InsertDeviceModel :one
+INSERT INTO device_models (display_name, generation, memory)
+VALUES (@display_name, NULLIF(sqlc.arg(generation)::text, ''), (sqlc.arg(memory)::text)::numeric)
+RETURNING id;
+
+-- name: InsertDeviceModelName :exec
+INSERT INTO device_model_names (driver, model_name, memory, device_model_id)
+VALUES (@driver, @model_name, (sqlc.arg(memory)::text)::numeric, @device_model_id);
+
+-- name: UpdateAgentDevices :exec
+-- A device is found by its UUID, and one without a UUID by its location. Only a row that differs
+-- is written.
+UPDATE agent_devices d
+SET device_model_id = n.device_model_id, driver = r.driver, pool = r.pool, device_name = r.device_name,
+    memory = r.memory, shareable = r.shareable, attributes = r.attributes, gone_at = NULL, updated_at = now()
+FROM jsonb_to_recordset(@devices::jsonb) AS r(device_uuid text, driver text, pool text, device_name text,
+        model_name text, memory numeric, shareable boolean, attributes jsonb)
+    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory
+WHERE d.agent_id = @agent_id
+    AND (d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
+        AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name))
+    AND (d.device_model_id, d.driver, d.pool, d.device_name, d.memory, d.shareable, d.attributes, d.gone_at)
+        IS DISTINCT FROM (n.device_model_id, r.driver, r.pool, r.device_name, r.memory, r.shareable, r.attributes, NULL::timestamptz);
+
+-- name: MarkGoneAgentDevices :exec
+UPDATE agent_devices d
+SET gone_at = now(), updated_at = now()
+WHERE d.agent_id = @agent_id AND d.gone_at IS NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(@devices::jsonb) AS r(device_uuid text, driver text, pool text, device_name text)
+        WHERE d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
+            AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name))
+    AND NOT EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(@unknown_pools::jsonb) AS p(driver text, pool text)
+        WHERE p.driver = d.driver AND p.pool = d.pool);
+
+-- name: InsertAgentDevices :exec
+INSERT INTO agent_devices (agent_id, device_model_id, device_uuid, driver, pool, device_name, memory, shareable, attributes)
+SELECT @agent_id::uuid, n.device_model_id, r.device_uuid, r.driver, r.pool, r.device_name, r.memory, r.shareable, r.attributes
+FROM jsonb_to_recordset(@devices::jsonb) AS r(device_uuid text, driver text, pool text, device_name text,
+        model_name text, memory numeric, shareable boolean, attributes jsonb)
+    LEFT JOIN device_model_names n ON n.driver = r.driver AND n.model_name = r.model_name AND n.memory = r.memory
+WHERE NOT EXISTS (
+    SELECT 1 FROM agent_devices d
+    WHERE d.agent_id = @agent_id::uuid AND (d.device_uuid = r.device_uuid OR (d.device_uuid IS NULL AND r.device_uuid IS NULL
+        AND d.driver = r.driver AND d.pool = r.pool AND d.device_name = r.device_name)));
+
+-- name: LockGoneAgentDevices :many
+SELECT d.id
+FROM agent_devices d
+WHERE d.gone_at < now() - @retention::interval
+    AND NOT EXISTS (SELECT 1 FROM kernel_devices k WHERE k.agent_device_id = d.id)
+ORDER BY d.gone_at, d.id
+LIMIT @batch_size
+FOR UPDATE SKIP LOCKED;
+
+-- name: DeleteUnusedAgentDevices :execrows
+DELETE FROM agent_devices d
+WHERE d.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernel_devices k WHERE k.agent_device_id = d.id);
