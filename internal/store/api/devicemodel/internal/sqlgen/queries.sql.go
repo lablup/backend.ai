@@ -143,6 +143,21 @@ func (q *Queries) MoveKernels(ctx context.Context, db DBTX, arg MoveKernelsParam
 	return err
 }
 
+const moveRecipeDeviceSupports = `-- name: MoveRecipeDeviceSupports :exec
+UPDATE recipe_device_supports SET device_model_id = $1 WHERE device_model_id = $2
+`
+
+type MoveRecipeDeviceSupportsParams struct {
+	TargetID *devicemodel.DeviceModelID
+	SourceID *devicemodel.DeviceModelID
+}
+
+// A support of the target in the same place breaks a unique index, which is a Conflict.
+func (q *Queries) MoveRecipeDeviceSupports(ctx context.Context, db DBTX, arg MoveRecipeDeviceSupportsParams) error {
+	_, err := db.Exec(ctx, moveRecipeDeviceSupports, arg.TargetID, arg.SourceID)
+	return err
+}
+
 const updateDeviceModel = `-- name: UpdateDeviceModel :execrows
 UPDATE device_models
 SET display_name = COALESCE($1::text, display_name),

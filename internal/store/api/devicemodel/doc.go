@@ -11,8 +11,10 @@
 //     it is a Conflict.
 //   - Merge is the one non-standard write. It locks both rows FOR UPDATE in the order of their
 //     ids, so a concurrent report cannot add a reference to the removed one, moves every
-//     column that refers to device_models (TestMergeMovesEveryReference fails for a new
-//     foreign key) and purges the source. A kernel with a device model, not ended and with no
+//     column that refers to device_models (the model names, the node devices, the kernels and
+//     the recipe device supports; TestMergeMovesEveryReference fails for a new foreign key)
+//     and purges the source. A recipe device support that the target already has in the same
+//     place makes the merge a Conflict. A kernel with a device model, not ended and with no
 //     recorded device waits for its claim, which names the model, so the merge is a Conflict.
 //   - The names a driver reports (device_model_names) are not read.
 //

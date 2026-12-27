@@ -41,3 +41,7 @@ UPDATE agent_devices SET device_model_id = @target_id, updated_at = now() WHERE 
 
 -- name: MoveKernels :exec
 UPDATE kernels SET device_model_id = @target_id, updated_at = now() WHERE device_model_id = @source_id;
+
+-- name: MoveRecipeDeviceSupports :exec
+-- A support of the target in the same place breaks a unique index, which is a Conflict.
+UPDATE recipe_device_supports SET device_model_id = @target_id WHERE device_model_id = @source_id;

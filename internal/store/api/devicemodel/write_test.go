@@ -87,6 +87,12 @@ func referrers() map[string]func(*refs, *testing.T, devicemodelentity.DeviceMode
 		"kernels": func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) {
 			r.kernel(t, id, "terminated")
 		},
+		"recipe_device_supports": func(r *refs, t *testing.T, id devicemodelentity.DeviceModelID) {
+			r.exec(t, `WITH r AS (INSERT INTO recipes (name, kind, scope_type) VALUES ($1::text, 'session', 'public') RETURNING id),
+				v AS (INSERT INTO recipe_revisions (recipe_id, number) SELECT id, 1 FROM r RETURNING id)
+				INSERT INTO recipe_device_supports (revision_id, device_model_id, status, reason) SELECT id, $2, 'unsupported', 'x' FROM v`,
+				"r-"+id.String(), id.UUID())
+		},
 	}
 }
 
