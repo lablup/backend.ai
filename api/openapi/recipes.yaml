@@ -915,7 +915,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission.
-      summary: Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `READY` recipes are returned.
+      summary: Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
       tags:
       - recipes
   /v2/recipes/scoped/search:
@@ -946,7 +946,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission.
-      summary: Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `READY` recipes are returned.
+      summary: Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `ready` recipes are returned.
       tags:
       - recipes
   /v2/recipes/my/search:
@@ -977,7 +977,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission.
-      summary: Search the recipes of the caller. Without a condition on `state`, only the `READY` recipes are returned.
+      summary: Search the recipes of the caller. Without a condition on `state`, only the `ready` recipes are returned.
       tags:
       - recipes
   /v2/recipes/public/search:
@@ -1008,7 +1008,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission.
-      summary: Search the public recipes. Every user reads them. Without a condition on `state`, only the `READY` recipes are returned.
+      summary: Search the public recipes. Every user reads them. Without a condition on `state`, only the `ready` recipes are returned.
       tags:
       - recipes
   /v2/recipes/{recipe_id}:

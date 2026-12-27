@@ -1001,16 +1001,16 @@ type ServerInterface interface {
 	// CreateRecipe Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
 	// (POST /v2/recipes)
 	CreateRecipe(w http.ResponseWriter, r *http.Request)
-	// MySearchRecipes Search the recipes of the caller. Without a condition on `state`, only the `READY` recipes are returned.
+	// MySearchRecipes Search the recipes of the caller. Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/my/search)
 	MySearchRecipes(w http.ResponseWriter, r *http.Request)
-	// PublicSearchRecipes Search the public recipes. Every user reads them. Without a condition on `state`, only the `READY` recipes are returned.
+	// PublicSearchRecipes Search the public recipes. Every user reads them. Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/public/search)
 	PublicSearchRecipes(w http.ResponseWriter, r *http.Request)
-	// ScopedSearchRecipes Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `READY` recipes are returned.
+	// ScopedSearchRecipes Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/scoped/search)
 	ScopedSearchRecipes(w http.ResponseWriter, r *http.Request)
-	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `READY` recipes are returned.
+	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/search)
 	AdminSearchRecipes(w http.ResponseWriter, r *http.Request)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
@@ -1826,16 +1826,16 @@ type StrictServerInterface interface {
 	// CreateRecipe Create a recipe with its first revision. Every device is unverified. A public recipe needs a superadmin, a project or a user recipe the create permission of the recipe in that scope.
 	// (POST /v2/recipes)
 	CreateRecipe(ctx context.Context, request CreateRecipeRequestObject) (CreateRecipeResponseObject, error)
-	// MySearchRecipes Search the recipes of the caller. Without a condition on `state`, only the `READY` recipes are returned.
+	// MySearchRecipes Search the recipes of the caller. Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/my/search)
 	MySearchRecipes(ctx context.Context, request MySearchRecipesRequestObject) (MySearchRecipesResponseObject, error)
-	// PublicSearchRecipes Search the public recipes. Every user reads them. Without a condition on `state`, only the `READY` recipes are returned.
+	// PublicSearchRecipes Search the public recipes. Every user reads them. Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/public/search)
 	PublicSearchRecipes(ctx context.Context, request PublicSearchRecipesRequestObject) (PublicSearchRecipesResponseObject, error)
-	// ScopedSearchRecipes Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `READY` recipes are returned.
+	// ScopedSearchRecipes Search the recipes of projects and users (the caller needs the read permission of the recipes in every scope). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/scoped/search)
 	ScopedSearchRecipes(ctx context.Context, request ScopedSearchRecipesRequestObject) (ScopedSearchRecipesResponseObject, error)
-	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `READY` recipes are returned.
+	// AdminSearchRecipes Search recipes (a superadmin, a monitor or a role with the global read of recipes). Without a condition on `state`, only the `ready` recipes are returned.
 	// (POST /v2/recipes/search)
 	AdminSearchRecipes(ctx context.Context, request AdminSearchRecipesRequestObject) (AdminSearchRecipesResponseObject, error)
 	// GetRecipe Get a recipe. A public recipe is read by every user; another needs the read permission of the recipe.
