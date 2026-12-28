@@ -105,14 +105,7 @@ def make_int_conditions(
 
     Then in the adapter::
 
-        condition = int_filter.build_query_condition(
-            equals_factory=MyConditions.by_some_int_field.equals,
-            not_equals_factory=MyConditions.by_some_int_field.not_equals,
-            greater_than_factory=MyConditions.by_some_int_field.gt,
-            greater_than_or_equal_factory=MyConditions.by_some_int_field.gte,
-            less_than_factory=MyConditions.by_some_int_field.lt,
-            less_than_or_equal_factory=MyConditions.by_some_int_field.lte,
-        )
+        condition = self.convert_int_filter(int_filter, MyConditions.by_some_int_field)
     """
 
     class _IntConditions:
