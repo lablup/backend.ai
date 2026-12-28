@@ -561,7 +561,7 @@ type writtenRevision struct {
 func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (writtenRevision, error) {
 	typ, op, cur := deployment.Type(), errcode.Update, w.cur
 	var out writtenRevision
-	rv, err := s.resolveRevision(ctx, tx, revisionRequest{op: op, in: w.in, images: w.images, group: cur.ResourceGroupID, convertGPU: !w.model})
+	rv, err := s.resolveRevision(ctx, tx, revisionRequest{op: op, in: w.in, images: w.images, group: cur.ResourceGroupID})
 	if err != nil {
 		return out, err
 	}

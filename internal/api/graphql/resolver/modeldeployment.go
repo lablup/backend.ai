@@ -47,6 +47,7 @@ func modelRevisionNode(v deployment.ModelRevision) *gen.ModelRevision {
 	out := &gen.ModelRevision{
 		ID: compat.EncodeRelayID(modelRevisionTypeName, v.ID.UUID()), FieldID: v.ID.UUID(), ModelDeploymentID: v.ModelDeploymentID.UUID(),
 		RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(upper(deployment.ClusterModeName(v.ClusterMode))), ClusterSize: int(v.ClusterSize),
+		CudaDevices:  int(v.CudaDevices),
 		ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), ImageID: uuidOf(v.ImageID),
 		RuntimeVariantID: uuidOf(v.RuntimeVariantID), RevisionPresetID: uuidOf(v.RevisionPresetID),
 		ModelDefinitionOverride: jsonValue(v.ModelDefinitionOverride), DeviceModelID: uuidOf(v.DeviceModelID), CreatedAt: v.CreatedAt,

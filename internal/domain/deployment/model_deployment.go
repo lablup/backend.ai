@@ -38,15 +38,17 @@ type ModelDeployment struct {
 // ModelRevision is a model revision as the layers exchange it. DeploymentRevisionID is nil
 // after the revision history limit removed the deployment revision made from it.
 type ModelRevision struct {
-	ID                      ModelRevisionID
-	ModelDeploymentID       modeldeployment.ModelDeploymentID
-	RevisionNumber          int32
-	DeploymentRevisionID    *RevisionID
-	ImageID                 *entity.ImageID
-	ClusterMode             ClusterMode
-	ClusterSize             int32
-	ResourceOpts            json.RawMessage
-	Slots                   []SlotQuantity
+	ID                   ModelRevisionID
+	ModelDeploymentID    modeldeployment.ModelDeploymentID
+	RevisionNumber       int32
+	DeploymentRevisionID *RevisionID
+	ImageID              *entity.ImageID
+	ClusterMode          ClusterMode
+	ClusterSize          int32
+	ResourceOpts         json.RawMessage
+	Slots                []SlotQuantity
+	// CudaDevices is as that of Revision.
+	CudaDevices             int32
 	Environ                 json.RawMessage
 	RuntimeVariantID        *entity.RuntimeVariantID
 	PresetValues            []PresetValue

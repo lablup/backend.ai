@@ -67,4 +67,6 @@ type DeploymentGroupRevisionSpec struct {
 	HealthCheck             *HealthCheck
 	MetricsEndpoint         *MetricsEndpoint
 	DeviceModelID           *devicemodelentity.DeviceModelID `json:",omitempty"`
+	// CudaDevices is as that of Revision; a value stored without it asks for no whole device.
+	CudaDevices int32 `json:",omitempty"`
 }
