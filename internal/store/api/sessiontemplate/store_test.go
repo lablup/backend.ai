@@ -182,7 +182,10 @@ func TestSoftDeleteRestoreAndPurge(t *testing.T) {
 	require.NotNil(t, deleted.DeletedAt)
 
 	_, err = e.store.Update(e.admin, made.ID, sessiontemplate.UpdateInput{Name: ptr("x")})
-	require.Error(t, err)
+	require.ErrorAs(t, err, &ec)
+	require.Equal(t, errcode.Conflict, ec.Kind)
+	require.Equal(t, "session-template_update_conflict", ec.Code())
+	require.Equal(t, "the session template is deleted", ec.Msg)
 
 	restored, err := e.store.Restore(e.admin, made.ID)
 	require.NoError(t, err)
