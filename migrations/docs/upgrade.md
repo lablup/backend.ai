@@ -5,7 +5,7 @@ What an operator needs to know that the header comment of the SQL file does not 
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -13,12 +13,13 @@ What an operator needs to know that the header comment of the SQL file does not 
 - `0103`: stop the manager and the worker. An old worker writes and reads the `agent_resources` GPU columns that `0103` drops. Start only the new ones after the run.
 - `0103` from a database before `0097`: stop the manager and the worker when no session that asks for whole GPU devices is `preparing`. One that is left may end as failed; create it again.
 - `0104` locks `sessions`, `deployment_revisions` and `model_revisions` until it commits: it adds columns, a foreign key and an index to each.
-- `0106` locks `deployment_revisions` until it commits: it adds a column and a check.
-- `0106`: stop the manager and the worker. An old worker does not read `deployment_revisions.cuda_devices`, so it makes a replica with no GPU for a revision of devices. Start only the new ones after the run.
+- `0107` locks `deployment_revisions` until it commits: it adds a column and a check.
 - `0024` to `0031` change table names, columns and permission graph entity types.
 - An old binary reads `auth_providers.role_cap` and `create_role`, which `0079` drops.
 - `0094`: stop the manager. An old one registers or changes an execution environment without the relation of `0094`, so the two disagree. Start only the new manager after the run.
 - `0096`: stop the manager and the worker. An old one reads `execution_environments.resource_group_id` and `node_pool_label`, which `0096` drops. Start only the new ones after the run.
+- `0106`: stop the manager. An old one does not write the `public` link: a namespace it makes public has none, and the images of one it makes not public stay readable. Start only the new manager after the run. If an old one turned a namespace off after `0106`, save `is_global` false again on the new manager to remove the link. For one an old manager created or turned public, save `is_global` true again to link it.
+- `0107`: stop the manager and the worker. An old worker does not read `deployment_revisions.cuda_devices`, so it makes a replica with no GPU for a revision of devices. Start only the new ones after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run
