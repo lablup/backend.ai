@@ -11,12 +11,10 @@ from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.common import (
     BinarySizeInput,
     NonEmptyList,
+    OrderDirection,
     ResourceSlotEntryInput,
 )
-from ai.backend.common.dto.manager.v2.resource_preset.types import (
-    ResourcePresetOrderDirection,
-    ResourcePresetOrderField,
-)
+from ai.backend.common.dto.manager.v2.resource_preset.types import ResourcePresetOrderField
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 __all__ = (
@@ -121,9 +119,7 @@ class ResourcePresetOrder(BaseRequestModel):
     """Order specification for resource preset search results."""
 
     field: ResourcePresetOrderField = Field(description="Field to order by.")
-    direction: ResourcePresetOrderDirection = Field(
-        default=ResourcePresetOrderDirection.ASC, description="Order direction."
-    )
+    direction: OrderDirection = Field(default=OrderDirection.ASC, description="Order direction.")
 
 
 class AdminSearchResourcePresetsInput(BaseRequestModel):

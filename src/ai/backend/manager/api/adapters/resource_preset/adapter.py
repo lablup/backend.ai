@@ -11,6 +11,7 @@ from ai.backend.common.data.entity.resource_group import ResourceGroupID, Resour
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
 from ai.backend.common.dto.manager.v2.common import (
     BinarySizeInput,
+    OrderDirection,
     PartialBulkFailure,
     PartialBulkPayload,
     ResourceSlotEntryInfo,
@@ -31,10 +32,7 @@ from ai.backend.common.dto.manager.v2.resource_preset.response import (
     ResourcePresetNode,
     UpdateResourcePresetPayload,
 )
-from ai.backend.common.dto.manager.v2.resource_preset.types import (
-    ResourcePresetOrderDirection,
-    ResourcePresetOrderField,
-)
+from ai.backend.common.dto.manager.v2.resource_preset.types import ResourcePresetOrderField
 from ai.backend.common.exception import InvalidAPIParameters
 from ai.backend.common.tristate.unset import Unset
 from ai.backend.common.types import BinarySize, ResourceSlot
@@ -349,7 +347,7 @@ class ResourcePresetAdapter(BaseAdapter):
         fields = ResourcePresetSearchableFields.own
         result = []
         for order in orders:
-            ascending = order.direction == ResourcePresetOrderDirection.ASC
+            ascending = order.direction == OrderDirection.ASC
             match order.field:
                 case ResourcePresetOrderField.NAME:
                     result.append(fields.name.order.apply(ascending))

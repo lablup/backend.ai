@@ -8,6 +8,7 @@ from typing import override
 import pytest
 
 from ai.backend.common.dto.manager.query import StringFilter
+from ai.backend.common.dto.manager.v2.common import OrderDirection
 from ai.backend.common.dto.manager.v2.resource_preset.request import (
     AdminSearchResourcePresetsInput,
     ResourcePresetFilter,
@@ -16,10 +17,7 @@ from ai.backend.common.dto.manager.v2.resource_preset.request import (
 from ai.backend.common.dto.manager.v2.resource_preset.response import (
     AdminSearchResourcePresetsPayload,
 )
-from ai.backend.common.dto.manager.v2.resource_preset.types import (
-    ResourcePresetOrderDirection,
-    ResourcePresetOrderField,
-)
+from ai.backend.common.dto.manager.v2.resource_preset.types import ResourcePresetOrderField
 from ai.backend.manager.api.adapters.resource_preset.adapter import ResourcePresetAdapter
 from ai.backend.manager.errors.auth import InsufficientPrivilege
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
@@ -108,7 +106,7 @@ class SearchingByNameInOrderWithAPage(When[ManyPresetsAndACaller, ResourcePreset
                     order=[
                         ResourcePresetOrder(
                             field=ResourcePresetOrderField.NAME,
-                            direction=ResourcePresetOrderDirection.DESC,
+                            direction=OrderDirection.DESC,
                         )
                     ],
                     limit=1,
