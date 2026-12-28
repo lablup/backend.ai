@@ -136,13 +136,13 @@ class DateTimeFilter(BaseRequestModel):
     equals: datetime | None = Field(default=None, description="Exact datetime match")
     not_equals: datetime | None = Field(default=None, description="Not equal to this datetime")
 
-    def build_query_condition(
+    def build_query_conditions(
         self,
         before_factory: Callable[[datetime], _QC],
         after_factory: Callable[[datetime], _QC],
         equals_factory: Callable[[datetime], _QC],
-    ) -> _QC | None:
-        """Build a query condition from this filter using the provided factory callables.
+    ) -> list[_QC]:
+        """Build one query condition for each comparison this filter sets.
 
         Args:
             before_factory: Factory function that takes datetime and returns a condition for <= comparison
@@ -150,15 +150,14 @@ class DateTimeFilter(BaseRequestModel):
             equals_factory: Factory function for = comparison
 
         Returns:
-            A query condition if any filter field is set, None otherwise
+            The query conditions, empty if no filter field is set
         """
-        if self.equals is not None:
-            return equals_factory(self.equals)
-        if self.before is not None:
-            return before_factory(self.before)
-        if self.after is not None:
-            return after_factory(self.after)
-        return None
+        operations: list[tuple[datetime | None, Callable[[datetime], _QC]]] = [
+            (self.equals, equals_factory),
+            (self.before, before_factory),
+            (self.after, after_factory),
+        ]
+        return [factory(value) for value, factory in operations if value is not None]
 
 
 class NullableDateTimeFilter(DateTimeFilter):
@@ -173,20 +172,24 @@ class NullableDateTimeFilter(DateTimeFilter):
         description="Filter by null status: true = IS NULL, false = IS NOT NULL",
     )
 
-    def build_query_condition(
+    def build_query_conditions(
         self,
         before_factory: Callable[[datetime], _QC],
         after_factory: Callable[[datetime], _QC],
         equals_factory: Callable[[datetime], _QC],
         is_null_factory: Callable[[], _QC] | None = None,
         is_not_null_factory: Callable[[], _QC] | None = None,
-    ) -> _QC | None:
+    ) -> list[_QC]:
+        conditions: list[_QC] = []
         if self.is_null is not None:
             if self.is_null and is_null_factory is not None:
-                return is_null_factory()
+                conditions.append(is_null_factory())
             if not self.is_null and is_not_null_factory is not None:
-                return is_not_null_factory()
-        return super().build_query_condition(before_factory, after_factory, equals_factory)
+                conditions.append(is_not_null_factory())
+        conditions.extend(
+            super().build_query_conditions(before_factory, after_factory, equals_factory)
+        )
+        return conditions
 
 
 class DateTimeRangeFilter(BaseRequestModel):

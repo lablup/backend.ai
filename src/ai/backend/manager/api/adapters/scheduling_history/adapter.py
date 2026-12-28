@@ -304,21 +304,21 @@ class SchedulingHistoryAdapter(BaseAdapter):
             if condition is not None:
                 conditions.append(condition)
         if filter.created_at is not None:
-            condition = filter.created_at.build_query_condition(
-                before_factory=SessionSchedulingHistoryConditions.by_created_at_before,
-                after_factory=SessionSchedulingHistoryConditions.by_created_at_after,
-                equals_factory=SessionSchedulingHistoryConditions.by_created_at_equals,
+            conditions.extend(
+                filter.created_at.build_query_conditions(
+                    before_factory=SessionSchedulingHistoryConditions.by_created_at_before,
+                    after_factory=SessionSchedulingHistoryConditions.by_created_at_after,
+                    equals_factory=SessionSchedulingHistoryConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if filter.updated_at is not None:
-            condition = filter.updated_at.build_query_condition(
-                before_factory=SessionSchedulingHistoryConditions.by_updated_at_before,
-                after_factory=SessionSchedulingHistoryConditions.by_updated_at_after,
-                equals_factory=SessionSchedulingHistoryConditions.by_updated_at_equals,
+            conditions.extend(
+                filter.updated_at.build_query_conditions(
+                    before_factory=SessionSchedulingHistoryConditions.by_updated_at_before,
+                    after_factory=SessionSchedulingHistoryConditions.by_updated_at_after,
+                    equals_factory=SessionSchedulingHistoryConditions.by_updated_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if filter.AND:
             for sub in filter.AND:
                 conditions.extend(self._convert_session_filter(sub))
@@ -468,21 +468,21 @@ class SchedulingHistoryAdapter(BaseAdapter):
             if condition is not None:
                 conditions.append(condition)
         if filter.created_at is not None:
-            condition = filter.created_at.build_query_condition(
-                before_factory=DeploymentHistoryConditions.by_created_at_before,
-                after_factory=DeploymentHistoryConditions.by_created_at_after,
-                equals_factory=DeploymentHistoryConditions.by_created_at_equals,
+            conditions.extend(
+                filter.created_at.build_query_conditions(
+                    before_factory=DeploymentHistoryConditions.by_created_at_before,
+                    after_factory=DeploymentHistoryConditions.by_created_at_after,
+                    equals_factory=DeploymentHistoryConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if filter.updated_at is not None:
-            condition = filter.updated_at.build_query_condition(
-                before_factory=DeploymentHistoryConditions.by_updated_at_before,
-                after_factory=DeploymentHistoryConditions.by_updated_at_after,
-                equals_factory=DeploymentHistoryConditions.by_updated_at_equals,
+            conditions.extend(
+                filter.updated_at.build_query_conditions(
+                    before_factory=DeploymentHistoryConditions.by_updated_at_before,
+                    after_factory=DeploymentHistoryConditions.by_updated_at_after,
+                    equals_factory=DeploymentHistoryConditions.by_updated_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if filter.AND:
             for sub in filter.AND:
                 conditions.extend(self._convert_deployment_filter(sub))
@@ -640,21 +640,21 @@ class SchedulingHistoryAdapter(BaseAdapter):
             if condition is not None:
                 conditions.append(condition)
         if filter.created_at is not None:
-            condition = filter.created_at.build_query_condition(
-                before_factory=RouteHistoryConditions.by_created_at_before,
-                after_factory=RouteHistoryConditions.by_created_at_after,
-                equals_factory=RouteHistoryConditions.by_created_at_equals,
+            conditions.extend(
+                filter.created_at.build_query_conditions(
+                    before_factory=RouteHistoryConditions.by_created_at_before,
+                    after_factory=RouteHistoryConditions.by_created_at_after,
+                    equals_factory=RouteHistoryConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if filter.updated_at is not None:
-            condition = filter.updated_at.build_query_condition(
-                before_factory=RouteHistoryConditions.by_updated_at_before,
-                after_factory=RouteHistoryConditions.by_updated_at_after,
-                equals_factory=RouteHistoryConditions.by_updated_at_equals,
+            conditions.extend(
+                filter.updated_at.build_query_conditions(
+                    before_factory=RouteHistoryConditions.by_updated_at_before,
+                    after_factory=RouteHistoryConditions.by_updated_at_after,
+                    equals_factory=RouteHistoryConditions.by_updated_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if filter.AND:
             for sub in filter.AND:
                 conditions.extend(self._convert_route_filter(sub))

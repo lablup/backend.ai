@@ -169,21 +169,21 @@ class LoginSessionAdapter(BaseAdapter):
             if condition is not None:
                 conditions.append(condition)
         if f.created_at is not None:
-            condition = f.created_at.build_query_condition(
-                before_factory=LoginSessionConditions.by_created_at_before,
-                after_factory=LoginSessionConditions.by_created_at_after,
-                equals_factory=LoginSessionConditions.by_created_at_equals,
+            conditions.extend(
+                f.created_at.build_query_conditions(
+                    before_factory=LoginSessionConditions.by_created_at_before,
+                    after_factory=LoginSessionConditions.by_created_at_after,
+                    equals_factory=LoginSessionConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if f.last_accessed_at is not None:
-            condition = f.last_accessed_at.build_query_condition(
-                before_factory=LoginSessionConditions.by_last_accessed_at_before,
-                after_factory=LoginSessionConditions.by_last_accessed_at_after,
-                equals_factory=LoginSessionConditions.by_last_accessed_at_equals,
+            conditions.extend(
+                f.last_accessed_at.build_query_conditions(
+                    before_factory=LoginSessionConditions.by_last_accessed_at_before,
+                    after_factory=LoginSessionConditions.by_last_accessed_at_after,
+                    equals_factory=LoginSessionConditions.by_last_accessed_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if f.AND:
             for sub_filter in f.AND:
                 conditions.extend(self._convert_filter(sub_filter))

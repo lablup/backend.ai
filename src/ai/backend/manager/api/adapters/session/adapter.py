@@ -572,13 +572,13 @@ class SessionAdapter(BaseAdapter):
         if f.status is not None:
             conditions.extend(self._convert_session_status_filter(f.status))
         if f.created_at is not None:
-            c = f.created_at.build_query_condition(
-                before_factory=SessionConditions.by_created_at_before,
-                after_factory=SessionConditions.by_created_at_after,
-                equals_factory=SessionConditions.by_created_at_equals,
+            conditions.extend(
+                f.created_at.build_query_conditions(
+                    before_factory=SessionConditions.by_created_at_before,
+                    after_factory=SessionConditions.by_created_at_after,
+                    equals_factory=SessionConditions.by_created_at_equals,
+                )
             )
-            if c is not None:
-                conditions.append(c)
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_session_filter(sub))

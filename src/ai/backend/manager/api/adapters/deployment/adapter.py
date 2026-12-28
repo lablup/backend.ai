@@ -1607,23 +1607,23 @@ class DeploymentAdapter(BaseAdapter):
             if uuid_condition is not None:
                 conditions.append(uuid_condition)
         if f.created_at is not None:
-            dt_condition = f.created_at.build_query_condition(
-                before_factory=DeploymentConditions.by_created_at_before,
-                after_factory=DeploymentConditions.by_created_at_after,
-                equals_factory=DeploymentConditions.by_created_at_equals,
+            conditions.extend(
+                f.created_at.build_query_conditions(
+                    before_factory=DeploymentConditions.by_created_at_before,
+                    after_factory=DeploymentConditions.by_created_at_after,
+                    equals_factory=DeploymentConditions.by_created_at_equals,
+                )
             )
-            if dt_condition is not None:
-                conditions.append(dt_condition)
         if f.destroyed_at is not None:
-            dt_condition = f.destroyed_at.build_query_condition(
-                before_factory=DeploymentConditions.by_destroyed_at_before,
-                after_factory=DeploymentConditions.by_destroyed_at_after,
-                equals_factory=DeploymentConditions.by_destroyed_at_equals,
-                is_null_factory=DeploymentConditions.by_destroyed_at_is_null,
-                is_not_null_factory=DeploymentConditions.by_destroyed_at_is_not_null,
+            conditions.extend(
+                f.destroyed_at.build_query_conditions(
+                    before_factory=DeploymentConditions.by_destroyed_at_before,
+                    after_factory=DeploymentConditions.by_destroyed_at_after,
+                    equals_factory=DeploymentConditions.by_destroyed_at_equals,
+                    is_null_factory=DeploymentConditions.by_destroyed_at_is_null,
+                    is_not_null_factory=DeploymentConditions.by_destroyed_at_is_not_null,
+                )
             )
-            if dt_condition is not None:
-                conditions.append(dt_condition)
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_deployment_filter(sub))
@@ -1709,13 +1709,13 @@ class DeploymentAdapter(BaseAdapter):
             if condition is not None:
                 conditions.append(condition)
         if f.created_at is not None:
-            dt_condition = f.created_at.build_query_condition(
-                before_factory=RevisionConditions.by_created_at_before,
-                after_factory=RevisionConditions.by_created_at_after,
-                equals_factory=RevisionConditions.by_created_at_equals,
+            conditions.extend(
+                f.created_at.build_query_conditions(
+                    before_factory=RevisionConditions.by_created_at_before,
+                    after_factory=RevisionConditions.by_created_at_after,
+                    equals_factory=RevisionConditions.by_created_at_equals,
+                )
             )
-            if dt_condition is not None:
-                conditions.append(dt_condition)
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_revision_filter(sub))
@@ -1836,21 +1836,21 @@ class DeploymentAdapter(BaseAdapter):
             if condition is not None:
                 conditions.append(condition)
         if f.expires_at is not None:
-            condition = f.expires_at.build_query_condition(
-                before_factory=AccessTokenConditions.by_expires_at_before,
-                after_factory=AccessTokenConditions.by_expires_at_after,
-                equals_factory=AccessTokenConditions.by_expires_at_equals,
+            conditions.extend(
+                f.expires_at.build_query_conditions(
+                    before_factory=AccessTokenConditions.by_expires_at_before,
+                    after_factory=AccessTokenConditions.by_expires_at_after,
+                    equals_factory=AccessTokenConditions.by_expires_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if f.created_at is not None:
-            condition = f.created_at.build_query_condition(
-                before_factory=AccessTokenConditions.by_created_at_before,
-                after_factory=AccessTokenConditions.by_created_at_after,
-                equals_factory=AccessTokenConditions.by_created_at_equals,
+            conditions.extend(
+                f.created_at.build_query_conditions(
+                    before_factory=AccessTokenConditions.by_created_at_before,
+                    after_factory=AccessTokenConditions.by_created_at_after,
+                    equals_factory=AccessTokenConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_access_token_filter(sub))
@@ -1904,23 +1904,23 @@ class DeploymentAdapter(BaseAdapter):
     def _convert_auto_scaling_rule_filter(self, f: AutoScalingRuleFilter) -> list[QueryCondition]:
         conditions: list[QueryCondition] = []
         if f.created_at is not None:
-            condition = f.created_at.build_query_condition(
-                before_factory=AutoScalingRuleConditions.by_created_at_before,
-                after_factory=AutoScalingRuleConditions.by_created_at_after,
-                equals_factory=AutoScalingRuleConditions.by_created_at_equals,
+            conditions.extend(
+                f.created_at.build_query_conditions(
+                    before_factory=AutoScalingRuleConditions.by_created_at_before,
+                    after_factory=AutoScalingRuleConditions.by_created_at_after,
+                    equals_factory=AutoScalingRuleConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if f.last_triggered_at is not None:
-            condition = f.last_triggered_at.build_query_condition(
-                before_factory=AutoScalingRuleConditions.by_last_triggered_at_before,
-                after_factory=AutoScalingRuleConditions.by_last_triggered_at_after,
-                equals_factory=AutoScalingRuleConditions.by_last_triggered_at_equals,
-                is_null_factory=AutoScalingRuleConditions.by_last_triggered_at_is_null,
-                is_not_null_factory=AutoScalingRuleConditions.by_last_triggered_at_is_not_null,
+            conditions.extend(
+                f.last_triggered_at.build_query_conditions(
+                    before_factory=AutoScalingRuleConditions.by_last_triggered_at_before,
+                    after_factory=AutoScalingRuleConditions.by_last_triggered_at_after,
+                    equals_factory=AutoScalingRuleConditions.by_last_triggered_at_equals,
+                    is_null_factory=AutoScalingRuleConditions.by_last_triggered_at_is_null,
+                    is_not_null_factory=AutoScalingRuleConditions.by_last_triggered_at_is_not_null,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_auto_scaling_rule_filter(sub))

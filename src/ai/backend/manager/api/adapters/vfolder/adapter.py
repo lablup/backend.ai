@@ -746,13 +746,13 @@ class VFolderAdapter(BaseAdapter):
                 mode_values = [VFolderUsageMode(m) for m in f.usage_mode.not_in]
                 conditions.append(VFolderConditions.by_usage_mode_not_in(mode_values))
         if f.created_at is not None:
-            c = f.created_at.build_query_condition(
-                before_factory=VFolderConditions.by_created_at_before,
-                after_factory=VFolderConditions.by_created_at_after,
-                equals_factory=VFolderConditions.by_created_at_equals,
+            conditions.extend(
+                f.created_at.build_query_conditions(
+                    before_factory=VFolderConditions.by_created_at_before,
+                    after_factory=VFolderConditions.by_created_at_after,
+                    equals_factory=VFolderConditions.by_created_at_equals,
+                )
             )
-            if c is not None:
-                conditions.append(c)
         if f.cloneable is not None:
             conditions.append(VFolderConditions.by_cloneable(f.cloneable))
         if f.AND:

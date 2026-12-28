@@ -482,13 +482,13 @@ class RolePresetAdapter(BaseAdapter):
                     ])
                 )
         if filter_.created_at is not None:
-            cond = filter_.created_at.build_query_condition(
-                before_factory=RolePermissionPresetConditions.by_created_at_before,
-                after_factory=RolePermissionPresetConditions.by_created_at_after,
-                equals_factory=RolePermissionPresetConditions.by_created_at_equals,
+            conditions.extend(
+                filter_.created_at.build_query_conditions(
+                    before_factory=RolePermissionPresetConditions.by_created_at_before,
+                    after_factory=RolePermissionPresetConditions.by_created_at_after,
+                    equals_factory=RolePermissionPresetConditions.by_created_at_equals,
+                )
             )
-            if cond is not None:
-                conditions.append(cond)
         if filter_.AND:
             for sub in filter_.AND:
                 conditions.extend(self._convert_permission_filter(sub))

@@ -99,23 +99,21 @@ _USER_USAGE_BUCKET_PAGINATION_SPEC = PaginationSpec(
 )
 
 
-def _build_date_filter_condition(
+def _build_date_filter_conditions(
     date_filter: DateFilterDTO,
     before_factory: Callable[[date], QueryCondition],
     after_factory: Callable[[date], QueryCondition],
     equals_factory: Callable[[date], QueryCondition],
     not_equals_factory: Callable[[date], QueryCondition],
-) -> QueryCondition | None:
-    """Convert a DateFilterDTO into a single QueryCondition."""
-    if date_filter.not_equals is not None:
-        return not_equals_factory(date_filter.not_equals)
-    if date_filter.equals is not None:
-        return equals_factory(date_filter.equals)
-    if date_filter.before is not None:
-        return before_factory(date_filter.before)
-    if date_filter.after is not None:
-        return after_factory(date_filter.after)
-    return None
+) -> list[QueryCondition]:
+    """Convert a DateFilterDTO into one QueryCondition for each comparison it sets."""
+    operations: list[tuple[date | None, Callable[[date], QueryCondition]]] = [
+        (date_filter.not_equals, not_equals_factory),
+        (date_filter.equals, equals_factory),
+        (date_filter.before, before_factory),
+        (date_filter.after, after_factory),
+    ]
+    return [factory(value) for value, factory in operations if value is not None]
 
 
 class ResourceUsageAdapter(BaseAdapter):
@@ -672,26 +670,26 @@ class ResourceUsageAdapter(BaseAdapter):
                 conditions.append(condition)
 
         if filter_req.period_start is not None:
-            ps_condition = _build_date_filter_condition(
-                filter_req.period_start,
-                before_factory=DomainUsageBucketConditions.by_period_start_before,
-                after_factory=DomainUsageBucketConditions.by_period_start_after,
-                equals_factory=DomainUsageBucketConditions.by_period_start,
-                not_equals_factory=DomainUsageBucketConditions.by_period_start_not_equals,
+            conditions.extend(
+                _build_date_filter_conditions(
+                    filter_req.period_start,
+                    before_factory=DomainUsageBucketConditions.by_period_start_before,
+                    after_factory=DomainUsageBucketConditions.by_period_start_after,
+                    equals_factory=DomainUsageBucketConditions.by_period_start,
+                    not_equals_factory=DomainUsageBucketConditions.by_period_start_not_equals,
+                )
             )
-            if ps_condition is not None:
-                conditions.append(ps_condition)
 
         if filter_req.period_end is not None:
-            pe_condition = _build_date_filter_condition(
-                filter_req.period_end,
-                before_factory=DomainUsageBucketConditions.by_period_end_before,
-                after_factory=DomainUsageBucketConditions.by_period_end_after,
-                equals_factory=DomainUsageBucketConditions.by_period_end,
-                not_equals_factory=DomainUsageBucketConditions.by_period_end_not_equals,
+            conditions.extend(
+                _build_date_filter_conditions(
+                    filter_req.period_end,
+                    before_factory=DomainUsageBucketConditions.by_period_end_before,
+                    after_factory=DomainUsageBucketConditions.by_period_end_after,
+                    equals_factory=DomainUsageBucketConditions.by_period_end,
+                    not_equals_factory=DomainUsageBucketConditions.by_period_end_not_equals,
+                )
             )
-            if pe_condition is not None:
-                conditions.append(pe_condition)
 
         if filter_req.AND:
             for sub_filter in filter_req.AND:
@@ -765,26 +763,26 @@ class ResourceUsageAdapter(BaseAdapter):
                 conditions.append(condition)
 
         if filter_req.period_start is not None:
-            ps_condition = _build_date_filter_condition(
-                filter_req.period_start,
-                before_factory=ProjectUsageBucketConditions.by_period_start_before,
-                after_factory=ProjectUsageBucketConditions.by_period_start_after,
-                equals_factory=ProjectUsageBucketConditions.by_period_start,
-                not_equals_factory=ProjectUsageBucketConditions.by_period_start_not_equals,
+            conditions.extend(
+                _build_date_filter_conditions(
+                    filter_req.period_start,
+                    before_factory=ProjectUsageBucketConditions.by_period_start_before,
+                    after_factory=ProjectUsageBucketConditions.by_period_start_after,
+                    equals_factory=ProjectUsageBucketConditions.by_period_start,
+                    not_equals_factory=ProjectUsageBucketConditions.by_period_start_not_equals,
+                )
             )
-            if ps_condition is not None:
-                conditions.append(ps_condition)
 
         if filter_req.period_end is not None:
-            pe_condition = _build_date_filter_condition(
-                filter_req.period_end,
-                before_factory=ProjectUsageBucketConditions.by_period_end_before,
-                after_factory=ProjectUsageBucketConditions.by_period_end_after,
-                equals_factory=ProjectUsageBucketConditions.by_period_end,
-                not_equals_factory=ProjectUsageBucketConditions.by_period_end_not_equals,
+            conditions.extend(
+                _build_date_filter_conditions(
+                    filter_req.period_end,
+                    before_factory=ProjectUsageBucketConditions.by_period_end_before,
+                    after_factory=ProjectUsageBucketConditions.by_period_end_after,
+                    equals_factory=ProjectUsageBucketConditions.by_period_end,
+                    not_equals_factory=ProjectUsageBucketConditions.by_period_end_not_equals,
+                )
             )
-            if pe_condition is not None:
-                conditions.append(pe_condition)
 
         if filter_req.AND:
             for sub_filter in filter_req.AND:
@@ -867,26 +865,26 @@ class ResourceUsageAdapter(BaseAdapter):
                 conditions.append(condition)
 
         if filter_req.period_start is not None:
-            ps_condition = _build_date_filter_condition(
-                filter_req.period_start,
-                before_factory=UserUsageBucketConditions.by_period_start_before,
-                after_factory=UserUsageBucketConditions.by_period_start_after,
-                equals_factory=UserUsageBucketConditions.by_period_start,
-                not_equals_factory=UserUsageBucketConditions.by_period_start_not_equals,
+            conditions.extend(
+                _build_date_filter_conditions(
+                    filter_req.period_start,
+                    before_factory=UserUsageBucketConditions.by_period_start_before,
+                    after_factory=UserUsageBucketConditions.by_period_start_after,
+                    equals_factory=UserUsageBucketConditions.by_period_start,
+                    not_equals_factory=UserUsageBucketConditions.by_period_start_not_equals,
+                )
             )
-            if ps_condition is not None:
-                conditions.append(ps_condition)
 
         if filter_req.period_end is not None:
-            pe_condition = _build_date_filter_condition(
-                filter_req.period_end,
-                before_factory=UserUsageBucketConditions.by_period_end_before,
-                after_factory=UserUsageBucketConditions.by_period_end_after,
-                equals_factory=UserUsageBucketConditions.by_period_end,
-                not_equals_factory=UserUsageBucketConditions.by_period_end_not_equals,
+            conditions.extend(
+                _build_date_filter_conditions(
+                    filter_req.period_end,
+                    before_factory=UserUsageBucketConditions.by_period_end_before,
+                    after_factory=UserUsageBucketConditions.by_period_end_after,
+                    equals_factory=UserUsageBucketConditions.by_period_end,
+                    not_equals_factory=UserUsageBucketConditions.by_period_end_not_equals,
+                )
             )
-            if pe_condition is not None:
-                conditions.append(pe_condition)
 
         if filter_req.AND:
             for sub_filter in filter_req.AND:

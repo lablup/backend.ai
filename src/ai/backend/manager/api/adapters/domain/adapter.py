@@ -255,22 +255,22 @@ class DomainAdapter(BaseAdapter):
             conditions.append(DomainConditions.by_is_active(filter.is_active))
 
         if filter.created_at is not None:
-            condition = filter.created_at.build_query_condition(
-                before_factory=DomainConditions.by_created_at_before,
-                after_factory=DomainConditions.by_created_at_after,
-                equals_factory=DomainConditions.by_created_at_equals,
+            conditions.extend(
+                filter.created_at.build_query_conditions(
+                    before_factory=DomainConditions.by_created_at_before,
+                    after_factory=DomainConditions.by_created_at_after,
+                    equals_factory=DomainConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
 
         if filter.modified_at is not None:
-            condition = filter.modified_at.build_query_condition(
-                before_factory=DomainConditions.by_modified_at_before,
-                after_factory=DomainConditions.by_modified_at_after,
-                equals_factory=DomainConditions.by_modified_at_equals,
+            conditions.extend(
+                filter.modified_at.build_query_conditions(
+                    before_factory=DomainConditions.by_modified_at_before,
+                    after_factory=DomainConditions.by_modified_at_after,
+                    equals_factory=DomainConditions.by_modified_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
 
         if filter.project is not None:
             if filter.project.name is not None:
