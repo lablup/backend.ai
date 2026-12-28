@@ -153,11 +153,24 @@ func (l lifetimeSpec) statement(ctx context.Context, tx pgx.Tx) (tplRow, bool, e
 		return tplRow(got), found, err
 	}
 	if l.op == errcode.Restore {
+		if err := l.lockScope(ctx, tx); err != nil {
+			return tplRow{}, false, err
+		}
 		got, found, err := db.Optional(l.s.q.RestoreSessionTemplate(ctx, tx, l.id))
 		return tplRow(got), found, err
 	}
 	return tplRow{}, false, errcode.NewEntity(sessiontemplate.Type(), l.op, errcode.Conflict).
 		WithMsg("a session template is purged at once, with no request")
+}
+
+// lockScope holds the rows of the user and of the project of the template to the end of the
+// transaction. The statement after it reads the state of those rows as committed.
+func (l lifetimeSpec) lockScope(ctx context.Context, tx pgx.Tx) error {
+	if _, err := l.s.q.LockRestoreUser(ctx, tx, l.id); err != nil {
+		return err
+	}
+	_, err := l.s.q.LockRestoreProject(ctx, tx, l.id)
+	return err
 }
 
 // unchanged reads the template that the statement did not change: Missing when it does not

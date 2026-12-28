@@ -20,6 +20,8 @@
 //   - Purge and PartialBulkPurge call standard.PurgeNow: a deleted template is deleted with
 //     its kernel groups at once, and a ready one is a conflict. The template has no desired state.
 //   - An update that gives kernel groups, or agents, replaces them.
+//   - Create and Restore hold the rows of the user and of the project, in that order, to the end
+//     of the transaction. Their soft delete waits for them, or they read the state it wrote.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package sessiontemplatestore
