@@ -475,8 +475,8 @@ def replace_permission(
         payload = json.loads(raw)
     except json.JSONDecodeError as e:
         raise click.ClickException(f"Failed to parse permission entries as JSON: {e}") from e
-    if not isinstance(payload, list) or not all(isinstance(entry, dict) for entry in payload):
-        raise click.UsageError("Payload must be a JSON array of permission entry objects.")
+    if not isinstance(payload, list):
+        raise click.UsageError("Payload must be a JSON array of permission entries.")
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
