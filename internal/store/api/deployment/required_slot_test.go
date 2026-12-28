@@ -159,3 +159,46 @@ func TestActivationTakesZeroThatIsNotJudged(t *testing.T) {
 		t.Fatalf("the activation of a device = %v, want it made", err)
 	}
 }
+
+// Where cuda.mem is required, a GPU of 0 written beside other slots is refused, as in the session
+// create, though the conversion drops it. It is taken beside a GPU above 0, and where cuda.mem is
+// not required.
+func TestRevisionRefusesAGPUOfZeroBesideOtherSlots(t *testing.T) {
+	e := newEnv(t)
+	in := deployment.CreateInput{
+		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
+		Revision: revisionOfPorts(e.image(t)),
+	}
+	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(gpu ...deployment.SlotInput) error {
+		next := in.Revision
+		next.Slots = append([]deployment.SlotInput{{SlotName: "cpu", Quantity: "1"}, {SlotName: "mem", Quantity: "1073741824"}}, gpu...)
+		_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next}, deployment.ModelFile{})
+		return err
+	}
+	slot := func(name, quantity string) deployment.SlotInput {
+		return deployment.SlotInput{SlotName: name, Quantity: quantity}
+	}
+	zeros := []deployment.SlotInput{slot("cuda.mem", "0"), slot("cuda.device", "0"), slot("cuda.shares", "0")}
+	for _, zero := range zeros {
+		if err := add(zero); err != nil {
+			t.Fatalf("%s 0 that is not required = %v, want it written", zero.SlotName, err)
+		}
+	}
+	e.exec(t, `UPDATE resource_slot_types SET required = true WHERE slot_name = 'cuda.mem'`)
+	for _, zero := range zeros {
+		err := add(zero)
+		wantKind(t, err, errcode.InvalidInput)
+		if err == nil || !strings.Contains(err.Error(), "required resource slot cuda.mem is requested as 0") {
+			t.Fatalf("%s 0: err = %v, want the required slot cuda.mem named", zero.SlotName, err)
+		}
+	}
+	for name, gpu := range map[string]deployment.SlotInput{"device": slot("cuda.device", "1"), "shares": slot("cuda.shares", "1")} {
+		if err := add(gpu, slot("cuda.mem", "0")); err != nil {
+			t.Fatalf("cuda.mem 0 beside a %s = %v, want it written", name, err)
+		}
+	}
+}

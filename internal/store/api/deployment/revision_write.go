@@ -253,6 +253,9 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 		if err != nil {
 			return v, err
 		}
+		if err := s.checkRequestedGPU(ctx, tx, op, in.Slots); err != nil {
+			return v, err
+		}
 		slotReq.in, slotReq.devices, v.cudaDevices = gpu.Slots, gpu.Devices, gpu.Devices
 	}
 	if v.slots, err = s.resolveSlots(ctx, tx, op, slotReq); err != nil {
@@ -329,6 +332,20 @@ func (s *Store) convertGPUSlots(ctx context.Context, tx pgx.Tx, req revisionRequ
 		unit = set.Int64
 	}
 	return deployment.ConvertRevisionSlots(op, deployment.SlotLayers{Request: req.in.Slots}, unit)
+}
+
+// checkRequestedGPU refuses a GPU of 0 the request writes where cuda.mem is required: beside
+// another slot the conversion leaves no trace of it (deployment.RequestedGPU).
+func (s *Store) checkRequestedGPU(ctx context.Context, tx pgx.Tx, op errcode.Operation, request []deployment.SlotInput) error {
+	typ := deployment.Type()
+	required, err := s.q.ListRequiredSlotNames(ctx, tx)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	if why := resourceopts.RequiredSlotRefusal(required, deployment.RequestedGPU(request), 0); why != "" {
+		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
+	}
+	return nil
 }
 
 // resolveSlots merges the slots of the preset with those of the request by slot type.

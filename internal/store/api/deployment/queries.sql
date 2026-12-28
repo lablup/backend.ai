@@ -243,6 +243,12 @@ FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
 WHERE rg.id = @id;
 
+-- name: ListRequiredSlotNames :many
+SELECT slot_name
+FROM resource_slot_types
+WHERE required AND enabled
+ORDER BY rank;
+
 -- name: ListResourceSlotTypesByID :many
 SELECT t.id, t.slot_name, (t.required AND t.enabled)::boolean AS required
 FROM resource_slot_types t

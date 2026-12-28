@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -207,6 +208,19 @@ func TestServerJudgesTheRequiredSlotsOfTheWholeRequest(t *testing.T) {
 			why = "does not request the required slot cuda.mem"
 		}
 		require.Contains(t, e.text(r.body), why, at)
+	}
+
+	// A GPU of 0 beside other slots, as a deployment revision refuses it too.
+	for i, name := range []string{"cuda.device", "cuda.shares"} {
+		r := e.post("user", "/v2/sessions", map[string]any{
+			"project_id": e.w.Project, "name": "zero-" + strconv.Itoa(i), "image_id": e.w.Image,
+			"resources": []any{
+				map[string]any{"slot_name": "cpu", "quantity": "1"}, map[string]any{"slot_name": "mem", "quantity": "1073741824"},
+				map[string]any{"slot_name": name, "quantity": "0"},
+			},
+		})
+		require.Equal(t, http.StatusBadRequest, r.status, "%s: %v", name, r.body)
+		require.Contains(t, e.text(r.body), "does not request the required slot cuda.mem", name)
 	}
 
 	e.w.Exec(t, `UPDATE resource_slot_types SET required = false WHERE slot_name = 'cuda.mem'`)
