@@ -469,7 +469,7 @@ def request_download(name: str, filename: Path) -> None:
     """
     with Session() as session:
         try:
-            response = json.loads(session.VFolder(name).request_download(filename))
+            response = session.VFolder(name).request_download(filename)
             print_done(f"Download token: {response['token']}")
         except Exception as e:
             print_error(e)

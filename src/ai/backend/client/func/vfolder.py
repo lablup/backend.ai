@@ -503,6 +503,17 @@ class VFolderByName(BaseFunction):
                 file_path, download_url, chunk_size, max_retries, show_progress
             )
 
+    @api_function
+    async def request_download(self, path: str | Path) -> dict[str, Any]:
+        await self.update_id_by_name()
+        rqst = Request("POST", f"/folders/{self.request_key}/request-download")
+        rqst.set_json({
+            "path": str(path),
+        })
+        async with rqst.fetch() as resp:
+            result: dict[str, Any] = await resp.json()
+            return result
+
     async def _upload_files(
         self,
         file_paths: Sequence[Path],
