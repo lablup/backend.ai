@@ -5,7 +5,7 @@ What an operator needs to know that the header comment of the SQL file does not 
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -17,6 +17,7 @@ What an operator needs to know that the header comment of the SQL file does not 
 - An old binary reads `auth_providers.role_cap` and `create_role`, which `0079` drops.
 - `0094`: stop the manager. An old one registers or changes an execution environment without the relation of `0094`, so the two disagree. Start only the new manager after the run.
 - `0096`: stop the manager and the worker. An old one reads `execution_environments.resource_group_id` and `node_pool_label`, which `0096` drops. Start only the new ones after the run.
+- `0106`: stop the manager. An old one creates or changes a public namespace without its `public` link. Start only the new manager after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run

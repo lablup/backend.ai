@@ -11,12 +11,31 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespace/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
+
+// publicLink connects a public namespace to the public scope (BEP-1077): the scope governs
+// the namespace under READ, so the public role reads the images it owns. The membership of the
+// namespace stays in the global scope.
+type publicLink struct {
+	graph *graph.Writer
+	scope entity.RuntimeID
+}
+
+// set writes the link of the namespace as is_global says. A namespace that stops being public
+// loses what the public scope governs and owns of it.
+func (l publicLink) set(ctx context.Context, tx pgx.Tx, v registrynamespace.Namespace) error {
+	if v.IsGlobal {
+		return l.graph.Govern(ctx, tx, graph.Link{Scope: l.scope, Entity: v.ID.Runtime()}, rbac.PermissionRead)
+	}
+	return l.graph.RemovedFrom(ctx, tx, v.ID.Runtime(), []entity.RuntimeID{l.scope})
+}
 
 // createSpec is the row.EntityCreator of a namespace: the row, the node and the global scope
 // that owns and governs it. Record writes the first state after the graph rows.
@@ -144,14 +163,19 @@ func (u updateSpec) Guards() []row.Guard { return []row.Guard{notPurged{q: u.q, 
 
 // isGlobalSpec is the row.Updater of the change of is_global.
 type isGlobalSpec struct {
-	q  *sqlgen.Queries
-	id entity.ContainerRegistryNamespaceID
-	in registrynamespace.IsGlobalInput
+	q      *sqlgen.Queries
+	id     entity.ContainerRegistryNamespaceID
+	in     registrynamespace.IsGlobalInput
+	public publicLink
 }
 
 func (u isGlobalSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[registrynamespace.Namespace], error) {
 	r, found, err := db.Optional(u.q.UpdateContainerRegistryNamespaceIsGlobal(ctx, tx, sqlgen.UpdateContainerRegistryNamespaceIsGlobalParams{ID: u.id, IsGlobal: u.in.IsGlobal}))
-	return updated(sqlgen.UpdateContainerRegistryNamespaceRow(r), found, err, errcode.Update)
+	out, err := updated(sqlgen.UpdateContainerRegistryNamespaceRow(r), found, err, errcode.Update)
+	if err != nil || out.Change != row.Changed {
+		return out, err
+	}
+	return out, u.public.set(ctx, tx, out.Value)
 }
 
 func (u isGlobalSpec) Guards() []row.Guard { return []row.Guard{notPurged{q: u.q, id: u.id}} }

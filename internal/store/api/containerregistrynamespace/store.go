@@ -45,6 +45,7 @@ type Store struct {
 	std      standard.Env
 	rows     namespaceRows
 	global   entity.RuntimeID
+	public   publicLink
 	graph    *graph.Writer
 	history  *history.Writer
 	q        *sqlgen.Queries
@@ -120,6 +121,7 @@ func New(d Deps) (*Store, error) {
 		secrets:  secrets,
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		global:   d.Gate.GlobalID(),
+		public:   publicLink{graph: d.Graph, scope: d.Gate.PublicID()},
 		graph:    d.Graph,
 		history:  d.History,
 		q:        sqlgen.New(),

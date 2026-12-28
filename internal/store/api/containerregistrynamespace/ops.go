@@ -34,7 +34,11 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.in.Validate(); err != nil {
 		return registrynamespace.Namespace{}, err
 	}
-	return row.Create(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, global: w.s.global, history: w.s.history})
+	v, err := row.Create(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in, global: w.s.global, history: w.s.history})
+	if err != nil {
+		return registrynamespace.Namespace{}, err
+	}
+	return v, w.s.public.set(ctx, tx, v)
 }
 
 func (createWrite) AuditTargets(v registrynamespace.Namespace) []entity.RuntimeID {
