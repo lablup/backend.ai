@@ -84,7 +84,7 @@ The only slot of an NVIDIA GPU for requests, reservations, limits and usage is `
 
 | Item | Rule |
 |---|---|
-| Input conversion | One function converts the session create and the schedule computation (a deployment revision is not converted, a follow-up). `cuda.mem` takes whole bytes only. `cuda.shares` s becomes `cuda.mem` = s × the unit memory rounded up to a byte, and `cuda.device` n becomes a request of n devices |
+| Input conversion | The session create, the schedule computation and the write of a deployment or model revision convert by the same rules (a revision keeps the device count in `cuda_devices`). `cuda.mem` takes whole bytes only. `cuda.shares` s becomes `cuda.mem` = s × the unit memory rounded up to a byte, and `cuda.device` n becomes a request of n devices |
 | Unit memory | The scheduling profile setting `cuda_share_unit_memory` of the resource group, 2 GiB by default |
 | Combination | A request where more than one of `cuda.mem`, `cuda.shares` and `cuda.device` is not 0 is rejected |
 | Device information | A request has `cuda_devices` (the number of whole devices, 0 for a memory share); a node has the memory of each device and whether it can be shared, and the free device count (BEP-1105) |

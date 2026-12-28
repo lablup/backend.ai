@@ -70,12 +70,15 @@ func TestServerStartsADeploymentRecipeWithTheGPUInputsOfASession(t *testing.T) {
 		},
 	} {
 		t.Run(kind.name, func(t *testing.T) {
-			settings := func(slots ...any) map[string]any {
-				revision := map[string]any{"imageId": w.Image, "resourceSlots": append([]any{slot("cpu", "1")}, slots...)}
+			revisionOf := func(slots ...any) map[string]any {
+				revision := map[string]any{"imageId": w.Image, "resourceSlots": slots}
 				for k, v := range kind.revision {
 					revision[k] = v
 				}
 				return map[string]any{"initialRevision": revision}
+			}
+			settings := func(slots ...any) map[string]any {
+				return revisionOf(append([]any{slot("cpu", "1")}, slots...)...)
 			}
 			recipeOf := func(name string, slots ...any) string {
 				return made(kind.name+"-"+name, kind.name, settings(slots...), kind.inputs,
@@ -155,6 +158,25 @@ func TestServerStartsADeploymentRecipeWithTheGPUInputsOfASession(t *testing.T) {
 			})
 			require.Equal(t, http.StatusBadRequest, r.status, "%v", r.body)
 			require.Contains(t, e.text(r.body), reason)
+
+			// A revision keeps cuda.mem 0 for slots that are a GPU of 0 only, so it needs the slot type.
+			cpu := map[string]any{"type": "cpu"}
+			enable := func(enabled bool) {
+				w.Exec(t, `UPDATE resource_slot_types SET enabled = @enabled WHERE slot_name = 'cuda.mem'`,
+					pgx.NamedArgs{"enabled": enabled})
+			}
+			for _, zero := range []string{"cuda.mem", "cuda.device"} {
+				id := made(kind.name+"-zero-"+zero, kind.name, revisionOf(slot(zero, "0")), kind.inputs,
+					configuration("cpu", cpu, map[string]any{}))
+				holds(start("zero-"+zero, id), 0, 0)
+				beside := made(kind.name+"-beside-"+zero, kind.name, settings(slot(zero, "0")), kind.inputs,
+					configuration("cpu", cpu, map[string]any{}))
+				enable(false)
+				// Beside another slot the revision keeps nothing of the GPU of 0.
+				start("beside-"+zero, beside)
+				require.Empty(t, suggest(map[string]any{"recipe_id": id, "project_id": w.Project}), zero)
+				enable(true)
+			}
 		})
 	}
 }

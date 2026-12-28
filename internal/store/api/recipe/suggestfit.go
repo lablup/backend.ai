@@ -9,7 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -171,6 +173,16 @@ func (w *workload) revision(r recipe.RevisionValues, profile kernelGroup) {
 	w.groups = []kernelGroup{group}
 }
 
+// convert is the GPU conversion the start applies to the slots of a kernel group: that of the
+// revision write for the slots written for a deployment, which keeps cuda.mem 0 where every
+// slot is a GPU of 0, else that of the session create.
+func (w workload) convert(slots []session.SlotInput, unit int64) (session.GPUInput, error) {
+	if len(w.written) > 0 {
+		return deployment.ConvertRevisionSlots(errcode.Create, deployment.SlotLayers{Request: w.written}, unit)
+	}
+	return session.ConvertGPUSlots(slots, unit)
+}
+
 // size is the number of kernels of one replica.
 func (w workload) size() int64 {
 	var n int64
@@ -208,7 +220,7 @@ func (f suggestFacts) refusal(w workload, unit int64) string {
 		if len(group.slots) == 0 {
 			return "no resource is requested"
 		}
-		gpu, err := session.ConvertGPUSlots(group.slots, unit)
+		gpu, err := w.convert(group.slots, unit)
 		if err != nil {
 			return "the request of the GPU is not one a create takes"
 		}
