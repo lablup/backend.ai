@@ -36,6 +36,10 @@ type Query {
 }
 `
 	const replaced = "type Widget {\n  id: ID!\n}\n"
+	const (
+		store       = "\ninterface Store {\n  shelf: Shelf\n}\n"
+		widgetStore = "\ntype WidgetStore implements Store {\n  shelf: WidgetShelf\n}\n"
+	)
 	tests := []struct {
 		name     string
 		graphene string
@@ -45,6 +49,16 @@ type Query {
 		{
 			name:     "a replaced type drops the implements",
 			graphene: legacy,
+			newGQL:   replaced,
+		},
+		{
+			name:     "a removal that breaks a type defined later drops it too",
+			graphene: legacy + store + widgetStore,
+			newGQL:   replaced,
+		},
+		{
+			name:     "a removal that breaks a type defined earlier drops it too",
+			graphene: store + widgetStore + legacy,
 			newGQL:   replaced,
 		},
 		{
@@ -86,8 +100,10 @@ type Query {
 			if err != nil {
 				t.Fatalf("%v\n%s", err, got)
 			}
-			if strings.Contains(got, "WidgetShelf implements") {
-				t.Errorf("WidgetShelf keeps the interface:\n%s", got)
+			for _, bad := range []string{"WidgetShelf implements", "WidgetStore implements"} {
+				if strings.Contains(got, bad) {
+					t.Errorf("relay schema keeps %q:\n%s", bad, got)
+				}
 			}
 		})
 	}

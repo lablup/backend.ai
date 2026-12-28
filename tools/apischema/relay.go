@@ -222,25 +222,32 @@ func layerDefinition(layers []*ast.SchemaDocument, name string) *ast.Definition 
 }
 
 // dropReplacedImplements removes from each composed type the interfaces that
-// matched in the layers of the type and stopped matching in the composed schema.
+// matched in the layers of the type and stopped matching in the composed schema,
+// repeating until none is left: a removal can stop another type matching.
 // definedAt holds the layer each type of out comes from. An interface that did
 // not match before, or has a field the type lacks, stays, so the schema fails
 // validation.
 func dropReplacedImplements(out *ast.SchemaDocument, layers []*ast.SchemaDocument, definedAt map[string]int) {
 	composed := func(name string) *ast.Definition { return out.Definitions.ForName(name) }
-	for _, d := range out.Definitions {
-		if len(d.Interfaces) == 0 {
-			continue
-		}
-		own := layers[definedAt[d.Name]:]
-		before := func(name string) *ast.Definition { return layerDefinition(own, name) }
-		var kept []string
-		for _, name := range d.Interfaces {
-			if !brokenByReplacement(d, name, composed, before) {
-				kept = append(kept, name)
+	for dropped := true; dropped; {
+		dropped = false
+		for _, d := range out.Definitions {
+			if len(d.Interfaces) == 0 {
+				continue
+			}
+			own := layers[definedAt[d.Name]:]
+			before := func(name string) *ast.Definition { return layerDefinition(own, name) }
+			var kept []string
+			for _, name := range d.Interfaces {
+				if !brokenByReplacement(d, name, composed, before) {
+					kept = append(kept, name)
+				}
+			}
+			if len(kept) < len(d.Interfaces) {
+				d.Interfaces = kept
+				dropped = true
 			}
 		}
-		d.Interfaces = kept
 	}
 }
 
