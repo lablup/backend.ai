@@ -15,6 +15,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -438,7 +439,7 @@ func (s *Store) profiles(ctx context.Context, tx pgx.Tx, ids []*entity.SessionPr
 }
 
 // settleSlots resolves the names of the slots of the plan, and checks that every group asks
-// every required slot.
+// every required slot above 0.
 func (s *Store) settleSlots(ctx context.Context, tx pgx.Tx, c *created) error {
 	op := errcode.Create
 	var names []string
@@ -466,12 +467,19 @@ func (s *Store) settleSlots(ctx context.Context, tx pgx.Tx, c *created) error {
 	if err != nil {
 		return db.TranslateError(err, session.Type(), op)
 	}
+	requiredNames := make([]string, len(required))
+	for i, r := range required {
+		requiredNames[i] = r.SlotName
+	}
 	for _, g := range c.plan.Groups {
 		for _, r := range required {
 			if !slices.ContainsFunc(g.Resources, func(x session.SlotInput) bool { return x.SlotName == r.SlotName }) {
 				return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).
 					WithMsg("kernel group " + g.Role + " does not request the required slot " + r.SlotName)
 			}
+		}
+		if why := resourceopts.RequiredSlotRefusal(requiredNames, g.Resources, g.CudaDevices); why != "" {
+			return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg("kernel group " + g.Role + ": " + why)
 		}
 	}
 	return nil

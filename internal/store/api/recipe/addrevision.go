@@ -92,6 +92,9 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	if w.failed != nil {
 		return none, w.failed
 	}
+	if err := w.s.checkRequiredSlots(ctx, tx, errcode.Update, w.spec.in); err != nil {
+		return none, err
+	}
 	before, err := w.lockPrevious(ctx, tx)
 	if err != nil {
 		return none, err

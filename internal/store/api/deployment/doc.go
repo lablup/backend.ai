@@ -40,6 +40,11 @@
 //     its preset. The store reads the preset images before the transaction, and a preset image
 //     that differs in the write is a conflict. The file reads (ModelFileRequest and the others)
 //     need the same READ.
+//   - A revision that asks a required and enabled slot as 0 after the preset filled the slots is
+//     InvalidInput (resourceopts.RequiredSlotRefusal), and so is an activation of a stored one
+//     other than the served (current) one. A GPU of 0 that a converted request writes counts as
+//     cuda.mem 0 (deployment.RequestedGPU).
+//     The replica sessions of a revision that is deployed are not checked for it.
 //   - A revision may name a device model, stored on both revision tables. It needs a GPU slot
 //     above 0 or a device after the preset filled the slots, and the model exists, else InvalidInput. The
 //     revision that becomes the target (the first one, an activation, an add with activate, a

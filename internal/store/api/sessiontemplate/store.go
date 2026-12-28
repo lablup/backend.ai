@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -230,8 +231,8 @@ type children struct {
 	groups []sessiontemplate.KernelGroup
 }
 
-// insert writes the designated agents and the kernel groups of a template. An agent
-// that does not exist, or a resource slot that is not known, is invalid input.
+// insert writes the designated agents and the kernel groups of a template. An agent that does
+// not exist, a resource slot that is not known, or a required one asked as 0, is invalid input.
 func (c children) insert(ctx context.Context, tx pgx.Tx) error {
 	s, op, id, agents := c.s, c.op, c.id, c.agents
 	if len(agents) > 0 {
@@ -247,7 +248,21 @@ func (c children) insert(ctx context.Context, tx pgx.Tx) error {
 			return invalid(op, "a designated agent does not exist")
 		}
 	}
+	if len(c.groups) == 0 {
+		return nil
+	}
+	required, err := s.q.ListRequiredSlotNames(ctx, tx)
+	if err != nil {
+		return err
+	}
 	for _, g := range c.groups {
+		slots := make([]resourceopts.Slot, len(g.ResourceSlots))
+		for i, sl := range g.ResourceSlots {
+			slots[i] = resourceopts.Slot{SlotName: sl.SlotName, Quantity: sl.Quantity}
+		}
+		if why := resourceopts.RequiredSlotRefusal(required, slots, 0); why != "" {
+			return invalid(op, "kernel group "+g.Role+": "+why)
+		}
 		if err := c.insertGroup(ctx, tx, g); err != nil {
 			return err
 		}

@@ -1,6 +1,7 @@
 package deploymentstore_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -177,5 +178,87 @@ func TestModelRevisionsConvertTheGPUInput(t *testing.T) {
 	}
 	if m := latest(); m.CudaDevices != 0 || quantities(m.Slots)[session.SlotCudaMem] != "0" || len(m.Slots) != 1 {
 		t.Errorf("a GPU of 0 = %d devices, %v, want cuda.mem 0 alone", m.CudaDevices, m.Slots)
+	}
+}
+
+// Where cuda.mem is required, a model deployment and a component of a deployment group refuse a
+// GPU of 0 written beside other slots, and take devices, the GPU of a preset and no GPU.
+func TestModelAndGroupRevisionsJudgeAGPUOfZero(t *testing.T) {
+	e := newEnv(t)
+	gpu := func(name, quantity string) deployment.SlotInput {
+		return deployment.SlotInput{SlotName: name, Quantity: quantity}
+	}
+	base := []deployment.SlotInput{gpu("cpu", "1"), gpu("mem", "1073741824")}
+	with := func(slots ...deployment.SlotInput) []deployment.SlotInput {
+		return append(slices.Clone(base), slots...)
+	}
+	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'bytes') ON CONFLICT (slot_name) DO NOTHING`, session.SlotCudaMem)
+	e.exec(t, `UPDATE resource_slot_types SET required = true WHERE slot_name = $1`, session.SlotCudaMem)
+	made, err := e.store.CreateModel(e.admin, e.modelInput(t), noFile())
+	if err != nil {
+		t.Fatalf("no GPU = %v, want it written", err)
+	}
+	add := func(in deployment.RevisionInput) (deployment.ModelRevision, error) {
+		return e.store.AddModelRevision(e.admin, deployment.AddModelRevisionInput{ModelDeploymentID: made.ID, Revision: in}, noFile())
+	}
+	group := func(slots []deployment.SlotInput) error {
+		model, web := e.modelComponent(t, "model"), e.plainComponent(t, "web", nil)
+		model.Create.Revision.Slots, web.Create.Revision.Slots = slots, slots
+		_, err := e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "g"+suffix(), model, web), modelFiles("model"))
+		return err
+	}
+	component := func(c deployment.DeploymentGroupComponentInput, slots []deployment.SlotInput) error {
+		c.Create.Revision.Slots = slots
+		_, err := e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "g"+suffix(), c), modelFiles(c.Name))
+		return err
+	}
+	in := e.modelInput(t).Revision
+	for _, zero := range []deployment.SlotInput{gpu(session.SlotCudaMem, "0"), gpu(session.SlotCudaDevice, "0"), gpu(session.SlotCudaShares, "0")} {
+		create := e.modelInput(t)
+		create.Name, create.Revision.Slots = "zero"+suffix(), with(zero)
+		_, err := e.store.CreateModel(e.admin, create, noFile())
+		wantKind(t, err, errcode.InvalidInput)
+		in.Slots = with(zero)
+		_, err = add(in)
+		wantKind(t, err, errcode.InvalidInput)
+		wantKind(t, component(e.modelComponent(t, "model"), with(zero)), errcode.InvalidInput)
+		wantKind(t, component(e.plainComponent(t, "web", nil), with(zero)), errcode.InvalidInput)
+	}
+
+	in.Slots, in.Activate = with(gpu(session.SlotCudaDevice, "1")), true
+	device, err := add(in)
+	if err != nil || device.CudaDevices != 1 {
+		t.Fatalf("a device = %d devices, %v, want 1 written and activated", device.CudaDevices, err)
+	}
+	if _, err := e.store.ActivateModelRevision(e.admin, deployment.ActivateModelInput{ModelDeploymentID: made.ID, RevisionID: device.ID}); err != nil {
+		t.Fatalf("the activation of a device = %v, want it made", err)
+	}
+	if err := group(with(gpu(session.SlotCudaDevice, "1"))); err != nil {
+		t.Fatalf("a group with a device = %v, want it made", err)
+	}
+	if err := group(base); err != nil {
+		t.Fatalf("a group with no GPU = %v, want it made", err)
+	}
+
+	preset := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts)
+		VALUES ($1, 'gpu', 1, $2, '{}') RETURNING id`, e.variant, in.ImageID.UUID())
+	e.exec(t, `INSERT INTO deployment_revision_preset_resource_slots (deployment_revision_preset_id, resource_slot_type_id, quantity)
+		SELECT $1, id, 5000 FROM resource_slot_types WHERE slot_name = $2`, preset, session.SlotCudaMem)
+	id := entity.NewID[entity.DeploymentPresetKind](preset)
+	in.PresetID, in.Slots, in.Activate = &id, base, false
+	if _, err := add(in); err != nil {
+		t.Fatalf("the GPU of the preset = %v, want it written", err)
+	}
+
+	// The preset keeps its cuda.mem of a disabled type, and a cuda.mem the conversion makes
+	// needs an enabled one.
+	e.exec(t, `UPDATE resource_slot_types SET enabled = false WHERE slot_name = $1`, session.SlotCudaMem)
+	if _, err := add(in); err != nil {
+		t.Fatalf("the disabled slot of the preset = %v, want it kept", err)
+	}
+	for _, request := range []deployment.SlotInput{gpu(session.SlotCudaDevice, "1"), gpu(session.SlotCudaShares, "1")} {
+		in.Slots = []deployment.SlotInput{request}
+		_, err := add(in)
+		wantKind(t, err, errcode.InvalidInput)
 	}
 }

@@ -4765,7 +4765,7 @@ type CreateResourceSlotTypeInput struct {
 	SlotName string `json:"slotName" validate:"min=1,max=64"`
 	// How the quantity of the slot is counted.
 	SlotType ResourceSlotKind `json:"slotType"`
-	// Whether a request has to name this slot.
+	// Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
 	Required *bool `json:"required,omitempty"`
 	// Whether the slot is in use.
 	Enabled *bool `json:"enabled,omitempty"`
@@ -8038,7 +8038,7 @@ type KernelGroupResourceSlotFilter struct {
 type KernelGroupResourceSlotInput struct {
 	// Name of the resource slot. 1 to 64 characters.
 	SlotName string `json:"slotName" validate:"min=1,max=64"`
-	// Requested quantity.
+	// Requested quantity. 0 of a required and enabled slot is rejected.
 	Quantity scalar.Decimal `json:"quantity"`
 }
 
@@ -13614,7 +13614,7 @@ type ResourceSlotQuantity struct {
 type ResourceSlotQuantityInput struct {
 	// Name of the resource slot. 1 to 64 characters, the name of a registered resource slot type.
 	SlotName string `json:"slotName" validate:"min=1,max=64"`
-	// Amount of the slot, in the unit of its slot type.
+	// Amount of the slot, in the unit of its slot type. A deployment revision rejects 0 of a required and enabled slot.
 	Quantity scalar.Decimal `json:"quantity"`
 }
 
@@ -13628,7 +13628,7 @@ type ResourceSlotType struct {
 	SlotName string `json:"slotName"`
 	// How the quantity of the slot is counted. It cannot be changed.
 	SlotType ResourceSlotKind `json:"slotType"`
-	// Whether a request has to name this slot.
+	// Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
 	Required bool `json:"required"`
 	// Whether the slot is in use.
 	Enabled bool `json:"enabled"`
@@ -16646,7 +16646,7 @@ type SessionTemplateResourceSlot struct {
 type SessionTemplateResourceSlotInput struct {
 	// Name of the resource slot. 1 to 64 characters.
 	SlotName string `json:"slotName" validate:"min=1,max=64"`
-	// Requested quantity.
+	// Requested quantity. 0 of a required and enabled slot is rejected.
 	Quantity scalar.Decimal `json:"quantity"`
 }
 
@@ -18281,7 +18281,7 @@ type UpdateResourcePresetResourceGroupInput struct {
 
 // Added in 27.01.0. Input for updating a resource slot type. A field left out stays as it is. `slotName` and `slotType` cannot be changed.
 type UpdateResourceSlotTypeInput struct {
-	// Whether a request has to name this slot.
+	// Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
 	Required *bool `json:"required,omitempty"`
 	// Whether the slot is in use.
 	Enabled *bool `json:"enabled,omitempty"`

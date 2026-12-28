@@ -193,7 +193,7 @@ type fitQuery struct {
 
 // refusal is why no create takes the request of a kernel group, empty when one takes each: it
 // has an image, which no input can give, it asks for slots, for the GPU in one way, for enabled
-// ones only and for each required one, and its shared memory is smaller than its memory. A
+// ones only and for each required one above 0, and its shared memory is smaller than its memory. A
 // create fails on the others whatever the free quantities are.
 func (f suggestFacts) refusal(w workload, unit int64) string {
 	for _, s := range w.stored {
@@ -222,6 +222,9 @@ func (f suggestFacts) refusal(w workload, unit int64) string {
 				return "the resource slot " + s.SlotName + " is not enabled"
 			}
 			named[s.SlotName] = true
+		}
+		if why := resourceopts.RequiredSlotRefusal(f.requiredSlots, gpu.Slots, gpu.Devices); why != "" {
+			return why
 		}
 		for _, required := range f.requiredSlots {
 			if !named[required] {

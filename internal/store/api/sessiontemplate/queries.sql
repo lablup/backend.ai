@@ -88,6 +88,12 @@ INSERT INTO session_template_kernel_group_environ (kernel_group_id, key, value)
 SELECT @kernel_group_id::uuid, e.key, e.value
 FROM (SELECT unnest(@keys::text[]) AS key, unnest(@values::text[]) AS value) e;
 
+-- name: ListRequiredSlotNames :many
+SELECT slot_name
+FROM resource_slot_types
+WHERE required AND enabled
+ORDER BY rank;
+
 -- name: InsertGroupSlots :execrows
 INSERT INTO session_template_kernel_group_resource_slots (kernel_group_id, resource_slot_type_id, quantity)
 SELECT @kernel_group_id::uuid, t.id, s.quantity
