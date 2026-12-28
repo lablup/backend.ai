@@ -19,6 +19,7 @@ from ai.backend.client.cli.v2.helpers import (
     print_result,
     run_async,
 )
+from ai.backend.common.dto.manager.v2.rbac.types import OperationTypeDTO
 
 
 @click.group()
@@ -296,7 +297,12 @@ def purge(role_preset_ids: tuple[uuid.UUID, ...]) -> None:
 @click.option("--limit", type=int, default=None, help="Maximum items to return.")
 @click.option("--offset", type=int, default=None, help="Number of items to skip.")
 @click.option("--entity-type", default=None, help="Filter by entity type.")
-@click.option("--operation", default=None, help="Filter by granted operation.")
+@click.option(
+    "--operation",
+    type=click.Choice([operation.value for operation in OperationTypeDTO], case_sensitive=False),
+    default=None,
+    help="Filter by granted operation.",
+)
 @click.option(
     "--order-by",
     multiple=True,
@@ -312,7 +318,6 @@ def permission_search(
 ) -> None:
     """Search the permission entries belonging to a single role preset."""
     from ai.backend.common.dto.manager.v2.rbac.types import (
-        OperationTypeDTO,
         OperationTypeFilter,
         RBACElementTypeDTO,
         RBACElementTypeFilter,
