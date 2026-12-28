@@ -195,6 +195,7 @@ from ai.backend.manager.models.session.scopes import (
 )
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
 from ai.backend.manager.models.session.searchers import SessionSearcher
+from ai.backend.manager.models.session.updaters import SessionUpdater
 from ai.backend.manager.models.specs.search.usage import UsedBy
 from ai.backend.manager.models.specs.searcher import GlobalSearcher, ScopedSearcher
 from ai.backend.manager.models.user.row import UserRole
@@ -269,7 +270,9 @@ from ai.backend.manager.services.session.actions.start_service import StartServi
 from ai.backend.manager.services.session.actions.terminate_sessions import (
     TerminateSessionsAction,
 )
+from ai.backend.manager.services.session.actions.update_session import UpdateSessionAction
 from ai.backend.manager.services.session.processors import SessionProcessors
+from ai.backend.manager.types import TriState
 
 
 def _fold_kernel_status(status: KernelStatus) -> str:
@@ -1709,21 +1712,32 @@ class SessionAdapter(BaseAdapter):
         input: UpdateSessionInput,
         access_key: str,
     ) -> UpdateSessionPayload:
-        """Update session fields (currently supports rename only)."""
+        """Update the name and the tag of a session."""
+        session_data: SessionData | None = None
         if input.name is not None:
-            action = RenameSessionAction(
-                session_id=SessionID(session_id),
-                session_name=str(session_id),
-                new_name=input.name,
-                owner_access_key=AccessKey(access_key),
+            rename_result = await self._session.rename_session.run(
+                RenameSessionAction(
+                    session_id=SessionID(session_id),
+                    session_name=str(session_id),
+                    new_name=input.name,
+                    owner_access_key=AccessKey(access_key),
+                )
             )
-            result = await self._session.rename_session.run(action)
-            return UpdateSessionPayload(
-                session=(await self._session_data_to_nodes([result.session_data]))[0]
+            session_data = rename_result.session_data
+        if input.tag is not None:
+            update_result = await self._session.update_session.run(
+                UpdateSessionAction(
+                    session_id=SessionID(session_id),
+                    updater=SessionUpdater(
+                        session_id=SessionID(session_id),
+                        tag=TriState[str].update(input.tag),
+                    ),
+                )
             )
-        # If no fields to update, just return the current session
-        session_node = await self.get(SessionId(session_id))
-        return UpdateSessionPayload(session=session_node)
+            session_data = update_result.session_data
+        if session_data is None:
+            return UpdateSessionPayload(session=await self.get(SessionId(session_id)))
+        return UpdateSessionPayload(session=(await self._session_data_to_nodes([session_data]))[0])
 
     # -------------------------------------------------------------------------
     # Data → DTO conversion
