@@ -193,6 +193,38 @@ func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 	wantStatus(t, "optional-model", post("user", models, map[string]any{"project_id": w.Project, "name": "optional-model",
 		"recipe": map[string]any{"recipe_id": optionalModel, "inputs": map[string]any{"model": spare}}}), http.StatusCreated)
 
+	// A value the create needs that no setting and no input gives.
+	const sessions = "/v2/sessions"
+	command := map[string]any{"startupCommand": "run"}
+	sessionOf := func(name string, common map[string]any, configurations ...any) string {
+		settings := map[string]any{"imageId": w.Image, "resources": []any{slot("cpu", "1")}}
+		for k, v := range common {
+			settings[k] = v
+		}
+		if len(configurations) == 0 {
+			configurations = []any{configuration("cpu", cpu, map[string]any{})}
+		}
+		return made(name, "session", settings, []any{}, configurations...)
+	}
+	left("batch-no-command", sessions, sessionOf("batch-no-command", map[string]any{"sessionType": "BATCH"}),
+		map[string]any{"batch": map[string]any{"startup_command": "run"}})
+	left("batch-no-type", sessions, sessionOf("batch-no-type", map[string]any{"batch": command}),
+		map[string]any{"session_type": "batch"})
+	left("interpolation", sessions, sessionOf("interpolation", map[string]any{"interpolation": map[string]any{}}),
+		map[string]any{"interpolation": map[string]any{"delimiters": []any{map[string]any{"start": "{", "end": "}"}}}})
+	left("no-variant", models, recipeOf("no-variant", "model_deployment",
+		map[string]any{"initialRevision": revision(nil)}, mounted),
+		map[string]any{"initial_revision": map[string]any{"runtime_variant_id": rv}})
+	left("no-folder", models, recipeOf("no-folder", "model_deployment",
+		map[string]any{"initialRevision": revision(map[string]any{"runtimeVariantId": rv})}, []any{}),
+		map[string]any{"initial_revision": map[string]any{"model_mount_config": map[string]any{"vfolder_id": spare}}})
+	// A configuration that cannot start leaves the next one to a start with a name alone.
+	ordered := sessionOf("ordered", nil,
+		configuration("batch", cpu, map[string]any{"sessionType": "BATCH"}),
+		configuration("interactive", cpu, map[string]any{"sessionType": "INTERACTIVE"}))
+	require.Len(t, suggest(ordered), 1)
+	wantStatus(t, "ordered", start(sessions, "ordered", ordered, nil), http.StatusCreated)
+
 	// An added revision takes no strategy and no route port, so they are not judged.
 	base := start(deployments, "base", recipeOf("base", "deployment", map[string]any{"initialRevision": revision(nil)}, []any{}), nil)
 	wantStatus(t, "base", base, http.StatusCreated)

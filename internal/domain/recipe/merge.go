@@ -34,6 +34,8 @@ type Merged struct {
 	Settings Settings
 	// Missing are the required values nothing gives.
 	Missing []string
+	// Unfillable are the values of Missing that are not inputs and that no input gives.
+	Unfillable []string
 	// Changed are the values the request or the user writes differently from the recipe.
 	Changed []string
 }
@@ -89,7 +91,9 @@ func Merge(in MergeInput) (Merged, error) {
 	if out.Settings, err = m.decode(final.tree); err != nil {
 		return Merged{}, err
 	}
-	out.Missing = append(out.Missing, missingFields(final, out.Settings)...)
+	fields := missingFields(final, out.Settings)
+	out.Missing = append(out.Missing, fields...)
+	out.Unfillable = final.unfillable(out.Settings, fields)
 	return out, nil
 }
 
@@ -225,6 +229,8 @@ type built struct {
 	// needed names the optional inputs without a value that alone fill a value the create
 	// cannot do without.
 	needed []string
+	// targets are those of all the inputs.
+	targets []target
 	// modelAsked is true when a missing input goes to the model folder.
 	modelAsked bool
 }
@@ -267,6 +273,7 @@ func (m merger) build(layers []tree, values map[string]string) (built, error) {
 		if err != nil {
 			return built{}, err
 		}
+		out.targets = append(out.targets, t)
 		value, given := values[in.Name]
 		found := false
 		for i, holder := range out.holders {
@@ -391,6 +398,30 @@ func deletedPaths(v jsontext.Value, path string) []string {
 	return out
 }
 
+// unfillable returns the fields no input of the revision gives.
+func (b built) unfillable(s Settings, fields []string) []string {
+	given := map[string]bool{}
+	for _, t := range b.targets {
+		if t.model {
+			given["initialRevision.modelMountConfig.vfolderId"] = true
+		}
+		model, ok := s.(*ModelDeploymentSettings)
+		if !ok || model.InitialRevision == nil || t.input.Target.RuntimeVariantPresetID == nil {
+			continue
+		}
+		preset, _ := t.input.Target.RuntimeVariantPresetID.ID()
+		for i, v := range model.InitialRevision.PresetValues {
+			if v.RuntimeVariantPresetID == nil {
+				continue
+			}
+			if id, ok := v.RuntimeVariantPresetID.ID(); ok && id == preset {
+				given["initialRevision.presetValues."+strconv.Itoa(i)+".value"] = true
+			}
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(fields), func(f string) bool { return given[f] })
+}
+
 // missingFields are the fields the create of the kind cannot do without and no default fills.
 func missingFields(final built, s Settings) []string {
 	var out []string
@@ -403,6 +434,8 @@ func missingFields(final built, s Settings) []string {
 	case *SessionSettings:
 		batch := s.SessionType != nil && *s.SessionType == "BATCH"
 		need(!batch || (s.Batch != nil && s.Batch.StartupCommand != nil), "batch.startupCommand")
+		need(s.Batch == nil || s.SessionType != nil, "sessionType")
+		need(s.Interpolation == nil || len(s.Interpolation.Delimiters) > 0, "interpolation.delimiters")
 	case *DeploymentSettings:
 		r := s.InitialRevision
 		need(r != nil && r.ImageID != nil, "initialRevision.imageId")

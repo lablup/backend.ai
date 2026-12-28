@@ -85,8 +85,7 @@ func servingRefusal(r *recipe.DeploymentRevision) ([]deployment.Port, string) {
 }
 
 // presetRefusal checks the runtime variant presets of presetValues and of the empty inputs:
-// each is of the runtime variant, and each preset value has a value or an input that fills it.
-// A variant the request still has to give is not judged.
+// each is of the runtime variant. A variant the request still has to give is not judged.
 func (f suggestFacts) presetRefusal(r *recipe.ModelRevision, effective recipe.Effective) string {
 	id := func(ref *recipe.Reference) (uuid.UUID, bool) {
 		if ref == nil {
@@ -94,7 +93,6 @@ func (f suggestFacts) presetRefusal(r *recipe.ModelRevision, effective recipe.Ef
 		}
 		return ref.ID()
 	}
-	filled := map[uuid.UUID]bool{}
 	// The presets the start writes a value for: those of presetValues and of the inputs to give.
 	var written []uuid.UUID
 	for _, in := range f.inputs {
@@ -103,7 +101,6 @@ func (f suggestFacts) presetRefusal(r *recipe.ModelRevision, effective recipe.Ef
 			continue
 		}
 		presetID, ok := preset.ID()
-		filled[presetID] = ok
 		// A deleted preset has no id and no variant. A deleted reference of the settings excludes
 		// the configuration instead.
 		if slices.Contains(effective.EmptyInputs, in.Name) && (ok || len(effective.DeletedReferences) == 0) {
@@ -114,9 +111,6 @@ func (f suggestFacts) presetRefusal(r *recipe.ModelRevision, effective recipe.Ef
 		preset, ok := id(v.RuntimeVariantPresetID)
 		if !ok {
 			continue
-		}
-		if v.Value == nil && !filled[preset] {
-			return "a preset value of presetValues has no value and no input gives it"
 		}
 		written = append(written, preset)
 	}

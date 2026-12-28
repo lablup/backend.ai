@@ -517,6 +517,9 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 	if missing {
 		return reasonNoImage, nil
 	}
+	if fields := f.unfillable[c.Name]; len(fields) > 0 {
+		return "required values are missing: " + strings.Join(fields, ", "), nil
+	}
 	if usable {
 		if why := f.refusal(w, g.unit); why != "" {
 			return why, nil
