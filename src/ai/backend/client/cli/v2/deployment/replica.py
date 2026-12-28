@@ -15,6 +15,7 @@ from ai.backend.client.cli.v2.helpers import (
     parse_order_options,
     print_result,
 )
+from ai.backend.common.data.model_deployment.types import RouteStatus, RouteTrafficStatus
 
 
 def _run_async(coro_fn: Any) -> None:
@@ -48,15 +49,15 @@ def replica() -> None:
 )
 @click.option(
     "--status-equals",
-    type=str,
+    type=click.Choice([status.value for status in RouteStatus], case_sensitive=False),
     default=None,
-    help="Filter replicas by exact status (e.g., HEALTHY, UNHEALTHY).",
+    help="Filter replicas by exact lifecycle status.",
 )
 @click.option(
     "--traffic-status-equals",
-    type=str,
+    type=click.Choice([status.value for status in RouteTrafficStatus], case_sensitive=False),
     default=None,
-    help="Filter replicas by exact traffic status (e.g., ACTIVE, INACTIVE).",
+    help="Filter replicas by exact traffic status.",
 )
 def search(
     deployment_id: uuid.UUID,
@@ -67,10 +68,6 @@ def search(
     traffic_status_equals: str | None,
 ) -> None:
     """Search replicas for a deployment."""
-    from ai.backend.common.data.model_deployment.types import (
-        RouteStatus,
-        RouteTrafficStatus,
-    )
     from ai.backend.common.dto.manager.v2.deployment.request import (
         ReplicaFilter,
         ReplicaOrder,
