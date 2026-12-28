@@ -671,6 +671,11 @@ class VFolderAdapter(BaseAdapter):
             vfolder_id=vfolder_id,
             target_name=input.name,
             target_host=input.host,
+            usage_mode=input.usage_mode.value,
+            permission=(
+                None if input.permission is None else VFolderMountPolicy(input.permission.value)
+            ),
+            cloneable=input.cloneable,
         )
         result = await self._processors.vfolder.clone_v2.wait_for_complete(action)
         # Fetch the newly created vfolder for the response
