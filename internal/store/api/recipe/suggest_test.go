@@ -282,7 +282,7 @@ func (e *env) deployed(t *testing.T, group entity.ResourceGroupID, kind recipe.K
 		e.node(t, entity.NewID[modeldeployment.Kind](id.UUID()).Runtime(), e.project)
 	}
 	common, err := recipe.Parse(kind, []byte(`{"initialRevision":{"imageId":"`+e.image.String()+`",
-		"resourceSlots":[`+slots("1")+`]}}`))
+		"resourceSlots":[`+memorySlots()+`]}}`))
 	require.NoError(t, err)
 	made, err := e.store.Create(e.admin, recipe.CreateInput{
 		Name: "r-" + string(kind), Kind: kind, ScopeType: recipe.ScopePublic, Common: common,

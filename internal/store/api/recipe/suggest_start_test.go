@@ -134,7 +134,7 @@ func TestSuggestBoundsALargeWorkload(t *testing.T) {
 	h := e.group(t, "h", e.h100, nil)
 	deploymentOf := func(t *testing.T, replicas, size int32) recipe.Recipe {
 		return e.public(t, recipe.KindDeployment, fmt.Sprintf(`{"replicaCount":%d,"initialRevision":{"imageId":"%s",
-			"clusterSize":%d,"resourceSlots":[%s]}}`, replicas, e.image, size, slots("1")))
+			"clusterSize":%d,"resourceSlots":[%s]}}`, replicas, e.image, size, memorySlots()))
 	}
 	bounded := func(t *testing.T, in recipe.SuggestInput) recipe.SuggestResult {
 		var before, after runtime.MemStats
@@ -189,7 +189,7 @@ func TestSuggestCountsTheSessionsOfAPolicy(t *testing.T) {
 
 	e.userPolicy(t, e.policy(t, &two, nil))
 	deployed := e.public(t, recipe.KindDeployment, `{"replicaCount":3,"initialRevision":{"imageId":"`+e.image.String()+`",
-		"resourceSlots":[`+slots("1")+`]}}`)
+		"resourceSlots":[`+memorySlots()+`]}}`)
 	got, err := e.store.Suggest(e.member, recipe.SuggestInput{RecipeID: deployed.ID, ProjectID: &e.project})
 	require.NoError(t, err)
 	require.Empty(t, got.Suggested)
@@ -286,7 +286,7 @@ func TestSuggestFillsOnlyTheSlotsOfADeploymentFromTheProfile(t *testing.T) {
 	require.Equal(t, []recipe.ExclusionType{recipe.ExcludedOverNode},
 		reasons(t, suggest(e.cpuOnly(t, recipe.KindDeployment, `{"initialRevision":{"imageId":"`+e.image.String()+`"}}`))),
 		"the CPUs of the profile")
-	require.Empty(t, suggest(e.public(t, recipe.KindDeployment, `{"initialRevision":{"resourceSlots":[`+slots("1")+`]}}`)).Suggestions,
+	require.Empty(t, suggest(e.public(t, recipe.KindDeployment, `{"initialRevision":{"resourceSlots":[`+memorySlots()+`]}}`)).Suggestions,
 		"the image of the profile is not taken")
 }
 
@@ -312,6 +312,14 @@ func TestSuggestLeavesOutWhatNoCreateTakes(t *testing.T) {
 		e.userPolicy(t, e.policy(t, nil, &one))
 		made := e.public(t, recipe.KindSession, `{"imageId":"`+e.image.String()+`","clusterSize":2,"resources":[`+slots("1")+`]}`)
 		require.Equal(t, []recipe.ExclusionType{recipe.ExcludedOverLimit}, reasons(t, e.suggest(t, made)))
+	})
+	t.Run("a disabled slot a deployment stores with no quantity", func(t *testing.T) {
+		e.deployer(t)
+		made := e.cpuOnly(t, recipe.KindDeployment, `{"initialRevision":{"imageId":"`+e.image.String()+
+			`","resourceSlots":[{"slotName":"cpu","quantity":"1"},{"slotName":"mem","quantity":"1073741824"},{"slotName":"cuda.mem","quantity":"0"}]}}`)
+		require.NotEmpty(t, e.suggest(t, made).Suggestions)
+		e.exec(t, `UPDATE resource_slot_types SET enabled = false WHERE slot_name = 'cuda.mem'`)
+		require.Empty(t, e.suggest(t, made).Suggestions)
 	})
 }
 
@@ -475,7 +483,7 @@ func TestSuggestTellsNoMissingDeviceForGroupsThatRefuseInference(t *testing.T) {
 	h := e.group(t, "h", e.h100, nil)
 	e.allow(t, h, "interactive")
 	made := e.public(t, recipe.KindDeployment, `{"initialRevision":{"imageId":"`+e.image.String()+`",
-		"resourceSlots":[`+slots("1")+`]}}`)
+		"resourceSlots":[`+memorySlots()+`]}}`)
 	got, err := e.store.Suggest(e.member, recipe.SuggestInput{RecipeID: made.ID, ProjectID: &e.project})
 	require.NoError(t, err)
 	require.Empty(t, got.Suggestions)

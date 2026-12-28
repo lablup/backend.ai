@@ -11,6 +11,9 @@
 //     list item by its index.
 //   - Revision.Check checks the common settings, the inputs, the run configurations and the
 //     unsupported devices together, and writes each value in one form. An error names the item.
+//   - DeploymentSlotRefusal is why a deployment or a model deployment takes neither cuda.shares
+//     nor cuda.device: its revision stores the slots as written. Check, Merge and the suggestions
+//     ask it. UnmarshalStored does not, so a revision saved with one stays readable.
 //   - SplitInputs and JoinInputs do for the inputs what Split and Join do for settings. The
 //     device models of a configuration are not written in JSON.
 //   - EqualInputs and DeviceCondition.Equal compare without regard to order. The settings of a

@@ -76,6 +76,29 @@ type UnsupportedDevice struct {
 	Reason        string
 }
 
+// DeploymentSlotRefusal is why no create takes the slots of the settings of a deployment or a
+// model deployment, empty when they are taken and for a session. A revision stores its slots as
+// written, so cuda.shares and cuda.device, which a session create turns into cuda.mem, are
+// refused whatever their quantity.
+func DeploymentSlotRefusal(s Settings) string {
+	if _, session := s.(*SessionSettings); session {
+		return ""
+	}
+	for _, slots := range s.resources() {
+		for _, v := range slots {
+			if v.SlotName == slotCudaShares || v.SlotName == slotCudaDevice {
+				return "a deployment takes no " + v.SlotName + ": write the GPU as " + slotCudaMem
+			}
+		}
+	}
+	return ""
+}
+
+func (c *checker) deploymentSlots(s Settings) {
+	why := DeploymentSlotRefusal(s)
+	c.require(why == "", why)
+}
+
 func emptySettings(common Settings) Settings {
 	switch common.(type) {
 	case *SessionSettings:
@@ -110,6 +133,7 @@ func (c *checker) configurations(configurations []Configuration, common Settings
 			continue
 		}
 		g.Settings.normalize(c)
+		c.deploymentSlots(g.Settings)
 		model, ok := g.Settings.(*ModelDeploymentSettings)
 		c.require(!ok || model.InitialRevision == nil || model.InitialRevision.RuntimeVariantID == nil,
 			"the runtime variant is written in the common settings only")

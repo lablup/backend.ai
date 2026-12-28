@@ -18,7 +18,7 @@ import (
 
 const (
 	cpuSettings = `{"initialRevision":{"resourceSlots":[{"slotName":"cpu","quantity":"1"}]}}`
-	gpuSettings = `{"initialRevision":{"resourceSlots":[{"slotName":"cuda.device","quantity":"1"}]}}`
+	gpuSettings = `{"initialRevision":{"resourceSlots":[{"slotName":"cuda.mem","quantity":"1"}]}}`
 	variantID   = `"0199a000-0000-7000-8000-000000000001"`
 )
 
@@ -35,7 +35,7 @@ func device(t *testing.T) devicemodelentity.DeviceModelID {
 func revision(t *testing.T) recipe.Revision {
 	t.Helper()
 	common := `{"initialRevision":{"runtimeVariantId":` + variantID +
-		`,"resourceSlots":[{"slotName":"cuda.device","quantity":"1"}]}}`
+		`,"resourceSlots":[{"slotName":"cuda.mem","quantity":"1"}]}}`
 	return recipe.Revision{
 		Common: parse(t, recipe.KindModelDeployment, common),
 		Configurations: []recipe.Configuration{{
@@ -156,7 +156,7 @@ func groupCases() []rejected {
 		}},
 		{"the model folder is mounted there", func(t *testing.T, r *recipe.Revision) {
 			r.Common = parse(t, recipe.KindModelDeployment, `{"initialRevision":{"modelMountConfig":{"mountDestination":"/c"},`+
-				`"resourceSlots":[{"slotName":"cuda.device","quantity":"1"}]}}`)
+				`"resourceSlots":[{"slotName":"cuda.mem","quantity":"1"}]}}`)
 			r.Configurations[0].Settings = parse(t, recipe.KindModelDeployment, `{"initialRevision":{`+
 				`"modelMountConfig":{"mountDestination":""},"mounts":[{"mountDestination":"/models"}]}}`)
 			r.Inputs = []recipe.Input{folderInput("m", "/models")}
