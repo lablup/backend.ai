@@ -448,6 +448,33 @@ func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, ids []uuid.UUID
 	return items, nil
 }
 
+const listRequiredSlotNames = `-- name: ListRequiredSlotNames :many
+SELECT slot_name
+FROM resource_slot_types
+WHERE required AND enabled
+ORDER BY rank
+`
+
+func (q *Queries) ListRequiredSlotNames(ctx context.Context, db DBTX) ([]string, error) {
+	rows, err := db.Query(ctx, listRequiredSlotNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var slot_name string
+		if err := rows.Scan(&slot_name); err != nil {
+			return nil, err
+		}
+		items = append(items, slot_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTemplateAgents = `-- name: ListTemplateAgents :many
 SELECT session_template_id, agent_id
 FROM session_template_agent_relations

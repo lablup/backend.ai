@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -114,8 +115,8 @@ type activationOf struct {
 	group entity.ResourceGroupID
 }
 
-// checkActivation refuses a revision the route of the deployment cannot take, and one that asks
-// for a device model the resource group does not have.
+// checkActivation refuses a revision the route of the deployment cannot take, one that asks a
+// required slot as 0, and one that asks for a device model the resource group does not have.
 func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) error {
 	serving, err := s.revisionPorts(ctx, tx, errcode.Update, a.serving...)
 	if err != nil {
@@ -131,12 +132,30 @@ func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) 
 	if err := (deployment.Activation{Route: a.route, Serving: serving, Next: next[0]}).Check(errcode.Update); err != nil {
 		return err
 	}
+	if err := s.checkRequiredSlots(ctx, tx, a.revision); err != nil {
+		return err
+	}
 	rev, err := s.q.GetRevision(ctx, tx, a.revision)
 	if err != nil {
 		return db.TranslateError(err, deployment.Type(), errcode.Update)
 	}
 	return s.checkDeviceModelOfGroup(ctx, tx, errcode.Update, sqlgen.DeviceModelOfResourceGroupParams{
 		ResourceGroupID: a.group, DeviceModelID: rev.DeviceModelID})
+}
+
+// checkRequiredSlots refuses a stored revision that asks a required slot as 0.
+func (s *Store) checkRequiredSlots(ctx context.Context, tx pgx.Tx, revision uuid.UUID) error {
+	typ, op := deployment.Type(), errcode.Update
+	slots, err := s.q.ListRequiredRevisionSlots(ctx, tx, revision)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	for _, sl := range slots {
+		if why := resourceopts.RequiredSlotRefusal([]string{sl.SlotName}, sl.SlotName, sl.Quantity); why != "" {
+			return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
+		}
+	}
+	return nil
 }
 
 // checkDeviceModelOfGroup refuses the device model of a revision that is to be the target when

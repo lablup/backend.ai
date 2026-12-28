@@ -76,6 +76,19 @@ type UnsupportedDevice struct {
 	Reason        string
 }
 
+// RequiredSlotRefusal is why the settings ask a required slot as 0, empty when they do not. A
+// slot they leave out is not judged: the request or a session profile gives it.
+func RequiredSlotRefusal(required []string, s Settings) string {
+	for _, list := range s.resources() {
+		for _, v := range list {
+			if why := resourceopts.RequiredSlotRefusal(required, v.SlotName, v.Quantity); why != "" {
+				return why
+			}
+		}
+	}
+	return ""
+}
+
 // DeploymentSlotRefusal is why a recipe of a deployment or a model deployment does not take the
 // slots of the settings, empty when it takes them and for a session. A revision stores its slots
 // as written, so cuda.shares and cuda.device, which a session create turns into cuda.mem, are

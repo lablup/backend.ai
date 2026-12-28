@@ -237,7 +237,7 @@ FROM resource_slot_types t
 WHERE t.slot_name = ANY(@names::text[]) AND t.enabled;
 
 -- name: ListResourceSlotTypesByID :many
-SELECT t.id, t.slot_name
+SELECT t.id, t.slot_name, (t.required AND t.enabled)::boolean AS required
 FROM resource_slot_types t
 WHERE t.id = ANY(@ids::uuid[]);
 
@@ -332,6 +332,14 @@ SELECT s.deployment_revision_id, s.resource_slot_type_id, s.quantity::text AS qu
 FROM deployment_revision_resource_slots s
 WHERE s.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY s.deployment_revision_id, s.resource_slot_type_id;
+
+-- name: ListRequiredRevisionSlots :many
+--- The quantities of the required and enabled slots of a revision.
+SELECT t.slot_name, s.quantity::text AS quantity
+FROM deployment_revision_resource_slots s
+JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
+WHERE s.deployment_revision_id = @revision_id AND t.required AND t.enabled
+ORDER BY t.rank;
 
 -- name: ListRevisionMounts :many
 SELECT m.deployment_revision_id, m.vfolder_id, m.mount_destination, m.mount_permission, m.subpath

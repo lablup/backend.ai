@@ -16,6 +16,7 @@ import (
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -333,12 +334,19 @@ func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operatio
 		return nil, db.TranslateError(err, typ, op)
 	}
 	nameOf := make(map[entity.ResourceSlotTypeID]string, len(rows))
+	var required []string
 	for _, r := range rows {
 		nameOf[r.ID] = r.SlotName
+		if r.Required {
+			required = append(required, r.SlotName)
+		}
 	}
 	out := make([]deployment.SlotQuantity, 0, len(ids))
 	for _, raw := range ids {
 		id := entity.NewID[entity.ResourceSlotTypeKind](raw)
+		if why := resourceopts.RequiredSlotRefusal(required, nameOf[id], byType[id]); why != "" {
+			return nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
+		}
 		out = append(out, deployment.SlotQuantity{TypeID: id, SlotName: nameOf[id], Quantity: byType[id]})
 	}
 	return out, nil

@@ -78,6 +78,9 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 		spec.scope = w.in.UserID.Runtime()
 	case recipe.ScopePublic:
 	}
+	if err := w.s.checkRequiredSlots(ctx, tx, errcode.Create, w.in); err != nil {
+		return recipe.Recipe{}, err
+	}
 	return row.Create(ctx, w.s.graph, tx, spec)
 }
 
