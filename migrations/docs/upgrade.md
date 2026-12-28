@@ -17,7 +17,7 @@ What an operator needs to know that the header comment of the SQL file does not 
 - An old binary reads `auth_providers.role_cap` and `create_role`, which `0079` drops.
 - `0094`: stop the manager. An old one registers or changes an execution environment without the relation of `0094`, so the two disagree. Start only the new manager after the run.
 - `0096`: stop the manager and the worker. An old one reads `execution_environments.resource_group_id` and `node_pool_label`, which `0096` drops. Start only the new ones after the run.
-- `0106`: stop the manager. An old one creates or changes a public namespace without its `public` link. Start only the new manager after the run.
+- `0106`: stop the manager. An old one does not write the `public` link: a namespace it makes public has none, and the images of one it makes not public stay readable. Start only the new manager after the run. If an old one turned a namespace off after `0106`, save `is_global` false again on the new manager to remove the link.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run
