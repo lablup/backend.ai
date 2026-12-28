@@ -59,8 +59,9 @@
 //     The model definition of a model deployment is judged as its create serves it
 //     (deployment.ServeModel): the default of the runtime variant with the one of the recipe.
 //     Not judged, so a start of a suggestion may be refused: the model definition of a runtime
-//     variant that reads the configuration files of the model folder, and the tier, sudo, uid and
-//     pending limits of a resource policy.
+//     variant that reads the configuration files of the model folder, an environ key no kernel
+//     takes where no model definition is judged, and the tier, sudo, uid and pending limits of a
+//     resource policy.
 //
 //   - Start settles what a workload of any kind starts with from a recipe (recipe.Settle), from
 //     the suggestions of the revision with the request written over its configurations. It reads
