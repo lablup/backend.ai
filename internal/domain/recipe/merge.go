@@ -222,6 +222,9 @@ type built struct {
 	// applied are the targets of the values of the user that are used.
 	applied map[string]target
 	missing []string
+	// needed names the optional inputs without a value that alone fill a value the create
+	// cannot do without.
+	needed []string
 	// modelAsked is true when a missing input goes to the model folder.
 	modelAsked bool
 }
@@ -283,6 +286,8 @@ func (m merger) build(layers []tree, values map[string]string) (built, error) {
 		if in.Required && !found {
 			out.missing = append(out.missing, "inputs."+in.Name)
 			out.modelAsked = out.modelAsked || t.model
+		} else if !found && !session && t.needed(out.holders[0]) {
+			out.needed = append(out.needed, in.Name)
 		}
 	}
 	if !session {

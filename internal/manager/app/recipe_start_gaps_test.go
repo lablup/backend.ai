@@ -173,6 +173,26 @@ func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 	assert.Empty(t, toChoose("input-default", defaulted))
 	wantStatus(t, "input-default", start(models, "input-default", defaulted, nil), http.StatusCreated)
 
+	// An optional input that alone fills a value the create needs is an input to choose.
+	optionalValue := presetRecipe("optional-value", own, of(own, false, nil))
+	assert.Equal(t, []any{"p"}, toChoose("optional-value", optionalValue))
+	wantStatus(t, "optional-value empty", start(models, "optional-value-empty", optionalValue, nil), http.StatusBadRequest)
+	wantStatus(t, "optional-value", given("optional-value", optionalValue), http.StatusCreated)
+
+	written2 := recipeOf("optional-written", "model_deployment", map[string]any{"initialRevision": revision(map[string]any{
+		"runtimeVariantId": rv, "presetValues": []any{map[string]any{"runtimeVariantPresetId": own, "value": "x"}},
+	})}, of(own, false, nil))
+	assert.Empty(t, toChoose("optional-written", written2))
+	wantStatus(t, "optional-written", start(models, "optional-written", written2, nil), http.StatusCreated)
+
+	optionalModel := recipeOf("optional-model", "model_deployment",
+		map[string]any{"initialRevision": revision(map[string]any{"runtimeVariantId": rv})},
+		[]any{map[string]any{"name": "model", "type": "vfolder", "target": map[string]any{"mount_destination": "/models"}}})
+	assert.Equal(t, []any{"model"}, toChoose("optional-model", optionalModel))
+	wantStatus(t, "optional-model empty", start(models, "optional-model-empty", optionalModel, nil), http.StatusBadRequest)
+	wantStatus(t, "optional-model", post("user", models, map[string]any{"project_id": w.Project, "name": "optional-model",
+		"recipe": map[string]any{"recipe_id": optionalModel, "inputs": map[string]any{"model": spare}}}), http.StatusCreated)
+
 	// An added revision takes no strategy and no route port, so they are not judged.
 	base := start(deployments, "base", recipeOf("base", "deployment", map[string]any{"initialRevision": revision(nil)}, []any{}), nil)
 	wantStatus(t, "base", base, http.StatusCreated)

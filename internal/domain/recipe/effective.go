@@ -12,7 +12,8 @@ type Effective struct {
 	Settings Settings
 	// DeletedReferences are the paths of the references to deleted entities that are used.
 	DeletedReferences []string
-	// EmptyInputs are the required inputs nothing gives a value.
+	// EmptyInputs are the inputs a start has to give a value: the required ones nothing gives a
+	// value, and the optional ones that alone fill a value the create cannot do without.
 	EmptyInputs []string
 }
 
@@ -50,6 +51,7 @@ func EffectiveSettings(in MergeInput) (Effective, error) {
 	for _, name := range merged.missing {
 		out.EmptyInputs = append(out.EmptyInputs, inputName(name))
 	}
+	out.EmptyInputs = append(out.EmptyInputs, merged.needed...)
 	slices.Sort(out.EmptyInputs)
 	raw := merged.tree.raw()
 	out.DeletedReferences = deletedPaths(raw, "")
