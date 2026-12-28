@@ -334,7 +334,12 @@ class ResourcePolicyAdapter(BaseAdapter):
             )
         )
         items = [self._keypair_policy_data_to_node(d) for d in result.items]
-        return SearchKeypairResourcePoliciesPayload(items=items, total_count=result.total_count)
+        return SearchKeypairResourcePoliciesPayload(
+            items=items,
+            total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
+        )
 
     async def admin_create_keypair_resource_policy(
         self, input: CreateKeypairResourcePolicyInput
@@ -510,7 +515,12 @@ class ResourcePolicyAdapter(BaseAdapter):
             )
         )
         items = [self._user_policy_data_to_node(d) for d in result.items]
-        return SearchUserResourcePoliciesPayload(items=items, total_count=result.total_count)
+        return SearchUserResourcePoliciesPayload(
+            items=items,
+            total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
+        )
 
     async def admin_create_user_resource_policy(
         self, input: CreateUserResourcePolicyInput
@@ -676,7 +686,12 @@ class ResourcePolicyAdapter(BaseAdapter):
             )
         )
         items = [self._project_policy_data_to_node(d) for d in result.items]
-        return SearchProjectResourcePoliciesPayload(items=items, total_count=result.total_count)
+        return SearchProjectResourcePoliciesPayload(
+            items=items,
+            total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
+        )
 
     async def admin_create_project_resource_policy(
         self, input: CreateProjectResourcePolicyInput
