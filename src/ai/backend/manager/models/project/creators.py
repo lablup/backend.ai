@@ -120,7 +120,7 @@ class ProjectCreator(RoleManagedEntityCreator[ProjectRow, ProjectData]):
             total_resource_slots=self.total_resource_slots or ResourceSlot(),
             allowed_vfolder_hosts=self.allowed_vfolder_hosts or VFolderHostPermissionMap(),
             integration_id=self.integration_name,  # DB column is integration_id
-            resource_policy=self.resource_policy,
+            resource_policy=self.resource_policy or "default",
             dotfiles=self.dotfiles,
             creator_id=self.creator_id,
         )
