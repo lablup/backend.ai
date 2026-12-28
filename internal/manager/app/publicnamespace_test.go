@@ -26,15 +26,14 @@ import (
 	"github.com/lablup/backend.ai/migrations"
 )
 
-// beforePublicRelations returns the migration files before the one that connects the public
-// namespaces to the public scope.
-func beforePublicRelations(t *testing.T) fs.FS {
+// migrationsBefore returns the migration files whose names sort before end.
+func migrationsBefore(t *testing.T, end string) fs.FS {
 	t.Helper()
 	names, err := fs.Glob(migrations.Files, "*.sql")
 	require.NoError(t, err)
 	out := fstest.MapFS{}
 	for _, name := range names {
-		if name >= "0106" {
+		if name >= end {
 			continue
 		}
 		data, err := fs.ReadFile(migrations.Files, name)
@@ -48,7 +47,7 @@ func beforePublicRelations(t *testing.T) fs.FS {
 // namespace is not linked to, and only read: for a namespace stored before the migration, for
 // one made after it and after each change of is_global.
 func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
-	pool := dbtest.NewFrom(t, beforePublicRelations(t))
+	pool := dbtest.NewFrom(t, migrationsBefore(t, "0106"))
 	w := sessionstoretest.New(t, pool)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	require.NoError(t, err)
@@ -140,7 +139,7 @@ func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
 
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	require.NoError(t, migrate.UpFS(t.Context(), sqlDB, migrations.Files))
+	require.NoError(t, migrate.UpFS(t.Context(), sqlDB, migrationsBefore(t, "0107")))
 	// The file applied again on the linked database changes no row.
 	rows := func() string {
 		var out string
@@ -157,6 +156,7 @@ func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
 	_, err = sqlDB.ExecContext(t.Context(), string(file))
 	require.NoError(t, err)
 	require.Equal(t, applied, rows())
+	require.NoError(t, migrate.UpFS(t.Context(), sqlDB, migrations.Files))
 
 	base := startedServerAs(t, pool, bearerAuth{admin: admin, user: user})
 	gql := func(token, query string, variables map[string]any) (map[string]any, string) {
