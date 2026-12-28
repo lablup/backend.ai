@@ -433,8 +433,9 @@ def replace_permission(
                 raise click.ClickException(
                     "Invalid permission entries:\n  " + "\n  ".join(messages)
                 ) from e
-            result = await registry.rbac.replace_role_permissions(replace_input)
-            print_result(result)
+            else:
+                result = await registry.rbac.replace_role_permissions(replace_input)
+                print_result(result)
         finally:
             await registry.close()
 
