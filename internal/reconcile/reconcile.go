@@ -149,11 +149,11 @@ type Backoff struct {
 // routines with these values.
 type Options struct {
 	// Workers is the number of work routines of each Step and Action. A Step whose
-	// Transition is Ordered has one.
+	// Transition is Ordered has none: its scan routine applies.
 	Workers int
 	// Batch is the most candidates one scan of a Step finds. The scan splits them among the
-	// work routines of the Step, and each part is one Apply; an ordered Step applies them as
-	// one part.
+	// work routines of the Step, and each part is one Apply; the scan routine of an ordered
+	// Step applies them as one part.
 	Batch        int
 	Backoff      Backoff
 	PollInterval time.Duration

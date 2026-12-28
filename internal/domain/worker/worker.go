@@ -52,9 +52,9 @@ type Row[S, D ~string] struct {
 // Transition is one declared transition. It moves a row whose state is From and whose
 // desired_state is Desired to To. When Removes is true it deletes the row instead, the
 // to_state of its history row is Desired, and To is not used. When Ordered is true the
-// targets of one scan are applied together in the order the scan found them, by one work
-// routine; otherwise the loop splits them among its work routines, which apply them at the
-// same time.
+// targets of one scan are applied together in the order the scan found them, and the next
+// scan runs after that; otherwise the loop splits them among its work routines, which apply
+// them at the same time.
 type Transition[S, D ~string] struct {
 	Phase   string
 	From    S

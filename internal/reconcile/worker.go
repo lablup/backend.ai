@@ -160,7 +160,7 @@ func (w *Worker) claim(name string) *leaseClaim {
 }
 
 // typeJob runs the Steps of one entity type: a scan routine and Options.Workers work
-// routines (one for an ordered Step) for each, and the routines of the type. It is the job of the lease of the type.
+// routines (none for an ordered Step) for each, and the routines of the type. It is the job of the lease of the type.
 type typeJob struct {
 	t        entity.Type
 	sessions *typeSessions
