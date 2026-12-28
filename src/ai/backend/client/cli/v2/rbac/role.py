@@ -461,6 +461,11 @@ def replace_permission(
     file_path: Path | None,
 ) -> None:
     """Replace the role's entire permission set with the entries supplied via --json or --from-file."""
+    from ai.backend.common.dto.manager.v2.rbac.request import (
+        CreatePermissionInput,
+        ReplaceRolePermissionsInput,
+    )
+
     _validate_role_selector(role_id, by_name)
     if json_str is not None and file_path is not None:
         raise click.UsageError("--json and --from-file are mutually exclusive.")
@@ -479,10 +484,16 @@ def replace_permission(
         registry = await create_v2_registry(load_v2_config())
         try:
             resolved = await _resolve_role_id(registry, role_id, by_name)
-            raise click.ClickException(
-                f"Not yet wired to SDK (BA-5912 pending): "
-                f"role_id={resolved}, entries={len(payload)}.",
+            result = await registry.rbac.replace_role_permissions(
+                ReplaceRolePermissionsInput(
+                    role_id=resolved,
+                    permissions=[
+                        CreatePermissionInput.model_validate({**entry, "role_id": resolved})
+                        for entry in payload
+                    ],
+                ),
             )
+            print_result(result)
         finally:
             await registry.close()
 
