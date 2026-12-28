@@ -78,13 +78,13 @@ class Resource(BaseFunction):
         :param month: The month you want to get the statistics (yyyymm).
         :param group_ids: Groups IDs to be included in the result.
         """
+        params = {"month": month}
+        if group_ids:
+            params["group_ids"] = ",".join(group_ids)
         rqst = Request(
             "GET",
             "/resource/usage/month",
-            params={
-                "group_ids": ",".join(group_ids),
-                "month": month,
-            },
+            params=params,
         )
 
         async with rqst.fetch() as resp:
