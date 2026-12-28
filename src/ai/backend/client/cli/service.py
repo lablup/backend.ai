@@ -750,7 +750,6 @@ def update_traffic_ratio(
 @pass_ctx_obj
 @click.argument("service_name_or_id", metavar="SERVICE_NAME_OR_ID", type=str)
 @click.argument("route_id", metavar="ROUTE_ID", type=click.UUID)
-@click.argument("ratio", metavar="RATIO", type=float)
 def downscale_route(ctx: CLIContext, service_name_or_id: str, route_id: UUID) -> None:
     """
     Destroy route and its associated session and
