@@ -29547,8 +29547,8 @@
             "description": "Field to order by."
           },
           "direction": {
-            "$ref": "#/components/schemas/ResourcePresetOrderDirection",
-            "default": "asc",
+            "$ref": "#/components/schemas/OrderDirection",
+            "default": "ASC",
             "description": "Order direction."
           }
         },
@@ -29557,15 +29557,6 @@
         ],
         "title": "ResourcePresetOrder",
         "type": "object"
-      },
-      "ResourcePresetOrderDirection": {
-        "description": "Order direction for resource preset search results.",
-        "enum": [
-          "asc",
-          "desc"
-        ],
-        "title": "ResourcePresetOrderDirection",
-        "type": "string"
       },
       "ResourcePresetOrderField": {
         "description": "Fields available for ordering resource presets.",
