@@ -94,7 +94,7 @@ func (in CreateInput) Validate() error {
 	if err := checkResourceOpts(op, in.ResourceOpts); err != nil {
 		return err
 	}
-	if err := checkTextObject(op, "environ", in.Environ); err != nil {
+	if err := checkEnviron(op, in.Environ); err != nil {
 		return err
 	}
 	if err := checkSlots(op, in.Slots); err != nil {
@@ -195,7 +195,7 @@ func (in UpdateInput) Validate() error {
 		}
 	}
 	if in.Environ != nil {
-		if err := checkTextObject(op, "environ", in.Environ); err != nil {
+		if err := checkEnviron(op, in.Environ); err != nil {
 			return err
 		}
 	}
@@ -249,6 +249,18 @@ func checkName(op errcode.Operation, name string) error {
 func checkClusterMode(op errcode.Operation, m ClusterMode) error {
 	if m != ClusterSingleNode && m != ClusterMultiNode {
 		return invalid(op, fmt.Sprintf("%q is not a cluster mode", string(m)))
+	}
+	return nil
+}
+
+// checkEnviron checks that raw, when given, is a JSON object of text values whose names a
+// kernel takes.
+func checkEnviron(op errcode.Operation, raw json.RawMessage) error {
+	if err := checkTextObject(op, "environ", raw); err != nil {
+		return err
+	}
+	if why := resourceopts.EnvironRefusal(raw); why != "" {
+		return invalid(op, why)
 	}
 	return nil
 }

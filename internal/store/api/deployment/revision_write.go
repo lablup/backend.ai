@@ -214,6 +214,9 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 	if v.environ, err = mergeObjects(v.environ, in.Environ); err != nil {
 		return v, invalid("environ is a JSON object")
 	}
+	if err := deployment.CheckEnvironNames(op, v.environ); err != nil {
+		return v, err
+	}
 	if in.HasModelDefinition() {
 		v.definitions = append(v.definitions, in.ModelDefinition)
 	}
