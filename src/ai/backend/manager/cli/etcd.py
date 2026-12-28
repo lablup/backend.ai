@@ -16,6 +16,7 @@ from ai.backend.common.etcd import quote as etcd_quote
 from ai.backend.common.etcd import unquote as etcd_unquote
 from ai.backend.common.json import pretty_json_str
 from ai.backend.logging.structured import StructuredLogger
+from ai.backend.manager.models.base import ensure_all_tables_registered
 
 from .context import etcd_ctx
 from .image_impl import alias as alias_impl
@@ -34,7 +35,8 @@ log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-u
 
 @click.group()
 def cli() -> None:
-    pass
+    # String relationships across models resolve only after every model module is imported.
+    ensure_all_tables_registered()
 
 
 @cli.command()
