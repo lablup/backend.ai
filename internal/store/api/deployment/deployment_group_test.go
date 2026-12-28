@@ -328,6 +328,8 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 	if m := r.MetricsEndpoint; m != nil {
 		want["metrics_port"], want["metrics_path"] = m.Port, m.Path
 	}
+	// The spec holds no device count. Compare it with that of the spec once it holds one.
+	want["cuda_devices"] = 0
 	same(t, "revision", []columns{want}, e.wholeRows(t, rowsOf{table: "deployment_revisions", owner: "deployment_id", id: id, ignored: []string{"revision_number"}}))
 	revision := e.scan(t, `SELECT id FROM deployment_revisions WHERE deployment_id = $1`, id)
 	e.sameChildren(t, r, revisionTables{prefix: "deployment_revision", owner: "deployment_revision_id",
@@ -384,7 +386,10 @@ func (e *env) specInputs(t *testing.T) (deployment.DeploymentGroupComponentInput
 	in.OpenToPublic = &open
 	in.ReplicaCount, in.RevisionHistoryLimit, in.RoutePort, in.Strategy = &count, &limit, &chosen, &strategy
 	in.StrategySettings, in.AgentIDs = json.RawMessage(`{"auto_promote":true}`), []entity.AgentID{agent}
-	in.Revision.Slots, in.Revision.Mounts, in.Revision.DeviceModelID = slots, extra, &device
+	// A deployment converts cuda.device and a component stores it as given, so the deployment
+	// component asks in cuda.mem, which neither converts.
+	in.Revision.Slots = []deployment.SlotInput{slots[0], {SlotName: session.SlotCudaMem, Quantity: "1"}}
+	in.Revision.Mounts, in.Revision.DeviceModelID = extra, &device
 	in.Revision.HealthCheck = &deployment.HealthCheckInput{Port: 8001}
 	in.Revision.StartupCommand, in.Revision.BootstrapScript = &startup, &bootstrap
 
