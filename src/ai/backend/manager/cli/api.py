@@ -137,7 +137,7 @@ def generate_supergraph(_cli_ctx: CLIContext, config: Path, output_dir: Path) ->
 @click.option(
     "--output",
     "-o",
-    default="-",
+    default=None,
     type=click.Path(dir_okay=False, writable=True, path_type=Path),
     help="Output file path (default: stdout)",
 )
@@ -153,7 +153,7 @@ def generate_supergraph(_cli_ctx: CLIContext, config: Path, output_dir: Path) ->
     default=False,
     help="Dump the unauthenticated public schema (PublicQueries) instead of the main schema",
 )
-def dump_gql_schema(_cli_ctx: CLIContext, output: Path, v2: bool, public: bool) -> None:
+def dump_gql_schema(_cli_ctx: CLIContext, output: Path | None, v2: bool, public: bool) -> None:
     """
     Generates GraphQL schema of Backend.AI API.
     """
