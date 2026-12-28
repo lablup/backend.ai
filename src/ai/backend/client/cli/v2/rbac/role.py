@@ -461,10 +461,8 @@ def replace_permission(
     file_path: Path | None,
 ) -> None:
     """Replace the role's entire permission set with the entries supplied via --json or --from-file."""
-    from ai.backend.common.dto.manager.v2.rbac.request import (
-        CreatePermissionInput,
-        ReplaceRolePermissionsInput,
-    )
+    from ai.backend.common.dto.manager.v2.rbac.request import ReplaceRolePermissionsInput
+    from ai.backend.common.exception import BackendAISchemaValidationFailed
 
     _validate_role_selector(role_id, by_name)
     if json_str is not None and file_path is not None:
@@ -477,24 +475,29 @@ def replace_permission(
         payload = json.loads(raw)
     except json.JSONDecodeError as e:
         raise click.ClickException(f"Failed to parse permission entries as JSON: {e}") from e
-    if not isinstance(payload, list):
-        raise click.UsageError("Payload must be a JSON array of permission entries.")
+    if not isinstance(payload, list) or not all(isinstance(entry, dict) for entry in payload):
+        raise click.UsageError("Payload must be a JSON array of permission entry objects.")
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
         try:
             resolved = await _resolve_role_id(registry, role_id, by_name)
-            result = await registry.rbac.replace_role_permissions(
-                ReplaceRolePermissionsInput(
-                    role_id=resolved,
-                    permissions=[
-                        CreatePermissionInput.model_validate({**entry, "role_id": resolved})
-                        for entry in payload
-                    ],
-                ),
-            )
+            try:
+                replace_input = ReplaceRolePermissionsInput.model_validate({
+                    "role_id": resolved,
+                    "permissions": [{**entry, "role_id": resolved} for entry in payload],
+                })
+            except BackendAISchemaValidationFailed as e:
+                messages = [
+                    f"{'.'.join(str(loc) for loc in error['loc'])}: {error['msg']}"
+                    for error in e.errors()
+                ]
+                raise click.ClickException(
+                    "Invalid permission entries:\n  " + "\n  ".join(messages)
+                ) from e
+            result = await registry.rbac.replace_role_permissions(replace_input)
             print_result(result)
         finally:
             await registry.close()
 
-    asyncio.run(_run())
+    run_async(_run)
