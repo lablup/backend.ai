@@ -195,7 +195,7 @@ def update_password(old_password: str, new_password: str, new_password2: str) ->
 
 
 @main.command()
-@click.argument("domain", metavar="USER_ID")
+@click.argument("domain", metavar="DOMAIN")
 @click.argument("user_id", metavar="USER_ID")
 @click.argument("current_password", metavar="CURRENT_PASSWORD")
 @click.argument("new_password", metavar="NEW_PASSWORD")

@@ -10,7 +10,8 @@ __all__ = ("Auth",)
 
 
 def _put_secure_body(rqst: Request, data: Any) -> None:
-    if rqst.config.endpoint.scheme == "https":
+    # Only the webserver decrypts an encoded body; the manager reads plain JSON.
+    if rqst.config.endpoint.scheme == "https" or rqst.config.endpoint_type != "session":
         rqst.set_json(data)
     else:
         rqst.headers["X-BackendAI-Encoded"] = "true"
