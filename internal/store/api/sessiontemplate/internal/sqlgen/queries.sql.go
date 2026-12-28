@@ -150,9 +150,11 @@ func (q *Queries) GetSessionTemplate(ctx context.Context, db DBTX, id entity.Ses
 }
 
 const getTemplateOwner = `-- name: GetTemplateOwner :one
+
 SELECT u.domain_id, u.state
 FROM users u
 WHERE u.id = $1
+FOR SHARE
 `
 
 type GetTemplateOwnerRow struct {
@@ -160,6 +162,8 @@ type GetTemplateOwnerRow struct {
 	State    string
 }
 
+// The rows of the user and of the project are held to the end of the create, so that their
+// soft delete waits for the template, or the create reads the state the soft delete wrote.
 func (q *Queries) GetTemplateOwner(ctx context.Context, db DBTX, id entity.UserID) (GetTemplateOwnerRow, error) {
 	row := db.QueryRow(ctx, getTemplateOwner, id)
 	var i GetTemplateOwnerRow
@@ -171,6 +175,7 @@ const getTemplateProject = `-- name: GetTemplateProject :one
 SELECT p.domain_id, p.state
 FROM projects p
 WHERE p.id = $1
+FOR SHARE
 `
 
 type GetTemplateProjectRow struct {
@@ -470,6 +475,61 @@ func (q *Queries) ListTemplateAgents(ctx context.Context, db DBTX, ids []uuid.UU
 	return items, nil
 }
 
+const lockRestoreProject = `-- name: LockRestoreProject :many
+SELECT p.id FROM projects p JOIN session_templates t ON t.project_id = p.id WHERE t.id = $1 FOR SHARE OF p
+`
+
+func (q *Queries) LockRestoreProject(ctx context.Context, db DBTX, id entity.SessionTemplateID) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, lockRestoreProject, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRestoreUser = `-- name: LockRestoreUser :many
+
+SELECT u.id FROM users u JOIN session_templates t ON t.user_id = u.id WHERE t.id = $1 FOR SHARE OF u
+`
+
+// A restore holds the rows of the user and of the project before that of the template, as a
+// create does, so that their soft delete waits for it, or it reads the state the soft delete
+// wrote. The user is locked before the project, as the purge of a user takes them. The lock is
+// shared, so restores do not wait for each other. A bulk restore takes them in the order of
+// its templates: when it deadlocks with a bulk write of them, such as the purge request of a
+// domain, the transaction that is rolled back runs again.
+func (q *Queries) LockRestoreUser(ctx context.Context, db DBTX, id entity.SessionTemplateID) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, lockRestoreUser, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSessionTemplate = `-- name: LockSessionTemplate :one
 SELECT id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at
 FROM session_templates
@@ -512,6 +572,34 @@ func (q *Queries) LockSessionTemplate(ctx context.Context, db DBTX, id entity.Se
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lockTemplateDomain = `-- name: LockTemplateDomain :many
+
+SELECT d.id FROM domains d JOIN users u ON u.domain_id = d.id WHERE u.id = $1 FOR KEY SHARE OF d
+`
+
+// A create locks the domain, the user, the project and then writes the template. The foreign
+// key of the insert holds the domain as well: taking it first keeps a create from waiting for
+// the domain, which the purge request of a domain holds, with the rows that request writes.
+func (q *Queries) LockTemplateDomain(ctx context.Context, db DBTX, id entity.UserID) ([]entity.DomainID, error) {
+	rows, err := db.Query(ctx, lockTemplateDomain, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DomainID{}
+	for rows.Next() {
+		var id entity.DomainID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const restoreSessionTemplate = `-- name: RestoreSessionTemplate :one

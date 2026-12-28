@@ -31,6 +31,19 @@ SET state = 'deleted', deleted_at = now(), updated_at = now()
 WHERE id = @id AND state = 'ready'
 RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at;
 
+-- A restore holds the rows of the user and of the project before that of the template, as a
+-- create does, so that their soft delete waits for it, or it reads the state the soft delete
+-- wrote. The user is locked before the project, as the purge of a user takes them. The lock is
+-- shared, so restores do not wait for each other. A bulk restore takes them in the order of
+-- its templates: when it deadlocks with a bulk write of them, such as the purge request of a
+-- domain, the transaction that is rolled back runs again.
+
+-- name: LockRestoreUser :many
+SELECT u.id FROM users u JOIN session_templates t ON t.user_id = u.id WHERE t.id = @id FOR SHARE OF u;
+
+-- name: LockRestoreProject :many
+SELECT p.id FROM projects p JOIN session_templates t ON t.project_id = p.id WHERE t.id = @id FOR SHARE OF p;
+
 -- name: RestoreSessionTemplate :one
 -- A template is restored while its user, and its project when it has one, are ready.
 UPDATE session_templates
@@ -43,15 +56,27 @@ RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, 
 -- name: DeleteSessionTemplate :execrows
 DELETE FROM session_templates WHERE id = @id AND state = 'deleted';
 
+-- A create locks the domain, the user, the project and then writes the template. The foreign
+-- key of the insert holds the domain as well: taking it first keeps a create from waiting for
+-- the domain, which the purge request of a domain holds, with the rows that request writes.
+
+-- name: LockTemplateDomain :many
+SELECT d.id FROM domains d JOIN users u ON u.domain_id = d.id WHERE u.id = @id FOR KEY SHARE OF d;
+
+-- The rows of the user and of the project are held to the end of the create, so that their
+-- soft delete waits for the template, or the create reads the state the soft delete wrote.
+
 -- name: GetTemplateOwner :one
 SELECT u.domain_id, u.state
 FROM users u
-WHERE u.id = @id;
+WHERE u.id = @id
+FOR SHARE;
 
 -- name: GetTemplateProject :one
 SELECT p.domain_id, p.state
 FROM projects p
-WHERE p.id = @id;
+WHERE p.id = @id
+FOR SHARE;
 
 -- name: InsertKernelGroup :one
 INSERT INTO session_template_kernel_groups (session_template_id, role, replica_count, image_id, shmem, startup_command, bootstrap_script)

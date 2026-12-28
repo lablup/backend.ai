@@ -104,6 +104,9 @@ type owner struct {
 // the project are ready and in one domain.
 func (s *Store) settle(ctx context.Context, tx pgx.Tx, in sessiontemplate.CreateInput) (owner, error) {
 	id := *in.UserID
+	if _, err := s.q.LockTemplateDomain(ctx, tx, id); err != nil {
+		return owner{}, db.TranslateError(err, sessiontemplate.Type(), errcode.Create)
+	}
 	user, err := s.q.GetTemplateOwner(ctx, tx, id)
 	if err != nil {
 		return owner{}, db.TranslateError(err, sessiontemplate.Type(), errcode.Create)
