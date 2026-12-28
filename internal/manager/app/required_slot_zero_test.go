@@ -101,6 +101,12 @@ func TestServerRefusesARecipeThatRequestsZeroOfARequiredSlot(t *testing.T) {
 		require.Contains(t, e.text(r.body), "required resource slot cpu is requested as 0", name)
 	}
 
+	added := e.post("admin", "/v2/recipes/"+stored+"/revisions", map[string]any{
+		"common_settings": zero("0"), "inputs": []any{}, "configurations": []any{e.configuration("cpu", cpuCondition, map[string]any{})},
+	})
+	require.Equal(t, http.StatusBadRequest, added.status, "%v", added.body)
+	require.Contains(t, e.text(added.body), "required resource slot cpu is requested as 0")
+
 	url := e.base + app.APIPrefix + "/v2/recipes/" + stored
 	got := as(t, "admin").do(http.MethodGet, url, "")
 	wantStatus(t, "read", got, http.StatusOK)

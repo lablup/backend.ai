@@ -36,7 +36,8 @@
 //     that differs in the write is a conflict. The file reads (ModelFileRequest and the others)
 //     need the same READ.
 //   - A revision that asks a required and enabled slot as 0 after the preset filled the slots is
-//     InvalidInput (resourceopts.RequiredSlotRefusal), and so is an activation of a stored one.
+//     InvalidInput (resourceopts.RequiredSlotRefusal), and so is an activation of a stored one
+//     other than the served (current) one.
 //     The replica sessions of a revision that is deployed are not checked for it.
 //   - A revision may name a device model, stored on both revision tables. It needs a GPU slot
 //     above 0 after the preset filled the slots, and the model exists, else InvalidInput. The

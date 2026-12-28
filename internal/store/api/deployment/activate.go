@@ -90,6 +90,7 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 		if err := s.checkActivation(ctx, tx, activationOf{
 			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
 			serving:  []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID},
+			current:  active.CurrentRevisionID,
 			revision: in.RevisionID.UUID(), group: cur.ResourceGroupID,
 		}); err != nil {
 			return activated{}, err
@@ -111,12 +112,15 @@ type activationOf struct {
 	route    deployment.RouteSettings
 	serving  []uuid.NullUUID
 	revision uuid.UUID
+	// current is the revision the primary replica group serves.
+	current uuid.NullUUID
 	// group is the resource group of the deployment.
 	group entity.ResourceGroupID
 }
 
 // checkActivation refuses a revision the route of the deployment cannot take, one that asks a
-// required slot as 0, and one that asks for a device model the resource group does not have.
+// required slot as 0 unless it is the served one, and one that asks for a device model the
+// resource group does not have.
 func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) error {
 	serving, err := s.revisionPorts(ctx, tx, errcode.Update, a.serving...)
 	if err != nil {
@@ -132,8 +136,11 @@ func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) 
 	if err := (deployment.Activation{Route: a.route, Serving: serving, Next: next[0]}).Check(errcode.Update); err != nil {
 		return err
 	}
-	if err := s.checkRequiredSlots(ctx, tx, a.revision); err != nil {
-		return err
+	// Going back to the revision that is served is not a new start.
+	if !a.current.Valid || a.current.UUID != a.revision {
+		if err := s.checkRequiredSlots(ctx, tx, a.revision); err != nil {
+			return err
+		}
 	}
 	rev, err := s.q.GetRevision(ctx, tx, a.revision)
 	if err != nil {

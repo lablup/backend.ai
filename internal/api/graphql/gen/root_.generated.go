@@ -58046,7 +58046,7 @@ input ResourceSlotQuantityInput {
   """
   slotName: String! @goTag(key: "validate", value: "min=1,max=64")
   """
-  Amount of the slot, in the unit of its slot type.
+  Amount of the slot, in the unit of its slot type. A deployment revision rejects 0 of a required and enabled slot.
   """
   quantity: Decimal!
 }
@@ -58110,7 +58110,7 @@ type ResourceSlotType implements Node {
   """
   slotType: ResourceSlotKind!
   """
-  Whether a request has to name this slot.
+  Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
   """
   required: Boolean!
   """
@@ -58263,7 +58263,7 @@ input CreateResourceSlotTypeInput {
   """
   slotType: ResourceSlotKind!
   """
-  Whether a request has to name this slot.
+  Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
   """
   required: Boolean = null
   """
@@ -58305,7 +58305,7 @@ Added in 27.01.0. Input for updating a resource slot type. A field left out stay
 """
 input UpdateResourceSlotTypeInput {
   """
-  Whether a request has to name this slot.
+  Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
   """
   required: Boolean = null
   """
@@ -62963,7 +62963,7 @@ input SessionTemplateResourceSlotInput {
   """
   slotName: String! @goTag(key: "validate", value: "min=1,max=64")
   """
-  Requested quantity.
+  Requested quantity. 0 of a required and enabled slot is rejected.
   """
   quantity: Decimal!
 }
@@ -63860,7 +63860,7 @@ input KernelGroupResourceSlotInput {
   """
   slotName: String! @goTag(key: "validate", value: "min=1,max=64")
   """
-  Requested quantity.
+  Requested quantity. 0 of a required and enabled slot is rejected.
   """
   quantity: Decimal!
 }
