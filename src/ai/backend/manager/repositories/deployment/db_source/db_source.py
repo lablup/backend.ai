@@ -26,6 +26,7 @@ from ai.backend.common.data.entity.deployment_revision import DeploymentRevision
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.prometheus_query_preset import PrometheusQueryPresetID
 from ai.backend.common.data.entity.replica import ReplicaID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
@@ -43,6 +44,7 @@ from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
     PresetTarget,
     PresetValueType,
 )
+from ai.backend.common.errors.prometheus import PrometheusQueryPresetNotFound
 from ai.backend.common.exception import UnreachableError
 from ai.backend.common.types import (
     AccessKey,
@@ -192,6 +194,7 @@ from ai.backend.manager.models.kernel.searchable_fields import KernelSearchableF
 from ai.backend.manager.models.kernel.searchers import KernelSearcher
 from ai.backend.manager.models.keypair.row import keypairs
 from ai.backend.manager.models.project.row import ProjectRow, groups
+from ai.backend.manager.models.prometheus_query_preset.row import PrometheusQueryPresetRow
 from ai.backend.manager.models.replica_group.creators import ReplicaGroupCreator
 from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
 from ai.backend.manager.models.replica_group.updaters import ReplicaGroupRevisionSwapUpdater
@@ -995,6 +998,15 @@ class DeploymentDBSource:
 
     # New Model Deployment Auto-scaling Rule methods (using new types)
 
+    async def _ensure_prometheus_query_preset_exists(
+        self, db_sess: SASession, preset_id: PrometheusQueryPresetID
+    ) -> None:
+        query = sa.select(PrometheusQueryPresetRow.id).where(
+            PrometheusQueryPresetRow.id == preset_id
+        )
+        if await db_sess.scalar(query) is None:
+            raise PrometheusQueryPresetNotFound(f"Prometheus query preset {preset_id} not found")
+
     async def create_model_deployment_autoscaling_rule(
         self,
         creator: ModelDeploymentAutoScalingRuleCreator,
@@ -1007,6 +1019,10 @@ class DeploymentDBSource:
             endpoint = result.scalar_one_or_none()
             if not endpoint:
                 raise EndpointNotFound(f"Endpoint {creator.model_deployment_id} not found")
+            if creator.prometheus_query_preset_id is not None:
+                await self._ensure_prometheus_query_preset_exists(
+                    db_sess, PrometheusQueryPresetID(creator.prometheus_query_preset_id)
+                )
 
             row = EndpointAutoScalingRuleRow(
                 endpoint=creator.model_deployment_id,
@@ -1039,6 +1055,11 @@ class DeploymentDBSource:
 
             if not row:
                 raise AutoScalingRuleNotFound(f"Autoscaling rule {rule_id} not found")
+            prometheus_query_preset_id = modifier.prometheus_query_preset_id.optional_value()
+            if prometheus_query_preset_id is not None:
+                await self._ensure_prometheus_query_preset_exists(
+                    db_sess, PrometheusQueryPresetID(prometheus_query_preset_id)
+                )
 
             for column_name, value in modifier.fields_to_update().items():
                 setattr(row, column_name, value)
