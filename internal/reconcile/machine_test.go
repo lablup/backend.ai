@@ -154,6 +154,33 @@ func runnersOf(t *testing.T, m *fakeMachine) []runner {
 	return rs
 }
 
+// reversedMachine reads the rows in the reverse of the order it is asked for.
+type reversedMachine struct{ *fakeMachine }
+
+func (m reversedMachine) Current(ctx context.Context, ids []entity.RuntimeID) ([]worker.Row[string, string], error) {
+	rows, err := m.fakeMachine.Current(ctx, ids)
+	slices.Reverse(rows)
+	return rows, err
+}
+
+func TestAnOrderedStepAppliesTheRowsInTheOrderOfTheTargets(t *testing.T) {
+	m, calls := oneStep(fakeStep{})
+	ordered := tr("go", "s", "x", "t")
+	ordered.Ordered = true
+	m.steps = []Step[string, string]{withScan(m.steps[0], func(s *fakeStep) { s.t = ordered })}
+	rs, err := newStepRunners[string, string](reversedMachine{m}, testOptions())
+	if err != nil {
+		t.Fatalf("newStepRunners: %v", err)
+	}
+	want := []entity.RuntimeID{thingID(2), thingID(1)}
+	if _, err := rs[0].step(t.Context(), want); err != nil {
+		t.Fatalf("step: %v", err)
+	}
+	if len(*calls) != 1 || !slices.Equal((*calls)[0], want) {
+		t.Fatalf("applied = %v, want one call of %v", *calls, want)
+	}
+}
+
 // stepOf applies the first Step of m to every row of m.
 func stepOf(t *testing.T, m *fakeMachine) (stepResult, error) {
 	t.Helper()

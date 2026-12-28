@@ -104,11 +104,13 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 
 For each Step, the scan finds the candidates of the Step and splits them into batches whose sizes differ by at most one, one per work routine of the Step, and a work routine handles the batch it receives. Each state has its own limit and routines, so the states do not wait for each other.
 
+A Step whose `Transition.Ordered` is true has one work routine. The candidates of one scan are one batch, and the rows reach `Apply` in the order of `Candidates`, also when a batch that did not commit is split in halves. The session schedule (`schedule`) declares it: split batches would give the resources to the batch that takes the lock first, not by tier and creation time.
+
 1. Read the rows of the batch at once with `Current`. A target with no row is left out.
 2. Run `Apply` once on the rows whose state is `From` of the Step and whose desired state is its `Desired` (for an Action, the rows in its state). A row that moved or whose request changed since the scan is left out; the scan of its Step finds it. When `Apply` does not commit, the batch is split in halves that run again.
 3. When a row is `Done`, wake the scans of every Step of the type so the next Step runs without waiting for the poll. On `Stale`, do not wake them, since the writer that moved the row notifies. On `Retry`, try again after the Backoff; on `Wait`, on the next wake-up or poll.
 
-- Each Step has one scan routine and `Options.Workers` work routines. The scan finds the candidates at the start, then after a wake-up (a notification of its type, a `Connected` notification or a handling) or `Options.PollInterval`, and a further `Options.ScanGap`. Wake-ups that arrive while it waits merge into one.
+- Each Step has one scan routine and `Options.Workers` work routines, one for an `Ordered` Step. The scan finds the candidates at the start, then after a wake-up (a notification of its type, a `Connected` notification or a handling) or `Options.PollInterval`, and a further `Options.ScanGap`. Wake-ups that arrive while it waits merge into one.
 - Two work routines of a Step never handle one target at the same time. When the scan finds a target while it is handled, the scan of the Step is woken again after the handling.
 
 | Role | Owner |

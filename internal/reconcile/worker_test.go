@@ -305,6 +305,27 @@ func TestMachinesApplyTheCandidatesInPartsOfTheWorkRoutines(t *testing.T) {
 	}
 }
 
+// orderedRec is fakeRec whose first Step is Ordered.
+type orderedRec struct{ *fakeRec }
+
+func (o orderedRec) Steps() []Step[string, string] {
+	first := tr("first", "s", "x", "t")
+	first.Ordered = true
+	return []Step[string, string]{recStep{f: o.fakeRec, t: first}}
+}
+
+func TestMachinesApplyTheCandidatesOfAnOrderedStepAsOnePart(t *testing.T) {
+	c := newFakeClock()
+	failures := newFakeFailures(c)
+	rec := newFakeRec(c, failures, thingID(1), thingID(2), thingID(3))
+	startJob(t, orderedRec{rec}, loopDeps(c, failures))
+
+	// testOptions has two work routines; an ordered Step has one.
+	if got := recv(t, rec.parts); got != 3 {
+		t.Fatalf("part = %d rows, want the 3 candidates", got)
+	}
+}
+
 func TestMachinesKeepRunningAfterAFailedScanAndAPanickingStep(t *testing.T) {
 	c := newFakeClock()
 	failures := newFakeFailures(c)
@@ -351,6 +372,7 @@ func (fakeRunner) entityType() entity.Type { return thingType }
 func (fakeRunner) phase() string           { return "go" }
 func (fakeRunner) options() Options        { return testOptions() }
 func (fakeRunner) isAction() bool          { return false }
+func (fakeRunner) ordered() bool           { return false }
 
 func (fakeRunner) candidates(context.Context, []entity.RuntimeID, int) ([]entity.RuntimeID, error) {
 	return nil, nil

@@ -151,13 +151,22 @@ func (t *stepSession) scan(ctx context.Context) {
 			claimed = append(claimed, id)
 		}
 	}
-	for _, part := range split(claimed, t.opts.Workers) {
+	for _, part := range split(claimed, t.workers()) {
 		select {
 		case t.jobs <- part:
 		case <-ctx.Done():
 			return
 		}
 	}
+}
+
+// workers is the number of work routines of the Step: one for an ordered Step, so its parts
+// are applied one after another and each scan is one part.
+func (t *stepSession) workers() int {
+	if t.run.ordered() {
+		return 1
+	}
+	return t.opts.Workers
 }
 
 // split splits ids into at most n parts, in order, whose sizes differ by at most one.

@@ -42,7 +42,8 @@ type Transition = worker.Transition[State, DesiredState]
 // (From, Desired) are in priority order: a forced termination, a request, the termination of a
 // kernel, a failure, a timeout, then the normal progress. The reservation that waits for a
 // preemption (`reserve`), the schedule from reserved, the requeue and the preemption
-// transitions are not here: they belong to the scheduling BEP.
+// transitions are not here: they belong to the scheduling BEP. The schedule is Ordered: an
+// earlier placement takes the room a later one would read.
 func Transitions() []Transition {
 	unfinished := []State{
 		StatePending, StateReserved, StatePreparing, StateCreating,
@@ -76,7 +77,7 @@ func Transitions() []Transition {
 	out = append(out,
 		Transition{Phase: PhaseExpireBatch, From: StateRunning, Desired: DesiredRunning, To: StateTerminating},
 		Transition{Phase: PhaseExpireIdle, From: StateRunning, Desired: DesiredRunning, To: StateTerminating},
-		Transition{Phase: PhaseSchedule, From: StatePending, Desired: DesiredRunning, To: StatePreparing},
+		Transition{Phase: PhaseSchedule, From: StatePending, Desired: DesiredRunning, To: StatePreparing, Ordered: true},
 		Transition{Phase: PhaseCreate, From: StatePreparing, Desired: DesiredRunning, To: StateCreating},
 		Transition{Phase: PhaseRun, From: StateCreating, Desired: DesiredRunning, To: StateRunning},
 		Transition{Phase: PhaseStopped, From: StateStopping, Desired: DesiredStopped, To: StateStopped},

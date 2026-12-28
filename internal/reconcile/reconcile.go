@@ -148,10 +148,12 @@ type Backoff struct {
 // Options tunes the Machine of one entity type. Each Step has its own scan and work
 // routines with these values.
 type Options struct {
-	// Workers is the number of work routines of each Step.
+	// Workers is the number of work routines of each Step and Action. A Step whose
+	// Transition is Ordered has one.
 	Workers int
 	// Batch is the most candidates one scan of a Step finds. The scan splits them among the
-	// work routines of the Step, and each part is one Apply.
+	// work routines of the Step, and each part is one Apply; an ordered Step applies them as
+	// one part.
 	Batch        int
 	Backoff      Backoff
 	PollInterval time.Duration

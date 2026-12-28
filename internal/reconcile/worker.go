@@ -160,7 +160,7 @@ func (w *Worker) claim(name string) *leaseClaim {
 }
 
 // typeJob runs the Steps of one entity type: a scan routine and Options.Workers work
-// routines for each, and the routines of the type. It is the job of the lease of the type.
+// routines (one for an ordered Step) for each, and the routines of the type. It is the job of the lease of the type.
 type typeJob struct {
 	t        entity.Type
 	sessions *typeSessions
@@ -176,7 +176,7 @@ func (j typeJob) Run(ctx context.Context) error {
 	g, _ := routine.NewGroup(ctx)
 	for _, s := range j.sessions.all {
 		g.Go(scanLoop{t: s})
-		for range s.opts.Workers {
+		for range s.workers() {
 			g.Go(workLoop{t: s})
 		}
 	}

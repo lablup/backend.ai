@@ -109,7 +109,10 @@
 //
 // Each Step has its own scan, so the states do not wait for each other. The scan of a Step
 // splits the candidates it finds into at most Options.Workers batches whose sizes differ by
-// at most one, and a work routine of the Step applies it to the batch it receives:
+// at most one, and a work routine of the Step applies it to the batch it receives. A Step
+// whose Transition is Ordered has one work routine: the candidates of a scan are one batch,
+// their rows reach Apply in the order of Candidates, and the halves of a batch that did not
+// commit apply in that order:
 //
 //  1. Current reads the rows of the batch. A target with no row, or one that moved or whose
 //     request changed since the scan, is left out; the scan of its Step finds it.
@@ -134,7 +137,8 @@
 //     Machine again under the same lease. A panic in a check is logged and the next check
 //     runs. The Worker returns only when its context ends; then the Machines stop and the
 //     leases are released.
-//   - Each Step has a scan routine and Options.Workers work routines. The scan finds the
+//   - Each Step has a scan routine and Options.Workers work routines, one when its Transition
+//     is Ordered. The scan finds the
 //     candidates at once, then after a wake-up (a notification of its type, a Connected
 //     notification or a handling) or Options.PollInterval, and a
 //     further Options.ScanGap; wake-ups that arrive while it waits merge. A target is never handled
