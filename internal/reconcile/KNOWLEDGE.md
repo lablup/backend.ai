@@ -123,7 +123,7 @@ For each Step, the scan finds the candidates of the Step and splits them into ba
 - `NewWorker` returns an error when a field of `Deps` is missing. `Register` is called before `Run`, not at the same time. It returns an error after `Run` started, when the `Options` are out of range, when two Steps have the same `(From, Desired, Phase)`, when an Action has the phase of a Step that leaves its state or of another Action of its state, or when the same entity type is registered twice or is the name of a routine.
 - `Options.Validate` runs the range checks of `Register`, for the assembly to check its settings. `Worker.Types` returns the registered entity types in the order of `Register`.
 - `lifecycle.Transitions` declares `begin_purge` (`deleted`, `purged` → `purging`) and `purge` (`purging`, `purged` → the row is deleted).
-- `lifecycle.Conflicts` builds the conflicts the API answers. A rejected update says `is deleted`, which fits a deleted and a purged target; a rejected delete says `is purged`, and a rejected restore `is purged and cannot be restored`.
+- For an entity that uses `lifecycle.Conflicts`, the message of a rejected update says `is deleted`, which fits a deleted and a purged target; that of a rejected delete says `is purged`, and that of a rejected restore `is purged and cannot be restored`.
 
 ## Attached entities
 
