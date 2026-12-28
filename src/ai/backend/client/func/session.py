@@ -607,6 +607,15 @@ class ComputeSession(BaseFunction):
             return self.name
         raise ValueError("Session must have either an ID or a name.")
 
+    async def _fetch_session_id_by_name(self) -> UUID:
+        rqst = Request("GET", "/session/_/match", params={"id": self.name or ""})
+        async with rqst.fetch() as resp:
+            data = await resp.json()
+        for match in data["matches"]:
+            if match["name"] == self.name:
+                return UUID(match["id"])
+        raise ValueError(f"No session is named {self.name!r}.")
+
     @api_function
     async def update(
         self,
@@ -614,10 +623,7 @@ class ComputeSession(BaseFunction):
         name: str | Undefined = undefined,
         priority: int | Undefined = undefined,
     ) -> dict[str, Any]:
-        if self.id is None:
-            raise ValueError(
-                f"{self!r} must have a valid session ID to invoke the update() method."
-            )
+        session_id = self.id or await self._fetch_session_id_by_name()
         client_mutation_id = secrets.token_urlsafe(16)
         query = _d("""
             mutation($input: ModifyComputeSessionInput!) {
@@ -631,7 +637,7 @@ class ComputeSession(BaseFunction):
             }
         """)
         inputs: dict[str, Any] = {
-            "id": str(self.id),
+            "id": str(session_id),
             "clientMutationId": client_mutation_id,
         }
         set_if_set(inputs, "name", name)
