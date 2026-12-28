@@ -132,7 +132,11 @@ def generate_openapi(
             route_def["description"] = "\n".join(description)
             type_hints = get_type_hints(route.handler)
 
-            def _parse_schema(model_cls: type[BackendAISchema]) -> dict[str, Any]:
+            def _parse_schema(
+                response_type: type[BackendAISchema] | type[list[BackendAISchema]],
+            ) -> dict[str, Any]:
+                is_list = get_origin(response_type) is list
+                model_cls: Any = get_args(response_type)[0] if is_list else response_type
                 if not issubclass(model_cls, BaseModel):
                     raise RuntimeError(f"{model_cls} not considered as a valid response type")
 
@@ -144,11 +148,14 @@ def generate_openapi(
                 if additional_definitions := response_schema.pop("$defs", None):
                     openapi["components"]["schemas"].update(additional_definitions)
                 openapi["components"]["schemas"][schema_name] = response_schema
+                schema_ref = {"$ref": f"#/components/schemas/{schema_name}"}
                 return {
                     "description": "",
                     "content": {
                         "application/json": {
-                            "schema": {"$ref": f"#/components/schemas/{schema_name}"}
+                            "schema": {"type": "array", "items": schema_ref}
+                            if is_list
+                            else schema_ref
                         }
                     },
                 }
