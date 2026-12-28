@@ -709,9 +709,9 @@ def resource_group_update_spec_cmd(
             )
 
             if as_json:
-                print(json.dumps(response.item.model_dump(mode="json"), indent=2, default=str))
+                print(json.dumps(response.model_dump(mode="json"), indent=2, default=str))
             else:
-                spec = response.item
+                spec = response.fair_share_spec
                 print("Updated resource group fair share spec successfully.")
                 print(f"Resource Group: {name}")
                 print(f"Half Life Days: {spec.half_life_days}")
@@ -1339,7 +1339,9 @@ def rg_domain_usage_list_cmd(
                 limit=limit,
                 offset=offset,
             )
-            response = api_session.FairShare.rg_search_domain_usage_buckets(resource_group, request)
+            response = api_session.ResourceUsage.rg_search_domain_usage_buckets(
+                resource_group, request
+            )
 
             if as_json:
                 print(
@@ -1450,7 +1452,7 @@ def rg_project_usage_list_cmd(
                 limit=limit,
                 offset=offset,
             )
-            response = api_session.FairShare.rg_search_project_usage_buckets(
+            response = api_session.ResourceUsage.rg_search_project_usage_buckets(
                 resource_group, domain_name, request
             )
 
@@ -1566,7 +1568,7 @@ def rg_user_usage_list_cmd(
                 limit=limit,
                 offset=offset,
             )
-            response = api_session.FairShare.rg_search_user_usage_buckets(
+            response = api_session.ResourceUsage.rg_search_user_usage_buckets(
                 resource_group, domain_name, UUID(project_id), request
             )
 
