@@ -506,7 +506,7 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 	if why := recipe.DeploymentSlotRefusal(settings); why != "" {
 		return why, nil
 	}
-	if why := f.createRefusal(settings); why != "" {
+	if why := f.createRefusal(f.configurations[c.Name]); why != "" {
 		return why, nil
 	}
 	// A deleted reference excludes the configuration by itself.
@@ -519,6 +519,9 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 	missing := slices.ContainsFunc(w.groups, func(g kernelGroup) bool { return g.image == nil })
 	if missing {
 		return reasonNoImage, nil
+	}
+	if fields := f.unfillable[c.Name]; len(fields) > 0 {
+		return "required values are missing: " + strings.Join(fields, ", "), nil
 	}
 	if usable {
 		if why := f.refusal(w, g.unit); why != "" {

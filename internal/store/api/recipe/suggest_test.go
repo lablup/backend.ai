@@ -281,11 +281,22 @@ func (e *env) deployed(t *testing.T, group entity.ResourceGroupID, kind recipe.K
 		// An owned deployment is decided as its model deployment, which has a node of its own.
 		e.node(t, entity.NewID[modeldeployment.Kind](id.UUID()).Runtime(), e.project)
 	}
-	common, err := recipe.Parse(kind, []byte(`{"initialRevision":{"imageId":"`+e.image.String()+`",
+	var variant string
+	var inputs []recipe.Input
+	if kind == recipe.KindModelDeployment {
+		// A model deployment takes a runtime variant and a model folder.
+		variant = `"runtimeVariantId":"` + e.scan(t,
+			`INSERT INTO runtime_variants (name, default_model_definition) VALUES ('deployed', '{}') RETURNING id`).String() + `",`
+		inputs = []recipe.Input{{
+			Name: "model", Type: recipe.InputVFolder, Required: true,
+			Target: recipe.Target{MountDestination: ptr("/models")},
+		}}
+	}
+	common, err := recipe.Parse(kind, []byte(`{"initialRevision":{`+variant+`"imageId":"`+e.image.String()+`",
 		"resourceSlots":[`+memorySlots()+`]}}`))
 	require.NoError(t, err)
 	made, err := e.store.Create(e.admin, recipe.CreateInput{
-		Name: "r-" + string(kind), Kind: kind, ScopeType: recipe.ScopePublic, Common: common,
+		Name: "r-" + string(kind), Kind: kind, ScopeType: recipe.ScopePublic, Common: common, Inputs: inputs,
 		Configurations: []recipe.Configuration{{Name: "h100", Order: 1, Condition: named(e.h100)}},
 	})
 	require.NoError(t, err)
