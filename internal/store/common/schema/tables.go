@@ -1080,6 +1080,7 @@ const (
 	ModelRevisionsClusterMode                                          Col[string]                              = "model_revisions.cluster_mode"
 	ModelRevisionsClusterSize                                          Col[int32]                               = "model_revisions.cluster_size"
 	ModelRevisionsCreatedAt                                            Col[time.Time]                           = "model_revisions.created_at"
+	ModelRevisionsCudaDevices                                          Col[int32]                               = "model_revisions.cuda_devices"
 	ModelRevisionsDeploymentRevisionID                                 Col[uuid.UUID]                           = "model_revisions.deployment_revision_id"
 	ModelRevisionsDeviceModelID                                        Col[devicemodel.DeviceModelID]           = "model_revisions.device_model_id"
 	ModelRevisionsEnviron                                              Col[[]byte]                              = "model_revisions.environ"

@@ -2037,6 +2037,7 @@ type ComplexityRoot struct {
 		ClusterMode             func(childComplexity int) int
 		ClusterSize             func(childComplexity int) int
 		CreatedAt               func(childComplexity int) int
+		CudaDevices             func(childComplexity int) int
 		DeploymentRevision      func(childComplexity int) int
 		DeploymentRevisionID    func(childComplexity int) int
 		DeviceModel             func(childComplexity int) int
@@ -13188,6 +13189,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ModelRevision.CreatedAt(childComplexity), true
+	case "ModelRevision.cudaDevices":
+		if e.ComplexityRoot.ModelRevision.CudaDevices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelRevision.CudaDevices(childComplexity), true
 	case "ModelRevision.deploymentRevision":
 		if e.ComplexityRoot.ModelRevision.DeploymentRevision == nil {
 			break
@@ -41596,7 +41603,7 @@ type DeploymentRevision implements Node {
   """
   resourceSlots: [ResourceSlotQuantity!]!
   """
-  Added in 27.01.0. Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot ` + "`" + `cuda.mem` + "`" + `. 0 does not say that a revision takes no whole device: one stored before this field, or whose GPU was not converted, takes devices as the ` + "`" + `cuda.device` + "`" + ` and ` + "`" + `cuda.shares` + "`" + ` entries of ` + "`" + `resourceSlots` + "`" + ` say.
+  Added in 27.01.0. Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot ` + "`" + `cuda.mem` + "`" + `. 0 does not say that a revision takes no whole device: a ` + "`" + `cuda.device` + "`" + ` entry of ` + "`" + `resourceSlots` + "`" + ` stored before this field takes devices, and a ` + "`" + `cuda.shares` + "`" + ` entry stored before is a request of memory.
   """
   cudaDevices: Int!
   """
@@ -41820,7 +41827,7 @@ input AddDeploymentRevisionInput {
   """
   deviceModelId: UUID = null
   """
-  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names a model (a revision preset, a runtime variant, a model folder, a model definition or preset values) and the create of a deployment group do not convert the GPU: they store ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + ` as given where those resource slot types are registered and enabled, as an installation upgraded from main can have them, and reject them elsewhere.
+  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
@@ -41910,7 +41917,7 @@ input InitialDeploymentRevisionInput {
   """
   deviceModelId: UUID = null
   """
-  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names a model (a revision preset, a runtime variant, a model folder, a model definition or preset values) and the create of a deployment group do not convert the GPU: they store ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + ` as given where those resource slot types are registered and enabled, as an installation upgraded from main can have them, and reject them elsewhere.
+  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
@@ -50309,9 +50316,13 @@ type ModelRevision implements Node {
   """
   resourceOpts: JSON!
   """
-  The resources of the model revision.
+  The resources of the model revision. A ` + "`" + `cuda.device` + "`" + ` or ` + "`" + `cuda.shares` + "`" + ` entry is one stored as given, which the replicas convert.
   """
   resourceSlots: [ResourceSlotQuantity!]!
+  """
+  Added in 27.01.0. Number of whole GPU devices each kernel of the model revision asks for. 0 is a request of the memory of the slot ` + "`" + `cuda.mem` + "`" + `. 0 does not say that a model revision takes no whole device: a ` + "`" + `cuda.device` + "`" + ` entry of ` + "`" + `resourceSlots` + "`" + ` stored before this field takes devices, and a ` + "`" + `cuda.shares` + "`" + ` entry stored before is a request of memory.
+  """
+  cudaDevices: Int!
   """
   Environment variables of the revision preset and the request, without the values of the runtime variant presets.
   """
@@ -50421,7 +50432,7 @@ input InitialModelRevisionInput {
   """
   deviceModelId: UUID = null
   """
-  The resources of the revision.
+  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
@@ -50862,7 +50873,7 @@ input AddModelRevisionInput {
   """
   deviceModelId: UUID = null
   """
-  The resources of the revision.
+  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
@@ -61028,7 +61039,7 @@ type SchedulingProfile implements Node {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy!
   """
-  Memory in bytes that one ` + "`" + `cuda.shares` + "`" + ` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its ` + "`" + `cuda.mem` + "`" + ` when this changes.
+  Memory in bytes that one ` + "`" + `cuda.shares` + "`" + ` stands for, in a session request and in a deployment or model revision. A stored revision keeps its ` + "`" + `cuda.mem` + "`" + ` when this changes.
   """
   cudaShareUnitMemory: BigInt!
   """
@@ -61182,7 +61193,7 @@ input CreateSchedulingProfileInput {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy = null
   """
-  Memory in bytes that one ` + "`" + `cuda.shares` + "`" + ` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its ` + "`" + `cuda.mem` + "`" + ` when this changes. Default 2147483648 (2 GiB).
+  Memory in bytes that one ` + "`" + `cuda.shares` + "`" + ` stands for, in a session request and in a deployment or model revision. A stored revision keeps its ` + "`" + `cuda.mem` + "`" + ` when this changes. Default 2147483648 (2 GiB).
   """
   cudaShareUnitMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=1")
   """
@@ -61314,7 +61325,7 @@ input UpdateSchedulingProfileInput {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy = null
   """
-  Memory in bytes that one ` + "`" + `cuda.shares` + "`" + ` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its ` + "`" + `cuda.mem` + "`" + ` when this changes. Default 2147483648 (2 GiB).
+  Memory in bytes that one ` + "`" + `cuda.shares` + "`" + ` stands for, in a session request and in a deployment or model revision. A stored revision keeps its ` + "`" + `cuda.mem` + "`" + ` when this changes. Default 2147483648 (2 GiB).
   """
   cudaShareUnitMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=1")
   """
@@ -73575,6 +73586,8 @@ func (ec *executionContext) childFields_ModelRevision(ctx context.Context, field
 		return ec.fieldContext_ModelRevision_resourceOpts(ctx, field)
 	case "resourceSlots":
 		return ec.fieldContext_ModelRevision_resourceSlots(ctx, field)
+	case "cudaDevices":
+		return ec.fieldContext_ModelRevision_cudaDevices(ctx, field)
 	case "environ":
 		return ec.fieldContext_ModelRevision_environ(ctx, field)
 	case "runtimeVariantId":
