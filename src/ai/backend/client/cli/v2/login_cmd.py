@@ -49,6 +49,7 @@ def login(force: bool) -> None:
             payload: dict[str, str | bool] = {"username": user_id, "password": password}
             if force:
                 payload["force"] = True
+                client.session.cookie_jar.clear()
             async with client.session.post(login_url, json=payload) as resp:
                 data = await resp.json()
 
