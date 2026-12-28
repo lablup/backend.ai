@@ -143,7 +143,10 @@ func (in RevisionInput) Validate(op errcode.Operation) error {
 	if err := checkResourceOpts(op, in.ResourceOpts); err != nil {
 		return err
 	}
-	return checkTextObject(op, "environ", in.Environ)
+	if err := checkTextObject(op, "environ", in.Environ); err != nil {
+		return err
+	}
+	return CheckEnvironNames(op, in.Environ)
 }
 
 // NamesModel reports whether the request names a model: a preset, a runtime variant, a model
@@ -252,6 +255,16 @@ func (h HealthCheckInput) Resolve() HealthCheck {
 		out.ExpectedStatusCode = *h.ExpectedStatusCode
 	}
 	return out
+}
+
+// CheckEnvironNames refuses an environment with a name no kernel can be made with
+// (resourceopts.EnvironNameRefusal). A revision made of a preset and a request checks the
+// merged value again, so a preset saved before the rule gives it no such name.
+func CheckEnvironNames(op errcode.Operation, raw []byte) error {
+	if why := resourceopts.EnvironRefusal(raw); why != "" {
+		return invalid(op, why)
+	}
+	return nil
 }
 
 // CheckResourceOpts checks the resource options of a revision made of a preset and a request:

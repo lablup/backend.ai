@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
 
 // maxNameLength is the length of the name of an input and of a run configuration, as
@@ -149,7 +150,8 @@ func (c *checker) target(in *Input, common Settings) {
 		if _, session := common.(*SessionSettings); session {
 			c.environKey(*t.Environ)
 		} else {
-			c.require(*t.Environ != "", "the environment variable has no name")
+			why := resourceopts.EnvironNameRefusal(*t.Environ)
+			c.require(why == "", why)
 		}
 	case t.MountDestination != nil:
 		c.require(*t.MountDestination != "", "the mount destination is empty")

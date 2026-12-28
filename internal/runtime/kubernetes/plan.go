@@ -9,16 +9,14 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/api/validate/content"
-	"k8s.io/apimachinery/pkg/util/validation"
 
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 const (
-	// maxEnvKeyLen is the longest key a Secret holds.
-	maxEnvKeyLen = 253
-	slotCPU      = "cpu"
-	slotMem      = "mem"
+	slotCPU = "cpu"
+	slotMem = "mem"
 )
 
 // device is an accelerator slot of a kernel: count whole devices when memory is nil, else a share
@@ -58,11 +56,6 @@ func (p plan) pvcs() []string {
 	return out
 }
 
-// environKey is a key a Secret may hold, and a name an environment variable may have.
-func environKey(k string) bool {
-	return len(k) <= maxEnvKeyLen && len(validation.IsEnvVarName(k)) == 0
-}
-
 // resolve checks the request and returns its plan, or the rejection.
 func (r *Runtime) resolve(req session.KernelRequest) (plan, error) {
 	var p plan
@@ -78,11 +71,8 @@ func (r *Runtime) resolve(req session.KernelRequest) (plan, error) {
 		}
 	}
 	for k := range req.Environ {
-		if k == bootstrapKey {
-			return plan{}, rejected(CodeInvalid, "the environ key "+strconv.Quote(k)+" is reserved for the bootstrap script")
-		}
-		if !environKey(k) {
-			return plan{}, rejected(CodeInvalid, "the environ key "+strconv.Quote(k)+" is not a valid name")
+		if why := resourceopts.EnvironNameRefusal(k); why != "" {
+			return plan{}, rejected(CodeInvalid, why)
 		}
 	}
 	for _, m := range req.Mounts {
