@@ -104,5 +104,5 @@ func (isGlobalRows) Ops() standard.Ops {
 }
 
 func (r isGlobalRows) UpdateRow(id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) row.Updater[registrynamespace.Namespace] {
-	return isGlobalSpec{q: r.s.q, id: id, in: in}
+	return isGlobalSpec{q: r.s.q, id: id, in: in, public: r.s.public}
 }

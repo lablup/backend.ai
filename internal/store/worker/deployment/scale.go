@@ -305,6 +305,7 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 		StartupCommand: textPointer(rev.StartupCommand), BootstrapScript: textPointer(rev.BootstrapScript),
 		CallbackURL: textPointer(rev.CallbackUrl), AgentIDs: agents,
 		AgentSelectionPolicy: deployment.AgentSelectionPolicy(f.AgentSelectionPolicy), DeviceModelID: rev.DeviceModelID,
+		CudaDevices: rev.CudaDevices,
 	}
 	for _, sl := range slots {
 		in.Resources = append(in.Resources, deployment.Slot{TypeID: sl.ResourceSlotTypeID, Quantity: sl.Quantity})

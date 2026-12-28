@@ -11,6 +11,7 @@ import (
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
 
 // RevisionKind is the field kind of a row of deployment_revisions. The owner of a row is its
@@ -165,6 +166,9 @@ type Revision struct {
 	ClusterSize     int32
 	ResourceOpts    json.RawMessage
 	Slots           []SlotQuantity
+	// CudaDevices is the number of whole GPU devices each kernel asks for; 0 is a request of the
+	// memory of the slot cuda.mem.
+	CudaDevices int32
 	// RuntimeVariantID and ModelMount are nil for a revision that names no model.
 	RuntimeVariantID       *entity.RuntimeVariantID
 	Environ                json.RawMessage
@@ -187,10 +191,7 @@ type Revision struct {
 }
 
 // SlotInput is a resource slot of a request: the name of a resource slot type and a quantity.
-type SlotInput struct {
-	SlotName string
-	Quantity string
-}
+type SlotInput = resourceopts.Slot
 
 // PresetValueInput is the value a request sets for a runtime variant preset.
 type PresetValueInput struct {

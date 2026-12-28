@@ -236,6 +236,13 @@ SELECT t.id, t.slot_name
 FROM resource_slot_types t
 WHERE t.slot_name = ANY(@names::text[]) AND t.enabled;
 
+-- name: GetResourceGroupCudaShareUnit :one
+-- NULL for a resource group with no scheduling profile.
+SELECT sp.cuda_share_unit_memory
+FROM resource_groups rg
+LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
+WHERE rg.id = @id;
+
 -- name: ListResourceSlotTypesByID :many
 SELECT t.id, t.slot_name, (t.required AND t.enabled)::boolean AS required
 FROM resource_slot_types t
@@ -281,14 +288,14 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
     health_check_expected_status_code, metrics_port, metrics_path, device_model_id, recipe_revision_id,
-    recipe_configuration_id, recipe_changed_fields)
+    recipe_configuration_id, recipe_changed_fields, cuda_devices)
 VALUES (@deployment_id, @revision_number, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @environ::jsonb, @startup_command, @bootstrap_script, @callback_url,
     @termination_grace_period, sqlc.narg(health_check_port), sqlc.narg(health_check_path),
     sqlc.narg(health_check_interval), sqlc.narg(health_check_max_retries), sqlc.narg(health_check_initial_delay),
     sqlc.narg(health_check_max_wait_time), sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port),
     sqlc.narg(metrics_path), sqlc.narg(device_model_id), sqlc.narg(recipe_revision_id),
-    sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[])
+    sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[], @cuda_devices)
 RETURNING id;
 
 -- name: InsertRevisionSlots :exec
@@ -323,7 +330,7 @@ SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id
     v.callback_url, v.termination_grace_period, v.revision_preset_id, v.health_check_port, v.health_check_path,
     v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
     v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at,
-    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields
+    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices
 FROM deployment_revisions v
 WHERE v.id = @id;
 

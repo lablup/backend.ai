@@ -247,14 +247,14 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
     health_check_expected_status_code, metrics_port, metrics_path, device_model_id, recipe_revision_id,
-    recipe_configuration_id, recipe_changed_fields)
+    recipe_configuration_id, recipe_changed_fields, cuda_devices)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7::jsonb, $8::jsonb, $9, $10, $11,
     $12, $13, $14,
     $15, $16, $17,
     $18, $19, $20,
     $21, $22, $23,
-    $24, $25::text[])
+    $24, $25::text[], $26)
 RETURNING id
 `
 
@@ -284,6 +284,7 @@ type CreateRevisionParams struct {
 	RecipeRevisionID              *recipe.RevisionID
 	RecipeConfigurationID         *recipe.ConfigurationID
 	RecipeChangedFields           []string
+	CudaDevices                   int32
 }
 
 func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisionParams) (uuid.UUID, error) {
@@ -313,6 +314,7 @@ func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisio
 		arg.RecipeRevisionID,
 		arg.RecipeConfigurationID,
 		arg.RecipeChangedFields,
+		arg.CudaDevices,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1028,6 +1030,21 @@ func (q *Queries) GetReplicaGroup(ctx context.Context, db DBTX, id uuid.UUID) (G
 	return i, err
 }
 
+const getResourceGroupCudaShareUnit = `-- name: GetResourceGroupCudaShareUnit :one
+SELECT sp.cuda_share_unit_memory
+FROM resource_groups rg
+LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
+WHERE rg.id = $1
+`
+
+// NULL for a resource group with no scheduling profile.
+func (q *Queries) GetResourceGroupCudaShareUnit(ctx context.Context, db DBTX, id entity.ResourceGroupID) (pgtype.Int8, error) {
+	row := db.QueryRow(ctx, getResourceGroupCudaShareUnit, id)
+	var cuda_share_unit_memory pgtype.Int8
+	err := row.Scan(&cuda_share_unit_memory)
+	return cuda_share_unit_memory, err
+}
+
 const getRevision = `-- name: GetRevision :one
 SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id, v.cluster_mode, v.cluster_size,
     v.resource_opts, v.runtime_variant_id, v.environ, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath,
@@ -1035,7 +1052,7 @@ SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id
     v.callback_url, v.termination_grace_period, v.revision_preset_id, v.health_check_port, v.health_check_path,
     v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
     v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at,
-    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields
+    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices
 FROM deployment_revisions v
 WHERE v.id = $1
 `
@@ -1076,6 +1093,7 @@ type GetRevisionRow struct {
 	RecipeRevisionID              *recipe.RevisionID
 	RecipeConfigurationID         *recipe.ConfigurationID
 	RecipeChangedFields           []string
+	CudaDevices                   int32
 }
 
 func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRevisionRow, error) {
@@ -1117,6 +1135,7 @@ func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRe
 		&i.RecipeRevisionID,
 		&i.RecipeConfigurationID,
 		&i.RecipeChangedFields,
+		&i.CudaDevices,
 	)
 	return i, err
 }

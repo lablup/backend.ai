@@ -101,3 +101,20 @@ func TestRealReplicaSessionsAreRefusedOrScheduled(t *testing.T) {
 		t.Errorf("candidates = %v, want the session %s of the replica", candidates, made)
 	}
 }
+
+// The replica session of a revision of devices asks for them.
+func TestReplicaSessionsAskForTheDevicesOfTheRevision(t *testing.T) {
+	h := newHarnessWith(t, workersession.NewReplicaSessions())
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
+	h.realSessions(d.current)
+	h.exec(`UPDATE deployment_revisions SET cuda_devices = 2 WHERE id = $1`, d.current)
+	h.exec(`INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
+		SELECT $1, id, 0 FROM resource_slot_types WHERE slot_name = 'cuda.mem'`, d.current)
+	sessions := `SELECT count(*) FROM sessions WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`
+	h.settle(false, func() bool { return h.count(sessions, d.id) > 0 })
+	devices := `SELECT max(g.cuda_devices) FROM kernel_groups g JOIN sessions s ON s.id = g.session_id
+		JOIN replicas r ON r.id = s.replica_id WHERE r.deployment_id = $1`
+	if n := h.count(devices, d.id); n != 2 {
+		t.Errorf("cuda_devices = %d, want 2", n)
+	}
+}

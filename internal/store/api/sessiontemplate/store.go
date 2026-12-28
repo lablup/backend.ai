@@ -258,7 +258,7 @@ func (c children) insert(ctx context.Context, tx pgx.Tx) error {
 	for _, g := range c.groups {
 		slots := make([]resourceopts.Slot, len(g.ResourceSlots))
 		for i, sl := range g.ResourceSlots {
-			slots[i] = resourceopts.Slot{Name: sl.SlotName, Quantity: sl.Quantity}
+			slots[i] = resourceopts.Slot{SlotName: sl.SlotName, Quantity: sl.Quantity}
 		}
 		if why := resourceopts.RequiredSlotRefusal(required, slots, 0); why != "" {
 			return invalid(op, "kernel group "+g.Role+": "+why)

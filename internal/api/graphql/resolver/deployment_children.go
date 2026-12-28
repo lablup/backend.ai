@@ -36,7 +36,7 @@ func revisionNode(v deployment.Revision) *gen.DeploymentRevision {
 	out := &gen.DeploymentRevision{
 		ID: compat.EncodeRelayID(deploymentRevisionTypeName, v.ID.UUID()), FieldID: v.ID.UUID(), DeploymentID: v.DeploymentID.UUID(),
 		RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(upper(deployment.ClusterModeName(v.ClusterMode))), ClusterSize: int(v.ClusterSize),
-		ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), RuntimeVariantID: uuidOf(v.RuntimeVariantID),
+		CudaDevices: int(v.CudaDevices), ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), RuntimeVariantID: uuidOf(v.RuntimeVariantID),
 		ModelDefinition: jsonValue(v.ModelDefinition), StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, CallbackURL: v.CallbackURL,
 		TerminationGracePeriod: v.TerminationGracePeriod, CreatedAt: v.CreatedAt,
 		ResourceSlots: make([]*gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]*gen.DeploymentRevisionMount, 0, len(v.Mounts)),

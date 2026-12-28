@@ -136,22 +136,23 @@ func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) 
 	if err := (deployment.Activation{Route: a.route, Serving: serving, Next: next[0]}).Check(errcode.Update); err != nil {
 		return err
 	}
-	// Going back to the revision that is served is not a new start.
-	if !a.current.Valid || a.current.UUID != a.revision {
-		if err := s.checkRequiredSlots(ctx, tx, a.revision); err != nil {
-			return err
-		}
-	}
 	rev, err := s.q.GetRevision(ctx, tx, a.revision)
 	if err != nil {
 		return db.TranslateError(err, deployment.Type(), errcode.Update)
+	}
+	// Going back to the revision that is served is not a new start.
+	if !a.current.Valid || a.current.UUID != a.revision {
+		if err := s.checkRequiredSlots(ctx, tx, a.revision, rev.CudaDevices); err != nil {
+			return err
+		}
 	}
 	return s.checkDeviceModelOfGroup(ctx, tx, errcode.Update, sqlgen.DeviceModelOfResourceGroupParams{
 		ResourceGroupID: a.group, DeviceModelID: rev.DeviceModelID})
 }
 
-// checkRequiredSlots refuses a stored revision that asks a required slot as 0.
-func (s *Store) checkRequiredSlots(ctx context.Context, tx pgx.Tx, revision uuid.UUID) error {
+// checkRequiredSlots refuses a stored revision that asks a required slot as 0. devices are the
+// whole GPU devices of the revision.
+func (s *Store) checkRequiredSlots(ctx context.Context, tx pgx.Tx, revision uuid.UUID, devices int32) error {
 	typ, op := deployment.Type(), errcode.Update
 	rows, err := s.q.ListJudgedRevisionSlots(ctx, tx, revision)
 	if err != nil {
@@ -160,12 +161,12 @@ func (s *Store) checkRequiredSlots(ctx context.Context, tx pgx.Tx, revision uuid
 	var required []string
 	slots := make([]resourceopts.Slot, len(rows))
 	for i, r := range rows {
-		slots[i] = resourceopts.Slot{Name: r.SlotName, Quantity: r.Quantity}
+		slots[i] = resourceopts.Slot{SlotName: r.SlotName, Quantity: r.Quantity}
 		if r.Required {
 			required = append(required, r.SlotName)
 		}
 	}
-	if why := resourceopts.RequiredSlotRefusal(required, slots, 0); why != "" {
+	if why := resourceopts.RequiredSlotRefusal(required, slots, devices); why != "" {
 		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
 	}
 	return nil

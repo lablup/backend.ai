@@ -41,6 +41,7 @@ func revisionColumns() []schema.AnyCol {
 		schema.DeploymentRevisionsMetricsPath, schema.DeploymentRevisionsDeviceModelID,
 		schema.DeploymentRevisionsCreatedAt, schema.DeploymentRevisionsRecipeRevisionID,
 		schema.DeploymentRevisionsRecipeConfigurationID, schema.DeploymentRevisionsRecipeChangedFields,
+		schema.DeploymentRevisionsCudaDevices,
 	}
 }
 
@@ -59,7 +60,7 @@ func (revisionScanner) Scan(r search.Row) (deployment.Revision, error) {
 		&mount.DefinitionPath, &def, &v.StartupCommand, &v.BootstrapScript, &v.CallbackURL, &v.TerminationGracePeriod,
 		&v.RevisionPresetID, &checks.port, &checks.path, &checks.interval, &checks.maxRetries, &checks.initialDelay,
 		&checks.maxWaitTime, &checks.statusCode, &checks.metricsPort, &checks.metricsPath, &v.DeviceModelID, &v.CreatedAt,
-		&v.Recipe.RevisionID, &v.Recipe.ConfigurationID, &v.Recipe.ChangedFields,
+		&v.Recipe.RevisionID, &v.Recipe.ConfigurationID, &v.Recipe.ChangedFields, &v.CudaDevices,
 	); err != nil {
 		return deployment.Revision{}, err
 	}
@@ -258,7 +259,7 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op er
 		ClusterSize: got.ClusterSize, ResourceOpts: got.ResourceOpts, RuntimeVariantID: got.RuntimeVariantID, Environ: got.Environ,
 		ModelDefinition: got.ModelDefinition, StartupCommand: textPtr(got.StartupCommand), BootstrapScript: textPtr(got.BootstrapScript),
 		CallbackURL: textPtr(got.CallbackUrl), TerminationGracePeriod: got.TerminationGracePeriod, RevisionPresetID: got.RevisionPresetID,
-		DeviceModelID: got.DeviceModelID, CreatedAt: got.CreatedAt.Time,
+		DeviceModelID: got.DeviceModelID, CudaDevices: got.CudaDevices, CreatedAt: got.CreatedAt.Time,
 		Recipe: recipeentity.Source{
 			RevisionID: got.RecipeRevisionID, ConfigurationID: got.RecipeConfigurationID, ChangedFields: got.RecipeChangedFields,
 		},
@@ -560,7 +561,7 @@ type writtenRevision struct {
 func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (writtenRevision, error) {
 	typ, op, cur := deployment.Type(), errcode.Update, w.cur
 	var out writtenRevision
-	rv, err := s.resolveRevision(ctx, tx, revisionRequest{op: op, in: w.in, images: w.images})
+	rv, err := s.resolveRevision(ctx, tx, revisionRequest{op: op, in: w.in, images: w.images, group: cur.ResourceGroupID, convertGPU: !w.model})
 	if err != nil {
 		return out, err
 	}

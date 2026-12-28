@@ -112,7 +112,7 @@ func settingsSlotRefusal(required []string, s Settings) string {
 	for _, list := range s.resources() {
 		slots := make([]resourceopts.Slot, len(list))
 		for i, v := range list {
-			slots[i] = resourceopts.Slot{Name: v.SlotName, Quantity: v.Quantity}
+			slots[i] = resourceopts.Slot{SlotName: v.SlotName, Quantity: v.Quantity}
 		}
 		if why := resourceopts.RequiredSlotRefusal(required, slots, 0); why != "" {
 			return why

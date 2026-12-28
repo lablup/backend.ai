@@ -478,11 +478,7 @@ func (s *Store) settleSlots(ctx context.Context, tx pgx.Tx, c *created) error {
 					WithMsg("kernel group " + g.Role + " does not request the required slot " + r.SlotName)
 			}
 		}
-		slots := make([]resourceopts.Slot, len(g.Resources))
-		for i, x := range g.Resources {
-			slots[i] = resourceopts.Slot{Name: x.SlotName, Quantity: x.Quantity}
-		}
-		if why := resourceopts.RequiredSlotRefusal(requiredNames, slots, g.CudaDevices); why != "" {
+		if why := resourceopts.RequiredSlotRefusal(requiredNames, g.Resources, g.CudaDevices); why != "" {
 			return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg("kernel group " + g.Role + ": " + why)
 		}
 	}

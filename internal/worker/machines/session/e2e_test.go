@@ -70,6 +70,21 @@ func (e *env) start(rt sessionmachine.Runtime) (stop func()) {
 // startWith is start with the options of the session Machine.
 func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (stop func()) {
 	e.t.Helper()
+	return e.startOn(rt, setup{options: so, workers: 1})
+}
+
+// setup is what a test changes of the worker.
+type setup struct {
+	options sessionmachine.Options
+	// workers is reconcile.Options.Workers.
+	workers int
+	// wrap, when set, wraps the store of the Machine of the session.
+	wrap func(sessionmachine.Store) sessionmachine.Store
+}
+
+// startOn is start with su.
+func (e *env) startOn(rt sessionmachine.Runtime, su setup) (stop func()) {
+	e.t.Helper()
 	leases, err := leasestore.New(e.pool)
 	if err != nil {
 		e.t.Fatal(err)
@@ -103,7 +118,11 @@ func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (s
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	ses, err := sessionmachine.New(store, so, set.Sessions...)
+	var sessions sessionmachine.Store = store
+	if su.wrap != nil {
+		sessions = su.wrap(store)
+	}
+	ses, err := sessionmachine.New(sessions, su.options, set.Sessions...)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -112,7 +131,7 @@ func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (s
 		e.t.Fatal(err)
 	}
 	opts := reconcile.Options{
-		Workers: 1, Batch: 50, Backoff: reconcile.Backoff{Base: 50 * time.Millisecond, Max: 200 * time.Millisecond},
+		Workers: su.workers, Batch: 50, Backoff: reconcile.Backoff{Base: 50 * time.Millisecond, Max: 200 * time.Millisecond},
 		PollInterval: 150 * time.Millisecond, ScanGap: 20 * time.Millisecond,
 	}
 	if err := reconcile.Register(w, ses, opts); err != nil {

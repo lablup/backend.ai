@@ -111,8 +111,8 @@ func TestActivationGoesBackToTheServedRevisionThatRequestsZero(t *testing.T) {
 	}
 }
 
-// A required slot that is not enabled is not judged, and cuda.mem 0 beside whole devices is
-// taken where cuda.mem is required.
+// A required slot that is not enabled is not judged. Where cuda.mem is required, the cuda.mem 0 of
+// whole devices is taken and that of no GPU is refused.
 func TestActivationTakesZeroThatIsNotJudged(t *testing.T) {
 	e := newEnv(t)
 	in := deployment.CreateInput{
@@ -133,7 +133,6 @@ func TestActivationTakesZeroThatIsNotJudged(t *testing.T) {
 		return err
 	}
 	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('retired', 'count')`)
-	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cuda.device', 'count') ON CONFLICT DO NOTHING`)
 	e.exec(t, `UPDATE resource_slot_types SET required = true WHERE slot_name = 'cuda.mem'`)
 
 	retired, err := add(deployment.SlotInput{SlotName: "retired", Quantity: "0"})
@@ -144,13 +143,19 @@ func TestActivationTakesZeroThatIsNotJudged(t *testing.T) {
 	if err := activate(retired); err != nil {
 		t.Fatalf("the activation of a disabled slot of 0 = %v, want it made", err)
 	}
-	_, err = add(deployment.SlotInput{SlotName: "cuda.mem", Quantity: "0"})
+	_, err = add(deployment.SlotInput{SlotName: "cuda.device", Quantity: "0"})
 	wantKind(t, err, errcode.InvalidInput)
-	gpu, err := add(deployment.SlotInput{SlotName: "cuda.mem", Quantity: "0"}, deployment.SlotInput{SlotName: "cuda.device", Quantity: "1"})
+	if err == nil || !strings.Contains(err.Error(), "required resource slot cuda.mem is requested as 0") {
+		t.Fatalf("err = %v, want the required slot cuda.mem named", err)
+	}
+	gpu, err := add(deployment.SlotInput{SlotName: "cuda.device", Quantity: "1"})
 	if err != nil {
-		t.Fatalf("cuda.mem 0 beside a device = %v, want it written", err)
+		t.Fatalf("a device = %v, want it written", err)
+	}
+	if gpu.CudaDevices != 1 {
+		t.Fatalf("devices = %d, want 1", gpu.CudaDevices)
 	}
 	if err := activate(gpu); err != nil {
-		t.Fatalf("the activation of cuda.mem 0 beside a device = %v, want it made", err)
+		t.Fatalf("the activation of a device = %v, want it made", err)
 	}
 }
