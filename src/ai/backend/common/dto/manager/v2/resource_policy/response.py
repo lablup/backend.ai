@@ -198,6 +198,14 @@ class SearchKeypairResourcePoliciesPayload(BaseResponseModel):
 
     items: list[KeypairResourcePolicyNode] = Field(description="List of keypair resource policies.")
     total_count: int = Field(description="Total number of matching policies.")
+    has_next_page: bool = Field(
+        default=False,
+        description="Whether there is a next page. Added in 26.4.24.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description="Whether there is a previous page. Added in 26.4.24.",
+    )
 
 
 class SearchUserResourcePoliciesPayload(BaseResponseModel):
@@ -205,6 +213,14 @@ class SearchUserResourcePoliciesPayload(BaseResponseModel):
 
     items: list[UserResourcePolicyNode] = Field(description="List of user resource policies.")
     total_count: int = Field(description="Total number of matching policies.")
+    has_next_page: bool = Field(
+        default=False,
+        description="Whether there is a next page. Added in 26.4.24.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description="Whether there is a previous page. Added in 26.4.24.",
+    )
 
 
 class SearchProjectResourcePoliciesPayload(BaseResponseModel):
@@ -212,3 +228,11 @@ class SearchProjectResourcePoliciesPayload(BaseResponseModel):
 
     items: list[ProjectResourcePolicyNode] = Field(description="List of project resource policies.")
     total_count: int = Field(description="Total number of matching policies.")
+    has_next_page: bool = Field(
+        default=False,
+        description="Whether there is a next page. Added in 26.4.24.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description="Whether there is a previous page. Added in 26.4.24.",
+    )
