@@ -403,22 +403,28 @@ class TestApplyDateTimeFilter:
     @pytest.mark.parametrize(
         ("filter_input", "expected"),
         [
-            ({"before": LATER, "equals": EARLIER}, Recorded("equals", EARLIER)),
-            ({"after": LATER, "before": EARLIER}, Recorded("before", EARLIER)),
+            (
+                {"before": LATER, "equals": EARLIER},
+                [Recorded("equals", EARLIER), Recorded("before", LATER)],
+            ),
+            (
+                {"after": EARLIER, "before": LATER},
+                [Recorded("before", LATER), Recorded("after", EARLIER)],
+            ),
         ],
     )
-    def test_only_the_first_set_field_applies(
+    def test_every_set_field_applies_in_order(
         self,
         adapter: BaseFilterAdapter,
         column: sa.sql.expression.ColumnClause[Any],
         filter_input: dict[str, Any],
-        expected: Recorded,
+        expected: list[Recorded],
     ) -> None:
         applied = adapter.apply_datetime_filter(
             DateTimeFilter.model_validate(filter_input), RecordingDateTimeConditions(column)
         )
 
-        assert applied == [expected]
+        assert applied == expected
 
     def test_not_equals_is_not_applied(
         self, adapter: BaseFilterAdapter, column: sa.sql.expression.ColumnClause[Any]
