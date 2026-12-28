@@ -131,6 +131,8 @@ func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
 		e.variant(t, served, false), e.variant(t, portOnly, false)
 	args, argsOfCommand := e.preset(t, noCommand, "args", "str"), e.preset(t, command, "args", "str")
 	env, flag := e.preset(t, noCommand, "env", "str"), e.preset(t, noCommand, "args", "flag")
+	badName := e.preset(t, noCommand, "env", "str")
+	e.exec(t, `UPDATE runtime_variant_presets SET key = 'A=B' WHERE id = $1`, badName)
 	cases := map[string]struct {
 		recipe modelRecipe
 		// refused is why the create refuses the recipe, empty when it takes it.
@@ -151,6 +153,10 @@ func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
 		},
 		"an environment variable without a start command": {recipe: modelRecipe{variant: noCommand, extra: value(env, "v")}},
 		"a flag set off without a start command":          {recipe: modelRecipe{variant: noCommand, extra: value(flag, "false")}},
+		"an environment variable no kernel takes": {
+			recipe: modelRecipe{variant: noCommand, extra: value(badName, "v")}, refused: `"A=B" is not a valid name`,
+		},
+		"an optional argument input without a start command": {recipe: modelRecipe{variant: noCommand, inputs: input(args, false)}},
 		"a required argument input without a start command": {
 			recipe: modelRecipe{variant: noCommand, inputs: input(args, true)}, refused: "needs a start command",
 			values: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](args), Value: "v"}},
