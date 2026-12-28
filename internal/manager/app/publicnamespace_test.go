@@ -81,11 +81,15 @@ func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
 
 	var registry uuid.UUID
 	w.Scan(t, &registry, `INSERT INTO container_registries (registry_name, url, type) VALUES ('pub', 'https://pub.example.com', 'docker') RETURNING id`)
-	image := func(namespace uuid.UUID, name string) uuid.UUID {
+	row := func(namespace uuid.UUID, name string) uuid.UUID {
 		var id uuid.UUID
 		w.Scan(t, &id, `INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
 			VALUES (@name, 'pub', 'lib', @name, 'latest', @ns, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}'::json) RETURNING id`,
 			pgx.NamedArgs{"name": name, "ns": namespace})
+		return id
+	}
+	image := func(namespace uuid.UUID, name string) uuid.UUID {
+		id := row(namespace, name)
 		node(entity.NewID[entity.ImageKind](id).Runtime(), entity.NewID[entity.ContainerRegistryNamespaceKind](namespace).Runtime())
 		return id
 	}
@@ -114,9 +118,40 @@ func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
 		})
 	}
 
+	// Images the namespace does not own: one with no node, and one that only the public rows
+	// of main hold.
+	openNamespace, _ := old("unowned-public", true)
+	closedNamespace, _ := old("unowned-private", false)
+	unowned := row(openNamespace, "unowned")
+	unownedPrivate := row(closedNamespace, "unowned-closed")
+	held := row(openNamespace, "unowned-held")
+	heldNode := entity.NewID[entity.ImageKind](held).Runtime()
+	inTx(func(g *graph.Writer, tx pgx.Tx) error {
+		if err := g.ProvisionGlobal(t.Context(), tx, heldNode); err != nil {
+			return err
+		}
+		return g.CreatedIn(t.Context(), tx, heldNode, []entity.RuntimeID{singletons.Public})
+	})
+
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, migrate.UpFS(t.Context(), sqlDB, migrations.Files))
+	// The file applied again on the linked database changes no row.
+	rows := func() string {
+		var out string
+		require.NoError(t, pool.QueryRow(t.Context(), `SELECT
+			(SELECT string_agg(virtual_entity_id::text || member_entity_id::text || capped::text, ',' ORDER BY virtual_entity_id, member_entity_id)
+				FROM entity_memberships) || ';' ||
+			(SELECT string_agg(virtual_entity_id::text || scope_entity_id::text || coalesce(permission_cap, 0)::text, ',' ORDER BY virtual_entity_id, scope_entity_id)
+				FROM scope_bindings)`).Scan(&out))
+		return out
+	}
+	applied := rows()
+	file, err := fs.ReadFile(migrations.Files, "0106_public_namespace_relations.sql")
+	require.NoError(t, err)
+	_, err = sqlDB.ExecContext(t.Context(), string(file))
+	require.NoError(t, err)
+	require.Equal(t, applied, rows())
 
 	base := startedServerAs(t, pool, bearerAuth{admin: admin, user: user})
 	gql := func(token, query string, variables map[string]any) (map[string]any, string) {
@@ -150,10 +185,30 @@ func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
 		require.NotEmpty(t, data["createSession"].(map[string]any)["entityId"], step)
 	}
 
+	setGlobal := func(namespace uuid.UUID, isGlobal bool) {
+		_, text := gql("admin", `mutation ($id: UUID!, $input: UpdateContainerRegistryNamespaceIsGlobalInput!) {
+			updateContainerRegistryNamespaceIsGlobal(id: $id, input: $input) { isGlobal } }`,
+			map[string]any{"id": namespace, "input": map[string]any{"isGlobal": isGlobal}})
+		require.NotContains(t, text, "errors")
+	}
 	reads("stored public", storedPublic, true)
 	reads("stored private", storedPrivate, false)
 	reads("stored private with the rows of main", staleImage, false)
 	creates("stored", storedPublic)
+
+	for name, c := range map[string]struct{ namespace, image uuid.UUID }{
+		"no node":   {openNamespace, unowned},
+		"main rows": {openNamespace, held},
+	} {
+		reads("unowned "+name, c.image, true)
+		setGlobal(c.namespace, false)
+		reads("unowned off "+name, c.image, false)
+		setGlobal(c.namespace, true)
+		reads("unowned on again "+name, c.image, true)
+	}
+	reads("unowned private", unownedPrivate, false)
+	setGlobal(closedNamespace, true)
+	reads("unowned private turned public", unownedPrivate, true)
 
 	made, text := gql("admin", `mutation ($input: CreateContainerRegistryNamespaceInput!) { adminCreateContainerRegistryNamespace(input: $input) { entityId } }`,
 		map[string]any{"input": map[string]any{"registryId": registry, "namespace": "made"}})
@@ -180,12 +235,6 @@ func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
 		entity.NewID[entity.ContainerRegistryNamespaceKind](namespace).Runtime(): rbac.PermissionRead,
 	}, granted())
 
-	setGlobal := func(namespace uuid.UUID, isGlobal bool) {
-		_, text := gql("admin", `mutation ($id: UUID!, $input: UpdateContainerRegistryNamespaceIsGlobalInput!) {
-			updateContainerRegistryNamespaceIsGlobal(id: $id, input: $input) { isGlobal } }`,
-			map[string]any{"id": namespace, "input": map[string]any{"isGlobal": isGlobal}})
-		require.NotContains(t, text, "errors")
-	}
 	// A member of a project the namespace is linked to keeps the read when it is not public.
 	linked := entity.NewID[entity.ContainerRegistryNamespaceKind](namespace).Runtime()
 	reads("stored with the rows of main", mainImage, true)

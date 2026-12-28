@@ -1,9 +1,32 @@
 -- +goose Up
 -- A public container registry namespace (`is_global`) is connected to the `public` scope: the
 -- scope governs the namespace under READ (permission_cap 1), and the images are read through
--- the namespace that owns them (BEP-1077). The other rows of the `public` scope on a namespace
--- or an image are removed: main wrote an own and an uncapped govern row for each, and a change
--- of `is_global` left them.
+-- the namespace that owns them (BEP-1077). Every image gets the rows of a new image first: the
+-- node, the self rows and the own and govern rows of its namespace. Then the other rows of the
+-- `public` scope on a namespace or an image are removed: main wrote an own and an uncapped
+-- govern row for each, and a change of `is_global` left them.
+
+INSERT INTO public.virtual_entities (entity_type, entity_id)
+SELECT 'image', id FROM public.images
+ON CONFLICT (entity_type, entity_id) DO NOTHING;
+
+CREATE TEMPORARY TABLE image_holder_nodes ON COMMIT DROP AS
+SELECT v.id AS image_node, v.id AS holder_node
+FROM public.images i
+JOIN public.virtual_entities v ON v.entity_type = 'image' AND v.entity_id = i.id
+UNION ALL
+SELECT v.id, nv.id
+FROM public.images i
+JOIN public.virtual_entities v ON v.entity_type = 'image' AND v.entity_id = i.id
+JOIN public.virtual_entities nv ON nv.entity_type = 'container_registry_namespace' AND nv.entity_id = i.namespace_id;
+
+INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT holder_node, image_node, false FROM image_holder_nodes
+ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
+
+INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+SELECT image_node, holder_node, NULL FROM image_holder_nodes
+ON CONFLICT DO NOTHING;
 
 CREATE TEMPORARY TABLE public_scope_node ON COMMIT DROP AS
 SELECT v.id
@@ -11,32 +34,15 @@ FROM public.virtual_entities v
 JOIN public.global_entities ge ON ge.id = v.entity_id
 WHERE v.entity_type = 'global' AND ge.name = 'public';
 
--- The rows of an image of a public namespace stay where the namespace does not own the image,
--- so no public image loses its read.
-CREATE TEMPORARY TABLE public_removed_node ON COMMIT DROP AS
-SELECT v.id
-FROM public.virtual_entities v
-WHERE v.entity_type = 'container_registry_namespace'
-UNION ALL
-SELECT v.id
-FROM public.virtual_entities v
-JOIN public.images i ON i.id = v.entity_id
-JOIN public.container_registry_namespaces n ON n.id = i.namespace_id
-WHERE v.entity_type = 'image'
-    AND (NOT n.is_global OR EXISTS (
-        SELECT 1
-        FROM public.entity_memberships m
-        JOIN public.virtual_entities nv ON nv.id = m.virtual_entity_id
-        WHERE m.member_entity_id = v.id
-            AND nv.entity_type = 'container_registry_namespace' AND nv.entity_id = n.id));
-
 DELETE FROM public.entity_memberships
 WHERE virtual_entity_id IN (SELECT id FROM public_scope_node)
-    AND member_entity_id IN (SELECT id FROM public_removed_node);
+    AND member_entity_id IN (
+        SELECT id FROM public.virtual_entities WHERE entity_type IN ('container_registry_namespace', 'image'));
 
 DELETE FROM public.scope_bindings
 WHERE scope_entity_id IN (SELECT id FROM public_scope_node)
-    AND virtual_entity_id IN (SELECT id FROM public_removed_node);
+    AND virtual_entity_id IN (
+        SELECT id FROM public.virtual_entities WHERE entity_type IN ('container_registry_namespace', 'image'));
 
 INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
 SELECT v.id, p.id, 1
