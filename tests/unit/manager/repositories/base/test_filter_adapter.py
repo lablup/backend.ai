@@ -93,6 +93,10 @@ class RecordingDateTimeConditions(DateTimeConditions):
         return Recorded("equals", value)
 
     @override
+    def not_equals(self, value: datetime) -> QueryCondition:
+        return Recorded("not_equals", value)
+
+    @override
     def before(self, value: datetime) -> QueryCondition:
         return Recorded("before", value)
 
@@ -383,6 +387,7 @@ class TestApplyDateTimeFilter:
         ("filter_input", "expected"),
         [
             ({"equals": EARLIER}, Recorded("equals", EARLIER)),
+            ({"not_equals": EARLIER}, Recorded("not_equals", EARLIER)),
             ({"before": EARLIER}, Recorded("before", EARLIER)),
             ({"after": EARLIER}, Recorded("after", EARLIER)),
         ],
@@ -425,15 +430,6 @@ class TestApplyDateTimeFilter:
         )
 
         assert applied == expected
-
-    def test_not_equals_is_not_applied(
-        self, adapter: BaseFilterAdapter, column: sa.sql.expression.ColumnClause[Any]
-    ) -> None:
-        applied = adapter.apply_datetime_filter(
-            DateTimeFilter(not_equals=EARLIER), RecordingDateTimeConditions(column)
-        )
-
-        assert applied == []
 
     def test_none_applies_nothing(
         self, adapter: BaseFilterAdapter, column: sa.sql.expression.ColumnClause[Any]
