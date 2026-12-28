@@ -36,6 +36,7 @@ from ai.backend.manager.models.condition_utils import (
 )
 from ai.backend.manager.models.login_session.row import LoginHistoryRow
 from ai.backend.manager.models.login_session.searchers import LoginHistorySearcher
+from ai.backend.manager.models.specs.conditions.datetime import DateTimeConditions
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
 from ai.backend.manager.repositories.auth.options import LoginHistoryConditions, LoginHistoryOrders
 from ai.backend.manager.services.auth.actions.bulk_get_login_history import (
@@ -156,14 +157,9 @@ class LoginHistoryAdapter(BaseAdapter):
                 conditions.append(condition)
         if f.result is not None:
             self._apply_result_filter(f.result, conditions)
-        if f.created_at is not None:
-            condition = f.created_at.build_query_condition(
-                before_factory=LoginHistoryConditions.by_created_at_before,
-                after_factory=LoginHistoryConditions.by_created_at_after,
-                equals_factory=LoginHistoryConditions.by_created_at_equals,
-            )
-            if condition is not None:
-                conditions.append(condition)
+        conditions.extend(
+            self.apply_datetime_filter(f.created_at, DateTimeConditions(LoginHistoryRow.created_at))
+        )
         if f.AND:
             for sub_filter in f.AND:
                 conditions.extend(self._convert_filter(sub_filter))
