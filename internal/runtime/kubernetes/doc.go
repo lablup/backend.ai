@@ -57,6 +57,9 @@
 //   - CreateKernel: a Pod for an interactive kernel, a Job (backoffLimit 0) for a batch kernel
 //     (a kernel with a startup command), both named by the kernel id. It first marks the environ
 //     Secret as created, so a kernel whose Pod or Job is gone is observed absent, not prepared.
+//     The Secret owns the Pod or Job (ownerReference by UID): one made after a TerminateKernel or
+//     ReleaseKernel that ran during the request, which did not see it, is deleted by the garbage
+//     collector of the cluster, also when the process that asked for it stopped.
 //   - TerminateKernel: deletes the Job, the Pod, the ResourceClaim, the PodGroup of the session
 //     and the environ Secret last. An absent object is success.
 //

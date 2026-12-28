@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -416,6 +417,45 @@ func TestForceTerminateDoesNotWaitForTheRuntime(t *testing.T) {
 	if r, u := e.occupied(agentAID()); r != 0 || u != 0 {
 		t.Fatalf("agent reserved %d used %d, want 0 and 0", r, u)
 	}
+}
+
+// slowCreate is the fake runtime whose create requests stay unanswered until the test ends
+// them.
+type slowCreate struct {
+	fake.TargetedKernels
+	asked, answer chan struct{}
+	once          *sync.Once
+}
+
+func (s slowCreate) CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error) {
+	s.once.Do(func() { close(s.asked) })
+	select {
+	case <-s.answer:
+	case <-ctx.Done():
+		return session.Reply{}, ctx.Err()
+	}
+	return s.TargetedKernels.CreateKernel(ctx, r)
+}
+
+// A forced termination reaches terminated while a create request of the kernel is still being
+// handled.
+func TestForceTerminateDoesNotWaitForACreateRequest(t *testing.T) {
+	e := newEnv(t)
+	e.AddAgent(agentAID(), e.GroupA, 8)
+	id, _ := e.AddSession(e.GroupA, "forced in creating")
+	rt := slowCreate{TargetedKernels: fake.NewTargetedKernels(), asked: make(chan struct{}), answer: make(chan struct{}), once: &sync.Once{}}
+	e.start(rt)
+	select {
+	case <-rt.asked:
+	case <-time.After(waitFor):
+		t.Fatal("no create request")
+	}
+	e.setDesired(id, "terminated", true)
+	e.waitState(id, "terminated")
+	if r, u := e.occupied(agentAID()); r != 0 || u != 0 {
+		t.Fatalf("agent reserved %d used %d, want 0 and 0", r, u)
+	}
+	close(rt.answer)
 }
 
 // A worker that stops after it sent the create request of a kernel and starts again goes on to
