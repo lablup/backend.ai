@@ -41,6 +41,7 @@ from ai.backend.manager.models.condition_utils import (
 )
 from ai.backend.manager.models.login_session.row import LoginSessionRow
 from ai.backend.manager.models.login_session.searchers import LoginSessionSearcher
+from ai.backend.manager.models.specs.conditions.datetime import DateTimeConditions
 from ai.backend.manager.models.specs.conditions.string import StringConditions
 from ai.backend.manager.models.specs.conditions.uuid import UUIDConditions
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
@@ -180,22 +181,14 @@ class LoginSessionAdapter(BaseAdapter):
         conditions.extend(
             self.apply_string_filter(f.access_key, StringConditions(LoginSessionRow.access_key))
         )
-        if f.created_at is not None:
-            condition = f.created_at.build_query_condition(
-                before_factory=LoginSessionConditions.by_created_at_before,
-                after_factory=LoginSessionConditions.by_created_at_after,
-                equals_factory=LoginSessionConditions.by_created_at_equals,
+        conditions.extend(
+            self.apply_datetime_filter(f.created_at, DateTimeConditions(LoginSessionRow.created_at))
+        )
+        conditions.extend(
+            self.apply_datetime_filter(
+                f.last_accessed_at, DateTimeConditions(LoginSessionRow.last_accessed_at)
             )
-            if condition is not None:
-                conditions.append(condition)
-        if f.last_accessed_at is not None:
-            condition = f.last_accessed_at.build_query_condition(
-                before_factory=LoginSessionConditions.by_last_accessed_at_before,
-                after_factory=LoginSessionConditions.by_last_accessed_at_after,
-                equals_factory=LoginSessionConditions.by_last_accessed_at_equals,
-            )
-            if condition is not None:
-                conditions.append(condition)
+        )
         if f.AND:
             for sub_filter in f.AND:
                 conditions.extend(self._convert_filter(sub_filter))

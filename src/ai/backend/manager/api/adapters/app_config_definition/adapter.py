@@ -32,9 +32,6 @@ from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
 from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.app_config.types import AppConfigDefinitionData
-from ai.backend.manager.models.app_config_definition.conditions import (
-    AppConfigDefinitionConditions,
-)
 from ai.backend.manager.models.app_config_definition.creators import (
     AppConfigDefinitionCreator,
 )
@@ -49,6 +46,7 @@ from ai.backend.manager.models.condition_utils import (
     combine_conditions_or,
     negate_conditions,
 )
+from ai.backend.manager.models.specs.conditions.datetime import DateTimeConditions
 from ai.backend.manager.models.specs.conditions.string import StringConditions
 from ai.backend.manager.models.specs.conditions.uuid import UUIDConditions
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
@@ -207,22 +205,16 @@ class AppConfigDefinitionAdapter(BaseAdapter):
                 filter_.config_name, StringConditions(AppConfigDefinitionRow.config_name)
             )
         )
-        if filter_.created_at:
-            condition = filter_.created_at.build_query_condition(
-                before_factory=AppConfigDefinitionConditions.by_created_at_before,
-                after_factory=AppConfigDefinitionConditions.by_created_at_after,
-                equals_factory=AppConfigDefinitionConditions.by_created_at_equals,
+        conditions.extend(
+            self.apply_datetime_filter(
+                filter_.created_at, DateTimeConditions(AppConfigDefinitionRow.created_at)
             )
-            if condition:
-                conditions.append(condition)
-        if filter_.updated_at:
-            condition = filter_.updated_at.build_query_condition(
-                before_factory=AppConfigDefinitionConditions.by_updated_at_before,
-                after_factory=AppConfigDefinitionConditions.by_updated_at_after,
-                equals_factory=AppConfigDefinitionConditions.by_updated_at_equals,
+        )
+        conditions.extend(
+            self.apply_datetime_filter(
+                filter_.updated_at, DateTimeConditions(AppConfigDefinitionRow.updated_at)
             )
-            if condition:
-                conditions.append(condition)
+        )
         conditions.extend(
             self.apply_uuid_filter(filter_.entity_id, UUIDConditions(AppConfigDefinitionRow.id))
         )
