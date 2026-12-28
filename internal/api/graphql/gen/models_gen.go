@@ -139,14 +139,16 @@ type AddModelRevisionInput struct {
 	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`.
-	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig" validate:"required"`
+	// The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`. Needed unless a recipe gives it.
+	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
 	// The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
 	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
 	// Whether the deployment revision made from the model revision becomes the target revision of the deployment in the same transaction. Default `false`.
 	Activate *bool `json:"activate,omitempty"`
+	// Added in 27.01.0. The recipe of a model deployment the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset.
+	Recipe *RecipeStartInput `json:"recipe,omitempty"`
 }
 
 // Added in 27.01.0. A new revision of a recipe. It holds every setting of the revision: a value left out is not taken from the revision before.
@@ -4547,8 +4549,8 @@ type CreateModelCardInput struct {
 type CreateModelDeploymentInput struct {
 	// UUID of the project.
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
-	// UUID of the resource group.
-	ResourceGroupID uuid.UUID `json:"resourceGroupId" validate:"required"`
+	// UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.
+	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty" validate:"required_without=Recipe"`
 	// Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
@@ -4567,8 +4569,10 @@ type CreateModelDeploymentInput struct {
 	RevisionHistoryLimit *int `json:"revisionHistoryLimit,omitempty" validate:"omitnil,min=1"`
 	// UUIDs of the agents to link. They have to be in the resource group.
 	AgentIds []uuid.UUID `json:"agentIds,omitempty" validate:"omitnil,unique"`
-	// The first model revision.
-	InitialRevision *InitialModelRevisionInput `json:"initialRevision"`
+	// The first model revision. Needed without `recipe`.
+	InitialRevision *InitialModelRevisionInput `json:"initialRevision,omitempty" validate:"required_without=Recipe"`
+	// Added in 27.01.0. The recipe to start from, of a model deployment. With it `resourceGroupId` and `initialRevision` can be left out. Not with a revision preset.
+	Recipe *RecipeStartInput `json:"recipe,omitempty"`
 }
 
 // Added in 27.01.0. Input for creating a metric chart of the caller.
@@ -7723,8 +7727,8 @@ type InitialModelRevisionInput struct {
 	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`.
-	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig" validate:"required"`
+	// The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`. Needed unless a recipe gives it.
+	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
 	// The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.

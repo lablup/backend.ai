@@ -1,11 +1,16 @@
 package modeldeploymentsrest
 
 import (
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
+	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/rest/modeldeployments/gen"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 )
@@ -14,16 +19,24 @@ import (
 func createInput(b gen.CreateModelDeploymentInput) (deployment.CreateInput, error) {
 	op := errcode.Create
 	in := deployment.CreateInput{
-		ProjectID:       entity.NewID[entity.ProjectKind](b.ProjectId),
-		ResourceGroupID: entity.NewID[entity.ResourceGroupKind](b.ResourceGroupId),
-		Name:            b.Name,
-		OpenToPublic:    b.OpenToPublic,
-		Strategy:        b.Strategy,
+		ProjectID:    entity.NewID[entity.ProjectKind](b.ProjectId),
+		Name:         b.Name,
+		OpenToPublic: b.OpenToPublic,
+		Strategy:     b.Strategy,
 	}
 	if b.Tags != nil {
 		in.Tags = *b.Tags
 	}
 	var err error
+	// Without a resource group or a first revision the recipe gives them.
+	switch {
+	case b.ResourceGroupId != nil:
+		if in.ResourceGroupID, err = deploymentapi.ResourceGroup("resource_group_id", *b.ResourceGroupId); err != nil {
+			return in, err
+		}
+	case b.Recipe == nil:
+		return in, deploymentapi.InvalidInput(op, "resource_group_id is needed without recipe")
+	}
 	if in.RoutePort, err = deploymentapi.Int32Ptr(op, "route_port", b.RoutePort); err != nil {
 		return in, err
 	}
@@ -41,11 +54,21 @@ func createInput(b gen.CreateModelDeploymentInput) (deployment.CreateInput, erro
 			in.AgentIDs = append(in.AgentIDs, entity.NewID[entity.AgentKind](id))
 		}
 	}
-	if b.InitialRevision == nil {
-		return in, deploymentapi.InvalidInput(op, "initial_revision is needed")
+	var first gen.InitialModelRevisionInput
+	switch {
+	case b.InitialRevision != nil:
+		first = *b.InitialRevision
+	case b.Recipe == nil:
+		return in, deploymentapi.InvalidInput(op, "initial_revision is needed without recipe")
 	}
-	if in.Revision, err = revisionInput(op, *b.InitialRevision); err != nil {
+	if in.Revision, err = revisionInput(op, first); err != nil {
 		return in, err
+	}
+	if b.Recipe != nil {
+		in.RecipeDeviceModelID = idPtrIn[devicemodelentity.Kind](b.Recipe.DeviceModelId)
+		if in.Recipe, err = recipeRequest(*b.Recipe, op); err != nil {
+			return in, err
+		}
 	}
 	in.Revision.Activate = true
 	return in, nil
@@ -81,12 +104,15 @@ func revisionInput(op errcode.Operation, b gen.InitialModelRevisionInput) (deplo
 	if in.ClusterSize, err = deploymentapi.Int32Ptr(op, "cluster_size", b.ClusterSize); err != nil {
 		return in, err
 	}
+	// An empty list is kept apart from one left out: it replaces that of a recipe.
 	if b.ResourceSlots != nil {
+		in.Slots = make([]deployment.SlotInput, 0, len(*b.ResourceSlots))
 		for _, s := range *b.ResourceSlots {
 			in.Slots = append(in.Slots, deployment.SlotInput{SlotName: s.SlotName, Quantity: s.Quantity})
 		}
 	}
 	if b.PresetValues != nil {
+		in.PresetValues = make([]deployment.PresetValueInput, 0, len(*b.PresetValues))
 		for _, v := range *b.PresetValues {
 			in.PresetValues = append(in.PresetValues, deployment.PresetValueInput{
 				RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](v.RuntimeVariantPresetId), Value: v.Value,
@@ -102,16 +128,17 @@ func revisionInput(op errcode.Operation, b gen.InitialModelRevisionInput) (deplo
 	if in.ModelDefinition, err = deploymentapi.RawJSON(op, "model_definition", b.ModelDefinition); err != nil {
 		return in, err
 	}
-	m := b.ModelMountConfig
-	mount := deployment.ModelMountInput{
-		VFolderID: entity.NewID[entity.VFolderKind](m.VfolderId), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
-	}
-	if m.Permission != nil {
-		if mount.Permission, err = deploymentapi.MountPermission(op, string(*m.Permission)); err != nil {
-			return in, err
+	if m := b.ModelMountConfig; m != nil {
+		mount := deployment.ModelMountInput{
+			VFolderID: entity.NewID[entity.VFolderKind](m.VfolderId), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
 		}
+		if m.Permission != nil {
+			if mount.Permission, err = deploymentapi.MountPermission(op, string(*m.Permission)); err != nil {
+				return in, err
+			}
+		}
+		in.ModelMount = &mount
 	}
-	in.ModelMount = &mount
 	if b.Mounts != nil {
 		for _, x := range *b.Mounts {
 			mi := deployment.MountInput{VFolderID: entity.NewID[entity.VFolderKind](x.VfolderId), Destination: x.MountDestination, Subpath: x.Subpath}
@@ -135,7 +162,29 @@ func addRevisionInput(b gen.AddModelRevisionInput) (deployment.AddModelRevisionI
 		PresetValues: b.PresetValues, ModelMountConfig: b.ModelMountConfig, ModelDefinition: b.ModelDefinition, Mounts: b.Mounts,
 	})
 	rev.Activate = b.Activate != nil && *b.Activate
-	return deployment.AddModelRevisionInput{Revision: rev}, err
+	out := deployment.AddModelRevisionInput{Revision: rev}
+	if err == nil && b.Recipe != nil {
+		out.RecipeDeviceModelID = idPtrIn[devicemodelentity.Kind](b.Recipe.DeviceModelId)
+		out.Recipe, err = recipeRequest(*b.Recipe, errcode.Update)
+	}
+	return out, err
+}
+
+// recipeRequest converts the recipe of a create or of a new model revision.
+func recipeRequest(in gen.RecipeStartInput, op errcode.Operation) (*recipeentity.Request, error) {
+	out := &recipeentity.Request{RecipeID: entity.NewID[recipeentity.Kind](in.RecipeId)}
+	if in.RevisionId != nil {
+		out.RevisionID = new(entity.NewFieldID[recipeentity.RevisionKind](*in.RevisionId))
+	}
+	if in.ConfigurationId != nil {
+		out.ConfigurationID = new(entity.NewFieldID[recipeentity.ConfigurationKind](*in.ConfigurationId))
+	}
+	if in.Inputs == nil {
+		return out, nil
+	}
+	var err error
+	out.Inputs, err = recipeapi.Inputs(recipeapi.Request{Type: modeldeployment.Kind{}.Type(), Op: op}, *in.Inputs)
+	return out, err
 }
 
 // updateInput converts the body of an update.
@@ -170,4 +219,12 @@ func updateInput(b gen.UpdateModelDeploymentInput) (deployment.ModelUpdateInput,
 		in.DeployingTimeoutSecs = patch.Set(*timeout)
 	}
 	return in, nil
+}
+
+// idPtrIn is the id a request names, nil for none.
+func idPtrIn[K entity.Kind](id *openapi_types.UUID) *entity.ID[K] {
+	if id == nil {
+		return nil
+	}
+	return new(entity.NewID[K](*id))
 }

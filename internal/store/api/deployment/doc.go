@@ -43,9 +43,10 @@
 //     of the model is asked. The replica sessions ask for the model of their revision.
 //     The write locks the device model FOR KEY SHARE, a new group those of its components in
 //     the order of their ids, so that a merge or a purge waits for it.
-//   - A deployment and a revision settled from a recipe (deployment.CreateInput.Started) keep
-//     its revision, run configuration and changed fields. The request needs the READ of the
-//     recipe and holds its row, so that a deleted one is a conflict and a purged one not found.
+//   - A deployment, a model deployment and a revision settled from a recipe (the Started of the
+//     input) keep its revision, run configuration and changed fields, a model revision and the
+//     deployment revision made from it alike. The request needs the READ of the recipe and holds
+//     its row, so that a deleted one is a conflict and a purged one not found.
 //   - route_port is the port the route opens, one of the active revisions (the current and the
 //     target one). A create or update that names another one, or opens a deployment whose
 //     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is

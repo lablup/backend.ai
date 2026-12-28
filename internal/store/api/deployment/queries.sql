@@ -560,11 +560,13 @@ INSERT INTO model_deployments (id) VALUES (@id) RETURNING id, created_at;
 -- name: InsertModelRevision :one
 INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
     resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
-    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id)
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id,
+    recipe_revision_id, recipe_configuration_id, recipe_changed_fields)
 VALUES (@model_deployment_id, @revision_number, @deployment_revision_id, @image_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @environ::jsonb, @model_vfolder_id, @model_mount_destination, @model_mount_subpath,
     @model_mount_permission, @runtime_variant_id, @model_definition_path, sqlc.narg(model_definition_override)::jsonb,
-    @revision_preset_id, sqlc.narg(device_model_id))
+    @revision_preset_id, sqlc.narg(device_model_id),
+    sqlc.narg(recipe_revision_id), sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[])
 RETURNING id;
 
 -- name: InsertModelRevisionSlot :exec

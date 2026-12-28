@@ -28,12 +28,15 @@ func (e *env) recipe(t *testing.T) *recipeentity.Start {
 	}}
 }
 
-// recipeWrites are the create and the add of a revision from a recipe.
+// recipeWrites are the creates and the adds of a revision from a recipe, of a deployment and of
+// a model deployment.
 func (e *env) recipeWrites(t *testing.T, from *recipeentity.Start) map[string]func() error {
 	t.Helper()
 	made, err := e.createOfPorts(t, portsOf{name: "base"})
 	require.NoError(t, err)
 	image := e.image(t)
+	model, err := e.store.CreateModel(e.admin, e.modelInput(t), noFile())
+	require.NoError(t, err)
 	return map[string]func() error{
 		"create": func() error {
 			_, err := e.store.Create(e.admin, deployment.CreateInput{
@@ -48,6 +51,18 @@ func (e *env) recipeWrites(t *testing.T, from *recipeentity.Start) map[string]fu
 			}, noFile())
 			return err
 		},
+		"create model": func() error {
+			in := e.modelInput(t)
+			in.Name, in.Started = "m-"+suffix(), from
+			_, err := e.store.CreateModel(e.admin, in, noFile())
+			return err
+		},
+		"add model revision": func() error {
+			_, err := e.store.AddModelRevision(e.admin, deployment.AddModelRevisionInput{
+				ModelDeploymentID: model.ID, Revision: e.modelInput(t).Revision, Started: from,
+			}, noFile())
+			return err
+		},
 	}
 }
 
@@ -57,9 +72,12 @@ func TestRevisionsKeepTheRecipeTheyStartFrom(t *testing.T) {
 	for name, write := range e.recipeWrites(t, from) {
 		require.NoError(t, write(), name)
 	}
-	require.Equal(t, 2, e.count(t, `SELECT count(*) FROM deployment_revisions WHERE recipe_revision_id = $1
-		AND recipe_configuration_id = $2 AND recipe_changed_fields = '{environ}'`,
-		from.Source.RevisionID.UUID(), from.Source.ConfigurationID.UUID()))
+	// A model revision and the deployment revision made from it both keep the recipe.
+	for table, rows := range map[string]int{"deployment_revisions": 4, "model_revisions": 2} {
+		require.Equal(t, rows, e.count(t, `SELECT count(*) FROM `+table+` WHERE recipe_revision_id = $1
+			AND recipe_configuration_id = $2 AND recipe_changed_fields = '{environ}'`,
+			from.Source.RevisionID.UUID(), from.Source.ConfigurationID.UUID()), table)
+	}
 
 	e.exec(t, `UPDATE recipes SET state = 'deleted', deleted_at = now() WHERE id = $1`, from.RecipeID.UUID())
 	for name, write := range e.recipeWrites(t, from) {
@@ -69,7 +87,7 @@ func TestRevisionsKeepTheRecipeTheyStartFrom(t *testing.T) {
 
 // A write that overlaps the purge of its recipe waits for it and tells the recipe is gone.
 func TestWritesOverlappingAPurgeOfTheirRecipe(t *testing.T) {
-	for _, name := range []string{"create", "add"} {
+	for _, name := range []string{"create", "add", "create model", "add model revision"} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
 			from := e.recipe(t)

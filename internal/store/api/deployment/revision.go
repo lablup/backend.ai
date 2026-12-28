@@ -580,7 +580,7 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 			return out, db.TranslateError(err, typ, op)
 		}
 		out.modelRevision, err = s.insertModelRevision(ctx, tx, modelRevisionRow{
-			op: op, id: model, number: number, deploymentRevision: out.revision, in: w.in, values: rv,
+			op: op, id: model, number: number, deploymentRevision: out.revision, in: w.in, values: rv, started: w.started,
 		})
 		if err != nil {
 			return out, err
