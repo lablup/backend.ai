@@ -15,7 +15,7 @@ from ai.backend.common.data.filter_specs import (
     UUIDInMatchSpec,
 )
 from ai.backend.common.dto.manager.query import ArrayFilter, IntFilter, StringFilter, UUIDFilter
-from ai.backend.manager.repositories.base import QueryCondition
+from ai.backend.manager.repositories.base import QueryCondition, combine_conditions_and
 
 
 class BaseFilterAdapter:
@@ -192,9 +192,9 @@ class BaseFilterAdapter:
             int_conditions: Object with factory methods for each comparison.
 
         Returns:
-            QueryCondition if any filter field is set, None otherwise.
+            QueryCondition that applies every comparison set, None if no field is set.
         """
-        return int_filter.build_query_condition(
+        conditions = int_filter.build_query_conditions(
             equals_factory=int_conditions.equals,
             not_equals_factory=int_conditions.not_equals,
             greater_than_factory=int_conditions.gt,
@@ -202,6 +202,9 @@ class BaseFilterAdapter:
             less_than_factory=int_conditions.lt,
             less_than_or_equal_factory=int_conditions.lte,
         )
+        if not conditions:
+            return None
+        return combine_conditions_and(conditions)
 
     @final
     def convert_array_filter(

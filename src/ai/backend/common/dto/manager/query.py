@@ -41,7 +41,7 @@ class IntFilter(BaseRequestModel):
         default=None, description="Less than or equal to this integer"
     )
 
-    def build_query_condition(
+    def build_query_conditions(
         self,
         equals_factory: Callable[[int], _QC],
         not_equals_factory: Callable[[int], _QC],
@@ -49,8 +49,8 @@ class IntFilter(BaseRequestModel):
         greater_than_or_equal_factory: Callable[[int], _QC],
         less_than_factory: Callable[[int], _QC],
         less_than_or_equal_factory: Callable[[int], _QC],
-    ) -> _QC | None:
-        """Build a query condition from this filter using the provided factory callables.
+    ) -> list[_QC]:
+        """Build one query condition for each comparison this filter sets.
 
         Args:
             equals_factory: Factory for == comparison.
@@ -61,21 +61,17 @@ class IntFilter(BaseRequestModel):
             less_than_or_equal_factory: Factory for <= comparison.
 
         Returns:
-            A query condition if any filter field is set, None otherwise.
+            The query conditions, empty if no filter field is set.
         """
-        if self.equals is not None:
-            return equals_factory(self.equals)
-        if self.not_equals is not None:
-            return not_equals_factory(self.not_equals)
-        if self.greater_than is not None:
-            return greater_than_factory(self.greater_than)
-        if self.greater_than_or_equal is not None:
-            return greater_than_or_equal_factory(self.greater_than_or_equal)
-        if self.less_than is not None:
-            return less_than_factory(self.less_than)
-        if self.less_than_or_equal is not None:
-            return less_than_or_equal_factory(self.less_than_or_equal)
-        return None
+        operations: list[tuple[int | None, Callable[[int], _QC]]] = [
+            (self.equals, equals_factory),
+            (self.not_equals, not_equals_factory),
+            (self.greater_than, greater_than_factory),
+            (self.greater_than_or_equal, greater_than_or_equal_factory),
+            (self.less_than, less_than_factory),
+            (self.less_than_or_equal, less_than_or_equal_factory),
+        ]
+        return [factory(value) for value, factory in operations if value is not None]
 
 
 class ArrayFilter[T](BaseRequestModel):
