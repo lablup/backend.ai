@@ -14,7 +14,6 @@ from ai.backend.common.dto.manager.v2.common import (
     ResourceLimitEntryInfo,
     VFolderHostPermissionEntryInfo,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import DefaultForUnspecified
 
@@ -201,11 +200,11 @@ class SearchKeypairResourcePoliciesPayload(BaseResponseModel):
     total_count: int = Field(description="Total number of matching policies.")
     has_next_page: bool = Field(
         default=False,
-        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+        description="Whether there is a next page. Added in 26.4.24.",
     )
     has_previous_page: bool = Field(
         default=False,
-        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+        description="Whether there is a previous page. Added in 26.4.24.",
     )
 
 
@@ -216,11 +215,11 @@ class SearchUserResourcePoliciesPayload(BaseResponseModel):
     total_count: int = Field(description="Total number of matching policies.")
     has_next_page: bool = Field(
         default=False,
-        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+        description="Whether there is a next page. Added in 26.4.24.",
     )
     has_previous_page: bool = Field(
         default=False,
-        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+        description="Whether there is a previous page. Added in 26.4.24.",
     )
 
 
@@ -231,9 +230,9 @@ class SearchProjectResourcePoliciesPayload(BaseResponseModel):
     total_count: int = Field(description="Total number of matching policies.")
     has_next_page: bool = Field(
         default=False,
-        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+        description="Whether there is a next page. Added in 26.4.24.",
     )
     has_previous_page: bool = Field(
         default=False,
-        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+        description="Whether there is a previous page. Added in 26.4.24.",
     )
