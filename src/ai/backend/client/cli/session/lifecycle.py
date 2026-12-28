@@ -1584,8 +1584,9 @@ def get_dependency_session_tree(root_node: OrderedDict[str, Any]) -> treelib.Tre
         return time_str.split(".")[0]
 
     def get_node_name(session: OrderedDict[str, Any]) -> str:
-        task_name = session["session_name"].split("-")[-2]
-        status = session["status"].split("KernelStatus.")[1]
+        name_parts = session["session_name"].split("-")
+        task_name = name_parts[-2] if len(name_parts) > 1 else session["session_name"]
+        status = session["status"].removeprefix("KernelStatus.")
         delta = ""
 
         if session["status_changed"] != "None":
