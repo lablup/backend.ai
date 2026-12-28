@@ -187,7 +187,7 @@ type SchedulingProfile implements Node {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy!
   """
-  Memory in bytes that one `cuda.shares` of a session request stands for.
+  Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes.
   """
   cudaShareUnitMemory: BigInt!
   """
@@ -341,7 +341,7 @@ input CreateSchedulingProfileInput {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy = null
   """
-  Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+  Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
   """
   cudaShareUnitMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=1")
   """
@@ -473,7 +473,7 @@ input UpdateSchedulingProfileInput {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy = null
   """
-  Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+  Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
   """
   cudaShareUnitMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=1")
   """

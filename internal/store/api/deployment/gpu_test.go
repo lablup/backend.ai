@@ -75,7 +75,7 @@ func TestRevisionsConvertTheGPUInput(t *testing.T) {
 	}{
 		"shares":  {[]deployment.SlotInput{gpu(session.SlotCudaShares, "1.5")}, "1500", 0},
 		"devices": {[]deployment.SlotInput{gpu(session.SlotCudaDevice, "2")}, "0", 2},
-		"no GPU":  {[]deployment.SlotInput{gpu(session.SlotCudaDevice, "0")}, "", 0},
+		"no GPU":  {[]deployment.SlotInput{gpu(session.SlotCudaDevice, "0")}, "0", 0},
 	} {
 		got, err := add(tc.request...)
 		if err != nil || got.CudaDevices != tc.devices || slots(got)[session.SlotCudaMem] != tc.mem {

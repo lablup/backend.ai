@@ -77,7 +77,7 @@ type AddDeploymentRevisionInput struct {
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
 	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
-	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0. A request that names one takes no GPU value of the revision preset. A deployment a model deployment owns and the create of a deployment group take no `cuda.shares` and no `cuda.device`.
+	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0. A request that names a model (a revision preset, a runtime variant, a model folder, a model definition or preset values) and the create of a deployment group do not convert the GPU: they store `cuda.shares` and `cuda.device` as given where those resource slot types are registered and enabled, as an installation upgraded from main can have them, and reject them elsewhere.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
@@ -4895,7 +4895,7 @@ type CreateSchedulingProfileInput struct {
 	DefaultIsPreemptible *bool `json:"defaultIsPreemptible,omitempty"`
 	// The policy of a session that names an agent and gives none.
 	DefaultAgentSelectionPolicy *AgentSelectionPolicy `json:"defaultAgentSelectionPolicy,omitempty"`
-	// Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+	// Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
 	CudaShareUnitMemory *int64 `json:"cudaShareUnitMemory,omitempty" validate:"omitnil,min=1"`
 	// The timeout and the number of retries of each step of a session.
 	HandlerOptions any `json:"handlerOptions,omitempty"`
@@ -5887,9 +5887,9 @@ type DeploymentRevision struct {
 	DeviceModel *DeviceModel `json:"deviceModel,omitempty"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts"`
-	// The resources of the revision.
+	// The resources of the revision. A `cuda.device` or `cuda.shares` entry is one stored as given, which the replicas convert.
 	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
-	// Added in 27.01.0. Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot `cuda.mem`.
+	// Added in 27.01.0. Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot `cuda.mem`. 0 does not say that a revision takes no whole device: one stored before this field, or whose GPU was not converted, takes devices as the `cuda.device` and `cuda.shares` entries of `resourceSlots` say.
 	CudaDevices int `json:"cudaDevices"`
 	// UUID of the runtime variant. `null` for a revision that names no model.
 	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
@@ -7677,7 +7677,7 @@ type InitialDeploymentRevisionInput struct {
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
 	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
-	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0. A request that names one takes no GPU value of the revision preset. A deployment a model deployment owns and the create of a deployment group take no `cuda.shares` and no `cuda.device`.
+	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0. A request that names a model (a revision preset, a runtime variant, a model folder, a model definition or preset values) and the create of a deployment group do not convert the GPU: they store `cuda.shares` and `cuda.device` as given where those resource slot types are registered and enabled, as an installation upgraded from main can have them, and reject them elsewhere.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
@@ -14563,7 +14563,7 @@ type SchedulingProfile struct {
 	DefaultIsPreemptible bool `json:"defaultIsPreemptible"`
 	// The policy of a session that names an agent and gives none: `STRICT` or `PREFERRED`.
 	DefaultAgentSelectionPolicy AgentSelectionPolicy `json:"defaultAgentSelectionPolicy"`
-	// Memory in bytes that one `cuda.shares` of a session request stands for.
+	// Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes.
 	CudaShareUnitMemory int64 `json:"cudaShareUnitMemory"`
 	// The timeout and the number of retries of each step of a session.
 	HandlerOptions any `json:"handlerOptions"`
@@ -18399,7 +18399,7 @@ type UpdateSchedulingProfileInput struct {
 	DefaultIsPreemptible *bool `json:"defaultIsPreemptible,omitempty"`
 	// The policy of a session that names an agent and gives none.
 	DefaultAgentSelectionPolicy *AgentSelectionPolicy `json:"defaultAgentSelectionPolicy,omitempty"`
-	// Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+	// Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
 	CudaShareUnitMemory *int64 `json:"cudaShareUnitMemory,omitempty" validate:"omitnil,min=1"`
 	// The timeout and the number of retries of each step of a session.
 	HandlerOptions any `json:"handlerOptions,omitempty"`

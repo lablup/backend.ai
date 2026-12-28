@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -103,6 +104,10 @@ func TestCreateDeploymentGroupThatFailsLeavesNoRow(t *testing.T) {
 	missing := entity.NewID[entity.ImageKind](uuid.Must(uuid.NewV7()))
 	bad.Create.Revision.ImageID = &missing
 	_, err = e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "svc", e.plainComponent(t, "db", nil), bad), nil)
+	wantKind(t, err, errcode.InvalidInput)
+	gpu := e.plainComponent(t, "api", nil)
+	gpu.Create.Revision.Slots = []deployment.SlotInput{{SlotName: session.SlotCudaDevice, Quantity: "1"}}
+	_, err = e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "svc", gpu), nil)
 	wantKind(t, err, errcode.InvalidInput)
 	if n := e.groupRows(t); n != 0 {
 		t.Fatalf("%d rows are left", n)
