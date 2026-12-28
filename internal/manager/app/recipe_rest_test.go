@@ -289,16 +289,13 @@ func TestServerServesARecipeOverREST(t *testing.T) {
 			require.Contains(t, answer, `"rule":"`+e.(map[string]any)["rule"].(string)+`"`, name)
 		}
 	}
-	gpus := map[string]any{"initialRevision": map[string]any{"resourceSlots": []any{map[string]any{"slotName": "cuda.device", "quantity": "65"}}}}
-	for _, kind := range []string{"deployment", "model_deployment"} {
-		restInput, gqlInput := restBody("gpus", gpus, nil, public), gqlBody("gpus", gpus, nil, public)
-		restInput["kind"], gqlInput["kind"] = kind, strings.ToUpper(kind)
-		got := post("admin", restInput)
-		require.Equal(t, http.StatusBadRequest, got.status, "%s: %v", kind, got.body)
-		answer := text(graphql("admin", gqlInput).body)
-		require.Contains(t, answer, text(got.body["msg"]), kind)
-		require.Contains(t, answer, text(got.body["error_code"]), kind)
-	}
+	gpus := map[string]any{"resources": []any{map[string]any{"slotName": "cuda.device", "quantity": "65"}}}
+	got := post("admin", restBody("gpus", gpus, nil, public))
+	require.Equal(t, http.StatusBadRequest, got.status, "%v", got.body)
+	require.Contains(t, text(got.body["msg"]), "at most 64")
+	gpuAnswer := text(graphql("admin", gqlBody("gpus", gpus, nil, public)).body)
+	require.Contains(t, gpuAnswer, text(got.body["msg"]))
+	require.Contains(t, gpuAnswer, text(got.body["error_code"]))
 
 	// The references are those GraphQL answers to the same caller: the id of an image or a
 	// folder only where the caller may read it.

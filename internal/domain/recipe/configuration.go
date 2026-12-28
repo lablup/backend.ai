@@ -76,10 +76,11 @@ type UnsupportedDevice struct {
 	Reason        string
 }
 
-// DeploymentSlotRefusal is why no create takes the slots of the settings of a deployment or a
-// model deployment, empty when they are taken and for a session. A revision stores its slots as
-// written, so cuda.shares and cuda.device, which a session create turns into cuda.mem, are
-// refused whatever their quantity.
+// DeploymentSlotRefusal is why a recipe of a deployment or a model deployment does not take the
+// slots of the settings, empty when it takes them and for a session. A revision stores its slots
+// as written, so cuda.shares and cuda.device, which a session create turns into cuda.mem, are
+// rejected whatever their quantity, also where an installation upgraded from main still has such
+// a slot type.
 func DeploymentSlotRefusal(s Settings) string {
 	if _, session := s.(*SessionSettings); session {
 		return ""
