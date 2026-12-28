@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any, override
 from uuid import UUID
 
+import sqlalchemy as sa
 from sqlalchemy.orm import InstrumentedAttribute
 
 from ai.backend.common.data.endpoint.types import ScalingState
@@ -312,24 +313,44 @@ class AutoScalingRuleUpdater(DataUpdater[EndpointAutoScalingRuleRow, EndpointAut
         to_update: dict[str, Any] = {}
         self.metric_source.update_dict(to_update, "metric_source")
         self.metric_name.update_dict(to_update, "metric_name")
-        # The legacy threshold+comparator pair maps onto the min/max columns.
-        threshold_val = self.threshold.optional_value()
-        comparator_val = self.comparator.optional_value()
-        if threshold_val is not None and comparator_val is not None:
-            if comparator_val in (
-                AutoScalingMetricComparator.GREATER_THAN,
-                AutoScalingMetricComparator.GREATER_THAN_OR_EQUAL,
-            ):
-                to_update["max_threshold"] = threshold_val
-            else:
-                to_update["min_threshold"] = threshold_val
-        elif threshold_val is not None:
-            to_update["max_threshold"] = threshold_val
+        to_update.update(self._build_threshold_columns())
         self.step_size.update_dict(to_update, "step_size")
         self.cooldown_seconds.update_dict(to_update, "cooldown_seconds")
         self.min_replicas.update_dict(to_update, "min_replicas")
         self.max_replicas.update_dict(to_update, "max_replicas")
         return to_update
+
+    def _build_threshold_columns(self) -> dict[str, Any]:
+        """The legacy threshold and comparator name one bound of the rule: ``max_threshold``
+        for "greater than", ``min_threshold`` for "less than". One left out keeps its value."""
+        threshold = self.threshold.optional_value()
+        comparator = self.comparator.optional_value()
+        if threshold is None and comparator is None:
+            return {}
+        min_threshold = EndpointAutoScalingRuleRow.min_threshold
+        max_threshold = EndpointAutoScalingRuleRow.max_threshold
+        if comparator is None:
+            is_min_bound = sa.and_(max_threshold.is_(None), min_threshold.is_not(None))
+            # The columns store decimals as strings, so the bound value needs their type.
+            stored_threshold = sa.literal(threshold, type_=max_threshold.type)
+            return {
+                "min_threshold": sa.case((is_min_bound, stored_threshold), else_=min_threshold),
+                "max_threshold": sa.case((is_min_bound, max_threshold), else_=stored_threshold),
+            }
+        new_threshold = (
+            threshold if threshold is not None else sa.func.coalesce(max_threshold, min_threshold)
+        )
+        match comparator:
+            case (
+                AutoScalingMetricComparator.GREATER_THAN
+                | AutoScalingMetricComparator.GREATER_THAN_OR_EQUAL
+            ):
+                return {"min_threshold": None, "max_threshold": new_threshold}
+            case (
+                AutoScalingMetricComparator.LESS_THAN
+                | AutoScalingMetricComparator.LESS_THAN_OR_EQUAL
+            ):
+                return {"min_threshold": new_threshold, "max_threshold": None}
 
     @override
     def to_data(self, row: EndpointAutoScalingRuleRow) -> EndpointAutoScalingRuleData:
