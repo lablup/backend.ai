@@ -1209,7 +1209,8 @@ class VirtualFolder(graphene.ObjectType):
             .select(sa.func.count())
             .select_from(j)
             .where(
-                (shares.c.recipient_entity_id == user_id) & (vfolders.c.user.is_not(None)),
+                (shares.c.recipient_entity_id == user_id)
+                & (vfolders.c.ownership_type == VFolderOwnershipType.USER),
             )
         )
         if domain_name is not None:
@@ -1249,7 +1250,8 @@ class VirtualFolder(graphene.ObjectType):
             .select(vfolders, users.c.email)
             .select_from(j)
             .where(
-                (shares.c.recipient_entity_id == user_id) & (vfolders.c.user.is_not(None)),
+                (shares.c.recipient_entity_id == user_id)
+                & (vfolders.c.ownership_type == VFolderOwnershipType.USER),
             )
             .limit(limit)
             .offset(offset)

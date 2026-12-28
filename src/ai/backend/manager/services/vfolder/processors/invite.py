@@ -33,7 +33,7 @@ class VFolderInviteProcessors:
         UpdateInvitationAction, UpdateInvitationActionResult
     ]
     list_invitation: ScopeActionProcessor[ListInvitationAction, ListInvitationActionResult]
-    leave_invited_vfolder: ScopeActionProcessor[
+    leave_invited_vfolder: SingleEntityActionProcessor[
         LeaveInvitedVFolderAction, LeaveInvitedVFolderActionResult
     ]
     revoke_invited_vfolder: SingleEntityActionProcessor[
@@ -54,7 +54,7 @@ class VFolderInviteProcessors:
             UpdateInvitationAction, service.update_invitation
         )
         self.list_invitation = group.scope(ListInvitationAction, service.list_invitation)
-        self.leave_invited_vfolder = group.scope(
+        self.leave_invited_vfolder = group.single_entity(
             LeaveInvitedVFolderAction, service.leave_invited_vfolder
         )
         self.revoke_invited_vfolder = group.single_entity(

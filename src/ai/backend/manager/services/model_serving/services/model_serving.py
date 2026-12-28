@@ -92,6 +92,7 @@ from ai.backend.manager.data.session.options import (
     ResourceOpts,
 )
 from ai.backend.manager.data.session.types import SessionStatus
+from ai.backend.manager.data.vfolder.types import VFolderOwnershipType
 from ai.backend.manager.defs import DEFAULT_ROLE
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
@@ -250,9 +251,10 @@ class ModelServingService:
             resource_group=resource_group,
         )
 
-    async def _ensure_personal_model_vfolder(self, vfolder_id: uuid.UUID) -> None:
-        """Refuse a model vfolder that a project owns."""
-        if await self._repository.is_project_vfolder(vfolder_id):
+    async def _check_model_vfolder_ownership_type(self, vfolder_id: uuid.UUID) -> None:
+        """Check model vfolder ownership type."""
+        vfolder_ownership_type = await self._repository.get_vfolder_ownership_type(vfolder_id)
+        if vfolder_ownership_type == VFolderOwnershipType.GROUP:
             raise InvalidAPIParameters("Cannot use project-type vfolder for model service")
 
     @staticmethod
@@ -376,7 +378,7 @@ class ModelServingService:
         service_prepare_ctx = action.model_service_prepare_ctx
 
         model_vfolder_id = service_prepare_ctx.model_vfolder_id
-        await self._ensure_personal_model_vfolder(model_vfolder_id)
+        await self._check_model_vfolder_ownership_type(model_vfolder_id)
 
         # Legacy path carries the runtime variant as a name; internal
         # revision drafts now key on ``runtime_variant_id``, so resolve the

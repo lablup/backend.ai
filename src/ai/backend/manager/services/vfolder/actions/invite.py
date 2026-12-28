@@ -197,30 +197,20 @@ class ListInvitationActionResult(VFolderScopeActionResult):
 
 
 @dataclass
-class LeaveInvitedVFolderAction(BaseScopeAction):
+class LeaveInvitedVFolderAction(VFolderAction):
     """Give up one's own access to a shared folder.
 
-    Scoped to the person leaving rather than to the folder: the share does not let its
-    recipient delete the folder.
+    ``PURGE``: what goes away is the permission row, and that table carries no
+    lifecycle flag to set instead.
     """
 
-    vfolder_uuid: VFolderUUID
     requester_user_uuid: uuid.UUID
     shared_user_uuid: uuid.UUID | None = None
 
     @override
     @classmethod
-    def entity_type(cls) -> EntityType:
-        return EntityShareEntityType()
-
-    @override
-    @classmethod
     def operation_type(cls) -> ActionOperationType:
-        return ActionOperationType.DELETE
-
-    @override
-    def scope_targets(self) -> Sequence[EntityIdentifier]:
-        return (UserID(self.shared_user_uuid or self.requester_user_uuid),)
+        return ActionOperationType.PURGE
 
     @override
     @classmethod
@@ -229,13 +219,8 @@ class LeaveInvitedVFolderAction(BaseScopeAction):
 
 
 @dataclass
-class LeaveInvitedVFolderActionResult(BaseScopeActionResult):
+class LeaveInvitedVFolderActionResult:
     vfolder_uuid: uuid.UUID
-    share_id: EntityShareID | None
-
-    @override
-    def entity_ids(self) -> Sequence[EntityIdentifier]:
-        return (self.share_id,) if self.share_id is not None else ()
 
 
 @dataclass
