@@ -866,7 +866,7 @@ ORDER BY a.agent_id;
 -- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
     v.callback_url, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission,
-    v.device_model_id
+    v.device_model_id, v.cuda_devices
 FROM deployment_revisions v
 WHERE v.id = @id;
 

@@ -24,17 +24,19 @@ func TestCheckDeviceModelRequest(t *testing.T) {
 	for name, tc := range map[string]struct {
 		model   *devicemodelentity.DeviceModelID
 		slots   []deployment.SlotQuantity
+		devices int32
 		refused bool
 	}{
-		"no model":    {nil, slot("cpu", "1"), false},
-		"cuda.device": {&model, slot("cuda.device", "1"), false},
-		"cuda.shares": {&model, slot("cuda.shares", "0.5"), false},
-		"cuda.mem":    {&model, slot("cuda.mem", "1073741824"), false},
-		"no GPU slot": {&model, slot("cpu", "1"), true},
-		"zero GPU":    {&model, slot("cuda.device", "0"), true},
-		"no slots":    {&model, nil, true},
+		"no model":    {nil, slot("cpu", "1"), 0, false},
+		"cuda.device": {&model, slot("cuda.device", "1"), 0, false},
+		"cuda.shares": {&model, slot("cuda.shares", "0.5"), 0, false},
+		"cuda.mem":    {&model, slot("cuda.mem", "1073741824"), 0, false},
+		"no GPU slot": {&model, slot("cpu", "1"), 0, true},
+		"zero GPU":    {&model, slot("cuda.device", "0"), 0, true},
+		"no slots":    {&model, nil, 0, true},
+		"devices":     {&model, slot("cuda.mem", "0"), 1, false},
 	} {
-		err := deployment.CheckDeviceModelRequest(errcode.Create, tc.model, tc.slots)
+		err := deployment.CheckDeviceModelRequest(errcode.Create, tc.model, deployment.GPURequest{Slots: tc.slots, Devices: tc.devices})
 		if errors.Is(err, errcode.InvalidInput) != tc.refused || (err != nil) != tc.refused {
 			t.Errorf("%s: %v, want refused = %v", name, err, tc.refused)
 		}

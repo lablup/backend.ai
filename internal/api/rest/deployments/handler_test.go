@@ -199,7 +199,7 @@ func (f *fakeOps) Create(_ context.Context, in deployment.CreateInput) (deployme
 func (f *fakeOps) GetRevision(context.Context, deployment.RevisionID) (deployment.Revision, error) {
 	in := f.created[len(f.created)-1].Revision
 	check := in.HealthCheck.Resolve()
-	return deployment.Revision{Ports: in.Ports, HealthCheck: &check, MetricsEndpoint: in.MetricsEndpoint}, nil
+	return deployment.Revision{Ports: in.Ports, HealthCheck: &check, MetricsEndpoint: in.MetricsEndpoint, CudaDevices: 1}, nil
 }
 
 func TestCreateOfAGeneralDeploymentTakesAndAnswersThePorts(t *testing.T) {
@@ -226,10 +226,10 @@ func TestCreateOfAGeneralDeploymentTakesAndAnswersThePorts(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("get = %d %v", status, got)
 	}
-	want := `{"health_check":{"expected_status_code":200,"initial_delay":60,"interval":10,"max_retries":10,"max_wait_time":15,"path":"/ready","port":8000},` +
+	want := `{"cuda_devices":1,"health_check":{"expected_status_code":200,"initial_delay":60,"interval":10,"max_retries":10,"max_wait_time":15,"path":"/ready","port":8000},` +
 		`"metrics_endpoint":{"path":"/metrics","port":8000},"model_mount_config":null,"ports":[{"port":8000,"protocol":"http"}],"runtime_variant_id":null}`
 	part := map[string]any{}
-	for _, k := range []string{"health_check", "metrics_endpoint", "model_mount_config", "ports", "runtime_variant_id"} {
+	for _, k := range []string{"cuda_devices", "health_check", "metrics_endpoint", "model_mount_config", "ports", "runtime_variant_id"} {
 		part[k] = got[k]
 	}
 	b, err := json.Marshal(part)

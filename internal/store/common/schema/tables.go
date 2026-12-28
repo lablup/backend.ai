@@ -591,6 +591,7 @@ const (
 	DeploymentRevisionsClusterMode                                     Col[string]                              = "deployment_revisions.cluster_mode"
 	DeploymentRevisionsClusterSize                                     Col[int32]                               = "deployment_revisions.cluster_size"
 	DeploymentRevisionsCreatedAt                                       Col[time.Time]                           = "deployment_revisions.created_at"
+	DeploymentRevisionsCudaDevices                                     Col[int32]                               = "deployment_revisions.cuda_devices"
 	DeploymentRevisionsDeploymentID                                    Col[entity.DeploymentID]                 = "deployment_revisions.deployment_id"
 	DeploymentRevisionsDeviceModelID                                   Col[devicemodel.DeviceModelID]           = "deployment_revisions.device_model_id"
 	DeploymentRevisionsEnviron                                         Col[[]byte]                              = "deployment_revisions.environ"

@@ -2454,7 +2454,7 @@ func (q *Queries) RetargetGroup(ctx context.Context, db DBTX, arg RetargetGroupP
 const revisionForSession = `-- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
     v.callback_url, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission,
-    v.device_model_id
+    v.device_model_id, v.cuda_devices
 FROM deployment_revisions v
 WHERE v.id = $1
 `
@@ -2474,6 +2474,7 @@ type RevisionForSessionRow struct {
 	ModelMountSubpath     pgtype.Text
 	ModelMountPermission  string
 	DeviceModelID         *devicemodel.DeviceModelID
+	CudaDevices           int32
 }
 
 func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID) (RevisionForSessionRow, error) {
@@ -2494,6 +2495,7 @@ func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID)
 		&i.ModelMountSubpath,
 		&i.ModelMountPermission,
 		&i.DeviceModelID,
+		&i.CudaDevices,
 	)
 	return i, err
 }

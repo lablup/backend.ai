@@ -217,7 +217,7 @@ type settledComponent struct {
 func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentRequest) (settledComponent, error) {
 	var none settledComponent
 	typ, op := deployment.Type(), errcode.Create
-	c := createSpec{s: s, in: r.in.Create, user: r.user, images: r.images}
+	c := createSpec{s: s, in: r.in.Create, user: r.user, images: r.images, component: true}
 	model := r.in.Kind == deployment.ComponentModelDeployment
 	if model {
 		c.owned = &ownedRevision{file: r.file}

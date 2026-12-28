@@ -6,26 +6,25 @@ import (
 
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
 
-// The GPU slots, the names of those of domain/session, which this package may not import.
-const (
-	slotCudaMem    = "cuda.mem"
-	slotCudaShares = "cuda.shares"
-	slotCudaDevice = "cuda.device"
-)
+// GPURequest is the GPU of a revision after its preset filled it: its slots and its whole devices.
+type GPURequest struct {
+	Slots   []SlotQuantity
+	Devices int32
+}
 
 // CheckDeviceModelRequest refuses a revision that names a device model and requests no GPU.
-// slots are those of the revision after its preset filled them.
-func CheckDeviceModelRequest(op errcode.Operation, model *devicemodelentity.DeviceModelID, slots []SlotQuantity) error {
+func CheckDeviceModelRequest(op errcode.Operation, model *devicemodelentity.DeviceModelID, req GPURequest) error {
 	gpu := func(s SlotQuantity) bool {
-		if s.SlotName != slotCudaMem && s.SlotName != slotCudaShares && s.SlotName != slotCudaDevice {
+		if !resourceopts.IsGPUSlot(s.SlotName) {
 			return false
 		}
 		q, ok := new(big.Rat).SetString(s.Quantity)
 		return ok && q.Sign() > 0
 	}
-	if model != nil && !slices.ContainsFunc(slots, gpu) {
+	if model != nil && req.Devices == 0 && !slices.ContainsFunc(req.Slots, gpu) {
 		return invalid(op, "the revision names a device model and requests no GPU")
 	}
 	return nil

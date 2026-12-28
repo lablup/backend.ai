@@ -231,7 +231,7 @@ func jsonAny(raw json.RawMessage) gen.JSON {
 func revisionResponse(v deployment.Revision) gen.DeploymentRevision {
 	out := gen.DeploymentRevision{
 		Id: v.ID.UUID(), DeploymentId: v.DeploymentID.UUID(), RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(deployment.ClusterModeName(v.ClusterMode)),
-		ClusterSize: int(v.ClusterSize), ResourceOpts: jsonAny(v.ResourceOpts), Environ: jsonAny(v.Environ), RuntimeVariantId: idPtr(v.RuntimeVariantID),
+		ClusterSize: int(v.ClusterSize), CudaDevices: int(v.CudaDevices), ResourceOpts: jsonAny(v.ResourceOpts), Environ: jsonAny(v.Environ), RuntimeVariantId: idPtr(v.RuntimeVariantID),
 		StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, CallbackUrl: v.CallbackURL,
 		TerminationGracePeriod: float32(v.TerminationGracePeriod), CreatedAt: v.CreatedAt, RecipeChangedFields: recipeapi.ChangedFields(v.Recipe),
 		ResourceSlots: make([]gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]gen.DeploymentRevisionMount, 0, len(v.Mounts)),
