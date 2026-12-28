@@ -22,6 +22,7 @@ from ai.backend.client.cli.v2.helpers import (
     print_result,
     run_async,
 )
+from ai.backend.common.dto.manager.v2.rbac.types import PermissionBitDTO
 
 
 @click.group()
@@ -326,7 +327,12 @@ def purge(role_preset_ids: tuple[uuid.UUID, ...]) -> None:
 @click.option("--limit", type=int, default=None, help="Maximum items to return.")
 @click.option("--offset", type=int, default=None, help="Number of items to skip.")
 @click.option("--entity-type", default=None, help="Filter by entity type.")
-@click.option("--permission", default=None, help="Filter by the operation bit granted.")
+@click.option(
+    "--permission",
+    type=click.Choice([permission.value for permission in PermissionBitDTO], case_sensitive=False),
+    default=None,
+    help="Filter by the operation bit granted.",
+)
 @click.option(
     "--order-by",
     multiple=True,
@@ -344,7 +350,6 @@ def permission_search(
     from ai.backend.common.data.entity.role_preset import RolePresetID
     from ai.backend.common.dto.manager.query import StringFilter
     from ai.backend.common.dto.manager.v2.rbac.types import (
-        PermissionBitDTO,
         PermissionBitFilter,
     )
     from ai.backend.common.dto.manager.v2.role_permission_preset.request import (

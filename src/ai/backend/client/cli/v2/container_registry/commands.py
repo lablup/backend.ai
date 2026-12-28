@@ -16,6 +16,7 @@ from ai.backend.client.cli.v2.helpers import (
     print_result,
     run_async,
 )
+from ai.backend.common.container_registry import ContainerRegistryType
 
 
 @click.group(name="container-registry")
@@ -50,8 +51,8 @@ def container_registry() -> None:
     "--type",
     "registry_type",
     default=None,
-    type=str,
-    help="Filter by registry type (e.g., docker, harbor, harbor2).",
+    type=click.Choice([type_.value for type_ in ContainerRegistryType], case_sensitive=False),
+    help="Filter by registry type.",
 )
 @click.option(
     "--is-global/--no-is-global",
@@ -76,7 +77,6 @@ def scoped_search(
     """Search the container registries the given domains and projects are related to."""
     if not domain_ids and not project_ids:
         raise click.UsageError("Give at least one --domain or --project.")
-    from ai.backend.common.container_registry import ContainerRegistryType
     from ai.backend.common.dto.manager.query import StringFilter
     from ai.backend.common.dto.manager.v2.container_registry.request import (
         ContainerRegistryFilter,
