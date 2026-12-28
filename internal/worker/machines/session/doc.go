@@ -34,6 +34,8 @@
 //     session goes only with a current-generation kernel of an ending session
 //     (`KernelTarget.DeleteGroup`). The request succeeds for an object that is absent, and a
 //     kernel that was never placed on an agent (`KernelTarget.NoAgent`) is recorded with no request.
+//     A create request still being handled may make its object after the release is recorded; the
+//     runtime has it deleted (the Kubernetes runtime makes the environ Secret its owner).
 //
 // The Runtime takes the environment of each kernel (`session.KernelTarget`), which the store
 // reads from the agent of the kernel, so a call reaches only the runtime of that environment.
