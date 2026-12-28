@@ -159,7 +159,9 @@ type reversedMachine struct{ *fakeMachine }
 
 func (m reversedMachine) Current(ctx context.Context, ids []entity.RuntimeID) ([]worker.Row[string, string], error) {
 	rows, err := m.fakeMachine.Current(ctx, ids)
-	slices.Reverse(rows)
+	slices.SortFunc(rows, func(a, b worker.Row[string, string]) int {
+		return slices.Index(ids, b.ID) - slices.Index(ids, a.ID)
+	})
 	return rows, err
 }
 

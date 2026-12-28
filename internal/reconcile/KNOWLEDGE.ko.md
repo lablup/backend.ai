@@ -79,7 +79,7 @@ worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다
 
 Step 마다 scan 이 그 Step 의 후보를 찾아 크기 차이가 1 이하인 묶음으로 그 Step 의 work routine 수만큼 나눠 전달하고, work routine 은 받은 묶음을 처리한다. 상태마다 조회 한도와 routine 이 따로 있어 상태끼리 서로 기다리지 않는다.
 
-`Transition.Ordered` 인 Step 은 work routine 이 없고 scan routine 이 직접 적용한다. 한 scan 의 후보가 묶음 하나가 되고, 적용이 끝난 후에 다음 scan 을 한다. 적용 중에 생긴 대상은 남은 대상과 한 순서로 조회된다. row 는 `Candidates` 의 순서로 `Apply` 에 전달된다. 커밋하지 못해 반으로 나눈 경우도 그 순서로 적용한다. 세션 배치(`schedule`)가 이 값을 선언한다: 묶음을 나누면 tier 와 생성 시각이 아니라 잠금을 먼저 잡은 묶음이 자원을 가진다. 한 묶음 안에서는 배치마다 그때 커밋된 자원을 새로 읽으므로, 앞 세션이 자리가 없어 넘어간 직후에 빈 자원은 뒤 세션이 받을 수 있다.
+`Transition.Ordered` 인 Step 은 work routine 이 없고 scan routine 이 직접 적용한다. 한 scan 의 후보가 묶음 하나가 되고, 적용이 끝난 후에 다음 scan 을 한다. 적용 중에 생긴 대상은 남은 대상과 한 순서로 조회된다. row 는 `Candidates` 의 순서로 `Apply` 에 전달된다. 커밋하지 못해 반으로 나눈 경우도 그 순서로 적용한다. 세션 배치(`schedule`)가 이 값을 선언한다: 묶음을 나누면 tier 와 생성 시각이 아니라 잠금을 먼저 잡은 묶음이 자원을 가진다. 한 묶음 안에서는 배치마다 그때 커밋된 자원을 새로 읽으므로, 앞 세션이 자원이 모자라 넘어간 직후에 빈 자원은 뒤 세션이 받을 수 있다.
 
 1. `Current` 로 묶음의 row 를 한 번에 읽는다. row 가 없는 대상은 빠진다.
 2. state 가 그 Step 의 `From`, desired_state 가 `Desired` 인 row(Action 은 그 state 인 row)에 `Apply` 를 한 번 실행한다. scan 이후 옮겨졌거나 요청이 바뀐 row 는 빠지고, 맞는 Step 의 scan 이 찾는다. `Apply` 가 커밋하지 못하면 묶음을 반으로 나눠 다시 실행한다.
