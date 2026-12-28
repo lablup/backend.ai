@@ -56,10 +56,11 @@
 //     input (recipe.Merged.Unfillable); a deployment on a group that does not allow inference
 //     sessions is InvalidInput. It reads with a number of statements that does not grow with the
 //     groups or the configurations.
-//     Not judged, so a start of a suggestion is refused: a route port the model definition has no
-//     port for, a default model definition without service.port where the recipe writes no model
-//     definition, a preset value of the target args without a start command, and the tier, sudo,
-//     uid and pending limits of a resource policy.
+//     The model definition of a model deployment is judged as its create serves it
+//     (deployment.ServeModel): the default of the runtime variant with the one of the recipe.
+//     Not judged, so a start of a suggestion may be refused: the model definition of a runtime
+//     variant that reads the configuration files of the model folder, and the tier, sudo, uid and
+//     pending limits of a resource policy.
 //
 //   - Start settles what a workload of any kind starts with from a recipe (recipe.Settle), from
 //     the suggestions of the revision with the request written over its configurations. It reads
