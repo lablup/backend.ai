@@ -1,12 +1,14 @@
 package recipestore
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 )
@@ -19,6 +21,8 @@ func (f suggestFacts) createRefusal(effective recipe.Effective) string {
 	settings := effective.Settings
 	var values recipe.DeploymentValues
 	var ports []deployment.Port
+	// served is false where the ports are not known.
+	served := true
 	switch s := settings.(type) {
 	case *recipe.DeploymentSettings:
 		values = s.DeploymentValues
@@ -30,9 +34,17 @@ func (f suggestFacts) createRefusal(effective recipe.Effective) string {
 		}
 	case *recipe.ModelDeploymentSettings:
 		values = s.DeploymentValues
+		served = false
 		if r := s.InitialRevision; r != nil {
 			if why := f.presetRefusal(r, effective); why != "" {
 				return why
+			}
+			serving, why := f.modelServing(r, effective)
+			if why != "" {
+				return why
+			}
+			if serving != nil {
+				ports, served = serving.Ports, true
 			}
 		}
 	default:
@@ -49,8 +61,7 @@ func (f suggestFacts) createRefusal(effective recipe.Effective) string {
 	if err := deployment.CheckStrategy(errcode.Create, strategy, values.StrategySettings); err != nil {
 		return errcode.Reason(err)
 	}
-	// The ports of a model deployment are in its model definition, which is not read here.
-	if _, general := settings.(*recipe.DeploymentSettings); general {
+	if served {
 		route := deployment.RouteSettings{Port: values.RoutePort}
 		if err := deployment.CheckRouteRequest(errcode.Create, route, []deployment.RevisionPorts{{Ports: ports}}); err != nil {
 			return errcode.Reason(err)
@@ -119,9 +130,77 @@ func (f suggestFacts) presetRefusal(r *recipe.ModelRevision, effective recipe.Ef
 		return ""
 	}
 	for _, preset := range written {
-		if f.presetVariants[preset] != variant {
+		if f.presets[preset].RuntimeVariantID.UUID() != variant {
 			return "a runtime variant preset of presetValues or of an input does not exist or belongs to another runtime variant"
 		}
 	}
 	return ""
+}
+
+// emptyInputValue stands for the value of an input a start has to give: a flag argument takes it
+// as off, another argument as a value.
+const emptyInputValue = "false"
+
+// modelServing is what the create of a model deployment takes from the model definition
+// (deployment.ServeModel), or why it refuses it. It is nil where that is not judged: a
+// configuration with a deleted reference or no runtime variant, and a runtime variant that reads
+// the model definition file of the model folder, which a suggestion does not read.
+func (f suggestFacts) modelServing(r *recipe.ModelRevision, effective recipe.Effective) (*deployment.ModelServing, string) {
+	if r.RuntimeVariantID == nil || len(effective.DeletedReferences) > 0 {
+		return nil, ""
+	}
+	id, ok := r.RuntimeVariantID.ID()
+	if !ok {
+		return nil, ""
+	}
+	variant, found := f.variants[id]
+	if !found || variant.ReadsVfolderConfigFiles {
+		return nil, ""
+	}
+	values := map[uuid.UUID]string{}
+	for _, v := range r.PresetValues {
+		if v.RuntimeVariantPresetID == nil || v.Value == nil {
+			continue
+		}
+		if preset, ok := v.RuntimeVariantPresetID.ID(); ok {
+			values[preset] = *v.Value
+		}
+	}
+	for _, in := range f.inputs {
+		ref := in.Target.RuntimeVariantPresetID
+		if ref == nil || !slices.Contains(effective.EmptyInputs, in.Name) {
+			continue
+		}
+		if preset, ok := ref.ID(); ok {
+			if _, written := values[preset]; !written {
+				values[preset] = emptyInputValue
+			}
+		}
+	}
+	src := deployment.ModelSources{
+		ServedName: uuid.Nil.String(), VariantName: variant.Name, Environ: json.RawMessage(r.Environ),
+		Definitions: []json.RawMessage{variant.DefaultModelDefinition},
+	}
+	if request := (deployment.RevisionInput{ModelDefinition: json.RawMessage(r.ModelDefinition)}); request.HasModelDefinition() {
+		src.Definitions = append(src.Definitions, request.ModelDefinition)
+	}
+	if m := r.ModelMountConfig; m != nil {
+		src.Destination = m.MountDestination
+	}
+	for preset, value := range values {
+		if p, ok := f.presets[preset]; ok {
+			src.Values = append(src.Values, deployment.PresetValue{
+				RuntimeVariantPresetID: new(entity.NewID[entity.RuntimeVariantPresetKind](preset)),
+				PresetTarget:           p.PresetTarget, ValueType: p.ValueType, Key: p.Key, Value: value,
+			})
+		}
+	}
+	if variant.MetricsPort.Valid {
+		src.Metrics = &deployment.MetricsEndpoint{Port: variant.MetricsPort.Int32, Path: variant.MetricsPath.String}
+	}
+	serving, err := deployment.ServeModel(errcode.Create, src)
+	if err != nil {
+		return nil, errcode.Reason(err)
+	}
+	return &serving, ""
 }

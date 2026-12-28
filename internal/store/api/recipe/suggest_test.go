@@ -286,7 +286,7 @@ func (e *env) deployed(t *testing.T, group entity.ResourceGroupID, kind recipe.K
 	if kind == recipe.KindModelDeployment {
 		// A model deployment takes a runtime variant and a model folder.
 		variant = `"runtimeVariantId":"` + e.scan(t,
-			`INSERT INTO runtime_variants (name, default_model_definition) VALUES ('deployed', '{}') RETURNING id`).String() + `",`
+			`INSERT INTO runtime_variants (name, default_model_definition) VALUES ('deployed', $1) RETURNING id`, ownPort).String() + `",`
 		inputs = []recipe.Input{{
 			Name: "model", Type: recipe.InputVFolder, Required: true,
 			Target: recipe.Target{MountDestination: ptr("/models")},

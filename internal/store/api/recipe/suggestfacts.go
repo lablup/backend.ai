@@ -59,9 +59,10 @@ type suggestFacts struct {
 	images map[uuid.UUID]string
 	// inputs are those of the revision.
 	inputs []recipe.Input
-	// presetVariants are the runtime variants of the runtime variant presets of the settings and
-	// of the inputs.
-	presetVariants map[uuid.UUID]uuid.UUID
+	// presets are the runtime variant presets of the settings and of the inputs, and variants
+	// the runtime variants of the settings, by id.
+	presets  map[uuid.UUID]sqlgen.ListSuggestionPresetVariantsRow
+	variants map[uuid.UUID]sqlgen.ListSuggestionRuntimeVariantsRow
 	// unreadableInputs are the inputs whose default folder the caller cannot read or the start
 	// cannot mount.
 	unreadableInputs []string
@@ -183,6 +184,9 @@ func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarge
 		return out, err
 	}
 	if err := s.suggestPresetVariants(ctx, tx, &out); err != nil {
+		return out, err
+	}
+	if err := s.suggestRuntimeVariants(ctx, tx, &out); err != nil {
 		return out, err
 	}
 	out.unreadableInputs, err = s.unreadableInputs(ctx, tx, target.kind, revision.Inputs)
@@ -569,13 +573,30 @@ func (s *Store) suggestPresetVariants(ctx context.Context, tx pgx.Tx, out *sugge
 			}
 		}
 	}
-	out.presetVariants = map[uuid.UUID]uuid.UUID{}
+	out.presets = map[uuid.UUID]sqlgen.ListSuggestionPresetVariantsRow{}
 	if len(ids) == 0 {
 		return nil
 	}
 	rows, err := s.q.ListSuggestionPresetVariants(ctx, tx, ids)
 	for _, r := range rows {
-		out.presetVariants[r.ID.UUID()] = r.RuntimeVariantID.UUID()
+		out.presets[r.ID.UUID()] = r
+	}
+	return err
+}
+
+// suggestRuntimeVariants reads the runtime variants of the settings.
+func (s *Store) suggestRuntimeVariants(ctx context.Context, tx pgx.Tx, out *suggestFacts) error {
+	var ids []uuid.UUID
+	for _, c := range out.configurations {
+		ids = append(ids, recipe.References(c.Settings, recipe.ReferenceRuntimeVariant)...)
+	}
+	out.variants = map[uuid.UUID]sqlgen.ListSuggestionRuntimeVariantsRow{}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := s.q.ListSuggestionRuntimeVariants(ctx, tx, ids)
+	for _, r := range rows {
+		out.variants[r.ID.UUID()] = r
 	}
 	return err
 }

@@ -1066,12 +1066,15 @@ func (q *Queries) ListSuggestionPolicyLimits(ctx context.Context, db DBTX, ids [
 }
 
 const listSuggestionPresetVariants = `-- name: ListSuggestionPresetVariants :many
-SELECT id, runtime_variant_id FROM runtime_variant_presets WHERE id = ANY($1::uuid[])
+SELECT id, runtime_variant_id, preset_target, value_type, key FROM runtime_variant_presets WHERE id = ANY($1::uuid[])
 `
 
 type ListSuggestionPresetVariantsRow struct {
 	ID               entity.RuntimeVariantPresetID
 	RuntimeVariantID entity.RuntimeVariantID
+	PresetTarget     string
+	ValueType        string
+	Key              string
 }
 
 func (q *Queries) ListSuggestionPresetVariants(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionPresetVariantsRow, error) {
@@ -1083,7 +1086,13 @@ func (q *Queries) ListSuggestionPresetVariants(ctx context.Context, db DBTX, ids
 	items := []ListSuggestionPresetVariantsRow{}
 	for rows.Next() {
 		var i ListSuggestionPresetVariantsRow
-		if err := rows.Scan(&i.ID, &i.RuntimeVariantID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.RuntimeVariantID,
+			&i.PresetTarget,
+			&i.ValueType,
+			&i.Key,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1153,6 +1162,48 @@ func (q *Queries) ListSuggestionProfiles(ctx context.Context, db DBTX, ids []uui
 			&i.KernelImageID,
 			&i.ClusterMode,
 			&i.KernelSharedMemory,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionRuntimeVariants = `-- name: ListSuggestionRuntimeVariants :many
+SELECT id, name, default_model_definition, reads_vfolder_config_files, metrics_port, metrics_path
+FROM runtime_variants
+WHERE id = ANY($1::uuid[])
+`
+
+type ListSuggestionRuntimeVariantsRow struct {
+	ID                      entity.RuntimeVariantID
+	Name                    string
+	DefaultModelDefinition  []byte
+	ReadsVfolderConfigFiles bool
+	MetricsPort             pgtype.Int4
+	MetricsPath             pgtype.Text
+}
+
+func (q *Queries) ListSuggestionRuntimeVariants(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionRuntimeVariantsRow, error) {
+	rows, err := db.Query(ctx, listSuggestionRuntimeVariants, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionRuntimeVariantsRow{}
+	for rows.Next() {
+		var i ListSuggestionRuntimeVariantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.DefaultModelDefinition,
+			&i.ReadsVfolderConfigFiles,
+			&i.MetricsPort,
+			&i.MetricsPath,
 		); err != nil {
 			return nil, err
 		}

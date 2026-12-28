@@ -69,7 +69,12 @@ SELECT id FROM vfolders WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 SELECT id, state FROM vfolders WHERE id = ANY(@ids::uuid[]);
 
 -- name: ListSuggestionPresetVariants :many
-SELECT id, runtime_variant_id FROM runtime_variant_presets WHERE id = ANY(@ids::uuid[]);
+SELECT id, runtime_variant_id, preset_target, value_type, key FROM runtime_variant_presets WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListSuggestionRuntimeVariants :many
+SELECT id, name, default_model_definition, reads_vfolder_config_files, metrics_port, metrics_path
+FROM runtime_variants
+WHERE id = ANY(@ids::uuid[]);
 
 -- name: LockRecipeDeviceModels :many
 SELECT id FROM device_models WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;

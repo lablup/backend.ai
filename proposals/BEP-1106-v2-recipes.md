@@ -116,7 +116,7 @@ createModelDeployment(input: {
 | Rule at the start | Content |
 |---|---|
 | Chosen combination | The server does not change it to another one. An empty revision means the current revision, and other empty values take the first suggestion that matches the given ones. Returns 400 with the reason when none matches |
-| Excluded | Unsupported devices, no device, devices without a model (BEP-1105), requests larger than a whole node or than the limit itself, images that cannot be used. A lack of free GPUs or of the remaining limit is shown as waiting, not excluded |
+| Excluded | Unsupported devices, no device, devices without a model (BEP-1105), requests larger than a whole node or than the limit itself, images that cannot be used. A lack of free GPUs or of the remaining limit is shown as waiting, not excluded. A model deployment configuration whose model definition the create rejects is neither suggested nor excluded. The model definition of a runtime variant that reads the configuration files of the model folder is not judged |
 | Inputs to choose | A combination with a required input without a value, an optional input without a value that alone fills a value the create needs, or a default vfolder without READ is not excluded and shows what to choose |
 | Unit of merging | Environment variables merge per name and mounts per target path. Any other list is replaced as a whole |
 | Values kept in the workload | The final values, the revision, the run configuration, and the names of the fields the user changed |
