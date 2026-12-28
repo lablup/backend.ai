@@ -574,6 +574,34 @@ func (q *Queries) LockSessionTemplate(ctx context.Context, db DBTX, id entity.Se
 	return i, err
 }
 
+const lockTemplateDomain = `-- name: LockTemplateDomain :many
+
+SELECT d.id FROM domains d JOIN users u ON u.domain_id = d.id WHERE u.id = $1 FOR KEY SHARE OF d
+`
+
+// A create locks the domain, the user, the project and then writes the template. The foreign
+// key of the insert holds the domain as well: taking it first keeps a create from waiting for
+// the domain, which the purge request of a domain holds, with the rows that request writes.
+func (q *Queries) LockTemplateDomain(ctx context.Context, db DBTX, id entity.UserID) ([]entity.DomainID, error) {
+	rows, err := db.Query(ctx, lockTemplateDomain, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DomainID{}
+	for rows.Next() {
+		var id entity.DomainID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const restoreSessionTemplate = `-- name: RestoreSessionTemplate :one
 UPDATE session_templates
 SET state = 'ready', deleted_at = NULL, updated_at = now()

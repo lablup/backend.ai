@@ -57,26 +57,40 @@ func (e env) waitingFor(ctx context.Context, t *testing.T, n int, done <-chan er
 	}, 10*time.Second, 20*time.Millisecond)
 }
 
-// The purge request of a domain writes its users before its projects, as the restore of a
-// session template locks them, so the two do not deadlock.
-func TestRequestChildrenAndASessionTemplateRestoreTakeTurns(t *testing.T) {
+// race is a purging domain with a user and a project that a session template request names,
+// while the purge is not yet requested on them.
+type race struct {
+	env
+	ctx       context.Context
+	stop      context.CancelFunc
+	admin     context.Context
+	domainID  entity.DomainID
+	user      entity.UserID
+	found     *deadlocks
+	children  *workerdomain.Store
+	templates *sessiontemplatestore.Store
+	input     sessiontemplate.CreateInput
+}
+
+func newRace(t *testing.T) *race {
+	t.Helper()
 	e := newEnv(t)
 	d := e.purging(t, "raced")
-	domainID := d.ID
-	project := seed.NewProject(t, e.api.Pool, seed.Project{Domain: domainID})
-	user := seed.NewUser(t, e.api.Pool, seed.User{Domain: domainID})
-	ctx, cancel := context.WithTimeout(e.ctx, 30*time.Second)
-	defer cancel()
+	project := seed.NewProject(t, e.api.Pool, seed.Project{Domain: d.ID})
+	user := seed.NewUser(t, e.api.Pool, seed.User{Domain: d.ID})
+	r := &race{env: e, admin: domainstoretest.UserContext(rbac.Superadmin), domainID: d.ID, user: user}
+	r.ctx, r.stop = context.WithTimeout(e.ctx, 30*time.Second)
+	t.Cleanup(r.stop)
 
 	found := &deadlocks{}
 	config := e.api.Pool.Config()
 	config.ConnConfig.Tracer = found
-	traced, err := pgxpool.NewWithConfig(ctx, config)
+	traced, err := pgxpool.NewWithConfig(r.ctx, config)
 	require.NoError(t, err)
-	defer traced.Close()
+	t.Cleanup(traced.Close)
 	children, err := workerdomain.New(traced, notifier(t, e.api.Pool))
 	require.NoError(t, err)
-	singletons, err := rbacstore.LoadSingletons(ctx, traced)
+	singletons, err := rbacstore.LoadSingletons(r.ctx, traced)
 	require.NoError(t, err)
 	templates, err := sessiontemplatestore.New(sessiontemplatestore.Deps{
 		Pools: db.NewPools(traced, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
@@ -84,44 +98,67 @@ func TestRequestChildrenAndASessionTemplateRestoreTakeTurns(t *testing.T) {
 		Wakeup: notifier(t, e.api.Pool),
 	})
 	require.NoError(t, err)
-	admin := domainstoretest.UserContext(rbac.Superadmin)
-
-	made, err := templates.Create(admin, sessiontemplate.CreateInput{
+	r.found, r.children, r.templates = found, children, templates
+	r.input = sessiontemplate.CreateInput{
 		Name: "raced", UserID: &user, ProjectID: &project,
 		SessionType: sessiontemplate.SessionBatch, ClusterMode: sessiontemplate.ClusterSingleNode,
 		KernelGroups: []sessiontemplate.KernelGroup{{Role: "main", ReplicaCount: 1}},
-	})
-	require.NoError(t, err)
-	_, err = templates.SoftDelete(admin, made.ID)
-	require.NoError(t, err)
+	}
+	return r
+}
 
+// overlap runs the request while the purge request of the domain waits for the user, and
+// checks that both end with no deadlock.
+func (r *race) overlap(t *testing.T, request func() error) {
+	t.Helper()
 	// The purge request waits for the user after it wrote what it writes before the users.
-	blocker, err := e.api.Pool.Begin(ctx)
+	blocker, err := r.api.Pool.Begin(r.ctx)
 	require.NoError(t, err)
-	defer func() { _ = blocker.Rollback(context.WithoutCancel(ctx)) }()
-	_, err = blocker.Exec(ctx, `SELECT id FROM users WHERE id = $1 FOR SHARE`, user)
+	defer func() { _ = blocker.Rollback(context.WithoutCancel(r.ctx)) }()
+	_, err = blocker.Exec(r.ctx, `SELECT id FROM users WHERE id = $1 FOR SHARE`, r.user)
 	require.NoError(t, err)
 	requested := make(chan error, 1)
 	go func() {
-		_, err := children.RequestChildren(ctx, []entity.DomainID{domainID})
+		_, err := r.children.RequestChildren(r.ctx, []entity.DomainID{r.domainID})
 		requested <- err
 	}()
-	e.waitingFor(ctx, t, 1, requested)
-	restored := make(chan error, 1)
-	go func() {
-		_, err := templates.Restore(admin, made.ID)
-		restored <- err
-	}()
-	e.waitingFor(ctx, t, 2, restored)
-	require.NoError(t, blocker.Commit(ctx))
+	r.waitingFor(r.ctx, t, 1, requested)
+	done := make(chan error, 1)
+	go func() { done <- request() }()
+	r.waitingFor(r.ctx, t, 2, done)
+	require.NoError(t, blocker.Commit(r.ctx))
 
-	for _, done := range []<-chan error{requested, restored} {
+	for _, result := range []<-chan error{requested, done} {
 		select {
-		case err := <-done:
+		case err := <-result:
 			require.NoError(t, err)
-		case <-ctx.Done():
+		case <-r.ctx.Done():
 			t.Fatal("a request did not end")
 		}
 	}
-	require.Zero(t, found.n.Load(), "the purge request and the restore deadlocked")
+	require.Zero(t, r.found.n.Load(), "the purge request and the session template request deadlocked")
+}
+
+// The create holds the domain before the user and the project, so that it waits for the purge
+// request of the domain with no row the request writes.
+func TestRequestChildrenAndASessionTemplateCreateTakeTurns(t *testing.T) {
+	r := newRace(t)
+	r.overlap(t, func() error {
+		_, err := r.templates.Create(r.admin, r.input)
+		return err
+	})
+}
+
+// The purge request of a domain writes its users before its projects, as the restore of a
+// session template locks them.
+func TestRequestChildrenAndASessionTemplateRestoreTakeTurns(t *testing.T) {
+	r := newRace(t)
+	made, err := r.templates.Create(r.admin, r.input)
+	require.NoError(t, err)
+	_, err = r.templates.SoftDelete(r.admin, made.ID)
+	require.NoError(t, err)
+	r.overlap(t, func() error {
+		_, err := r.templates.Restore(r.admin, made.ID)
+		return err
+	})
 }

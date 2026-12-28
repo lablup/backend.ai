@@ -56,6 +56,13 @@ RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, 
 -- name: DeleteSessionTemplate :execrows
 DELETE FROM session_templates WHERE id = @id AND state = 'deleted';
 
+-- A create locks the domain, the user, the project and then writes the template. The foreign
+-- key of the insert holds the domain as well: taking it first keeps a create from waiting for
+-- the domain, which the purge request of a domain holds, with the rows that request writes.
+
+-- name: LockTemplateDomain :many
+SELECT d.id FROM domains d JOIN users u ON u.domain_id = d.id WHERE u.id = @id FOR KEY SHARE OF d;
+
 -- The rows of the user and of the project are held to the end of the create, so that their
 -- soft delete waits for the template, or the create reads the state the soft delete wrote.
 
