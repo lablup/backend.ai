@@ -1540,7 +1540,7 @@ class DeploymentDBSource:
                 id=row.id,
                 quota_scope_id=row.quota_scope_id,
                 host=row.host,
-                ownership_type=row.ownership_type,
+                user_id=UserID(row.user) if row.user is not None else None,
                 usage_mode=row.usage_mode,
             )
 

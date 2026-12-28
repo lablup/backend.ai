@@ -535,7 +535,7 @@ class VFolderPermissionContextBuilder(
     async def _lent_folder_permissions(
         self,
         user_id: uuid.UUID,
-        ownership_type: VFolderOwnershipType,
+        owner_condition: sa.sql.expression.ColumnElement[bool],
         domain_name: str | None = None,
     ) -> dict[VFolderUUID, frozenset[VFolderRBACPermission]]:
         """The legacy permission set on each folder lent to the user, from the mount
@@ -562,7 +562,7 @@ class VFolderPermissionContextBuilder(
                 EntityShareRow.recipient_entity_type == UserEntityType(),
                 EntityShareRow.recipient_entity_id == user_id,
                 EntityShareRow.status == EntityShareStatus.ACCEPTED,
-                VFolderRow.ownership_type == ownership_type,
+                owner_condition,
             )
         )
         if domain_name is not None:
@@ -627,7 +627,7 @@ class VFolderPermissionContextBuilder(
         result = VFolderPermissionContext(object_id_to_additional_permission_map=own_folder_map)
 
         object_id_to_permission_map = await self._lent_folder_permissions(
-            ctx.user_id, VFolderOwnershipType.USER, domain_name
+            ctx.user_id, VFolderRow.user.is_not(None), domain_name
         )
         if ctx.user_role in (UserRole.SUPERADMIN, UserRole.ADMIN):
             ctx_to_merge = VFolderPermissionContext(
@@ -649,7 +649,7 @@ class VFolderPermissionContextBuilder(
         result = VFolderPermissionContext(project_id_to_permission_map={project_id: permissions})
 
         object_id_to_permission_map = await self._lent_folder_permissions(
-            ctx.user_id, VFolderOwnershipType.GROUP
+            ctx.user_id, VFolderRow.user.is_(None)
         )
         if ctx.user_role in (UserRole.ADMIN, UserRole.SUPERADMIN):
             result.object_id_to_additional_permission_map = object_id_to_permission_map
@@ -666,7 +666,7 @@ class VFolderPermissionContextBuilder(
         result = VFolderPermissionContext(user_id_to_permission_map={user_id: permissions})
 
         object_id_to_permission_map = await self._lent_folder_permissions(
-            ctx.user_id, VFolderOwnershipType.USER
+            ctx.user_id, VFolderRow.user.is_not(None)
         )
         if ctx.user_role in (UserRole.SUPERADMIN, UserRole.ADMIN):
             result.object_id_to_additional_permission_map = object_id_to_permission_map

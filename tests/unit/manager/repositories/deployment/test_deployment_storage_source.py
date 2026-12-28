@@ -7,9 +7,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.types import VFolderUsageMode
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
-from ai.backend.manager.data.vfolder.types import VFolderLocation, VFolderOwnershipType
+from ai.backend.manager.data.vfolder.types import VFolderLocation
 from ai.backend.manager.errors.deployment import DeploymentDefinitionFileReadError
 from ai.backend.manager.errors.storage import StorageProxyFileContentEmpty
 from ai.backend.manager.repositories.deployment.storage_source.storage_source import (
@@ -35,7 +36,7 @@ class TestDeploymentStorageSource:
             id=uuid.uuid4(),
             quota_scope_id=None,
             host="local:volume",
-            ownership_type=VFolderOwnershipType.USER,
+            user_id=UserID(uuid.uuid4()),
             usage_mode=VFolderUsageMode.MODEL,
         )
 

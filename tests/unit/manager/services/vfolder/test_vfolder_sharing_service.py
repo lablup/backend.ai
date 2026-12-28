@@ -162,6 +162,7 @@ def _make_vfolder_data(
     vf.domain_name = "default"
     vf.group = group or uuid.uuid4()
     vf.ownership_type = ownership_type
+    vf.user = uuid.uuid4() if ownership_type == VFolderOwnershipType.USER else None
     vf.status = VFolderOperationStatus.READY
     return vf
 

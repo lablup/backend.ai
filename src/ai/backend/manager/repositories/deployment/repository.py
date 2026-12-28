@@ -98,7 +98,6 @@ from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.data.vfolder.types import (
     VFolderMountAvailability,
     VFolderOperationStatus,
-    VFolderOwnershipType,
     VFolderStatusSet,
     vfolder_status_map,
 )
@@ -575,7 +574,7 @@ class DeploymentRepository:
         """
         vfolder_location = await self._db_source.get_vfolder_by_id(vfolder_id)
         if (
-            vfolder_location.ownership_type == VFolderOwnershipType.GROUP
+            vfolder_location.user_id is None
             and vfolder_location.usage_mode != VFolderUsageMode.MODEL
         ):
             raise InvalidAPIParameters(
@@ -650,7 +649,7 @@ class DeploymentRepository:
         """
         vfolder_location = await self._db_source.get_vfolder_by_id(vfolder_id)
         if (
-            vfolder_location.ownership_type == VFolderOwnershipType.GROUP
+            vfolder_location.user_id is None
             and vfolder_location.usage_mode != VFolderUsageMode.MODEL
         ):
             raise InvalidAPIParameters(

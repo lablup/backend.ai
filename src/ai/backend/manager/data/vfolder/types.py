@@ -9,6 +9,7 @@ from pathlib import PurePosixPath
 from typing import Any, Final, override
 
 from ai.backend.common.data.entity.types import EntityData, EntityIdentifier, FieldData
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.entity.vfolder_mount_policy import VFolderMountPolicyID
 from ai.backend.common.defs import RESERVED_VFOLDER_PATTERNS, RESERVED_VFOLDERS
@@ -409,7 +410,7 @@ class VFolderLocation:
     id: uuid.UUID
     quota_scope_id: QuotaScopeID | None
     host: str
-    ownership_type: VFolderOwnershipType
+    user_id: UserID | None
     usage_mode: VFolderUsageMode = VFolderUsageMode.GENERAL
 
 

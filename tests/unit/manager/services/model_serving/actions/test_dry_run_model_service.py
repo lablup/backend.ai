@@ -38,7 +38,6 @@ from ai.backend.manager.data.deployment.types import (
     ResourceSpec,
 )
 from ai.backend.manager.data.model_serving.types import ModelServicePrepareCtx, ServiceConfig
-from ai.backend.manager.data.vfolder.types import VFolderOwnershipType
 from ai.backend.manager.repositories.model_serving.repositories import ModelServingRepositories
 from ai.backend.manager.repositories.model_serving.repository import ModelServingRepository
 from ai.backend.manager.repositories.runtime_variant.repository import RuntimeVariantRepository
@@ -214,18 +213,18 @@ class TestDryRunModelService:
         )
 
     @pytest.fixture
-    def mock_get_vfolder_ownership_type_dry_run(
+    def mock_is_project_vfolder_dry_run(
         self, mocker: Any, mock_repositories: MagicMock
     ) -> AsyncMock:
         mock = cast(
             AsyncMock,
             mocker.patch.object(
                 mock_repositories.repository,
-                "get_vfolder_ownership_type",
+                "is_project_vfolder",
                 new_callable=AsyncMock,
             ),
         )
-        mock.return_value = VFolderOwnershipType.USER
+        mock.return_value = False
         return mock
 
     @pytest.fixture
@@ -311,7 +310,7 @@ class TestDryRunModelService:
         model_serving_service: ModelServingService,
         scenario: ScenarioBase[DryRunModelServiceAction, DryRunModelServiceActionResult],
         user_data: UserData,
-        mock_get_vfolder_ownership_type_dry_run: AsyncMock,
+        mock_is_project_vfolder_dry_run: AsyncMock,
         mock_get_user_with_keypair: AsyncMock,
         mock_background_task_manager_start: AsyncMock,
     ) -> None:
@@ -707,11 +706,11 @@ class TestDryRunWithDeploymentConfigOverrides:
         """Setup all repository mocks required for dry run."""
         mocks = {}
 
-        mocks["get_vfolder_ownership_type"] = mocker.patch.object(
+        mocks["is_project_vfolder"] = mocker.patch.object(
             mock_repositories.repository,
-            "get_vfolder_ownership_type",
+            "is_project_vfolder",
             new_callable=AsyncMock,
-            return_value=VFolderOwnershipType.USER,
+            return_value=False,
         )
 
         mocks["get_user_with_keypair"] = mocker.patch.object(
@@ -1000,11 +999,11 @@ class TestDryRunExtraMountsHandling:
         """Setup all repository mocks required for dry run."""
         mocks: dict[str, AsyncMock] = {}
 
-        mocks["get_vfolder_ownership_type"] = mocker.patch.object(
+        mocks["is_project_vfolder"] = mocker.patch.object(
             mock_repositories.repository,
-            "get_vfolder_ownership_type",
+            "is_project_vfolder",
             new_callable=AsyncMock,
-            return_value=VFolderOwnershipType.USER,
+            return_value=False,
         )
 
         mocks["get_user_with_keypair"] = mocker.patch.object(

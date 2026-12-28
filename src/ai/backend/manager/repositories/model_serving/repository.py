@@ -64,7 +64,7 @@ from ai.backend.manager.data.model_serving.types import (
 from ai.backend.manager.data.resource_group.types import (
     ResourceGroupData as ResourceGroupEntityData,
 )
-from ai.backend.manager.data.vfolder.types import VFolderOperationStatus, VFolderOwnershipType
+from ai.backend.manager.data.vfolder.types import VFolderOperationStatus
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden, ServiceUnavailable
 from ai.backend.manager.errors.image import ImageNotFound
@@ -608,20 +608,19 @@ class ModelServingRepository:
         return routes
 
     @model_serving_repository_resilience.apply()
-    async def get_vfolder_ownership_type(self, vfolder_id: uuid.UUID) -> VFolderOwnershipType:
+    async def is_project_vfolder(self, vfolder_id: uuid.UUID) -> bool:
         """
-        Get VFolder ownership type by VFolder ID.
+        Whether a project owns the vfolder. A personal vfolder names its owner in ``user``.
         Raises VFolderNotFound if vfolder not found by the given ID.
         """
         async with self._db.begin_readonly_session_read_committed() as session:
-            stmt = sa.select(VFolderRow.ownership_type).where(VFolderRow.id == vfolder_id)
-            result = await session.execute(stmt)
-            vfolder_ownership_type = result.scalar_one_or_none()
+            stmt = sa.select(VFolderRow.user).where(VFolderRow.id == vfolder_id)
+            row = (await session.execute(stmt)).one_or_none()
 
-            if vfolder_ownership_type is None:
+            if row is None:
                 raise VFolderNotFound(f"VFolder with ID {vfolder_id} not found.")
 
-            return vfolder_ownership_type
+            return row.user is None
 
     @model_serving_repository_resilience.apply()
     async def get_user_with_keypair(self, user_id: uuid.UUID) -> UserRow:

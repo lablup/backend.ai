@@ -1052,8 +1052,11 @@ class VfolderRepository:
             await self._take_back_folder(w, VFolderUUID(vfolder_id), user_id)
 
     @vfolder_repository_resilience.apply()
-    async def leave_shared_vfolder(self, vfolder_id: uuid.UUID, user_id: uuid.UUID) -> None:
-        """Give back a shared folder the user holds; silent when they hold nothing."""
+    async def leave_shared_vfolder(
+        self, vfolder_id: uuid.UUID, user_id: uuid.UUID
+    ) -> EntityShareID | None:
+        """Give back a shared folder the user holds, answering the share given back; silent
+        when they hold nothing."""
         recipient = UserID(user_id)
         target = VFolderUUID(vfolder_id)
         async with self._v2_ops.write_ops() as w:
@@ -1062,8 +1065,9 @@ class VfolderRepository:
                 await w.revoke_share(
                     EntityShareLeaveUpdater(share_id=held, answering_scope=recipient)
                 )
-                return
+                return held
             await w.unshare(await self._landing_project(w, user_id), [target])
+            return None
 
     def _invitation_query(self) -> sa.Select[Any]:
         """Open vfolder offers with the folder offered, the sharer's email and name, the

@@ -1508,7 +1508,7 @@ class VFolderHandler:
             vfolder_name=req.request.match_info["name"],
             permission=perm,
         )
-        if row["ownership_type"] == VFolderOwnershipType.GROUP:
+        if row["user"] is None:
             raise InvalidAPIParameters("Cannot leave a group vfolder.")
         await self._vfolder_invite.leave_invited_vfolder.run(
             LeaveInvitedVFolderAction(

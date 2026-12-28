@@ -103,7 +103,7 @@ class VFolderSharingService:
     def _to_shared_info(self, rows: list[dict[str, Any]]) -> list[VFolderSharedInfo]:
         shared_info = []
         for row in rows:
-            is_project_folder = row["ownership_type"] == VFolderOwnershipType.GROUP
+            is_project_folder = row["vfolder_user"] is None
             owner = row["group"] if is_project_folder else row["vfolder_user"]
             folder_type = "project" if is_project_folder else "user"
             shared_info.append(

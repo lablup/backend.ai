@@ -7,7 +7,6 @@ from ai.backend.common.types import VFolderHostPermission
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.vfolder.types import (
     VFolderInvitationState,
-    VFolderOwnershipType,
 )
 from ai.backend.manager.errors.auth import InsufficientPrivilege
 from ai.backend.manager.errors.common import Forbidden, InternalServerError
@@ -224,7 +223,7 @@ class VFolderInviteService:
     ) -> LeaveInvitedVFolderActionResult:
         vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
 
-        if vfolder_data.ownership_type == VFolderOwnershipType.GROUP:
+        if vfolder_data.user is None:
             raise VFolderInvalidParameter("Cannot leave a group vfolder.")
 
         # Get requester info
@@ -244,9 +243,11 @@ class VFolderInviteService:
             user_uuid = action.requester_user_uuid
 
         # Give back the share the user holds
-        await self._vfolder_repository.leave_shared_vfolder(action.vfolder_uuid, user_uuid)
+        share_id = await self._vfolder_repository.leave_shared_vfolder(
+            action.vfolder_uuid, user_uuid
+        )
 
-        return LeaveInvitedVFolderActionResult(vfolder_data.id)
+        return LeaveInvitedVFolderActionResult(vfolder_uuid=vfolder_data.id, share_id=share_id)
 
     async def revoke_invited_vfolder(
         self, action: RevokeInvitedVFolderAction
