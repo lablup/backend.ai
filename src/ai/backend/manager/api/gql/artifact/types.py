@@ -12,6 +12,7 @@ from strawberry.scalars import JSON
 
 from ai.backend.common.data.artifact.types import (
     ArtifactRegistryType,
+    VerificationStepResult,
 )
 from ai.backend.common.data.entity.artifact import ArtifactID
 from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
@@ -776,8 +777,8 @@ class Artifact(PydanticNodeMixin[ArtifactGQLNode]):
                 size=ByteSize(item.size) if item.size is not None else None,
                 created_at=item.created_at,
                 updated_at=item.updated_at,
-                digest=None,
-                verification_result=None,
+                digest=item.digest,
+                verification_result=to_artifact_verification_gql_result(item.verification_result),
             )
             cursor = encode_cursor(item.id)
             edges.append(ArtifactRevisionEdge(node=revision, cursor=cursor))
@@ -904,6 +905,38 @@ def to_artifact_gql_node(node: ArtifactNode, registry_url: str, source_url: str)
     )
 
 
+def to_artifact_verification_gql_result(
+    verification_result: VerificationStepResult | None,
+) -> ArtifactVerificationGQLResult | None:
+    """Convert the per-verifier mapping of a revision into the entry list GraphQL exposes."""
+    if verification_result is None:
+        return None
+    return ArtifactVerificationGQLResult.from_pydantic(
+        ArtifactVerificationGQLResultDTO(
+            verifiers=[
+                ArtifactVerifierGQLResultEntryDTO(
+                    name=name,
+                    result=ArtifactVerifierGQLResultDTO(
+                        success=result.success,
+                        infected_count=result.infected_count,
+                        scanned_at=result.scanned_at,
+                        scan_time=result.scan_time,
+                        scanned_count=result.scanned_count,
+                        metadata=ArtifactVerifierMetadataDTO(
+                            entries=[
+                                ArtifactVerifierMetadataEntryDTO(key=key, value=value)
+                                for key, value in result.metadata.items()
+                            ]
+                        ),
+                        error=result.error,
+                    ),
+                )
+                for name, result in verification_result.verifiers.items()
+            ]
+        )
+    )
+
+
 def make_artifact_revision_from_node(node: ArtifactRevisionNode) -> ArtifactRevision:
     """Create an ArtifactRevision GQL type from an ArtifactRevisionNode DTO (search result)."""
     return ArtifactRevision(
@@ -916,8 +949,8 @@ def make_artifact_revision_from_node(node: ArtifactRevisionNode) -> ArtifactRevi
         size=ByteSize(node.size) if node.size is not None else None,
         created_at=node.created_at,
         updated_at=node.updated_at,
-        digest=None,
-        verification_result=None,
+        digest=node.digest,
+        verification_result=to_artifact_verification_gql_result(node.verification_result),
     )
 
 
