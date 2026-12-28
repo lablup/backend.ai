@@ -14,6 +14,7 @@ from ai.backend.common.dto.manager.v2.common import (
     ResourceLimitEntryInfo,
     VFolderHostPermissionEntryInfo,
 )
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import DefaultForUnspecified
 
@@ -198,6 +199,14 @@ class SearchKeypairResourcePoliciesPayload(BaseResponseModel):
 
     items: list[KeypairResourcePolicyNode] = Field(description="List of keypair resource policies.")
     total_count: int = Field(description="Total number of matching policies.")
+    has_next_page: bool = Field(
+        default=False,
+        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+    )
 
 
 class SearchUserResourcePoliciesPayload(BaseResponseModel):
@@ -205,6 +214,14 @@ class SearchUserResourcePoliciesPayload(BaseResponseModel):
 
     items: list[UserResourcePolicyNode] = Field(description="List of user resource policies.")
     total_count: int = Field(description="Total number of matching policies.")
+    has_next_page: bool = Field(
+        default=False,
+        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+    )
 
 
 class SearchProjectResourcePoliciesPayload(BaseResponseModel):
@@ -212,3 +229,11 @@ class SearchProjectResourcePoliciesPayload(BaseResponseModel):
 
     items: list[ProjectResourcePolicyNode] = Field(description="List of project resource policies.")
     total_count: int = Field(description="Total number of matching policies.")
+    has_next_page: bool = Field(
+        default=False,
+        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+    )
