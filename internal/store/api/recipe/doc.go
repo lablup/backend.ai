@@ -48,13 +48,14 @@
 //     neither list for a group that does not allow its session type, where it has no image, or
 //     where its slots or shared memory are ones no create takes, or where its GPU request does not
 //     fit its device condition, or where a saved deployment setting names a slot no deployment
-//     takes (recipe.DeploymentSlotRefusal); a deployment on a group that does not allow inference
-//     sessions is InvalidInput. It reads with a number of statements that does not
+//     takes (recipe.DeploymentSlotRefusal), or where the values of a deployment do not go
+//     together as its create asks (createRefusal); a deployment on a group that does not allow
+//     inference sessions is InvalidInput. It reads with a number of statements that does not
 //     grow with the groups or the configurations.
 //     What every combination shares is not judged, and the create refuses it: a value the
 //     recipe leaves out (the startup command of a batch session, the runtime variant and the
-//     model folder of a model deployment) and the tier, sudo, uid and pending limits of a
-//     resource policy.
+//     model folder of a model deployment), a route port its model definition has no port for, and
+//     the tier, sudo, uid and pending limits of a resource policy.
 //
 //   - Start settles what a workload of any kind starts with from a recipe (recipe.Settle), from
 //     the suggestions of the revision with the request written over its configurations. It reads

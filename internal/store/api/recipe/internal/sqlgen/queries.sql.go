@@ -1065,6 +1065,35 @@ func (q *Queries) ListSuggestionPolicyLimits(ctx context.Context, db DBTX, ids [
 	return items, nil
 }
 
+const listSuggestionPresetVariants = `-- name: ListSuggestionPresetVariants :many
+SELECT id, runtime_variant_id FROM runtime_variant_presets WHERE id = ANY($1::uuid[])
+`
+
+type ListSuggestionPresetVariantsRow struct {
+	ID               entity.RuntimeVariantPresetID
+	RuntimeVariantID entity.RuntimeVariantID
+}
+
+func (q *Queries) ListSuggestionPresetVariants(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionPresetVariantsRow, error) {
+	rows, err := db.Query(ctx, listSuggestionPresetVariants, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionPresetVariantsRow{}
+	for rows.Next() {
+		var i ListSuggestionPresetVariantsRow
+		if err := rows.Scan(&i.ID, &i.RuntimeVariantID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSuggestionProfileSlots = `-- name: ListSuggestionProfileSlots :many
 SELECT p.session_profile_id, t.slot_name, p.quantity::text AS quantity
 FROM session_profile_kernel_slots p
@@ -1207,6 +1236,35 @@ func (q *Queries) ListSuggestionSlotTypes(ctx context.Context, db DBTX) ([]ListS
 	for rows.Next() {
 		var i ListSuggestionSlotTypesRow
 		if err := rows.Scan(&i.SlotName, &i.Required); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuggestionVFolders = `-- name: ListSuggestionVFolders :many
+SELECT id, state FROM vfolders WHERE id = ANY($1::uuid[])
+`
+
+type ListSuggestionVFoldersRow struct {
+	ID    entity.VFolderID
+	State string
+}
+
+func (q *Queries) ListSuggestionVFolders(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionVFoldersRow, error) {
+	rows, err := db.Query(ctx, listSuggestionVFolders, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSuggestionVFoldersRow{}
+	for rows.Next() {
+		var i ListSuggestionVFoldersRow
+		if err := rows.Scan(&i.ID, &i.State); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

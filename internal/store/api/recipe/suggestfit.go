@@ -503,6 +503,9 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 	if why := recipe.DeploymentSlotRefusal(settings); why != "" {
 		return why, nil
 	}
+	if why := f.createRefusal(settings); why != "" {
+		return why, nil
+	}
 	// A deleted reference excludes the configuration by itself.
 	if len(c.DeletedReferences) > 0 {
 		return "", nil

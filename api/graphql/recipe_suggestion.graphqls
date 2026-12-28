@@ -107,7 +107,7 @@ type RecipeSuggestion {
   """
   waits: [RecipeWait!]!
   """
-  Names of the inputs to choose before the start.
+  Names of the inputs to choose before the start, which are the required ones without a value and those whose default folder the caller cannot read or the start cannot mount, such as one in the trash.
   """
   inputsToChoose: [String!]!
 }
@@ -180,7 +180,7 @@ type RecipeSuggestionResult {
 
 extend type Query {
   """
-  Added in 27.01.0. Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. Only the resource groups the caller may read and that take sessions of the kind of the configuration are told. A deployment whose resource group does not take inference sessions is an error. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment) and the tier, sudo, uid and pending limits of a resource policy.
+  Added in 27.01.0. Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. Only the resource groups the caller may read and that take sessions of the kind of the configuration are told. A deployment whose resource group does not take inference sessions is an error. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. For a deployment or a model deployment, also where its settings name `cuda.shares` or `cuda.device`, its strategy settings do not fit its strategy (`rolling` when none is written), or a runtime variant preset is not of its runtime variant; and for a deployment, where its health check or metrics endpoint lacks a port or a path or names a port that is not in `ports`, or `routePort` is not in `ports`. A revision added to a deployment takes no strategy and no route port, so they are not judged there. A start is refused, though suggested, for what every combination shares. That is a value the recipe leaves out (the startup command of a batch session, the runtime variant and the model folder of a model deployment), for a `routePort` of a model deployment that is not a port of its model definition, and for the tier, sudo, uid and pending limits of a resource policy.
   """
   recipeSuggestions(input: RecipeSuggestionsInput!): RecipeSuggestionResult!
 }

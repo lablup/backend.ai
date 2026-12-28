@@ -12687,7 +12687,7 @@ type RecipeSuggestion struct {
 	StartsNow bool `json:"startsNow"`
 	// Why it does not start now. Empty when `startsNow`.
 	Waits []RecipeWait `json:"waits"`
-	// Names of the inputs to choose before the start.
+	// Names of the inputs to choose before the start, which are the required ones without a value and those whose default folder the caller cannot read or the start cannot mount, such as one in the trash.
 	InputsToChoose []string `json:"inputsToChoose"`
 }
 
