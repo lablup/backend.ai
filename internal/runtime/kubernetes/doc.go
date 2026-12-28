@@ -48,8 +48,9 @@
 //     GPUDriver reports for its model, or a device with no model name; its memory replaces
 //     CudaDeviceMemory, and a model with no name of the driver is rejected), a PodGroup named by the session id for a session of several kernels (gang minCount =
 //     the kernel count), and last the environ Secret `env-<kernel id>`, which holds the environ
-//     and the bootstrap script, is immutable, and records the objects the kernel needs. The environ
-//     key `bootstrap.sh` is the key of the bootstrap script and is Rejected. PrepareKernel can be
+//     and the bootstrap script, is immutable, and records the objects the kernel needs. An environ
+//     key resourceopts.EnvironNameRefusal refuses is Rejected, `bootstrap.sh` of the bootstrap
+//     script among them. PrepareKernel can be
 //     repeated: the agent (an annotation) and the pull Secret of the record are no part of the
 //     hash of the environ Secret, a ResourceClaim with another spec is replaced while no device
 //     is allocated to it, and an environ Secret with another hash is deleted and created again

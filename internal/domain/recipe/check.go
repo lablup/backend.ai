@@ -280,6 +280,8 @@ func (c *checker) revision(r *RevisionValues) {
 	c.slots("resourceSlots", r.ResourceSlots)
 	c.resourceOpts(&r.ResourceOpts)
 	c.textObject("environ", &r.Environ)
+	why := resourceopts.EnvironRefusal(r.Environ)
+	c.require(why == "", why)
 	c.require(len(r.Mounts) <= maxMounts, fmt.Sprintf("mounts takes at most %d folders", maxMounts))
 	for _, m := range r.Mounts {
 		c.text("subpath", m.Subpath, maxMountPath)

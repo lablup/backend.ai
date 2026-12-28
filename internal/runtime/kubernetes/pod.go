@@ -12,6 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -20,7 +21,7 @@ const (
 	shmVolume      = "shm"
 	entrypointVol  = "entrypoint"
 	bootstrapVol   = "bootstrap"
-	bootstrapKey   = "bootstrap.sh"
+	bootstrapKey   = resourceopts.BootstrapEnvironName
 	shmPath        = "/dev/shm"
 	nodeNameField  = "metadata.name"
 	archLabel      = "kubernetes.io/arch"
