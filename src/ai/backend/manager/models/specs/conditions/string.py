@@ -12,6 +12,11 @@ from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.specs.conditions.types import FilterColumn
 
 
+def escape_like_pattern(value: str) -> str:
+    """``value`` with the LIKE wildcards escaped, so that it matches literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class StringEqualityConditions:
     """Equality and membership on one string column.
 
@@ -60,13 +65,13 @@ class StringConditions(StringEqualityConditions):
     """
 
     def contains(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"%{spec.value}%", spec)
+        return self._like(f"%{escape_like_pattern(spec.value)}%", spec)
 
     def starts_with(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"{spec.value}%", spec)
+        return self._like(f"{escape_like_pattern(spec.value)}%", spec)
 
     def ends_with(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"%{spec.value}", spec)
+        return self._like(f"%{escape_like_pattern(spec.value)}", spec)
 
     def _like(self, pattern: str, spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:

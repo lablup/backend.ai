@@ -10,6 +10,7 @@ import sqlalchemy.orm
 
 from ai.backend.common.data.filter_specs import StringInMatchSpec, StringMatchSpec
 from ai.backend.manager.models.clauses import QueryCondition
+from ai.backend.manager.models.specs.conditions.string import escape_like_pattern
 
 type StringColumn = sa.orm.InstrumentedAttribute[Any] | sa.sql.expression.ColumnElement[Any]
 
@@ -103,13 +104,13 @@ class StringConditions:
         return inner
 
     def contains(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"%{spec.value}%", spec)
+        return self._like(f"%{escape_like_pattern(spec.value)}%", spec)
 
     def starts_with(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"{spec.value}%", spec)
+        return self._like(f"{escape_like_pattern(spec.value)}%", spec)
 
     def ends_with(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"%{spec.value}", spec)
+        return self._like(f"%{escape_like_pattern(spec.value)}", spec)
 
     def equals(self, spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
