@@ -55,7 +55,10 @@ type suggestFacts struct {
 	starts map[recipe.Combination]func() bool
 	// images are the images the caller can use: ready and readable, with their architecture.
 	images map[uuid.UUID]string
-	// presetVariants are the runtime variants of the runtime variant presets of the settings.
+	// inputs are those of the revision.
+	inputs []recipe.Input
+	// presetVariants are the runtime variants of the runtime variant presets of the settings and
+	// of the inputs.
 	presetVariants map[uuid.UUID]uuid.UUID
 	// unreadableInputs are the inputs whose default folder the caller cannot read or the start
 	// cannot mount.
@@ -108,7 +111,7 @@ type policyFacts struct {
 // request of the overlay of the target and its values write over them.
 func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarget, revision recipe.SavedRevision) (suggestFacts, error) {
 	out := suggestFacts{
-		target: target, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements),
+		target: target, inputs: revision.Inputs, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements),
 		starts:   map[recipe.Combination]func() bool{},
 		unmerged: map[string]string{}, gpuKernels: map[recipe.Combination][]bool{}, refused: new([]recipe.Refusal),
 	}
@@ -553,6 +556,13 @@ func (s *Store) suggestPresetVariants(ctx context.Context, tx pgx.Tx, out *sugge
 	var ids []uuid.UUID
 	for _, c := range out.configurations {
 		ids = append(ids, recipe.References(c.Settings, recipe.ReferenceRuntimeVariantPreset)...)
+	}
+	for _, in := range out.inputs {
+		if p := in.Target.RuntimeVariantPresetID; p != nil {
+			if id, ok := p.ID(); ok {
+				ids = append(ids, id)
+			}
+		}
 	}
 	out.presetVariants = map[uuid.UUID]uuid.UUID{}
 	if len(ids) == 0 {

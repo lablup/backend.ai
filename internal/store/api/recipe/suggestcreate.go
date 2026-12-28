@@ -1,6 +1,7 @@
 package recipestore
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -14,7 +15,8 @@ import (
 // settings together, empty when it takes them and for a session. A recipe keeps such values, as
 // the request of a start may write the ones that are missing or do not fit: the settings of a
 // start hold them.
-func (f suggestFacts) createRefusal(settings recipe.Settings) string {
+func (f suggestFacts) createRefusal(effective recipe.Effective) string {
+	settings := effective.Settings
 	var values recipe.DeploymentValues
 	var ports []deployment.Port
 	switch s := settings.(type) {
@@ -29,7 +31,7 @@ func (f suggestFacts) createRefusal(settings recipe.Settings) string {
 	case *recipe.ModelDeploymentSettings:
 		values = s.DeploymentValues
 		if r := s.InitialRevision; r != nil {
-			if why := f.presetRefusal(r); why != "" {
+			if why := f.presetRefusal(r, effective); why != "" {
 				return why
 			}
 		}
@@ -82,22 +84,49 @@ func servingRefusal(r *recipe.DeploymentRevision) ([]deployment.Port, string) {
 	return in.Ports, ""
 }
 
-// presetRefusal checks that each runtime variant preset is of the runtime variant. A variant the
-// request still has to give is not judged.
-func (f suggestFacts) presetRefusal(r *recipe.ModelRevision) string {
+// presetRefusal checks the runtime variant presets of presetValues and of the empty inputs:
+// each is of the runtime variant, and each preset value has a value or an input that fills it.
+// A variant the request still has to give is not judged.
+func (f suggestFacts) presetRefusal(r *recipe.ModelRevision, effective recipe.Effective) string {
 	id := func(ref *recipe.Reference) (uuid.UUID, bool) {
 		if ref == nil {
 			return uuid.Nil, false
 		}
 		return ref.ID()
 	}
+	filled := map[uuid.UUID]bool{}
+	// The presets the start writes a value for: those of presetValues and of the inputs to give.
+	var written []uuid.UUID
+	for _, in := range f.inputs {
+		preset := in.Target.RuntimeVariantPresetID
+		if preset == nil {
+			continue
+		}
+		presetID, ok := preset.ID()
+		filled[presetID] = ok
+		// A deleted preset has no id and no variant. A deleted reference of the settings excludes
+		// the configuration instead.
+		if slices.Contains(effective.EmptyInputs, in.Name) && (ok || len(effective.DeletedReferences) == 0) {
+			written = append(written, presetID)
+		}
+	}
+	for _, v := range r.PresetValues {
+		preset, ok := id(v.RuntimeVariantPresetID)
+		if !ok {
+			continue
+		}
+		if v.Value == nil && !filled[preset] {
+			return "a preset value of presetValues has no value and no input gives it"
+		}
+		written = append(written, preset)
+	}
 	variant, named := id(r.RuntimeVariantID)
 	if !named {
 		return ""
 	}
-	for _, v := range r.PresetValues {
-		if preset, ok := id(v.RuntimeVariantPresetID); ok && f.presetVariants[preset] != variant {
-			return "a runtime variant preset of presetValues does not exist or belongs to another runtime variant"
+	for _, preset := range written {
+		if f.presetVariants[preset] != variant {
+			return "a runtime variant preset of presetValues or of an input does not exist or belongs to another runtime variant"
 		}
 	}
 	return ""

@@ -17,7 +17,8 @@ import (
 )
 
 // A recipe the create of its values would reject is saved, is not suggested, and starts when
-// the request writes what is missing. A default folder in the trash is an input to choose.
+// the request writes what is missing. An added revision is not judged by the values of the
+// deployment. A default folder in the trash is an input to choose.
 func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 	e := newRecipeStartEnv(t)
 	w, post, made, configuration, slot := e.w, e.post, e.made, e.configuration, e.slot
@@ -28,6 +29,7 @@ func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 		Grants: []seed.Grant{
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
+			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
 			{On: model, Perm: rbac.PermissionCreate}, {On: model, Perm: rbac.PermissionRead},
 			{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead},
 		},
@@ -39,9 +41,12 @@ func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 		return id
 	}
 	rv, other := variant("rv"), variant("other")
-	var preset uuid.UUID
-	w.Scan(t, &preset, `INSERT INTO runtime_variant_presets (runtime_variant_id, name, rank, preset_target, value_type, key)
-		VALUES (@v, 'p', 1, 'env', 'str', 'P') RETURNING id`, pgx.NamedArgs{"v": other})
+	presetOf := func(variantID uuid.UUID, name string, rank int) (id uuid.UUID) {
+		w.Scan(t, &id, `INSERT INTO runtime_variant_presets (runtime_variant_id, name, rank, preset_target, value_type, key)
+			VALUES (@v, @n::text, @r, 'env', 'str', @n::text) RETURNING id`, pgx.NamedArgs{"v": variantID, "n": name, "r": rank})
+		return id
+	}
+	preset, own, gone := presetOf(other, "p", 1), presetOf(rv, "own", 1), presetOf(rv, "gone", 2)
 	folder := func(name string) (id uuid.UUID) {
 		w.Scan(t, &id, `INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
 			VALUES (@n::text, @p, '/mnt/' || @n::text, 'project:x', 'model', false, 'ro', 'ready') RETURNING id`, pgx.NamedArgs{"n": name, "p": w.Project})
@@ -115,6 +120,76 @@ func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 	left("preset", models, recipeOf("preset", "model_deployment", map[string]any{"initialRevision": revision(map[string]any{
 		"runtimeVariantId": rv, "presetValues": []any{map[string]any{"runtimeVariantPresetId": preset, "value": "x"}},
 	})}, mounted), map[string]any{"initial_revision": map[string]any{"runtime_variant_id": other}})
+
+	// A preset value or an input of a preset of the runtime variant.
+	of := func(presetID uuid.UUID, required bool, more map[string]any) []any {
+		in := map[string]any{"name": "p", "type": "text", "required": required, "target": map[string]any{"runtime_variant_preset_id": presetID}}
+		for k, v := range more {
+			in[k] = v
+		}
+		return append([]any{in}, mounted...)
+	}
+	presetRecipe := func(name string, presetID uuid.UUID, inputs []any) string {
+		extra := map[string]any{"runtimeVariantId": rv}
+		if presetID != uuid.Nil {
+			extra["presetValues"] = []any{map[string]any{"runtimeVariantPresetId": presetID}}
+		}
+		return recipeOf(name, "model_deployment", map[string]any{"initialRevision": revision(extra)}, inputs)
+	}
+	given := func(name, recipeID string) reply {
+		return post("user", models, map[string]any{"project_id": w.Project, "name": name,
+			"recipe": map[string]any{"recipe_id": recipeID, "inputs": map[string]any{"p": "x"}}})
+	}
+	toChoose := func(name, recipeID string) any {
+		got := suggest(recipeID)
+		require.Len(t, got, 1, name)
+		return got[0].(map[string]any)["inputs_to_choose"]
+	}
+	never := func(name, recipeID string) {
+		t.Helper()
+		r := given(name, recipeID)
+		require.Equal(t, http.StatusBadRequest, r.status, "%s: %v", name, r.body)
+		assert.Empty(t, suggest(recipeID), name)
+	}
+	never("input-other-variant", presetRecipe("input-other-variant", uuid.Nil, of(preset, true, nil)))
+
+	deleted := presetRecipe("input-deleted", uuid.Nil, of(gone, true, nil))
+	w.Exec(t, `DELETE FROM runtime_variant_presets WHERE id = @id`, pgx.NamedArgs{"id": gone})
+	never("input-deleted", deleted)
+
+	optional := presetRecipe("input-optional", uuid.Nil, of(preset, false, nil))
+	assert.Empty(t, toChoose("input-optional", optional))
+	wantStatus(t, "input-optional", start(models, "input-optional", optional, nil), http.StatusCreated)
+
+	left("no-value", models, presetRecipe("no-value", own, mounted), map[string]any{"initial_revision": map[string]any{
+		"preset_values": []any{map[string]any{"runtime_variant_preset_id": own, "value": "x"}},
+	}})
+
+	filled := presetRecipe("input-filled", own, of(own, true, nil))
+	assert.Equal(t, []any{"p"}, toChoose("input-filled", filled))
+	wantStatus(t, "input-filled", given("input-filled", filled), http.StatusCreated)
+
+	defaulted := presetRecipe("input-default", own, of(own, false, map[string]any{"default": "x"}))
+	assert.Empty(t, toChoose("input-default", defaulted))
+	wantStatus(t, "input-default", start(models, "input-default", defaulted, nil), http.StatusCreated)
+
+	// An added revision takes no strategy and no route port, so they are not judged.
+	base := start(deployments, "base", recipeOf("base", "deployment", map[string]any{"initialRevision": revision(nil)}, []any{}), nil)
+	wantStatus(t, "base", base, http.StatusCreated)
+	deploymentID := base.body["id"].(string)
+	for name, common := range map[string]map[string]any{
+		"add-strategy": {"strategySettings": canary, "initialRevision": revision(nil)},
+		"add-route": {"routePort": 9000, "initialRevision": revision(map[string]any{
+			"ports": []any{map[string]any{"port": 8000, "protocol": "HTTP"}},
+		})},
+	} {
+		id := recipeOf(name, "deployment", common, []any{})
+		r := post("user", "/v2/recipes/suggestions", map[string]any{"recipe_id": id, "deployment_id": deploymentID})
+		wantStatus(t, name+" suggestions", r, http.StatusOK)
+		assert.NotEmpty(t, r.body["suggestions"], name)
+		wantStatus(t, name, post("user", deployments+"/"+deploymentID+"/revisions",
+			map[string]any{"recipe": map[string]any{"recipe_id": id}}), http.StatusCreated)
+	}
 
 	// A default folder in the trash is an input to choose, for every kind.
 	trashed := map[string]string{
