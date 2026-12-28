@@ -37,9 +37,11 @@ const (
 // that does not grow with the resource groups or the configurations.
 type suggestFacts struct {
 	target suggestTarget
-	// unmerged are the configurations of a start that are not merged, by name, with why; empty
-	// for one the request does not name.
+	// unmerged are the configurations that are not merged, by name, with why; empty for one the
+	// request does not name.
 	unmerged map[string]string
+	// unfillable are the required values no setting and no input gives, by configuration name.
+	unfillable map[string][]string
 	// gpuKernels and refused are those of recipe.SuggestResult, filled by request.
 	gpuKernels map[recipe.Combination][]bool
 	refused    *[]recipe.Refusal
@@ -55,7 +57,10 @@ type suggestFacts struct {
 	starts map[recipe.Combination]func() bool
 	// images are the images the caller can use: ready and readable, with their architecture.
 	images map[uuid.UUID]string
-	// presetVariants are the runtime variants of the runtime variant presets of the settings.
+	// inputs are those of the revision.
+	inputs []recipe.Input
+	// presetVariants are the runtime variants of the runtime variant presets of the settings and
+	// of the inputs.
 	presetVariants map[uuid.UUID]uuid.UUID
 	// unreadableInputs are the inputs whose default folder the caller cannot read or the start
 	// cannot mount.
@@ -108,12 +113,13 @@ type policyFacts struct {
 // request of the overlay of the target and its values write over them.
 func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarget, revision recipe.SavedRevision) (suggestFacts, error) {
 	out := suggestFacts{
-		target: target, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements),
+		target: target, inputs: revision.Inputs, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements),
 		starts:   map[recipe.Combination]func() bool{},
-		unmerged: map[string]string{}, gpuKernels: map[recipe.Combination][]bool{}, refused: new([]recipe.Refusal),
+		unmerged: map[string]string{}, unfillable: map[string][]string{}, gpuKernels: map[recipe.Combination][]bool{}, refused: new([]recipe.Refusal),
 	}
 	overlay := target.overlay
 	overlay.Common, overlay.Inputs = revision.Common, revision.Inputs
+	overlay.RevisionOnly = target.only != nil
 	if err := overlay.CheckRequest(); err != nil {
 		if target.start {
 			err = errcode.During(err, target.operation)
@@ -127,17 +133,19 @@ func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarge
 		}
 		overlay.Configuration = c.Settings
 		v, err := recipe.EffectiveSettings(overlay)
-		// A start merges as it does for the chosen configuration (recipe.Settle), so that one it
+		if err != nil && !target.start {
+			return out, err
+		}
+		// Merge as a start does for the chosen configuration (recipe.Settle), so that one it
 		// cannot take is left out. A deleted reference excludes the configuration by itself.
-		if err == nil && target.start && len(v.DeletedReferences) == 0 {
-			_, err = recipe.Merge(overlay)
+		if err == nil && len(v.DeletedReferences) == 0 {
+			var merged recipe.Merged
+			merged, err = recipe.Merge(overlay)
+			out.unfillable[c.Name] = merged.Unfillable
 		}
 		if err != nil {
-			if !target.start || target.chosen != nil {
-				if target.start {
-					err = errcode.During(err, target.operation)
-				}
-				return out, err
+			if target.chosen != nil {
+				return out, errcode.During(err, target.operation)
 			}
 			out.unmerged[c.Name] = errcode.Reason(err)
 			continue
@@ -553,6 +561,13 @@ func (s *Store) suggestPresetVariants(ctx context.Context, tx pgx.Tx, out *sugge
 	var ids []uuid.UUID
 	for _, c := range out.configurations {
 		ids = append(ids, recipe.References(c.Settings, recipe.ReferenceRuntimeVariantPreset)...)
+	}
+	for _, in := range out.inputs {
+		if p := in.Target.RuntimeVariantPresetID; p != nil {
+			if id, ok := p.ID(); ok {
+				ids = append(ids, id)
+			}
+		}
 	}
 	out.presetVariants = map[uuid.UUID]uuid.UUID{}
 	if len(ids) == 0 {

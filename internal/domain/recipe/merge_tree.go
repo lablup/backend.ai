@@ -229,6 +229,24 @@ func (t target) requested(holder tree) bool {
 	return t.written(holder)
 }
 
+// needed reports whether the create needs a value at the target of a revision that has none:
+// the model folder, or the value of a preset value.
+func (t target) needed(revision tree) bool {
+	if t.model {
+		return true
+	}
+	p := t.input.Target.RuntimeVariantPresetID
+	if p == nil {
+		return false
+	}
+	id, ok := p.ID()
+	if !ok {
+		return false
+	}
+	_, listed := findItem(revision.list("presetValues"), "runtimeVariantPresetId", id.String())
+	return listed
+}
+
 // read returns the text at the target in the holder.
 func (t target) read(holder tree) (string, bool) {
 	var (

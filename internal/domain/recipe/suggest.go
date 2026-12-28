@@ -53,7 +53,7 @@ type SuggestionConfiguration struct {
 	Condition DeviceCondition
 	// DeletedReferences are the paths of the references to deleted entities that are used.
 	DeletedReferences []string
-	// EmptyInputs are the required inputs without a value.
+	// EmptyInputs are those of Effective.
 	EmptyInputs []string
 	// UnreadableInputs are the inputs whose default folder the user cannot read or the create
 	// cannot mount.
