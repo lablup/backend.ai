@@ -253,7 +253,10 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 		if err != nil {
 			return v, err
 		}
-		slotReq.in, v.cudaDevices = gpu.Slots, gpu.Devices
+		if err := s.checkRequestedGPU(ctx, tx, op, in.Slots); err != nil {
+			return v, err
+		}
+		slotReq.in, slotReq.devices, v.cudaDevices = gpu.Slots, gpu.Devices, gpu.Devices
 	}
 	if v.slots, err = s.resolveSlots(ctx, tx, op, slotReq); err != nil {
 		return v, err
@@ -288,6 +291,8 @@ func (s *Store) checkDeviceModel(ctx context.Context, tx pgx.Tx, op errcode.Oper
 type slotRequest struct {
 	fromPreset map[entity.ResourceSlotTypeID]string
 	in         []deployment.SlotInput
+	// devices are the whole GPU devices converted out of the request.
+	devices int32
 }
 
 // presetRequest is the preset values of a revision and the values of a request, of one runtime
@@ -329,6 +334,20 @@ func (s *Store) convertGPUSlots(ctx context.Context, tx pgx.Tx, req revisionRequ
 	return deployment.ConvertRevisionSlots(op, deployment.SlotLayers{Request: req.in.Slots}, unit)
 }
 
+// checkRequestedGPU refuses a GPU of 0 the request writes where cuda.mem is required: beside
+// another slot the conversion leaves no trace of it (deployment.RequestedGPU).
+func (s *Store) checkRequestedGPU(ctx context.Context, tx pgx.Tx, op errcode.Operation, request []deployment.SlotInput) error {
+	typ := deployment.Type()
+	required, err := s.q.ListRequiredSlotNames(ctx, tx)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	if why := resourceopts.RequiredSlotRefusal(required, deployment.RequestedGPU(request), 0); why != "" {
+		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
+	}
+	return nil
+}
+
 // resolveSlots merges the slots of the preset with those of the request by slot type.
 func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, req slotRequest) ([]deployment.SlotQuantity, error) {
 	typ, fromPreset, in := deployment.Type(), req.fromPreset, req.in
@@ -365,13 +384,22 @@ func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operatio
 		return nil, db.TranslateError(err, typ, op)
 	}
 	nameOf := make(map[entity.ResourceSlotTypeID]string, len(rows))
+	var required []string
 	for _, r := range rows {
 		nameOf[r.ID] = r.SlotName
+		if r.Required {
+			required = append(required, r.SlotName)
+		}
 	}
 	out := make([]deployment.SlotQuantity, 0, len(ids))
+	asked := make([]resourceopts.Slot, 0, len(ids))
 	for _, raw := range ids {
 		id := entity.NewID[entity.ResourceSlotTypeKind](raw)
+		asked = append(asked, resourceopts.Slot{SlotName: nameOf[id], Quantity: byType[id]})
 		out = append(out, deployment.SlotQuantity{TypeID: id, SlotName: nameOf[id], Quantity: byType[id]})
+	}
+	if why := resourceopts.RequiredSlotRefusal(required, asked, req.devices); why != "" {
+		return nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
 	}
 	return out, nil
 }

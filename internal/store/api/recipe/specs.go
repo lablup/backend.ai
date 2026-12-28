@@ -414,3 +414,25 @@ func textOf(s *string) pgtype.Text {
 	}
 	return pgtype.Text{String: *s, Valid: true}
 }
+
+// checkRequiredSlots refuses the settings of a revision that ask a required slot as 0.
+func (s *Store) checkRequiredSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, in recipe.CreateInput) error {
+	slots, err := s.q.ListSuggestionSlotTypes(ctx, tx)
+	if err != nil {
+		return db.TranslateError(err, recipe.Type(), op)
+	}
+	var required []string
+	for _, v := range slots {
+		if v.Required {
+			required = append(required, v.SlotName)
+		}
+	}
+	why, err := recipe.RequiredSlotRefusal(required, in.Common, in.Configurations)
+	if err != nil {
+		return err
+	}
+	if why != "" {
+		return errcode.NewEntity(recipe.Type(), op, errcode.InvalidInput).WithMsg(why)
+	}
+	return nil
+}

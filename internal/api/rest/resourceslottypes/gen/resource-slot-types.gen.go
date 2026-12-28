@@ -164,7 +164,7 @@ type CreateResourceSlotTypeInput struct {
 	// Rank Position of the slot in a list for users, the smallest first.
 	Rank *int `json:"rank,omitempty"`
 
-	// Required Whether a request has to name this slot.
+	// Required Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
 	Required *bool `json:"required,omitempty"`
 
 	// SlotName Name of the slot. 1 to 64 characters, unique across the system.
@@ -402,7 +402,7 @@ type ResourceSlotType struct {
 	// Rank Position of the slot in a list for users, the smallest first.
 	Rank int `json:"rank"`
 
-	// Required Whether a request has to name this slot.
+	// Required Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
 	Required bool `json:"required"`
 
 	// SlotName Name of the resource slot. The Manager and the user API use it as the key. It cannot be changed.
@@ -628,7 +628,7 @@ type UpdateResourceSlotTypeInput struct {
 	// Rank Position of the slot in a list for users, the smallest first.
 	Rank *int `json:"rank,omitempty"`
 
-	// Required Whether a request has to name this slot.
+	// Required Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
 	Required *bool `json:"required,omitempty"`
 }
 

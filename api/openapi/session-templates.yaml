@@ -549,6 +549,7 @@ components:
       properties:
         quantity:
           $ref: '#/components/schemas/Decimal'
+          description: Requested quantity. 0 of a required and enabled slot is rejected.
           x-oapi-codegen-extra-tags:
             validate: decimal
         slot_name:

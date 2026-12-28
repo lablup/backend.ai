@@ -623,7 +623,7 @@ components:
       properties:
         quantity:
           $ref: '#/components/schemas/Decimal'
-          description: Amount of the slot, in the unit of its slot type.
+          description: Amount of the slot, in the unit of its slot type. A deployment revision rejects 0 of a required and enabled slot.
           x-oapi-codegen-extra-tags:
             validate: decimal
         slot_name:

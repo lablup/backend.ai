@@ -243,8 +243,14 @@ FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
 WHERE rg.id = @id;
 
+-- name: ListRequiredSlotNames :many
+SELECT slot_name
+FROM resource_slot_types
+WHERE required AND enabled
+ORDER BY rank;
+
 -- name: ListResourceSlotTypesByID :many
-SELECT t.id, t.slot_name
+SELECT t.id, t.slot_name, (t.required AND t.enabled)::boolean AS required
 FROM resource_slot_types t
 WHERE t.id = ANY(@ids::uuid[]);
 
@@ -339,6 +345,14 @@ SELECT s.deployment_revision_id, s.resource_slot_type_id, s.quantity::text AS qu
 FROM deployment_revision_resource_slots s
 WHERE s.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY s.deployment_revision_id, s.resource_slot_type_id;
+
+-- name: ListJudgedRevisionSlots :many
+--- The slots of a revision, with whether each is required and enabled.
+SELECT t.slot_name, s.quantity::text AS quantity, (t.required AND t.enabled)::boolean AS required
+FROM deployment_revision_resource_slots s
+JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
+WHERE s.deployment_revision_id = @revision_id
+ORDER BY t.rank;
 
 -- name: ListRevisionMounts :many
 SELECT m.deployment_revision_id, m.vfolder_id, m.mount_destination, m.mount_permission, m.subpath

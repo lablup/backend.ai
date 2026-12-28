@@ -652,7 +652,7 @@ input KernelGroupResourceSlotInput {
   """
   slotName: String! @goTag(key: "validate", value: "min=1,max=64")
   """
-  Requested quantity.
+  Requested quantity. 0 of a required and enabled slot is rejected.
   """
   quantity: Decimal!
 }

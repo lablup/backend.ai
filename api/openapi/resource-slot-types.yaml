@@ -114,7 +114,7 @@ components:
           description: Position of the slot in a list for users, the smallest first.
           type: integer
         required:
-          description: Whether a request has to name this slot.
+          description: Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
           type: boolean
         slot_name:
           description: Name of the slot. 1 to 64 characters, unique across the system.
@@ -281,7 +281,7 @@ components:
           description: Position of the slot in a list for users, the smallest first.
           type: integer
         required:
-          description: Whether a request has to name this slot.
+          description: Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
           type: boolean
         slot_name:
           description: Name of the resource slot. The Manager and the user API use it as the key. It cannot be changed.
@@ -486,7 +486,7 @@ components:
           description: Position of the slot in a list for users, the smallest first.
           type: integer
         required:
-          description: Whether a request has to name this slot.
+          description: Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
           type: boolean
       type: object
 paths:

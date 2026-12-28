@@ -10087,7 +10087,7 @@ components:
           description: Position of the slot in a list for users, the smallest first.
           type: integer
         required:
-          description: Whether a request has to name this slot.
+          description: Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
           type: boolean
         slot_name:
           description: Name of the slot. 1 to 64 characters, unique across the system.
@@ -16001,6 +16001,7 @@ components:
       properties:
         quantity:
           $ref: '#/components/schemas/Decimal'
+          description: Requested quantity. 0 of a required and enabled slot is rejected.
         slot_name:
           description: Name of the resource slot. 1 to 64 characters.
           maxLength: 64
@@ -27451,7 +27452,7 @@ components:
       properties:
         quantity:
           $ref: '#/components/schemas/Decimal'
-          description: Amount of the slot, in the unit of its slot type.
+          description: Amount of the slot, in the unit of its slot type. A deployment revision rejects 0 of a required and enabled slot.
         slot_name:
           description: Name of the resource slot. 1 to 64 characters, the name of a registered resource slot type.
           maxLength: 64
@@ -27497,7 +27498,7 @@ components:
           description: Position of the slot in a list for users, the smallest first.
           type: integer
         required:
-          description: Whether a request has to name this slot.
+          description: Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
           type: boolean
         slot_name:
           description: Name of the resource slot. The Manager and the user API use it as the key. It cannot be changed.
@@ -33915,6 +33916,7 @@ components:
       properties:
         quantity:
           $ref: '#/components/schemas/Decimal'
+          description: Requested quantity. 0 of a required and enabled slot is rejected.
         slot_name:
           description: Name of the resource slot. 1 to 64 characters.
           maxLength: 64
@@ -37105,7 +37107,7 @@ components:
           description: Position of the slot in a list for users, the smallest first.
           type: integer
         required:
-          description: Whether a request has to name this slot.
+          description: Whether a request has to name this slot. A session, session template, deployment revision or recipe that requests 0 of a required and enabled slot is rejected.
           type: boolean
       type: object
     UpdateRetentionPolicyInput:

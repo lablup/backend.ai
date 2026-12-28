@@ -40,3 +40,19 @@ func ConvertRevisionSlots(op errcode.Operation, in SlotLayers, unitMemory int64)
 	}
 	return out, nil
 }
+
+// RequestedGPU is the GPU a request writes, for the rule of a required slot: its GPU slots, with
+// cuda.mem 0 where it writes a GPU and no cuda.mem. ConvertRevisionSlots drops a GPU of 0, which
+// stays a request of cuda.mem 0 beside the other slots, as in the session create.
+func RequestedGPU(request []SlotInput) []SlotInput {
+	var out []SlotInput
+	for _, s := range request {
+		if resourceopts.IsGPUSlot(s.SlotName) {
+			out = append(out, s)
+		}
+	}
+	if len(out) > 0 && !slices.ContainsFunc(out, func(s SlotInput) bool { return s.SlotName == resourceopts.SlotCudaMem }) {
+		out = append(out, SlotInput{SlotName: resourceopts.SlotCudaMem, Quantity: "0"})
+	}
+	return out
+}

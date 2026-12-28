@@ -20,6 +20,9 @@
 //   - Purge and PartialBulkPurge call standard.PurgeNow: a deleted template is deleted with
 //     its kernel groups at once, and a ready one is a conflict. The template has no desired state.
 //   - An update that gives kernel groups, or agents, replaces them.
+//   - A kernel group that asks a required and enabled slot as 0 is InvalidInput in Create and
+//     Update (resourceopts.RequiredSlotRefusal). A stored one is read, renamed and deleted as
+//     before, and the session create refuses to start from it.
 //   - Create and Restore hold the rows of the user and of the project to the end of the
 //     transaction. Their soft delete waits for them, or they read the state it wrote.
 //   - The rows are locked in the order domain, user, project, template. Only Create locks the
