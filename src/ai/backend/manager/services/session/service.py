@@ -784,7 +784,9 @@ class SessionService:
                 callback_url=callback_url,
                 sudo_session_enabled=sudo_session_enabled,
             )
-            return CreateFromTemplateActionResult(session_id=resp["sessionId"], result=resp)
+            return CreateFromTemplateActionResult(
+                session_id=uuid.UUID(resp["sessionId"]), result=resp
+            )
         except UnknownImageReference as e:
             raise UnknownImageReferenceError(f"Unknown image reference: {image}") from e
         except BackendAIError:
