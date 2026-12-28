@@ -148,6 +148,7 @@ def login() -> None:
             (local_state_path / "config.json").write_text(json.dumps(result.get("config", {})))
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
 
 @main.command()
@@ -171,6 +172,7 @@ def logout() -> None:
                 pass
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
 
 @main.command()
@@ -192,6 +194,7 @@ def update_password(old_password: str, new_password: str, new_password2: str) ->
             print_done("Password updated.")
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
 
 @main.command()
@@ -219,3 +222,4 @@ def update_password_no_auth(
             print_done("Password updated.")
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)

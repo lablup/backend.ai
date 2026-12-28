@@ -1111,6 +1111,7 @@ def _ssh_cmd(docs: str | None = None) -> Callable[..., None]:
                 sys.exit(ssh_proc.returncode)
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
     if docs is not None:
         ssh.__doc__ = docs
@@ -1238,6 +1239,7 @@ def _scp_cmd(docs: str | None = None) -> Callable[..., None]:
                 sys.exit(scp_proc.returncode)
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
     if docs is not None:
         scp.__doc__ = docs
@@ -1330,6 +1332,7 @@ def _events_cmd(docs: str | None = None) -> Callable[..., None]:
             asyncio.run(_run_events())
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
     if docs is not None:
         events.__doc__ = docs

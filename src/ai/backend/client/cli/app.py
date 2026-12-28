@@ -376,3 +376,4 @@ def apps(session_name: str, app_name: tuple[str, ...], list_names: bool) -> None
         asyncio_run(print_arguments())
     except Exception as e:
         print_error(e)
+        sys.exit(ExitCode.FAILURE)

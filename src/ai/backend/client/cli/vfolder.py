@@ -638,6 +638,7 @@ def ls(name: str, path: str) -> None:
             print(tabulate(table, headers=headers))
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
 
 @vfolder.command()

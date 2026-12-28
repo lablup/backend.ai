@@ -1,7 +1,9 @@
+import sys
 from collections.abc import Sequence
 
 import click
 
+from ai.backend.cli.types import ExitCode
 from ai.backend.client.cli.pretty import print_error
 
 from ._group import admin
@@ -28,6 +30,7 @@ def query_slots() -> None:
                 print(key, "(" + value + ")")
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
 
 @resource.command()
@@ -44,6 +47,7 @@ def vfolder_types() -> None:
                 print(t)
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
 
 @resource.command(aliases=["docker-registries"])
@@ -60,6 +64,7 @@ def container_registries() -> None:
                 print(t)
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
 
 @resource.command()
@@ -78,6 +83,7 @@ def recalculate_usage() -> None:
             print("Resource allocation is re-calculated.")
         except Exception as e:
             print_error(e)
+            sys.exit(ExitCode.FAILURE)
 
 
 @resource.command()

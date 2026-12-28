@@ -860,3 +860,4 @@ def run(
         asyncio_run(_run_cases())
     except Exception as e:
         print_fail(f"{e}")
+        sys.exit(ExitCode.FAILURE)
