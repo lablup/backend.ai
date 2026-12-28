@@ -9,7 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -26,9 +28,9 @@ type workload struct {
 	mode     session.ClusterMode
 	replicas int32
 	groups   []kernelGroup
-	// stored are the slots a deployment revision stores as written: each names an enabled slot,
-	// one of quantity 0 too.
-	stored []session.SlotInput
+	// written are the slots written for a deployment revision: each names an enabled slot, one of
+	// quantity 0 too, save the GPU input, which the revision converts.
+	written []session.SlotInput
 }
 
 // kernelGroup is count kernels of one image and request.
@@ -160,8 +162,8 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 // not the image, and the cluster mode is that of the revision.
 func (w *workload) revision(r recipe.RevisionValues, profile kernelGroup) {
 	w.mode = modeOf(r.ClusterMode, w.mode)
-	w.stored = slotsOf(r.ResourceSlots)
-	group := kernelGroup{image: imageOf(r.ImageID), slots: w.stored, shmem: profile.shmem, count: valueOr(r.ClusterSize, 1)}
+	w.written = slotsOf(r.ResourceSlots)
+	group := kernelGroup{image: imageOf(r.ImageID), slots: w.written, shmem: profile.shmem, count: valueOr(r.ClusterSize, 1)}
 	if len(group.slots) == 0 {
 		group.slots = profile.slots
 	}
@@ -169,6 +171,16 @@ func (w *workload) revision(r recipe.RevisionValues, profile kernelGroup) {
 		group.shmem = n
 	}
 	w.groups = []kernelGroup{group}
+}
+
+// convert is the GPU conversion the start applies to the slots of a kernel group: that of the
+// revision write for the slots written for a deployment, which keeps cuda.mem 0 where every
+// slot is a GPU of 0, else that of the session create.
+func (w workload) convert(slots []session.SlotInput, unit int64) (session.GPUInput, error) {
+	if len(w.written) > 0 {
+		return deployment.ConvertRevisionSlots(errcode.Create, deployment.SlotLayers{Request: w.written}, unit)
+	}
+	return session.ConvertGPUSlots(slots, unit)
 }
 
 // size is the number of kernels of one replica.
@@ -196,8 +208,8 @@ type fitQuery struct {
 // ones only and for each required one above 0, and its shared memory is smaller than its memory. A
 // create fails on the others whatever the free quantities are.
 func (f suggestFacts) refusal(w workload, unit int64) string {
-	for _, s := range w.stored {
-		if !slices.Contains(f.slotTypes, s.SlotName) {
+	for _, s := range w.written {
+		if !resourceopts.IsGPUSlot(s.SlotName) && !slices.Contains(f.slotTypes, s.SlotName) {
 			return "the resource slot " + s.SlotName + " is not enabled"
 		}
 	}
@@ -208,7 +220,7 @@ func (f suggestFacts) refusal(w workload, unit int64) string {
 		if len(group.slots) == 0 {
 			return "no resource is requested"
 		}
-		gpu, err := session.ConvertGPUSlots(group.slots, unit)
+		gpu, err := w.convert(group.slots, unit)
 		if err != nil {
 			return "the request of the GPU is not one a create takes"
 		}
@@ -501,10 +513,6 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 	settings := f.configurations[c.Name].Settings
 	if kind := sessionKind(settings); !session.AllowsKind(g.allowed, kind) {
 		return "the resource group does not allow the session type " + string(kind), nil
-	}
-	// A recipe saved before may name a slot no deployment takes.
-	if why := recipe.DeploymentSlotRefusal(settings); why != "" {
-		return why, nil
 	}
 	if why := f.createRefusal(f.configurations[c.Name]); why != "" {
 		return why, nil

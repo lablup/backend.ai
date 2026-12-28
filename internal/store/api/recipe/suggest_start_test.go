@@ -313,13 +313,13 @@ func TestSuggestLeavesOutWhatNoCreateTakes(t *testing.T) {
 		made := e.public(t, recipe.KindSession, `{"imageId":"`+e.image.String()+`","clusterSize":2,"resources":[`+slots("1")+`]}`)
 		require.Equal(t, []recipe.ExclusionType{recipe.ExcludedOverLimit}, reasons(t, e.suggest(t, made)))
 	})
-	t.Run("a disabled slot a deployment stores with no quantity", func(t *testing.T) {
+	// The revision write drops a GPU of 0 beside other slots, so its slot type is not needed.
+	t.Run("a disabled cuda.mem a deployment asks 0 of", func(t *testing.T) {
 		e.deployer(t)
 		made := e.cpuOnly(t, recipe.KindDeployment, `{"initialRevision":{"imageId":"`+e.image.String()+
 			`","resourceSlots":[{"slotName":"cpu","quantity":"1"},{"slotName":"mem","quantity":"1073741824"},{"slotName":"cuda.mem","quantity":"0"}]}}`)
-		require.NotEmpty(t, e.suggest(t, made).Suggestions)
 		e.exec(t, `UPDATE resource_slot_types SET enabled = false WHERE slot_name = 'cuda.mem'`)
-		require.Empty(t, e.suggest(t, made).Suggestions)
+		require.NotEmpty(t, e.suggest(t, made).Suggestions)
 	})
 }
 

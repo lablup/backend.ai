@@ -75,7 +75,7 @@ NVIDIA GPU 의 요청, 예약, 한도, 사용량 slot 은 `cuda.mem`(바이트) 
 
 | 항목 | 규칙 |
 |---|---|
-| 입력 변환 | 세션 생성과 스케줄 계산이 한 함수로 변환(배포 revision 은 변환하지 않고 후속). `cuda.mem` 은 정수 바이트만 받음. `cuda.shares` s 는 `cuda.mem` = s × 단위 메모리를 바이트로 올림, `cuda.device` n 은 장치 n 개 요청 |
+| 입력 변환 | 세션 생성, 스케줄 계산, 배포와 모델의 revision 저장이 같은 규칙으로 변환(revision 의 장치 수는 `cuda_devices`). `cuda.mem` 은 정수 바이트만 받음. `cuda.shares` s 는 `cuda.mem` = s × 단위 메모리를 바이트로 올림, `cuda.device` n 은 장치 n 개 요청 |
 | 단위 메모리 | 자원 그룹의 scheduling profile 설정 `cuda_share_unit_memory`, 기본 2 GiB |
 | 조합 | `cuda.mem`, `cuda.shares`, `cuda.device` 중 둘 이상이 0 이 아니면 거부 |
 | 장치 정보 | 요청은 `cuda_devices`(전체를 받을 장치 수, 0 이면 메모리 분할), 노드는 장치 하나씩의 메모리와 공유할 수 있는지, 남은 장치 수(BEP-1105) |

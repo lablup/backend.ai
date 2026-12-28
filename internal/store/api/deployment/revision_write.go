@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"slices"
 
 	"github.com/google/uuid"
@@ -353,18 +352,6 @@ func (s *Store) checkRequestedGPU(ctx context.Context, tx pgx.Tx, op errcode.Ope
 	return nil
 }
 
-// convertsCudaMem is whether the conversion makes the cuda.mem of the revision: the request
-// names a GPU, or the preset asks for shares or devices.
-func convertsCudaMem(request, preset []deployment.SlotInput) bool {
-	if slices.ContainsFunc(request, func(s deployment.SlotInput) bool { return resourceopts.IsGPUSlot(s.SlotName) }) {
-		return true
-	}
-	return slices.ContainsFunc(preset, func(s deployment.SlotInput) bool {
-		q, ok := new(big.Rat).SetString(s.Quantity)
-		return ok && q.Sign() > 0 && (s.SlotName == resourceopts.SlotCudaShares || s.SlotName == resourceopts.SlotCudaDevice)
-	})
-}
-
 // resolveSlots finds the slot type of each slot. A slot of the preset keeps its type, also a
 // disabled one; a slot the request names and a slot the conversion made need an enabled type.
 func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, req slotRequest) ([]deployment.SlotQuantity, error) {
@@ -374,7 +361,7 @@ func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operatio
 		named[sl.SlotName] = true
 	}
 	// cuda.mem the conversion made is not the slot of the preset.
-	converted := convertsCudaMem(req.request, req.preset.slots)
+	converted := slices.ContainsFunc(req.request, func(s deployment.SlotInput) bool { return resourceopts.IsGPUSlot(s.SlotName) })
 	idOf := make(map[string]entity.ResourceSlotTypeID, len(req.merged))
 	var names []string
 	for _, sl := range req.merged {
