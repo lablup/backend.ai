@@ -76,9 +76,9 @@ func New(t entity.Type) Conflicts {
 	return Conflicts{t: t, name: strings.ReplaceAll(string(t), "_", " ")}
 }
 
-// Update is the conflict of an update of an entity that is purged.
+// Update is the conflict of an update of an entity that is deleted or purged.
 func (c Conflicts) Update() error {
-	return errcode.NewEntity(c.t, errcode.Update, errcode.Conflict).WithMsg("the " + c.name + " is purged")
+	return errcode.NewEntity(c.t, errcode.Update, errcode.Conflict).WithMsg("the " + c.name + " is deleted")
 }
 
 // SoftDelete is the conflict of a soft delete of an entity that is purged.

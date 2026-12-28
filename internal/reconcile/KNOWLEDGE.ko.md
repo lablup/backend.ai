@@ -98,6 +98,7 @@ Step 마다 scan 이 그 Step 의 후보를 찾아 크기 차이가 1 이하인 
 - `NewWorker` 는 `Deps` 의 값이 하나라도 없으면 에러를 반환한다. `Register` 는 `Run` 전에 호출하고 `Run` 과 동시에 호출하지 않는다. `Run` 을 시작한 후이거나, `Options` 가 범위를 벗어나거나, 같은 `(From, Desired, Phase)` Step 이 둘이거나, Action 의 phase 가 그 state 에서 나가는 Step 이나 다른 Action 의 phase 이거나, 같은 entity 종류가 두 번 등록되거나 routine 의 이름과 같으면 에러를 반환한다.
 - `Options.Validate` 는 `Register` 와 같은 범위 검사를 하고, 조립이 설정을 검사할 때 사용한다. `Worker.Types` 는 등록된 entity 종류를 등록 순서대로 반환한다.
 - `lifecycle.Transitions` 는 `begin_purge`(`deleted`, `purged` → `purging`)와 `purge`(`purging`, `purged` → row 삭제)를 선언한다.
+- API 가 응답하는 충돌은 `lifecycle.Conflicts` 가 만듭니다. 거부된 수정의 메시지는 삭제와 영구 삭제에 모두 맞는 `is deleted`, 거부된 삭제는 `is purged`, 거부된 복원은 `is purged and cannot be restored` 입니다.
 
 ## 붙은 entity
 

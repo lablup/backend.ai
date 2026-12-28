@@ -16,7 +16,7 @@ func TestConflicts(t *testing.T) {
 		code string
 		msg  string
 	}{
-		{"update", c.Update(), "resource-group_update_conflict", "the resource group is purged"},
+		{"update", c.Update(), "resource-group_update_conflict", "the resource group is deleted"},
 		{"soft delete", c.SoftDelete(), "resource-group_soft-delete_conflict", "the resource group is purged"},
 		{"restore", c.Restore(), "resource-group_restore_conflict", "the resource group is purged and cannot be restored"},
 		{"purge", c.Purge(), "resource-group_purge_conflict", "purge needs a soft deleted resource group"},
