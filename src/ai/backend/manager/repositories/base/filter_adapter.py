@@ -386,7 +386,7 @@ class BaseFilterAdapter:
     def apply_int_filter(
         self, int_filter: IntFilter | None, conditions: IntConditions
     ) -> list[QueryCondition]:
-        """Apply the first comparison ``int_filter`` sets."""
+        """Apply every comparison ``int_filter`` sets, each as its own condition."""
         if int_filter is None:
             return []
         operations: list[tuple[int | None, Callable[[int], QueryCondition]]] = [
@@ -397,16 +397,13 @@ class BaseFilterAdapter:
             (int_filter.less_than, conditions.less_than),
             (int_filter.less_than_or_equal, conditions.less_than_or_equal),
         ]
-        for value, operation in operations:
-            if value is not None:
-                return [operation(value)]
-        return []
+        return [operation(value) for value, operation in operations if value is not None]
 
     @final
     def apply_decimal_filter(
         self, decimal_filter: DecimalFilter | None, conditions: DecimalConditions
     ) -> list[QueryCondition]:
-        """Apply the first comparison ``decimal_filter`` sets."""
+        """Apply every comparison ``decimal_filter`` sets, each as its own condition."""
         if decimal_filter is None:
             return []
         operations: list[tuple[Decimal | None, Callable[[Decimal], QueryCondition]]] = [
@@ -417,10 +414,7 @@ class BaseFilterAdapter:
             (decimal_filter.less_than, conditions.less_than),
             (decimal_filter.less_than_or_equal, conditions.less_than_or_equal),
         ]
-        for value, operation in operations:
-            if value is not None:
-                return [operation(value)]
-        return []
+        return [operation(value) for value, operation in operations if value is not None]
 
     @final
     def apply_enum_filter(
