@@ -703,8 +703,8 @@ class ComputeSession(BaseFunction):
         rqst = Request(
             "POST",
             f"/{prefix}/{self.session_identifier}/rename",
-            params=params,
         )
+        rqst.set_json(params)
         async with rqst.fetch():
             pass
 
@@ -740,8 +740,8 @@ class ComputeSession(BaseFunction):
         rqst = Request(
             "POST",
             f"/{prefix}/{self.session_identifier}/imagify",
-            params=params,
         )
+        rqst.set_json(params)
         async with rqst.fetch() as resp:
             result: dict[str, Any] = await resp.json()
 
