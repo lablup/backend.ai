@@ -880,16 +880,16 @@ def status_history(session_id: str) -> None:
         print_wait("Retrieving status history...")
         kernel = session.ComputeSession(session_id)
         try:
-            status_history = kernel.get_status_history().get("result")
+            status_history = kernel.get_status_history()
             print_info(f"status_history: {status_history}")
-            if (preparing := status_history.get("preparing")) is None:
+            if (preparing := status_history.get("PREPARING")) is None:
                 result = {
                     "result": {
                         "seconds": 0,
                         "microseconds": 0,
                     },
                 }
-            elif (terminated := status_history.get("terminated")) is None:
+            elif (terminated := status_history.get("TERMINATED")) is None:
                 alloc_time_until_now: timedelta = datetime.now(tzutc()) - isoparse(preparing)
                 result = {
                     "result": {
