@@ -281,9 +281,6 @@ def update(
 
     body = UpdateAutoScalingRuleInput(
         id=rule_id,
-        metric_source=(
-            AutoScalingMetricSource(metric_source.upper()) if metric_source is not None else UNSET
-        ),
         metric_name=metric_name if metric_name is not None else UNSET,
         step_size=step_size if step_size is not None else UNSET,
         time_window=time_window if time_window is not None else UNSET,
@@ -315,6 +312,9 @@ def update(
             else UNSET
         ),
     )
+    # Passing UNSET here fails validation: CIStrEnum raises TypeError for a non-string value.
+    if metric_source is not None:
+        body.metric_source = AutoScalingMetricSource(metric_source.upper())
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
