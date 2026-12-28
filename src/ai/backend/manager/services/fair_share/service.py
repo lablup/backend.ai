@@ -117,6 +117,8 @@ class FairShareService:
         return GlobalSearchDomainFairSharesActionResult(
             items=result.items,
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     async def search_rg_domain_fair_shares(
@@ -133,6 +135,8 @@ class FairShareService:
         return SearchRGDomainFairSharesActionResult(
             items=result.items,
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     # Project Fair Share
@@ -164,6 +168,8 @@ class FairShareService:
         return GlobalSearchProjectFairSharesActionResult(
             items=result.items,
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     async def search_rg_project_fair_shares(
@@ -180,6 +186,8 @@ class FairShareService:
         return SearchRGProjectFairSharesActionResult(
             items=result.items,
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     # User Fair Share
@@ -212,6 +220,8 @@ class FairShareService:
         return GlobalSearchUserFairSharesActionResult(
             items=result.items,
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     async def search_rg_user_fair_shares(
@@ -228,6 +238,8 @@ class FairShareService:
         return SearchRGUserFairSharesActionResult(
             items=result.items,
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     # Upsert Weight Operations
