@@ -122,7 +122,7 @@ def generate_supergraph(_cli_ctx: CLIContext, config: Path, output_dir: Path) ->
 @click.option(
     "--output",
     "-o",
-    default="-",
+    default=None,
     type=click.Path(dir_okay=False, writable=True, path_type=Path),
     help="Output file path (default: stdout)",
 )
@@ -132,7 +132,7 @@ def generate_supergraph(_cli_ctx: CLIContext, config: Path, output_dir: Path) ->
     default=False,  # TODO: Set default to True after v2 migration is complete
     help="Generate strawberry based v2 GraphQL schema (default: False)",
 )
-def dump_gql_schema(_cli_ctx: CLIContext, output: Path, v2: bool) -> None:
+def dump_gql_schema(_cli_ctx: CLIContext, output: Path | None, v2: bool) -> None:
     """
     Generates GraphQL schema of Backend.AI API.
     """
