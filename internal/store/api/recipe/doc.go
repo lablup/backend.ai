@@ -50,8 +50,7 @@
 //     deployment. Only resource groups the caller may read are told. A configuration is in
 //     neither list for a group that does not allow its session type, where it has no image, or
 //     where its slots or shared memory are ones no create takes, or where its GPU request does not
-//     fit its device condition, or where a saved deployment setting names a slot no deployment
-//     takes (recipe.DeploymentSlotRefusal), or where the values of a deployment do not go
+//     fit its device condition, or where the values of a deployment do not go
 //     together as its create asks, or where a runtime variant preset cannot start
 //     (createRefusal), or where a value the create needs is written by no setting and given by no
 //     input (recipe.Merged.Unfillable); a deployment on a group that does not allow inference

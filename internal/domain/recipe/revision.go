@@ -31,7 +31,6 @@ func (r *Revision) check(op errcode.Operation) error {
 	}
 	c := &checker{path: "common: ", op: op}
 	r.Common.normalize(c)
-	c.deploymentSlots(r.Common)
 	c.gpu(r.Common.resources())
 	c.inputs(r.Inputs, r.Common, r.Public)
 	c.path = "configurations: "
