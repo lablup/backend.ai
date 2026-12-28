@@ -136,7 +136,7 @@ def generate_openapi(
                 response_type: type[BackendAISchema] | type[list[BackendAISchema]],
             ) -> dict[str, Any]:
                 is_list = get_origin(response_type) is list
-                model_cls = get_args(response_type)[0] if is_list else response_type
+                model_cls: Any = get_args(response_type)[0] if is_list else response_type
                 if not issubclass(model_cls, BaseModel):
                     raise RuntimeError(f"{model_cls} not considered as a valid response type")
 
