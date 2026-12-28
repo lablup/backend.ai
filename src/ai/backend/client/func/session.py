@@ -433,7 +433,7 @@ class ComputeSession(BaseFunction):
         tag: str | Undefined = undefined,
         scaling_group: str | Undefined = undefined,
         owner_access_key: str | Undefined = undefined,
-        _attach_network: str | None = None,  # TODO: Handle this argument properly
+        attach_network: str | None = None,
     ) -> ComputeSession:
         """
         Get-or-creates a compute session from template.
@@ -555,6 +555,8 @@ class ComputeSession(BaseFunction):
             params["clusterMode"] = cluster_mode
         else:
             params["config"]["clusterSize"] = cluster_size  # ty: ignore[invalid-assignment]
+        if attach_network is not None:
+            params["config"]["attach_network"] = attach_network
         params = cast(dict[str, Any], drop(params, undefined))
         rqst.set_json(params)
         async with rqst.fetch() as resp:

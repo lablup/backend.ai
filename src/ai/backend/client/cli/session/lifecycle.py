@@ -519,7 +519,11 @@ def _create_from_template_cmd(docs: str | None = None) -> Callable[..., None]:
             "scaling_group": scaling_group,
             "tag": tag,
         }
-        kwargs = {key: value for key, value in kwargs.items() if value is not undefined}
+        kwargs = {
+            key: value
+            for key, value in kwargs.items()
+            if value is not undefined and value is not None
+        }
         with Session() as session:
             if network:
                 try:
