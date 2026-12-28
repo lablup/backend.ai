@@ -73,6 +73,7 @@ from ai.backend.manager.models.condition_utils import (
     combine_conditions_or,
     negate_conditions,
 )
+from ai.backend.manager.models.specs.conditions.datetime import DateTimeConditions
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
 from ai.backend.manager.services.app_config.actions.fragment.admin_search import (
     AdminSearchAppConfigFragmentAction,
@@ -447,22 +448,16 @@ class AppConfigFragmentAdapter(BaseAdapter):
                 conditions.append(condition)
         if filter_.scope_type:
             conditions.extend(self._convert_scope_type_filter(filter_.scope_type))
-        if filter_.created_at:
-            condition = filter_.created_at.build_query_condition(
-                before_factory=AppConfigFragmentConditions.by_created_at_before,
-                after_factory=AppConfigFragmentConditions.by_created_at_after,
-                equals_factory=AppConfigFragmentConditions.by_created_at_equals,
+        conditions.extend(
+            self.apply_datetime_filter(
+                filter_.created_at, DateTimeConditions(AppConfigFragmentRow.created_at)
             )
-            if condition:
-                conditions.append(condition)
-        if filter_.updated_at:
-            condition = filter_.updated_at.build_query_condition(
-                before_factory=AppConfigFragmentConditions.by_updated_at_before,
-                after_factory=AppConfigFragmentConditions.by_updated_at_after,
-                equals_factory=AppConfigFragmentConditions.by_updated_at_equals,
+        )
+        conditions.extend(
+            self.apply_datetime_filter(
+                filter_.updated_at, DateTimeConditions(AppConfigFragmentRow.updated_at)
             )
-            if condition:
-                conditions.append(condition)
+        )
         if filter_.entity_id:
             condition = self.convert_uuid_filter(
                 filter_.entity_id,

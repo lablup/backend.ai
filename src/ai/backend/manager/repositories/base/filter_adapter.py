@@ -326,22 +326,23 @@ class BaseFilterAdapter:
     def apply_datetime_filter(
         self, datetime_filter: DateTimeFilter | None, conditions: DateTimeConditions
     ) -> list[QueryCondition]:
-        """Apply the first of ``equals``, ``before``, ``after``; ``not_equals`` is not applied."""
+        """Apply every one of ``equals``, ``before``, ``after``; ``not_equals`` is not applied."""
         if datetime_filter is None:
             return []
+        applied: list[QueryCondition] = []
         if datetime_filter.equals is not None:
-            return [conditions.equals(datetime_filter.equals)]
+            applied.append(conditions.equals(datetime_filter.equals))
         if datetime_filter.before is not None:
-            return [conditions.before(datetime_filter.before)]
+            applied.append(conditions.before(datetime_filter.before))
         if datetime_filter.after is not None:
-            return [conditions.after(datetime_filter.after)]
-        return []
+            applied.append(conditions.after(datetime_filter.after))
+        return applied
 
     @final
     def apply_date_filter(
         self, date_filter: DateFilter | None, conditions: DateConditions
     ) -> list[QueryCondition]:
-        """Apply the first of ``not_equals``, ``equals``, ``before``, ``after``."""
+        """Apply every comparison ``date_filter`` sets, each as its own condition."""
         if date_filter is None:
             return []
         operations: list[tuple[date | None, Callable[[date], QueryCondition]]] = [
@@ -350,10 +351,7 @@ class BaseFilterAdapter:
             (date_filter.before, conditions.before),
             (date_filter.after, conditions.after),
         ]
-        for value, operation in operations:
-            if value is not None:
-                return [operation(value)]
-        return []
+        return [operation(value) for value, operation in operations if value is not None]
 
     @final
     def apply_date_range_filter(
@@ -373,14 +371,16 @@ class BaseFilterAdapter:
     def apply_nullable_datetime_filter(
         self, datetime_filter: NullableDateTimeFilter | None, conditions: DateTimeConditions
     ) -> list[QueryCondition]:
-        """Apply ``is_null`` first, then what ``apply_datetime_filter`` applies."""
+        """Apply ``is_null`` and what ``apply_datetime_filter`` applies."""
         if datetime_filter is None:
             return []
+        applied: list[QueryCondition] = []
         if datetime_filter.is_null is not None:
-            if datetime_filter.is_null:
-                return [conditions.is_null()]
-            return [conditions.is_not_null()]
-        return self.apply_datetime_filter(datetime_filter, conditions)
+            applied.append(
+                conditions.is_null() if datetime_filter.is_null else conditions.is_not_null()
+            )
+        applied.extend(self.apply_datetime_filter(datetime_filter, conditions))
+        return applied
 
     @final
     def apply_int_filter(
