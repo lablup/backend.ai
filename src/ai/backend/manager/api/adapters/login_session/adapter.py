@@ -41,6 +41,8 @@ from ai.backend.manager.models.condition_utils import (
 )
 from ai.backend.manager.models.login_session.row import LoginSessionRow
 from ai.backend.manager.models.login_session.searchers import LoginSessionSearcher
+from ai.backend.manager.models.specs.conditions.string import StringConditions
+from ai.backend.manager.models.specs.conditions.uuid import UUIDConditions
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
 from ai.backend.manager.repositories.auth.options import LoginSessionConditions, LoginSessionOrders
 from ai.backend.manager.services.auth.actions.bulk_get_login_sessions import (
@@ -169,33 +171,15 @@ class LoginSessionAdapter(BaseAdapter):
 
     def _convert_filter(self, f: LoginSessionFilter) -> list[QueryCondition]:
         conditions: list[QueryCondition] = []
-        if f.field_id is not None:
-            condition = f.field_id.build_query_condition(
-                equals_factory=LoginSessionConditions.by_id_equals,
-                in_factory=LoginSessionConditions.by_id_in,
-            )
-            if condition is not None:
-                conditions.append(condition)
-        if f.user_id is not None:
-            condition = f.user_id.build_query_condition(
-                equals_factory=LoginSessionConditions.by_user_id_equals,
-                in_factory=LoginSessionConditions.by_user_id_in,
-            )
-            if condition is not None:
-                conditions.append(condition)
+        conditions.extend(self.apply_uuid_filter(f.field_id, UUIDConditions(LoginSessionRow.id)))
+        conditions.extend(
+            self.apply_uuid_filter(f.user_id, UUIDConditions(LoginSessionRow.user_id))
+        )
         if f.status is not None:
             self._apply_status_filter(f.status, conditions)
-        if f.access_key is not None:
-            condition = self.convert_string_filter(
-                f.access_key,
-                contains_factory=LoginSessionConditions.by_access_key_contains,
-                equals_factory=LoginSessionConditions.by_access_key_equals,
-                starts_with_factory=LoginSessionConditions.by_access_key_starts_with,
-                ends_with_factory=LoginSessionConditions.by_access_key_ends_with,
-                in_factory=LoginSessionConditions.by_access_key_in,
-            )
-            if condition is not None:
-                conditions.append(condition)
+        conditions.extend(
+            self.apply_string_filter(f.access_key, StringConditions(LoginSessionRow.access_key))
+        )
         if f.created_at is not None:
             condition = f.created_at.build_query_condition(
                 before_factory=LoginSessionConditions.by_created_at_before,

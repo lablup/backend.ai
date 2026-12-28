@@ -7,7 +7,6 @@ from functools import lru_cache
 from typing import assert_never
 
 from ai.backend.common.data.entity.service_catalog import ServiceCatalogID
-from ai.backend.common.dto.manager.query import StringFilter
 from ai.backend.common.dto.manager.v2.service_catalog.request import (
     AdminSearchServiceCatalogsInput,
     ServiceCatalogFilter,
@@ -121,11 +120,11 @@ class ServiceCatalogAdapter(BaseAdapter):
         )
 
     def _convert_filter(self, filter: ServiceCatalogFilter) -> list[QueryCondition]:
-        conditions: list[QueryCondition] = []
-        if filter.service_group is not None:
-            condition = self._convert_string_filter(filter.service_group)
-            if condition is not None:
-                conditions.append(condition)
+        conditions: list[QueryCondition] = [
+            *self.apply_string_filter(
+                filter.service_group, ServiceCatalogSearchableFields.own.service_group.filter
+            )
+        ]
         if filter.status is not None:
             conditions.extend(self._convert_status_filter(filter.status))
         conditions.extend(
@@ -148,17 +147,6 @@ class ServiceCatalogAdapter(BaseAdapter):
                 if sub_conditions:
                     conditions.append(negate_conditions(sub_conditions))
         return conditions
-
-    def _convert_string_filter(self, sf: StringFilter) -> QueryCondition | None:
-        conditions = ServiceCatalogSearchableFields.own.service_group.filter
-        return self.convert_string_filter(
-            sf,
-            contains_factory=conditions.contains,
-            equals_factory=conditions.equals,
-            starts_with_factory=conditions.starts_with,
-            ends_with_factory=conditions.ends_with,
-            in_factory=conditions.in_,
-        )
 
     @staticmethod
     def _convert_status_filter(sf: ServiceCatalogStatusFilter) -> list[QueryCondition]:
