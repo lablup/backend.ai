@@ -326,7 +326,7 @@ class BaseFilterAdapter:
     def apply_datetime_filter(
         self, datetime_filter: DateTimeFilter | None, conditions: DateTimeConditions
     ) -> list[QueryCondition]:
-        """Apply the first of ``equals``, ``before``, ``after``; ``not_equals`` is not applied."""
+        """Apply the first of ``equals``, ``before``, ``after``, ``not_equals``."""
         if datetime_filter is None:
             return []
         if datetime_filter.equals is not None:
@@ -335,6 +335,8 @@ class BaseFilterAdapter:
             return [conditions.before(datetime_filter.before)]
         if datetime_filter.after is not None:
             return [conditions.after(datetime_filter.after)]
+        if datetime_filter.not_equals is not None:
+            return [conditions.not_equals(datetime_filter.not_equals)]
         return []
 
     @final

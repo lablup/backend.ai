@@ -24,6 +24,12 @@ class DateTimeConditions:
 
         return inner
 
+    def not_equals(self, value: datetime) -> QueryCondition:
+        def inner() -> sa.sql.expression.ColumnElement[bool]:
+            return self._column != value
+
+        return inner
+
     def before(self, value: datetime) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             return self._column < value
