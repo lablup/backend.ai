@@ -123,6 +123,7 @@ A schema change runs `apischema compat` and `scripts/check-webui-relay.sh`. Neit
 
 - A change that breaks a client gets one work item in the WebUI epic. The WebUI is fixed on its `v2` branch, with pull requests whose base is `v2`.
 - `relay-schema` includes the graphene (v1) fields so `relay-compiler` can compile the WebUI; the Go server does not serve them.
+- A legacy type that stops matching an interface because a type it names was replaced loses that `implements` in `relay-schema`. No schema file or response changes.
 
 ## Schema writing rules
 
