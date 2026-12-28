@@ -153,14 +153,20 @@ func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) 
 // checkRequiredSlots refuses a stored revision that asks a required slot as 0.
 func (s *Store) checkRequiredSlots(ctx context.Context, tx pgx.Tx, revision uuid.UUID) error {
 	typ, op := deployment.Type(), errcode.Update
-	slots, err := s.q.ListRequiredRevisionSlots(ctx, tx, revision)
+	rows, err := s.q.ListJudgedRevisionSlots(ctx, tx, revision)
 	if err != nil {
 		return db.TranslateError(err, typ, op)
 	}
-	for _, sl := range slots {
-		if why := resourceopts.RequiredSlotRefusal([]string{sl.SlotName}, sl.SlotName, sl.Quantity); why != "" {
-			return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
+	var required []string
+	slots := make([]resourceopts.Slot, len(rows))
+	for i, r := range rows {
+		slots[i] = resourceopts.Slot{Name: r.SlotName, Quantity: r.Quantity}
+		if r.Required {
+			required = append(required, r.SlotName)
 		}
+	}
+	if why := resourceopts.RequiredSlotRefusal(required, slots, 0); why != "" {
+		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
 	}
 	return nil
 }

@@ -342,12 +342,14 @@ func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operatio
 		}
 	}
 	out := make([]deployment.SlotQuantity, 0, len(ids))
+	asked := make([]resourceopts.Slot, 0, len(ids))
 	for _, raw := range ids {
 		id := entity.NewID[entity.ResourceSlotTypeKind](raw)
-		if why := resourceopts.RequiredSlotRefusal(required, nameOf[id], byType[id]); why != "" {
-			return nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
-		}
+		asked = append(asked, resourceopts.Slot{Name: nameOf[id], Quantity: byType[id]})
 		out = append(out, deployment.SlotQuantity{TypeID: id, SlotName: nameOf[id], Quantity: byType[id]})
+	}
+	if why := resourceopts.RequiredSlotRefusal(required, asked, 0); why != "" {
+		return nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(why)
 	}
 	return out, nil
 }

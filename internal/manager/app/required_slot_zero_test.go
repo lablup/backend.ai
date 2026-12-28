@@ -149,3 +149,85 @@ func TestServerRefusesASessionOfAStoredTemplateWithZeroOfARequiredSlot(t *testin
 	require.Equal(t, http.StatusBadRequest, r.status, "%v", r.body)
 	require.Contains(t, e.text(r.body), "required resource slot cpu is requested as 0")
 }
+
+// Where cuda.mem is required, cuda.mem 0 beside a GPU asked as devices or shares is taken by a
+// session create and by the save of a recipe and of a template. Without a GPU each refuses it.
+// A 0 of the common settings that every configuration replaces does not keep a recipe out.
+func TestServerJudgesTheRequiredSlotsOfTheWholeRequest(t *testing.T) {
+	e := newRecipeStartEnv(t)
+	e.w.Exec(t, `UPDATE resource_slot_types SET required = true WHERE slot_name IN ('cpu', 'mem', 'cuda.mem')`)
+	e.w.Exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cuda.device', 'count'), ('cuda.shares', 'count') ON CONFLICT DO NOTHING`)
+	user := entity.NewID[entity.UserKind](e.w.User)
+	for _, scope := range []entity.RuntimeID{entity.NewID[entity.ProjectKind](e.w.Project).Runtime(), user.Runtime()} {
+		seed.NewRole(t, e.pool, seed.Role{Scope: scope, Users: []entity.UserID{user},
+			Grants: []seed.Grant{{On: entity.SessionTemplateKind{}.Type(), Perm: rbac.PermissionCreate}}})
+	}
+	slots := func(gpu ...any) []any {
+		return append([]any{e.slot("cpu", "1"), e.slot("mem", "1073741824"), e.slot("cuda.mem", "0")}, gpu...)
+	}
+	saves := func(name string, resources []any) map[string]reply {
+		restSlots := make([]any, len(resources))
+		for i, r := range resources {
+			m, ok := r.(map[string]any)
+			require.True(t, ok)
+			restSlots[i] = map[string]any{"slot_name": m["slotName"], "quantity": m["quantity"]}
+		}
+		condition := map[string]any{"type": "cpu"}
+		if len(resources) > 3 {
+			condition = map[string]any{"type": "named", "device_model_ids": []any{e.model}}
+		}
+		return map[string]reply{
+			"session": e.post("user", "/v2/sessions", map[string]any{
+				"project_id": e.w.Project, "name": name, "image_id": e.w.Image, "resources": restSlots,
+			}),
+			"recipe": e.post("admin", "/v2/recipes", map[string]any{
+				"name": name, "kind": "session", "scope": map[string]any{"project_id": e.w.Project}, "inputs": []any{},
+				"common_settings": map[string]any{"imageId": e.w.Image, "resources": resources},
+				"configurations":  []any{e.configuration("one", condition, map[string]any{})},
+			}),
+			"template": e.post("user", "/v2/session-templates", map[string]any{
+				"project_id": e.w.Project, "name": name, "session_type": "interactive", "cluster_mode": "single-node",
+				"kernel_groups": []any{map[string]any{"role": "main", "replica_count": 1, "resource_slots": restSlots}},
+			}),
+		}
+	}
+	for name, resources := range map[string][]any{
+		"device": slots(e.slot("cuda.device", "1")),
+		"shares": slots(e.slot("cuda.shares", "1")),
+	} {
+		for at, r := range saves(name, resources) {
+			wantStatus(t, name+" "+at, r, http.StatusCreated)
+		}
+	}
+	for at, r := range saves("none", slots()) {
+		require.Equal(t, http.StatusBadRequest, r.status, "%s: %v", at, r.body)
+		// A session create drops the 0 of a GPU slot, so it names the slot as one left out.
+		why := "required resource slot cuda.mem is requested as 0"
+		if at == "session" {
+			why = "does not request the required slot cuda.mem"
+		}
+		require.Contains(t, e.text(r.body), why, at)
+	}
+
+	e.w.Exec(t, `UPDATE resource_slot_types SET required = false WHERE slot_name = 'cuda.mem'`)
+	settings := func(cpu string) map[string]any {
+		return map[string]any{"imageId": e.w.Image, "resources": []any{e.slot("cpu", cpu), e.slot("mem", "1073741824")}}
+	}
+	cpu := map[string]any{"type": "cpu"}
+	body := func(configurations ...any) map[string]any {
+		return map[string]any{
+			"name": "overridden", "kind": "session", "scope": map[string]any{"project_id": e.w.Project},
+			"common_settings": settings("0"), "inputs": []any{}, "configurations": configurations,
+		}
+	}
+	second := e.configuration("b", cpu, map[string]any{})
+	second["order"] = 1
+	r := e.post("admin", "/v2/recipes", body(e.configuration("a", cpu, settings("1")), second))
+	require.Equal(t, http.StatusBadRequest, r.status, "%v", r.body)
+	require.Contains(t, e.text(r.body), "configurations.b: the required resource slot cpu is requested as 0")
+
+	stored := e.made("overridden", "session", settings("0"), []any{}, e.configuration("a", cpu, settings("1")))
+	wantStatus(t, "start", e.post("user", "/v2/sessions", map[string]any{
+		"project_id": e.w.Project, "name": "overridden", "recipe": map[string]any{"recipe_id": stored},
+	}), http.StatusCreated)
+}

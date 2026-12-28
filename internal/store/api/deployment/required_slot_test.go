@@ -111,29 +111,46 @@ func TestActivationGoesBackToTheServedRevisionThatRequestsZero(t *testing.T) {
 	}
 }
 
-// The slots a preset fills are judged as those of the request. A required slot that is not
-// enabled is not judged.
-func TestRevisionRefusesZeroOfARequiredSlotFromAPreset(t *testing.T) {
+// A required slot that is not enabled is not judged, and cuda.mem 0 beside whole devices is
+// taken where cuda.mem is required.
+func TestActivationTakesZeroThatIsNotJudged(t *testing.T) {
 	e := newEnv(t)
-	in := e.presetInput(t)
-	// The table takes no quantity of 0: drop its constraint in this database to have a preset
-	// that fills one.
-	e.exec(t, `ALTER TABLE deployment_revision_preset_resource_slots DROP CONSTRAINT ck_deployment_revision_preset_resource_slots_quantity`)
-	fill := func(slot string) {
-		e.exec(t, `INSERT INTO deployment_revision_preset_resource_slots (deployment_revision_preset_id, resource_slot_type_id, quantity)
-			SELECT $1, id, 0 FROM resource_slot_types WHERE slot_name = $2`, in.Revision.PresetID.UUID(), slot)
+	in := deployment.CreateInput{
+		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
+		Revision: revisionOfPorts(e.image(t)),
 	}
-	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type, required, enabled) VALUES ('retired', 'count', true, false)`)
-	fill("retired")
-	if _, err := e.store.CreateModel(e.admin, in, noFile()); err != nil {
-		t.Fatalf("a disabled slot of 0 = %v, want it made", err)
+	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	e.exec(t, `UPDATE resource_slot_types SET required = true WHERE slot_name = 'cpu'`)
-	fill("cpu")
-	in.Name = "second"
-	_, err := e.store.CreateModel(e.admin, in, noFile())
+	add := func(slots ...deployment.SlotInput) (deployment.Revision, error) {
+		next := in.Revision
+		next.Slots = slots
+		return e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next}, deployment.ModelFile{})
+	}
+	activate := func(r deployment.Revision) error {
+		_, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: got.ID, RevisionID: entity.NewFieldID[deployment.RevisionKind](r.ID.UUID())})
+		return err
+	}
+	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('retired', 'count')`)
+	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cuda.device', 'count') ON CONFLICT DO NOTHING`)
+	e.exec(t, `UPDATE resource_slot_types SET required = true WHERE slot_name = 'cuda.mem'`)
+
+	retired, err := add(deployment.SlotInput{SlotName: "retired", Quantity: "0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE resource_slot_types SET required = true, enabled = false WHERE slot_name = 'retired'`)
+	if err := activate(retired); err != nil {
+		t.Fatalf("the activation of a disabled slot of 0 = %v, want it made", err)
+	}
+	_, err = add(deployment.SlotInput{SlotName: "cuda.mem", Quantity: "0"})
 	wantKind(t, err, errcode.InvalidInput)
-	if err == nil || !strings.Contains(err.Error(), "required resource slot cpu is requested as 0") {
-		t.Fatalf("err = %v, want the required slot cpu named", err)
+	gpu, err := add(deployment.SlotInput{SlotName: "cuda.mem", Quantity: "0"}, deployment.SlotInput{SlotName: "cuda.device", Quantity: "1"})
+	if err != nil {
+		t.Fatalf("cuda.mem 0 beside a device = %v, want it written", err)
+	}
+	if err := activate(gpu); err != nil {
+		t.Fatalf("the activation of cuda.mem 0 beside a device = %v, want it made", err)
 	}
 }

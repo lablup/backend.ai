@@ -427,16 +427,12 @@ func (s *Store) checkRequiredSlots(ctx context.Context, tx pgx.Tx, op errcode.Op
 			required = append(required, v.SlotName)
 		}
 	}
-	refused := func(at, why string) error {
-		return errcode.NewEntity(recipe.Type(), op, errcode.InvalidInput).WithMsg(at + ": " + why)
+	why, err := recipe.RequiredSlotRefusal(required, in.Common, in.Configurations)
+	if err != nil {
+		return err
 	}
-	if why := recipe.RequiredSlotRefusal(required, in.Common); why != "" {
-		return refused("common", why)
-	}
-	for _, c := range in.Configurations {
-		if why := recipe.RequiredSlotRefusal(required, c.Settings); why != "" {
-			return refused("configurations."+c.Name, why)
-		}
+	if why != "" {
+		return errcode.NewEntity(recipe.Type(), op, errcode.InvalidInput).WithMsg(why)
 	}
 	return nil
 }

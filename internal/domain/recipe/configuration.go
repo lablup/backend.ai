@@ -2,6 +2,7 @@ package recipe
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strconv"
@@ -76,14 +77,45 @@ type UnsupportedDevice struct {
 	Reason        string
 }
 
-// RequiredSlotRefusal is why the settings ask a required slot as 0, empty when they do not. A
-// slot they leave out is not judged: the request or a session profile gives it.
-func RequiredSlotRefusal(required []string, s Settings) string {
+// RequiredSlotRefusal is why a run of the recipe asks a required slot as 0, after where it is
+// written, empty when none does. Each configuration is judged by its settings laid over the common
+// ones, and a recipe without one by the common ones. A slot they leave out is not judged: the
+// request or a session profile gives it.
+func RequiredSlotRefusal(required []string, common Settings, configurations []Configuration) (string, error) {
+	if len(configurations) == 0 {
+		if why := settingsSlotRefusal(required, common); why != "" {
+			return "common: " + why, nil
+		}
+	}
+	m := merger{in: MergeInput{Common: common}}
+	for _, c := range configurations {
+		layers, err := m.layers(common, c.Settings)
+		if err != nil {
+			return "", err
+		}
+		merged, err := mergeLayers(layers)
+		if err != nil {
+			return "", err
+		}
+		settings := emptySettings(common)
+		if err := json.Unmarshal(merged.tree.raw(), settings); err != nil {
+			return "", invalid(err.Error())
+		}
+		if why := settingsSlotRefusal(required, settings); why != "" {
+			return "configurations." + c.Name + ": " + why, nil
+		}
+	}
+	return "", nil
+}
+
+func settingsSlotRefusal(required []string, s Settings) string {
 	for _, list := range s.resources() {
-		for _, v := range list {
-			if why := resourceopts.RequiredSlotRefusal(required, v.SlotName, v.Quantity); why != "" {
-				return why
-			}
+		slots := make([]resourceopts.Slot, len(list))
+		for i, v := range list {
+			slots[i] = resourceopts.Slot{Name: v.SlotName, Quantity: v.Quantity}
+		}
+		if why := resourceopts.RequiredSlotRefusal(required, slots, 0); why != "" {
+			return why
 		}
 	}
 	return ""

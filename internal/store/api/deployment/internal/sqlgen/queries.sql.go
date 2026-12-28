@@ -1841,6 +1841,41 @@ func (q *Queries) ListDeploymentGroupSpecs(ctx context.Context, db DBTX, deploym
 	return items, nil
 }
 
+const listJudgedRevisionSlots = `-- name: ListJudgedRevisionSlots :many
+SELECT t.slot_name, s.quantity::text AS quantity, (t.required AND t.enabled)::boolean AS required
+FROM deployment_revision_resource_slots s
+JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
+WHERE s.deployment_revision_id = $1
+ORDER BY t.rank
+`
+
+type ListJudgedRevisionSlotsRow struct {
+	SlotName string
+	Quantity string
+	Required bool
+}
+
+// - The slots of a revision, with whether each is required and enabled.
+func (q *Queries) ListJudgedRevisionSlots(ctx context.Context, db DBTX, revisionID uuid.UUID) ([]ListJudgedRevisionSlotsRow, error) {
+	rows, err := db.Query(ctx, listJudgedRevisionSlots, revisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListJudgedRevisionSlotsRow{}
+	for rows.Next() {
+		var i ListJudgedRevisionSlotsRow
+		if err := rows.Scan(&i.SlotName, &i.Quantity, &i.Required); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listModelRevisionMounts = `-- name: ListModelRevisionMounts :many
 SELECT m.model_revision_id, m.vfolder_id, m.mount_destination, m.mount_permission, m.subpath
 FROM model_revision_mounts m
@@ -1977,40 +2012,6 @@ func (q *Queries) ListReplicaGroupSessionGroups(ctx context.Context, db DBTX, de
 			return nil, err
 		}
 		items = append(items, session_group_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listRequiredRevisionSlots = `-- name: ListRequiredRevisionSlots :many
-SELECT t.slot_name, s.quantity::text AS quantity
-FROM deployment_revision_resource_slots s
-JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
-WHERE s.deployment_revision_id = $1 AND t.required AND t.enabled
-ORDER BY t.rank
-`
-
-type ListRequiredRevisionSlotsRow struct {
-	SlotName string
-	Quantity string
-}
-
-// - The quantities of the required and enabled slots of a revision.
-func (q *Queries) ListRequiredRevisionSlots(ctx context.Context, db DBTX, revisionID uuid.UUID) ([]ListRequiredRevisionSlotsRow, error) {
-	rows, err := db.Query(ctx, listRequiredRevisionSlots, revisionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListRequiredRevisionSlotsRow{}
-	for rows.Next() {
-		var i ListRequiredRevisionSlotsRow
-		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

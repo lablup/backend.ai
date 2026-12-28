@@ -478,14 +478,12 @@ func (s *Store) settleSlots(ctx context.Context, tx pgx.Tx, c *created) error {
 					WithMsg("kernel group " + g.Role + " does not request the required slot " + r.SlotName)
 			}
 		}
-		for _, x := range g.Resources {
-			// A request of whole devices holds cuda.mem 0, which the scheduler settles.
-			if x.SlotName == session.SlotCudaMem && g.CudaDevices > 0 {
-				continue
-			}
-			if why := resourceopts.RequiredSlotRefusal(requiredNames, x.SlotName, x.Quantity); why != "" {
-				return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg("kernel group " + g.Role + ": " + why)
-			}
+		slots := make([]resourceopts.Slot, len(g.Resources))
+		for i, x := range g.Resources {
+			slots[i] = resourceopts.Slot{Name: x.SlotName, Quantity: x.Quantity}
+		}
+		if why := resourceopts.RequiredSlotRefusal(requiredNames, slots, g.CudaDevices); why != "" {
+			return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg("kernel group " + g.Role + ": " + why)
 		}
 	}
 	return nil

@@ -5,9 +5,9 @@
 //     configurations, the device supports, the references and the permission graph node, owned
 //     and governed by the public scope, the project or the user. A public recipe needs the
 //     global CREATE, another the CREATE in its scope. The project or the user has to be ready.
-//     Create and AddRevision refuse settings that ask a required and enabled slot as 0
-//     (recipe.RequiredSlotRefusal). A stored one is read and deleted as before; a start and the
-//     suggestions refuse it.
+//     Create and AddRevision refuse a configuration that, laid over the common settings, asks a
+//     required and enabled slot as 0 (recipe.RequiredSlotRefusal). A stored one is read and
+//     deleted as before; a start and the suggestions refuse it.
 //
 //   - The stored settings and inputs hold no entity id: recipe_references holds those. The
 //     images and virtual folders need the READ of the acting user, decided together, so a

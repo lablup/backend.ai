@@ -217,18 +217,16 @@ func (f suggestFacts) refusal(w workload, unit int64) string {
 			return "the shared memory is not smaller than the memory"
 		}
 		named := make(map[string]bool, len(gpu.Slots))
-		for _, s := range gpu.Slots {
+		slots := make([]resourceopts.Slot, len(gpu.Slots))
+		for i, s := range gpu.Slots {
 			if !slices.Contains(f.slotTypes, s.SlotName) {
 				return "the resource slot " + s.SlotName + " is not enabled"
 			}
 			named[s.SlotName] = true
-			// A request of whole devices holds cuda.mem 0, which the scheduler settles.
-			if s.SlotName == session.SlotCudaMem && gpu.Devices > 0 {
-				continue
-			}
-			if why := resourceopts.RequiredSlotRefusal(f.requiredSlots, s.SlotName, s.Quantity); why != "" {
-				return why
-			}
+			slots[i] = resourceopts.Slot{Name: s.SlotName, Quantity: s.Quantity}
+		}
+		if why := resourceopts.RequiredSlotRefusal(f.requiredSlots, slots, gpu.Devices); why != "" {
+			return why
 		}
 		for _, required := range f.requiredSlots {
 			if !named[required] {

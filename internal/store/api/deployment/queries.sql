@@ -333,12 +333,12 @@ FROM deployment_revision_resource_slots s
 WHERE s.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY s.deployment_revision_id, s.resource_slot_type_id;
 
--- name: ListRequiredRevisionSlots :many
---- The quantities of the required and enabled slots of a revision.
-SELECT t.slot_name, s.quantity::text AS quantity
+-- name: ListJudgedRevisionSlots :many
+--- The slots of a revision, with whether each is required and enabled.
+SELECT t.slot_name, s.quantity::text AS quantity, (t.required AND t.enabled)::boolean AS required
 FROM deployment_revision_resource_slots s
 JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
-WHERE s.deployment_revision_id = @revision_id AND t.required AND t.enabled
+WHERE s.deployment_revision_id = @revision_id
 ORDER BY t.rank;
 
 -- name: ListRevisionMounts :many
