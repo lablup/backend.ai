@@ -109,10 +109,10 @@ class ServiceAutoScalingRule(BaseFunction):
             q,
             {
                 "endpoint": str(service),
-                "metric_source": metric_source,
+                "metric_source": metric_source.name,
                 "metric_name": metric_name,
-                "threshold": threshold,
-                "comparator": comparator,
+                "threshold": str(threshold),
+                "comparator": comparator.name,
                 "step_size": step_size,
                 "cooldown_seconds": cooldown_seconds,
                 "min_replicas": min_replicas,
@@ -173,10 +173,13 @@ class ServiceAutoScalingRule(BaseFunction):
             """
         )
         inputs: dict[str, Any] = {}
-        set_if_set(inputs, "metric_source", metric_source)
+        if isinstance(metric_source, AutoScalingMetricSource):
+            inputs["metric_source"] = metric_source.name
         set_if_set(inputs, "metric_name", metric_name)
-        set_if_set(inputs, "threshold", threshold)
-        set_if_set(inputs, "comparator", comparator)
+        if isinstance(threshold, Decimal):
+            inputs["threshold"] = str(threshold)
+        if isinstance(comparator, AutoScalingMetricComparator):
+            inputs["comparator"] = comparator.name
         set_if_set(inputs, "step_size", step_size)
         set_if_set(inputs, "cooldown_seconds", cooldown_seconds)
         set_if_set(inputs, "min_replicas", min_replicas)
