@@ -30,6 +30,7 @@ func TestConvertRevisionSlots(t *testing.T) {
 		"mem drops preset shares":   {inputs("cuda.shares", "1"), inputs("cuda.mem", "5"), inputs("cuda.mem", "5"), 0, false},
 		"zero GPU drops preset GPU": {inputs("cuda.mem", "5"), inputs("cuda.device", "0"), inputs("cuda.mem", "0"), 0, false},
 		"zero GPU with another":     {nil, inputs("cpu", "1", "cuda.device", "0"), inputs("cpu", "1"), 0, false},
+		"preset of zero GPU":        {inputs("cuda.device", "0"), nil, inputs("cuda.mem", "0"), 0, false},
 		"preset GPU stays":          {inputs("cuda.mem", "5"), inputs("cpu", "2"), inputs("cuda.mem", "5", "cpu", "2"), 0, false},
 		"combined":                  {nil, inputs("cuda.device", "1", "cuda.shares", "1"), nil, 0, true},
 		"fractional device":         {nil, inputs("cuda.device", "0.5"), nil, 0, true},

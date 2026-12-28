@@ -44,7 +44,7 @@ func (f *fakeModels) GetModel(context.Context, modeldeployment.ModelDeploymentID
 }
 
 func (f *fakeModels) SearchModelRevisions(context.Context, modeldeployment.ModelDeploymentID, query.Page, query.Skip) (query.Result[deployment.ModelRevision], error) {
-	revision := deployment.ModelRevision{ModelDeploymentID: f.model.ID, RevisionNumber: 1}
+	revision := deployment.ModelRevision{ModelDeploymentID: f.model.ID, RevisionNumber: 1, CudaDevices: 1}
 	return query.Result[deployment.ModelRevision]{Items: []deployment.ModelRevision{revision}, Total: 1}, nil
 }
 
@@ -132,7 +132,7 @@ func TestCreateAndReadModelDeployment(t *testing.T) {
 		t.Fatalf("get = %d %s", status, got)
 	}
 	status, got = do(t, http.MethodPost, base+"/"+id.String()+"/revisions/search", `{}`)
-	if status != http.StatusOK || !strings.Contains(got, `"revision_number":1`) || !strings.Contains(got, `"total_count":1`) {
+	if status != http.StatusOK || !strings.Contains(got, `"revision_number":1`) || !strings.Contains(got, `"cuda_devices":1`) || !strings.Contains(got, `"total_count":1`) {
 		t.Fatalf("revisions = %d %s", status, got)
 	}
 }
