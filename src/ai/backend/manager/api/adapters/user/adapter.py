@@ -994,22 +994,22 @@ class UserAdapter(BaseAdapter):
                 conditions.append(condition)
 
         if filter_req.created_at is not None:
-            condition = filter_req.created_at.build_query_condition(
-                before_factory=KeypairConditions.by_created_at_before,
-                after_factory=KeypairConditions.by_created_at_after,
-                equals_factory=KeypairConditions.by_created_at_equals,
+            conditions.extend(
+                filter_req.created_at.build_query_conditions(
+                    before_factory=KeypairConditions.by_created_at_before,
+                    after_factory=KeypairConditions.by_created_at_after,
+                    equals_factory=KeypairConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
 
         if filter_req.last_used is not None:
-            condition = filter_req.last_used.build_query_condition(
-                before_factory=KeypairConditions.by_last_used_before,
-                after_factory=KeypairConditions.by_last_used_after,
-                equals_factory=KeypairConditions.by_last_used_equals,
+            conditions.extend(
+                filter_req.last_used.build_query_conditions(
+                    before_factory=KeypairConditions.by_last_used_before,
+                    after_factory=KeypairConditions.by_last_used_after,
+                    equals_factory=KeypairConditions.by_last_used_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
 
         if filter_req.AND:
             for sub_filter in filter_req.AND:
@@ -1206,13 +1206,13 @@ class UserAdapter(BaseAdapter):
                 conditions.append(condition)
 
         if filter_req.created_at is not None:
-            condition = filter_req.created_at.build_query_condition(
-                before_factory=UserConditions.by_created_at_before,
-                after_factory=UserConditions.by_created_at_after,
-                equals_factory=UserConditions.by_created_at_equals,
+            conditions.extend(
+                filter_req.created_at.build_query_conditions(
+                    before_factory=UserConditions.by_created_at_before,
+                    after_factory=UserConditions.by_created_at_after,
+                    equals_factory=UserConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
 
         if filter_req.domain is not None:
             conditions.extend(self._convert_domain_nested_filter(filter_req.domain))
@@ -1491,13 +1491,13 @@ class UserAdapter(BaseAdapter):
                 conditions.append(condition)
 
         if filter_req.created_at is not None:
-            condition = filter_req.created_at.build_query_condition(
-                before_factory=UserConditions.by_created_at_before,
-                after_factory=UserConditions.by_created_at_after,
-                equals_factory=UserConditions.by_created_at_equals,
+            conditions.extend(
+                filter_req.created_at.build_query_conditions(
+                    before_factory=UserConditions.by_created_at_before,
+                    after_factory=UserConditions.by_created_at_after,
+                    equals_factory=UserConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
 
         if filter_req.domain is not None:
             conditions.extend(self._convert_domain_nested_filter(filter_req.domain))

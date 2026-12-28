@@ -682,13 +682,13 @@ class ResourcePolicyAdapter(BaseAdapter):
             if cond is not None:
                 conditions.append(cond)
         if filter.created_at is not None:
-            cond = filter.created_at.build_query_condition(
-                before_factory=KeypairResourcePolicyConditions.by_created_at_before,
-                after_factory=KeypairResourcePolicyConditions.by_created_at_after,
-                equals_factory=KeypairResourcePolicyConditions.by_created_at_equals,
+            conditions.extend(
+                filter.created_at.build_query_conditions(
+                    before_factory=KeypairResourcePolicyConditions.by_created_at_before,
+                    after_factory=KeypairResourcePolicyConditions.by_created_at_after,
+                    equals_factory=KeypairResourcePolicyConditions.by_created_at_equals,
+                )
             )
-            if cond is not None:
-                conditions.append(cond)
         if filter.max_session_lifetime is not None:
             cond = self.convert_int_filter(
                 filter.max_session_lifetime,
@@ -770,13 +770,13 @@ class ResourcePolicyAdapter(BaseAdapter):
             if cond is not None:
                 conditions.append(cond)
         if filter.created_at is not None:
-            cond = filter.created_at.build_query_condition(
-                before_factory=UserResourcePolicyConditions.by_created_at_before,
-                after_factory=UserResourcePolicyConditions.by_created_at_after,
-                equals_factory=UserResourcePolicyConditions.by_created_at_equals,
+            conditions.extend(
+                filter.created_at.build_query_conditions(
+                    before_factory=UserResourcePolicyConditions.by_created_at_before,
+                    after_factory=UserResourcePolicyConditions.by_created_at_after,
+                    equals_factory=UserResourcePolicyConditions.by_created_at_equals,
+                )
             )
-            if cond is not None:
-                conditions.append(cond)
         if filter.max_vfolder_count is not None:
             cond = self.convert_int_filter(
                 filter.max_vfolder_count,
@@ -828,13 +828,13 @@ class ResourcePolicyAdapter(BaseAdapter):
             if cond is not None:
                 conditions.append(cond)
         if filter.created_at is not None:
-            cond = filter.created_at.build_query_condition(
-                before_factory=ProjectResourcePolicyConditions.by_created_at_before,
-                after_factory=ProjectResourcePolicyConditions.by_created_at_after,
-                equals_factory=ProjectResourcePolicyConditions.by_created_at_equals,
+            conditions.extend(
+                filter.created_at.build_query_conditions(
+                    before_factory=ProjectResourcePolicyConditions.by_created_at_before,
+                    after_factory=ProjectResourcePolicyConditions.by_created_at_after,
+                    equals_factory=ProjectResourcePolicyConditions.by_created_at_equals,
+                )
             )
-            if cond is not None:
-                conditions.append(cond)
         if filter.max_vfolder_count is not None:
             cond = self.convert_int_filter(
                 filter.max_vfolder_count,

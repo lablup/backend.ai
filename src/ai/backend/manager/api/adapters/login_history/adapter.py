@@ -123,13 +123,13 @@ class LoginHistoryAdapter(BaseAdapter):
         if f.result is not None:
             self._apply_result_filter(f.result, conditions)
         if f.created_at is not None:
-            condition = f.created_at.build_query_condition(
-                before_factory=LoginHistoryConditions.by_created_at_before,
-                after_factory=LoginHistoryConditions.by_created_at_after,
-                equals_factory=LoginHistoryConditions.by_created_at_equals,
+            conditions.extend(
+                f.created_at.build_query_conditions(
+                    before_factory=LoginHistoryConditions.by_created_at_before,
+                    after_factory=LoginHistoryConditions.by_created_at_after,
+                    equals_factory=LoginHistoryConditions.by_created_at_equals,
+                )
             )
-            if condition is not None:
-                conditions.append(condition)
         if f.AND:
             for sub_filter in f.AND:
                 conditions.extend(self._convert_filter(sub_filter))

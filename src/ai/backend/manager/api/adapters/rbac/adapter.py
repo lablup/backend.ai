@@ -1313,13 +1313,13 @@ class RBACAdapter(BaseAdapter):
                 )
             )
         if f.created_at is not None:
-            cond = f.created_at.build_query_condition(
-                before_factory=ScopedPermissionConditions.by_created_at_before,
-                after_factory=ScopedPermissionConditions.by_created_at_after,
-                equals_factory=ScopedPermissionConditions.by_created_at_equals,
+            conditions.extend(
+                f.created_at.build_query_conditions(
+                    before_factory=ScopedPermissionConditions.by_created_at_before,
+                    after_factory=ScopedPermissionConditions.by_created_at_after,
+                    equals_factory=ScopedPermissionConditions.by_created_at_equals,
+                )
             )
-            if cond is not None:
-                conditions.append(cond)
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_permission_filter(sub))

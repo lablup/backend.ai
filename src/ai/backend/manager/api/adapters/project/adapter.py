@@ -352,14 +352,10 @@ class ProjectAdapter(BaseAdapter):
             conditions.append(GroupConditions.by_is_active(filter.is_active))
 
         if filter.created_at is not None:
-            condition = self._convert_created_at_filter(filter.created_at)
-            if condition is not None:
-                conditions.append(condition)
+            conditions.extend(self._convert_created_at_filter(filter.created_at))
 
         if filter.modified_at is not None:
-            condition = self._convert_modified_at_filter(filter.modified_at)
-            if condition is not None:
-                conditions.append(condition)
+            conditions.extend(self._convert_modified_at_filter(filter.modified_at))
 
         if filter.domain is not None:
             conditions.extend(
@@ -445,16 +441,16 @@ class ProjectAdapter(BaseAdapter):
         return conditions
 
     @staticmethod
-    def _convert_created_at_filter(dt_filter: DateTimeFilter) -> QueryCondition | None:
-        return dt_filter.build_query_condition(
+    def _convert_created_at_filter(dt_filter: DateTimeFilter) -> list[QueryCondition]:
+        return dt_filter.build_query_conditions(
             before_factory=GroupConditions.by_created_at_before,
             after_factory=GroupConditions.by_created_at_after,
             equals_factory=GroupConditions.by_created_at_equals,
         )
 
     @staticmethod
-    def _convert_modified_at_filter(dt_filter: DateTimeFilter) -> QueryCondition | None:
-        return dt_filter.build_query_condition(
+    def _convert_modified_at_filter(dt_filter: DateTimeFilter) -> list[QueryCondition]:
+        return dt_filter.build_query_conditions(
             before_factory=GroupConditions.by_modified_at_before,
             after_factory=GroupConditions.by_modified_at_after,
             equals_factory=GroupConditions.by_modified_at_equals,
