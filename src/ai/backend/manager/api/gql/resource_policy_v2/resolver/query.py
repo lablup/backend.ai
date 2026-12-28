@@ -96,8 +96,8 @@ async def admin_keypair_resource_policies_v2(
     return KeypairResourcePolicyV2Connection(
         edges=edges,
         page_info=PageInfo(
-            has_next_page=False,
-            has_previous_page=False,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
@@ -175,8 +175,8 @@ async def admin_user_resource_policies_v2(
     return UserResourcePolicyV2Connection(
         edges=edges,
         page_info=PageInfo(
-            has_next_page=False,
-            has_previous_page=False,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
@@ -255,8 +255,8 @@ async def admin_project_resource_policies_v2(
     return ProjectResourcePolicyV2Connection(
         edges=edges,
         page_info=PageInfo(
-            has_next_page=False,
-            has_previous_page=False,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
