@@ -55,7 +55,8 @@ type SuggestionConfiguration struct {
 	DeletedReferences []string
 	// EmptyInputs are the required inputs without a value.
 	EmptyInputs []string
-	// UnreadableInputs are the inputs whose default folder the user cannot read.
+	// UnreadableInputs are the inputs whose default folder the user cannot read or the create
+	// cannot mount.
 	UnreadableInputs []string
 }
 

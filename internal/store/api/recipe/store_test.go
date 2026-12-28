@@ -191,6 +191,11 @@ func slots(devices string) string {
 		devices + `"}`
 }
 
+// memorySlots are the slots of a GPU request a deployment takes.
+func memorySlots() string {
+	return `{"slotName":"cpu","quantity":"1"},{"slotName":"mem","quantity":"1073741824"},{"slotName":"cuda.mem","quantity":"1073741824"}`
+}
+
 func named(id devicemodelentity.DeviceModelID) recipe.DeviceCondition {
 	return recipe.DeviceCondition{Type: recipe.ConditionNamed, DeviceModelIDs: []devicemodelentity.DeviceModelID{id}}
 }
@@ -395,7 +400,7 @@ func modelInput(t *testing.T, e *env, variant uuid.UUID, presets [2]uuid.UUID) r
 				{"runtimeVariantPresetId":"` + presets[1].String() + `","value":"10"}],
 			"modelDefinition":{"models":[{"name":"m","model_path":"/models"}],"big":1e21,"zero":-0}}}`),
 		Configurations: []recipe.Configuration{{Name: "any", Order: 1, Settings: model(`{"initialRevision":{"environ":{"LONG_NAME":"1","Z":"2"},
-			"resourceSlots":[{"slotName":"cuda.device","quantity":"1"}]}}`),
+			"resourceSlots":[{"slotName":"cuda.mem","quantity":"1"}]}}`),
 			Condition: recipe.DeviceCondition{Type: recipe.ConditionGeneric, MinMemory: &recipe.Size{Expr: "16g"}}}},
 	}
 }

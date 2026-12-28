@@ -65,6 +65,12 @@ SELECT id FROM runtime_variant_presets WHERE id = ANY(@ids::uuid[]) ORDER BY id 
 -- name: LockRecipeVFolders :many
 SELECT id FROM vfolders WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 
+-- name: ListSuggestionVFolders :many
+SELECT id, state FROM vfolders WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListSuggestionPresetVariants :many
+SELECT id, runtime_variant_id FROM runtime_variant_presets WHERE id = ANY(@ids::uuid[]);
+
 -- name: LockRecipeDeviceModels :many
 SELECT id FROM device_models WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 

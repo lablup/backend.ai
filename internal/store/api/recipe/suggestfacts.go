@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/gpufit"
 	"github.com/lablup/backend.ai/internal/domain/image"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
@@ -54,7 +55,10 @@ type suggestFacts struct {
 	starts map[recipe.Combination]func() bool
 	// images are the images the caller can use: ready and readable, with their architecture.
 	images map[uuid.UUID]string
-	// unreadableInputs are the inputs whose default folder the caller cannot read.
+	// presetVariants are the runtime variants of the runtime variant presets of the settings.
+	presetVariants map[uuid.UUID]uuid.UUID
+	// unreadableInputs are the inputs whose default folder the caller cannot read or the start
+	// cannot mount.
 	unreadableInputs []string
 	profiles         map[entity.SessionProfileID]session.Profile
 	policies         map[entity.ResourcePolicyID]policyFacts
@@ -170,7 +174,10 @@ func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarge
 	if err := s.suggestImages(ctx, tx, &out); err != nil {
 		return out, err
 	}
-	out.unreadableInputs, err = s.unreadableInputs(ctx, tx, revision.Inputs)
+	if err := s.suggestPresetVariants(ctx, tx, &out); err != nil {
+		return out, err
+	}
+	out.unreadableInputs, err = s.unreadableInputs(ctx, tx, target.kind, revision.Inputs)
 	return out, err
 }
 
@@ -541,9 +548,38 @@ func (s *Store) suggestImages(ctx context.Context, tx pgx.Tx, out *suggestFacts)
 // imageReady is the state of an image a create takes.
 const imageReady = "ready"
 
-// unreadableInputs names the inputs whose default folder the caller cannot read.
-func (s *Store) unreadableInputs(ctx context.Context, tx pgx.Tx, inputs []recipe.Input) ([]string, error) {
+// suggestPresetVariants reads the runtime variants of the runtime variant presets.
+func (s *Store) suggestPresetVariants(ctx context.Context, tx pgx.Tx, out *suggestFacts) error {
+	var ids []uuid.UUID
+	for _, c := range out.configurations {
+		ids = append(ids, recipe.References(c.Settings, recipe.ReferenceRuntimeVariantPreset)...)
+	}
+	out.presetVariants = map[uuid.UUID]uuid.UUID{}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := s.q.ListSuggestionPresetVariants(ctx, tx, ids)
+	for _, r := range rows {
+		out.presetVariants[r.ID.UUID()] = r.RuntimeVariantID.UUID()
+	}
+	return err
+}
+
+// mountable reports whether the create of the kind mounts a folder of the state: that of a
+// session takes each one that is not in the trash or being purged, that of a deployment a ready
+// one.
+func mountable(kind recipe.Kind, state lifecycle.State) bool {
+	if kind == recipe.KindSession {
+		return state != lifecycle.StateDeleted && state != lifecycle.StatePurging
+	}
+	return state == lifecycle.StateReady
+}
+
+// unreadableInputs names the inputs whose default folder the caller cannot read or the create
+// of the kind cannot mount.
+func (s *Store) unreadableInputs(ctx context.Context, tx pgx.Tx, kind recipe.Kind, inputs []recipe.Input) ([]string, error) {
 	folders := map[uuid.UUID][]string{}
+	var ids []uuid.UUID
 	var ends []entity.RuntimeID
 	for _, in := range inputs {
 		if in.DefaultVFolderID == nil {
@@ -551,6 +587,7 @@ func (s *Store) unreadableInputs(ctx context.Context, tx pgx.Tx, inputs []recipe
 		}
 		if id, ok := in.DefaultVFolderID.ID(); ok {
 			if folders[id] == nil {
+				ids = append(ids, id)
 				ends = append(ends, entity.NewID[entity.VFolderKind](id).Runtime())
 			}
 			folders[id] = append(folders[id], in.Name)
@@ -560,9 +597,19 @@ func (s *Store) unreadableInputs(ctx context.Context, tx pgx.Tx, inputs []recipe
 	if err != nil {
 		return nil, err
 	}
+	var rows []sqlgen.ListSuggestionVFoldersRow
+	if len(ids) > 0 {
+		if rows, err = s.q.ListSuggestionVFolders(ctx, tx, ids); err != nil {
+			return nil, err
+		}
+	}
+	usable := map[uuid.UUID]bool{}
+	for _, r := range rows {
+		usable[r.ID.UUID()] = mountable(kind, lifecycle.State(r.State))
+	}
 	var out []string
 	for id, names := range folders {
-		if !readable[id] {
+		if !readable[id] || !usable[id] {
 			out = append(out, names...)
 		}
 	}

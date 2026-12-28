@@ -26,6 +26,9 @@ type workload struct {
 	mode     session.ClusterMode
 	replicas int32
 	groups   []kernelGroup
+	// stored are the slots a deployment revision stores as written: each names an enabled slot,
+	// one of quantity 0 too.
+	stored []session.SlotInput
 }
 
 // kernelGroup is count kernels of one image and request.
@@ -157,7 +160,8 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 // not the image, and the cluster mode is that of the revision.
 func (w *workload) revision(r recipe.RevisionValues, profile kernelGroup) {
 	w.mode = modeOf(r.ClusterMode, w.mode)
-	group := kernelGroup{image: imageOf(r.ImageID), slots: slotsOf(r.ResourceSlots), shmem: profile.shmem, count: valueOr(r.ClusterSize, 1)}
+	w.stored = slotsOf(r.ResourceSlots)
+	group := kernelGroup{image: imageOf(r.ImageID), slots: w.stored, shmem: profile.shmem, count: valueOr(r.ClusterSize, 1)}
 	if len(group.slots) == 0 {
 		group.slots = profile.slots
 	}
@@ -192,6 +196,11 @@ type fitQuery struct {
 // ones only and for each required one, and its shared memory is smaller than its memory. A
 // create fails on the others whatever the free quantities are.
 func (f suggestFacts) refusal(w workload, unit int64) string {
+	for _, s := range w.stored {
+		if !slices.Contains(f.slotTypes, s.SlotName) {
+			return "the resource slot " + s.SlotName + " is not enabled"
+		}
+	}
 	for _, group := range w.groups {
 		if group.image == nil {
 			return reasonNoImage
@@ -489,6 +498,13 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 	settings := f.configurations[c.Name].Settings
 	if kind := sessionKind(settings); !session.AllowsKind(g.allowed, kind) {
 		return "the resource group does not allow the session type " + string(kind), nil
+	}
+	// A recipe saved before may name a slot no deployment takes.
+	if why := recipe.DeploymentSlotRefusal(settings); why != "" {
+		return why, nil
+	}
+	if why := f.createRefusal(settings); why != "" {
+		return why, nil
 	}
 	// A deleted reference excludes the configuration by itself.
 	if len(c.DeletedReferences) > 0 {

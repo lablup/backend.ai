@@ -100,6 +100,7 @@ func checkRequest(request Settings) error {
 	}
 	c := &checker{path: "request: "}
 	request.normalize(c)
+	c.deploymentSlots(request)
 	return c.err
 }
 
@@ -342,6 +343,7 @@ func (m merger) decode(merged tree) (Settings, error) {
 	}
 	c := &checker{}
 	out.normalize(c)
+	c.deploymentSlots(out)
 	c.gpu(out.resources())
 	return out, c.err
 }
