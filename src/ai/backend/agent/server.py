@@ -751,7 +751,7 @@ class AgentRPCServer(aobject):
             for raw_kid, raw_sid in raw_kernel_session_ids
         ]
         for kid, sid in kernel_session_ids:
-            if kid not in agent.kernel_registry:
+            if kid not in agent.kernel_registry and kid not in agent._active_creates:
                 # produce KernelTerminatedEvent
                 await agent.anycast_and_broadcast_event(
                     KernelTerminatedAnycastEvent(
