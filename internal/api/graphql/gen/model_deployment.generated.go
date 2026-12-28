@@ -916,6 +916,29 @@ func (ec *executionContext) fieldContext_ModelRevision_resourceSlots(_ context.C
 	return fc, nil
 }
 
+func (ec *executionContext) _ModelRevision_cudaDevices(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelRevision_cudaDevices(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CudaDevices, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModelRevision_cudaDevices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModelRevision", field, false, false, "Int")
+}
+
 func (ec *executionContext) _ModelRevision_environ(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3661,6 +3684,11 @@ func (ec *executionContext) _ModelRevision(ctx context.Context, sel ast.Selectio
 			}
 		case "resourceSlots":
 			out.Values[i] = ec._ModelRevision_resourceSlots(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "cudaDevices":
+			out.Values[i] = ec._ModelRevision_cudaDevices(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

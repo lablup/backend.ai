@@ -533,7 +533,12 @@ func TestDeploymentGroupComponentDeploymentsEqualStandaloneOnes(t *testing.T) {
 	for name, alone := range map[string]uuid.UUID{"model": served.ID.UUID(), "web": web.ID.UUID()} {
 		made := uuid.MustParse(w.componentText(t, id, name, "d.id"))
 		w.check(t, w.componentText(t, id, name, "d.name"), name, "name")
+		w.check(t, w.componentText(t, id, name, "(SELECT v.cuda_devices FROM deployment_revisions v WHERE v.deployment_id = d.id)"), "1", "devices")
 		e.sameDeployment(t, made, alone)
+	}
+	made := w.componentText(t, id, "model", "d.id")
+	if n := e.count(t, `SELECT cuda_devices FROM model_revisions WHERE model_deployment_id = $1`, made); n != 1 {
+		t.Fatalf("devices of the model revision = %d, want 1", n)
 	}
 }
 

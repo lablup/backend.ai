@@ -132,8 +132,6 @@ type createSpec struct {
 	images presetImages
 	// owned is set for the deployment a model deployment owns, nil for a general one.
 	owned *ownedRevision
-	// component is set for a component of a deployment group.
-	component bool
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployment, error) {
@@ -216,9 +214,7 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 	if err := s.checkAgentsInGroup(ctx, tx, agentGroup{group: in.ResourceGroupID, agents: in.AgentIDs}); err != nil {
 		return none, err
 	}
-	rv, err := s.resolveRevision(ctx, tx, revisionRequest{
-		op: op, in: in.Revision, images: c.images, group: in.ResourceGroupID, convertGPU: c.owned == nil && !c.component,
-	})
+	rv, err := s.resolveRevision(ctx, tx, revisionRequest{op: op, in: in.Revision, images: c.images, group: in.ResourceGroupID})
 	if err != nil {
 		return none, err
 	}

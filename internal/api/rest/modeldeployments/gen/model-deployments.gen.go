@@ -238,7 +238,7 @@ type AddModelRevisionInput struct {
 	// ResourceOpts Any JSON value.
 	ResourceOpts *JSON `json:"resource_opts,omitempty"`
 
-	// ResourceSlots The resources of the revision.
+	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
@@ -582,7 +582,7 @@ type InitialModelRevisionInput struct {
 	// ResourceOpts Any JSON value.
 	ResourceOpts *JSON `json:"resource_opts,omitempty"`
 
-	// ResourceSlots The resources of the revision.
+	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
@@ -889,6 +889,9 @@ type ModelRevision struct {
 	// CreatedAt Time the model revision was created.
 	CreatedAt time.Time `json:"created_at"`
 
+	// CudaDevices Number of whole GPU devices each kernel of the model revision asks for. 0 is a request of the memory of the slot `cuda.mem`. 0 does not say that a model revision takes no whole device: a `cuda.device` entry of `resource_slots` stored before this field takes devices, and a `cuda.shares` entry stored before is a request of memory.
+	CudaDevices int `json:"cuda_devices"`
+
 	// DeploymentRevisionId UUID of the deployment revision made from it. `null` after the revision history limit removed that revision.
 	DeploymentRevisionId *openapi_types.UUID `json:"deployment_revision_id"`
 
@@ -934,7 +937,7 @@ type ModelRevision struct {
 	// ResourceOpts Any JSON value.
 	ResourceOpts JSON `json:"resource_opts"`
 
-	// ResourceSlots The resources of the model revision.
+	// ResourceSlots The resources of the model revision. A `cuda.device` or `cuda.shares` entry is one stored as given, which the replicas convert.
 	ResourceSlots []ResourceSlotQuantity `json:"resource_slots"`
 
 	// RevisionNumber Number of the model revision in its model deployment, from 1.

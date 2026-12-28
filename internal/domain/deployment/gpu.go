@@ -15,9 +15,9 @@ type SlotLayers struct {
 
 // ConvertRevisionSlots fills the request from the preset by slot name and converts the GPU input
 // by the rules of the session create (resourceopts.ConvertGPUSlots). A request that names a GPU
-// slot, of any quantity, takes no GPU slot of the preset, also when the units differ. A request
-// that leaves no slot keeps cuda.mem 0: the replica session of a revision with no slot would take
-// the slots of a session profile.
+// slot, of any quantity, takes no GPU slot of the preset, also when the units differ. A request or a preset
+// whose slots are all dropped keeps cuda.mem 0: the replica session of a revision with no slot
+// would take the slots of a session profile.
 func ConvertRevisionSlots(op errcode.Operation, in SlotLayers, unitMemory int64) (resourceopts.GPUInput, error) {
 	gpu := func(s SlotInput) bool { return resourceopts.IsGPUSlot(s.SlotName) }
 	named := make(map[string]bool, len(in.Request))
@@ -35,7 +35,7 @@ func ConvertRevisionSlots(op errcode.Operation, in SlotLayers, unitMemory int64)
 	if err != nil {
 		return resourceopts.GPUInput{}, invalid(op, err.Error())
 	}
-	if len(out.Slots) == 0 && len(in.Request) > 0 {
+	if len(out.Slots) == 0 && len(in.Preset)+len(in.Request) > 0 {
 		out.Slots = []SlotInput{{SlotName: resourceopts.SlotCudaMem, Quantity: "0"}}
 	}
 	return out, nil

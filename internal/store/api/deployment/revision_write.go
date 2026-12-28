@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"slices"
 
 	"github.com/google/uuid"
@@ -125,9 +126,6 @@ type revisionRequest struct {
 	images presetImages
 	// group is the resource group of the deployment.
 	group entity.ResourceGroupID
-	// convertGPU converts the GPU input as the session create does. A model deployment and a
-	// component of a deployment group store the slots as given.
-	convertGPU bool
 }
 
 // resolveRevision fills the values a request leaves out from its preset, then from the
@@ -139,7 +137,7 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 	invalid := func(msg string) error { return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(msg) }
 	var variant *entity.RuntimeVariantID
 	var image *entity.ImageID
-	slotByType := map[entity.ResourceSlotTypeID]string{}
+	preset := presetSlots{types: map[string]entity.ResourceSlotTypeID{}}
 	values := map[entity.RuntimeVariantPresetID]string{}
 	if in.PresetID != nil {
 		p, found, err := db.Optional(s.q.GetRevisionPreset(ctx, tx, *in.PresetID))
@@ -171,7 +169,8 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 			return v, db.TranslateError(err, typ, op)
 		}
 		for _, sl := range slots {
-			slotByType[sl.ResourceSlotTypeID] = sl.Quantity
+			preset.types[sl.SlotName] = sl.ResourceSlotTypeID
+			preset.slots = append(preset.slots, deployment.SlotInput{SlotName: sl.SlotName, Quantity: sl.Quantity})
 		}
 		vals, err := s.q.ListRevisionPresetValues(ctx, tx, *in.PresetID)
 		if err != nil {
@@ -247,18 +246,17 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 	} else if !ok {
 		return v, invalid("the image does not exist or is not ready")
 	}
-	slotReq := slotRequest{fromPreset: slotByType, in: in.Slots}
-	if req.convertGPU {
-		gpu, err := s.convertGPUSlots(ctx, tx, req)
-		if err != nil {
-			return v, err
-		}
-		if err := s.checkRequestedGPU(ctx, tx, op, in.Slots); err != nil {
-			return v, err
-		}
-		slotReq.in, slotReq.devices, v.cudaDevices = gpu.Slots, gpu.Devices, gpu.Devices
+	gpu, err := s.convertGPUSlots(ctx, tx, req, preset.slots)
+	if err != nil {
+		return v, err
 	}
-	if v.slots, err = s.resolveSlots(ctx, tx, op, slotReq); err != nil {
+	if err := s.checkRequestedGPU(ctx, tx, op, in.Slots); err != nil {
+		return v, err
+	}
+	v.cudaDevices = gpu.Devices
+	if v.slots, err = s.resolveSlots(ctx, tx, op, slotRequest{
+		merged: gpu.Slots, preset: preset, request: in.Slots, devices: gpu.Devices,
+	}); err != nil {
 		return v, err
 	}
 	v.deviceModel = in.DeviceModelID
@@ -287,11 +285,19 @@ func (s *Store) checkDeviceModel(ctx context.Context, tx pgx.Tx, op errcode.Oper
 	return deployment.CheckDeviceModelExists(op, len(found) > 0)
 }
 
-// slotRequest is the slots of a preset and the slots of a request.
+// presetSlots are the slots of a revision preset and their slot types by name.
+type presetSlots struct {
+	slots []deployment.SlotInput
+	types map[string]entity.ResourceSlotTypeID
+}
+
+// slotRequest is the slots of a revision after the preset filled the request, with the slot types
+// of the preset and the slots of the request.
 type slotRequest struct {
-	fromPreset map[entity.ResourceSlotTypeID]string
-	in         []deployment.SlotInput
-	// devices are the whole GPU devices converted out of the request.
+	merged  []deployment.SlotInput
+	preset  presetSlots
+	request []deployment.SlotInput
+	// devices are the whole GPU devices of the merged slots.
 	devices int32
 }
 
@@ -318,10 +324,9 @@ type newRevision struct {
 	started *recipeentity.Start
 }
 
-// convertGPUSlots converts the GPU input of the request (deployment.ConvertRevisionSlots) by the
-// share memory of the resource group. A request with a preset names
-// a model, so no preset slot reaches it.
-func (s *Store) convertGPUSlots(ctx context.Context, tx pgx.Tx, req revisionRequest) (resourceopts.GPUInput, error) {
+// convertGPUSlots fills the request from the preset slots and converts the GPU input
+// (deployment.ConvertRevisionSlots) by the share memory of the resource group.
+func (s *Store) convertGPUSlots(ctx context.Context, tx pgx.Tx, req revisionRequest, preset []deployment.SlotInput) (resourceopts.GPUInput, error) {
 	typ, op := deployment.Type(), req.op
 	unit := resourceopts.DefaultCudaShareUnitMemory
 	set, found, err := db.Optional(s.q.GetResourceGroupCudaShareUnit(ctx, tx, req.group))
@@ -331,7 +336,7 @@ func (s *Store) convertGPUSlots(ctx context.Context, tx pgx.Tx, req revisionRequ
 	if found && set.Valid {
 		unit = set.Int64
 	}
-	return deployment.ConvertRevisionSlots(op, deployment.SlotLayers{Request: req.in.Slots}, unit)
+	return deployment.ConvertRevisionSlots(op, deployment.SlotLayers{Preset: preset, Request: req.in.Slots}, unit)
 }
 
 // checkRequestedGPU refuses a GPU of 0 the request writes where cuda.mem is required: beside
@@ -348,26 +353,46 @@ func (s *Store) checkRequestedGPU(ctx context.Context, tx pgx.Tx, op errcode.Ope
 	return nil
 }
 
-// resolveSlots merges the slots of the preset with those of the request by slot type.
-func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, req slotRequest) ([]deployment.SlotQuantity, error) {
-	typ, fromPreset, in := deployment.Type(), req.fromPreset, req.in
-	byType := map[entity.ResourceSlotTypeID]string{}
-	for k, q := range fromPreset {
-		byType[k] = q
+// convertsCudaMem is whether the conversion makes the cuda.mem of the revision: the request
+// names a GPU, or the preset asks for shares or devices.
+func convertsCudaMem(request, preset []deployment.SlotInput) bool {
+	if slices.ContainsFunc(request, func(s deployment.SlotInput) bool { return resourceopts.IsGPUSlot(s.SlotName) }) {
+		return true
 	}
-	names := make([]string, len(in))
-	for i, sl := range in {
-		names[i] = sl.SlotName
+	return slices.ContainsFunc(preset, func(s deployment.SlotInput) bool {
+		q, ok := new(big.Rat).SetString(s.Quantity)
+		return ok && q.Sign() > 0 && (s.SlotName == resourceopts.SlotCudaShares || s.SlotName == resourceopts.SlotCudaDevice)
+	})
+}
+
+// resolveSlots finds the slot type of each slot. A slot of the preset keeps its type, also a
+// disabled one; a slot the request names and a slot the conversion made need an enabled type.
+func (s *Store) resolveSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, req slotRequest) ([]deployment.SlotQuantity, error) {
+	typ := deployment.Type()
+	named := make(map[string]bool, len(req.request))
+	for _, sl := range req.request {
+		named[sl.SlotName] = true
+	}
+	// cuda.mem the conversion made is not the slot of the preset.
+	converted := convertsCudaMem(req.request, req.preset.slots)
+	idOf := make(map[string]entity.ResourceSlotTypeID, len(req.merged))
+	var names []string
+	for _, sl := range req.merged {
+		if id, ok := req.preset.types[sl.SlotName]; ok && !named[sl.SlotName] && (!converted || sl.SlotName != resourceopts.SlotCudaMem) {
+			idOf[sl.SlotName] = id
+			continue
+		}
+		names = append(names, sl.SlotName)
 	}
 	known, err := s.q.ListResourceSlotTypesByName(ctx, tx, names)
 	if err != nil {
 		return nil, db.TranslateError(err, typ, op)
 	}
-	idOf := make(map[string]entity.ResourceSlotTypeID, len(known))
 	for _, k := range known {
 		idOf[k.SlotName] = k.ID
 	}
-	for _, sl := range in {
+	byType := map[entity.ResourceSlotTypeID]string{}
+	for _, sl := range req.merged {
 		id, ok := idOf[sl.SlotName]
 		if !ok {
 			return nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg(fmt.Sprintf("%q is not a resource slot", sl.SlotName))

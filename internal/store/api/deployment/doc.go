@@ -31,10 +31,11 @@
 //     model definition or preset value; its runtime_variant_id is NULL and it is answered with no
 //     model mount. A request that names a model needs a runtime variant (or a preset) and a
 //     model folder. The health check and the metrics endpoint name a port of the revision.
-//   - A revision that names no model converts its GPU input as the session create does: cuda.shares
-//     by the share memory of the resource group into cuda.mem, and cuda.device into cuda_devices
-//     with cuda.mem 0. A model revision and a component of a deployment group store the slots as
-//     given.
+//   - A revision, of a deployment, a model deployment or a component of a deployment group,
+//     converts its GPU input as the session create does: cuda.shares by the share memory of the
+//     resource group into cuda.mem, and cuda.device into cuda_devices with cuda.mem 0. A request
+//     that names a GPU takes no GPU slot of the preset. A model revision keeps its own
+//     cuda_devices: the history limit removes the deployment revision made from it.
 //   - A request needs the READ of the image of its revision: the one it names, else the one of
 //     its preset. The store reads the preset images before the transaction, and a preset image
 //     that differs in the write is a conflict. The file reads (ModelFileRequest and the others)

@@ -246,7 +246,7 @@ type CreateSchedulingProfileInput struct {
 	// AllowFractionalResourceFragmentation Whether a session may take the fragments of a resource.
 	AllowFractionalResourceFragmentation *bool `json:"allow_fractional_resource_fragmentation,omitempty"`
 
-	// CudaShareUnitMemory Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
+	// CudaShareUnitMemory Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment or model revision. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
 	CudaShareUnitMemory *int64 `json:"cuda_share_unit_memory,omitempty" validate:"omitnil,min=1"`
 
 	// DefaultAgentSelectionPolicy Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.
@@ -598,7 +598,7 @@ type SchedulingProfile struct {
 	// CreatedAt Time the scheduling profile was created.
 	CreatedAt time.Time `json:"created_at"`
 
-	// CudaShareUnitMemory Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes.
+	// CudaShareUnitMemory Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment or model revision. A stored revision keeps its `cuda.mem` when this changes.
 	CudaShareUnitMemory int64 `json:"cuda_share_unit_memory"`
 
 	// DefaultAgentSelectionPolicy Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.
@@ -849,7 +849,7 @@ type UpdateSchedulingProfileInput struct {
 	// AllowFractionalResourceFragmentation Whether a session may take the fragments of a resource.
 	AllowFractionalResourceFragmentation *bool `json:"allow_fractional_resource_fragmentation,omitempty"`
 
-	// CudaShareUnitMemory Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
+	// CudaShareUnitMemory Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment or model revision. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
 	CudaShareUnitMemory *int64 `json:"cuda_share_unit_memory,omitempty" validate:"omitnil,min=1"`
 
 	// DefaultAgentSelectionPolicy Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.

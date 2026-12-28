@@ -160,7 +160,7 @@ func modelRevisionParams(r modelRevisionRow) (sqlgen.InsertModelRevisionParams, 
 		ModelVfolderID: &mount.VFolderID, ModelMountDestination: deployment.DefaultModelMountDestination,
 		ModelMountSubpath: text(mount.Subpath), ModelMountPermission: mountPermission(mount.Permission),
 		RuntimeVariantID: v.variant, ModelDefinitionPath: text(mount.DefinitionPath), RevisionPresetID: v.preset,
-		DeviceModelID: v.deviceModel, RecipeChangedFields: []string{},
+		DeviceModelID: v.deviceModel, RecipeChangedFields: []string{}, CudaDevices: v.cudaDevices,
 	}
 	if st := r.started; st != nil {
 		params.RecipeRevisionID, params.RecipeConfigurationID = st.Source.RevisionID, st.Source.ConfigurationID

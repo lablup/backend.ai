@@ -132,7 +132,7 @@ components:
           $ref: '#/components/schemas/JSON'
           description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
         resource_slots:
-          description: 'The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a model (a revision preset, a runtime variant, a model folder, a model definition or preset values) and the create of a deployment group do not convert the GPU: they store `cuda.shares` and `cuda.device` as given where those resource slot types are registered and enabled, as an installation upgraded from main can have them, and reject them elsewhere.'
+          description: 'The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.'
           items:
             $ref: '#/components/schemas/ResourceSlotQuantityInput'
           type: array
@@ -220,7 +220,7 @@ components:
           $ref: '#/components/schemas/JSON'
           description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
         resource_slots:
-          description: The resources of the revision.
+          description: 'The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.'
           items:
             $ref: '#/components/schemas/ResourceSlotQuantityInput'
           type: array
@@ -10277,7 +10277,7 @@ components:
           description: Whether a session may take the fragments of a resource.
           type: boolean
         cuda_share_unit_memory:
-          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
+          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment or model revision. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
           format: int64
           minimum: 1
           type: integer
@@ -12123,7 +12123,7 @@ components:
           format: date-time
           type: string
         cuda_devices:
-          description: 'Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot `cuda.mem`. 0 does not say that a revision takes no whole device: one stored before this field, or whose GPU was not converted, takes devices as the `cuda.device` and `cuda.shares` entries of `resource_slots` say.'
+          description: 'Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot `cuda.mem`. 0 does not say that a revision takes no whole device: a `cuda.device` entry of `resource_slots` stored before this field takes devices, and a `cuda.shares` entry stored before is a request of memory.'
           type: integer
         deployment_id:
           description: UUID of the deployment.
@@ -15441,7 +15441,7 @@ components:
           $ref: '#/components/schemas/JSON'
           description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
         resource_slots:
-          description: 'The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a model (a revision preset, a runtime variant, a model folder, a model definition or preset values) and the create of a deployment group do not convert the GPU: they store `cuda.shares` and `cuda.device` as given where those resource slot types are registered and enabled, as an installation upgraded from main can have them, and reject them elsewhere.'
+          description: 'The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.'
           items:
             $ref: '#/components/schemas/ResourceSlotQuantityInput'
           type: array
@@ -15506,7 +15506,7 @@ components:
           $ref: '#/components/schemas/JSON'
           description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
         resource_slots:
-          description: The resources of the revision.
+          description: 'The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.'
           items:
             $ref: '#/components/schemas/ResourceSlotQuantityInput'
           type: array
@@ -17880,6 +17880,9 @@ components:
           description: Time the model revision was created.
           format: date-time
           type: string
+        cuda_devices:
+          description: 'Number of whole GPU devices each kernel of the model revision asks for. 0 is a request of the memory of the slot `cuda.mem`. 0 does not say that a model revision takes no whole device: a `cuda.device` entry of `resource_slots` stored before this field takes devices, and a `cuda.shares` entry stored before is a request of memory.'
+          type: integer
         deployment_revision_id:
           description: UUID of the deployment revision made from it. `null` after the revision history limit removed that revision.
           format: uuid
@@ -17948,7 +17951,7 @@ components:
           $ref: '#/components/schemas/JSON'
           description: Resource options. The only key is `shmem`.
         resource_slots:
-          description: The resources of the model revision.
+          description: The resources of the model revision. A `cuda.device` or `cuda.shares` entry is one stored as given, which the replicas convert.
           items:
             $ref: '#/components/schemas/ResourceSlotQuantity'
           type: array
@@ -17973,6 +17976,7 @@ components:
         - cluster_size
         - resource_opts
         - resource_slots
+        - cuda_devices
         - environ
         - preset_values
         - model_mount_config
@@ -29014,7 +29018,7 @@ components:
           format: date-time
           type: string
         cuda_share_unit_memory:
-          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes.
+          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment or model revision. A stored revision keeps its `cuda.mem` when this changes.
           format: int64
           type: integer
         default_agent_selection_policy:
@@ -37256,7 +37260,7 @@ components:
           description: Whether a session may take the fragments of a resource.
           type: boolean
         cuda_share_unit_memory:
-          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
+          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment or model revision. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
           format: int64
           minimum: 1
           type: integer

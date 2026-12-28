@@ -107,7 +107,7 @@ components:
           description: Whether a session may take the fragments of a resource.
           type: boolean
         cuda_share_unit_memory:
-          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
+          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment or model revision. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
           format: int64
           minimum: 1
           type: integer
@@ -473,7 +473,7 @@ components:
           format: date-time
           type: string
         cuda_share_unit_memory:
-          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes.
+          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment or model revision. A stored revision keeps its `cuda.mem` when this changes.
           format: int64
           type: integer
         default_agent_selection_policy:
@@ -686,7 +686,7 @@ components:
           description: Whether a session may take the fragments of a resource.
           type: boolean
         cuda_share_unit_memory:
-          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment revision that names no model. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
+          description: Memory in bytes that one `cuda.shares` stands for, in a session request and in a deployment or model revision. A stored revision keeps its `cuda.mem` when this changes. Default 2147483648 (2 GiB).
           format: int64
           minimum: 1
           type: integer

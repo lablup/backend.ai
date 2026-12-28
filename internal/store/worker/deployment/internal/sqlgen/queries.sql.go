@@ -1219,11 +1219,11 @@ func (q *Queries) InsertComponentModelDeployment(ctx context.Context, db DBTX, i
 const insertComponentModelRevision = `-- name: InsertComponentModelRevision :one
 INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
     resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
-    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id)
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id, cuda_devices)
 VALUES ($1, 1, $2, $3, $4, $5,
     $6::jsonb, $7::jsonb, $8, $9, $10,
     $11, $12, $13, $14::jsonb,
-    $15, $16)
+    $15, $16, $17)
 RETURNING id
 `
 
@@ -1244,6 +1244,7 @@ type InsertComponentModelRevisionParams struct {
 	ModelDefinitionOverride []byte
 	RevisionPresetID        *entity.DeploymentPresetID
 	DeviceModelID           *devicemodel.DeviceModelID
+	CudaDevices             int32
 }
 
 func (q *Queries) InsertComponentModelRevision(ctx context.Context, db DBTX, arg InsertComponentModelRevisionParams) (uuid.UUID, error) {
@@ -1264,6 +1265,7 @@ func (q *Queries) InsertComponentModelRevision(ctx context.Context, db DBTX, arg
 		arg.ModelDefinitionOverride,
 		arg.RevisionPresetID,
 		arg.DeviceModelID,
+		arg.CudaDevices,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1360,12 +1362,13 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     resource_opts, environ, startup_command, bootstrap_script, callback_url,
     termination_grace_period, health_check_port, health_check_path, health_check_interval,
     health_check_max_retries, health_check_initial_delay, health_check_max_wait_time, health_check_expected_status_code,
-    metrics_port, metrics_path, device_model_id)
+    metrics_port, metrics_path, device_model_id, cuda_devices)
 VALUES ($1, 1, $2, $3, $4, $5,
     $6::jsonb, $7::jsonb, $8, $9, $10, $11,
     $12, $13, $14,
     $15, $16, $17,
-    $18, $19, $20, $21)
+    $18, $19, $20, $21,
+    $22)
 RETURNING id
 `
 
@@ -1391,6 +1394,7 @@ type InsertComponentRevisionParams struct {
 	MetricsPort                   pgtype.Int4
 	MetricsPath                   pgtype.Text
 	DeviceModelID                 *devicemodel.DeviceModelID
+	CudaDevices                   int32
 }
 
 func (q *Queries) InsertComponentRevision(ctx context.Context, db DBTX, arg InsertComponentRevisionParams) (uuid.UUID, error) {
@@ -1416,6 +1420,7 @@ func (q *Queries) InsertComponentRevision(ctx context.Context, db DBTX, arg Inse
 		arg.MetricsPort,
 		arg.MetricsPath,
 		arg.DeviceModelID,
+		arg.CudaDevices,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)

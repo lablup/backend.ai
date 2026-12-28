@@ -99,7 +99,7 @@ func TestCreateAndReadModelDeployment(t *testing.T) {
 	current := entity.NewFieldID[deployment.ModelRevisionKind](uuid.Must(uuid.NewV7()))
 	id := entity.NewID[modeldeployment.Kind](ops.row.ID.UUID())
 	ops.model = deployment.ModelDeployment{ID: id, CurrentRevisionID: &current, CreatedAt: time.Unix(1, 0).UTC()}
-	ops.revision = deployment.ModelRevision{ID: current, ModelDeploymentID: id, RevisionNumber: 1}
+	ops.revision = deployment.ModelRevision{ID: current, ModelDeploymentID: id, RevisionNumber: 1, CudaDevices: 1}
 	res, err := resolver.New(domainapi.Stores{Domains: nilDomains{}, Registries: nilRegistries{}}, &historyapitest.Fake{})
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +107,7 @@ func TestCreateAndReadModelDeployment(t *testing.T) {
 	res.UseDeployments(ops)
 	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New(), res)
 
-	const selection = `{ entityId deployment { name } currentRevision { revisionNumber } revisions { totalCount items { revisionNumber } } }`
+	const selection = `{ entityId deployment { name } currentRevision { revisionNumber cudaDevices } revisions { totalCount items { revisionNumber } } }`
 	folder := uuid.Must(uuid.NewV7())
 	created := postDeployment(t, h, `mutation($in: CreateModelDeploymentInput!) { createModelDeployment(input: $in) `+selection+` }`, map[string]any{"in": map[string]any{
 		"projectId": uuid.Must(uuid.NewV7()), "resourceGroupId": uuid.Must(uuid.NewV7()), "name": "model",
@@ -125,7 +125,7 @@ func TestCreateAndReadModelDeployment(t *testing.T) {
 	}
 	got := read["data"].(map[string]any)["modelDeployment"].(map[string]any)
 	if got["entityId"] != ops.row.ID.String() || got["deployment"].(map[string]any)["name"] != "web" ||
-		got["currentRevision"].(map[string]any)["revisionNumber"] != float64(1) || got["revisions"].(map[string]any)["totalCount"] != float64(1) {
+		got["currentRevision"].(map[string]any)["revisionNumber"] != float64(1) || got["currentRevision"].(map[string]any)["cudaDevices"] != float64(1) || got["revisions"].(map[string]any)["totalCount"] != float64(1) {
 		t.Fatalf("model deployment = %v", got)
 	}
 }

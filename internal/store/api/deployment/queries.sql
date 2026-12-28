@@ -211,8 +211,9 @@ FROM deployment_revision_presets p
 WHERE p.id = ANY(@ids::uuid[]);
 
 -- name: ListRevisionPresetSlots :many
-SELECT s.resource_slot_type_id, s.quantity::text AS quantity
+SELECT s.resource_slot_type_id, t.slot_name, s.quantity::text AS quantity
 FROM deployment_revision_preset_resource_slots s
+JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
 WHERE s.deployment_revision_preset_id = @preset_id
 ORDER BY s.resource_slot_type_id;
 
@@ -582,12 +583,12 @@ INSERT INTO model_deployments (id) VALUES (@id) RETURNING id, created_at;
 INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
     resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
     runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id,
-    recipe_revision_id, recipe_configuration_id, recipe_changed_fields)
+    recipe_revision_id, recipe_configuration_id, recipe_changed_fields, cuda_devices)
 VALUES (@model_deployment_id, @revision_number, @deployment_revision_id, @image_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @environ::jsonb, @model_vfolder_id, @model_mount_destination, @model_mount_subpath,
     @model_mount_permission, @runtime_variant_id, @model_definition_path, sqlc.narg(model_definition_override)::jsonb,
     @revision_preset_id, sqlc.narg(device_model_id),
-    sqlc.narg(recipe_revision_id), sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[])
+    sqlc.narg(recipe_revision_id), sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[], @cuda_devices)
 RETURNING id;
 
 -- name: InsertModelRevisionSlot :exec
