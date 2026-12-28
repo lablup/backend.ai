@@ -244,7 +244,7 @@ class SessionTemplateHandler:
             payload = load_json(params.payload)
         except json.JSONDecodeError:
             try:
-                payload = yaml.safe_load(params.payload)
+                payload = list(yaml.safe_load_all(params.payload))
             except (yaml.YAMLError, yaml.MarkedYAMLError) as e:
                 raise InvalidAPIParameters("Malformed payload") from e
 
