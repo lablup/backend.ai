@@ -399,6 +399,9 @@ def replace_permission(
     file_path: Path | None,
 ) -> None:
     """Replace the role's entire permission set with the entries supplied via --json or --from-file."""
+    from ai.backend.common.dto.manager.v2.rbac.request import ReplaceRolePermissionsInput
+    from ai.backend.common.exception import BackendAISchemaValidationFailed
+
     _validate_role_selector(role_id, by_name)
     if json_str is not None and file_path is not None:
         raise click.UsageError("--json and --from-file are mutually exclusive.")
@@ -417,11 +420,23 @@ def replace_permission(
         registry = await create_v2_registry(load_v2_config())
         try:
             resolved = await _resolve_role_id(registry, role_id, by_name)
-            raise click.ClickException(
-                f"Not yet wired to SDK (BA-5912 pending): "
-                f"role_id={resolved}, entries={len(payload)}.",
-            )
+            try:
+                replace_input = ReplaceRolePermissionsInput.model_validate({
+                    "role_id": resolved,
+                    "permissions": [{**entry, "role_id": resolved} for entry in payload],
+                })
+            except BackendAISchemaValidationFailed as e:
+                messages = [
+                    f"{'.'.join(str(loc) for loc in error['loc'])}: {error['msg']}"
+                    for error in e.errors()
+                ]
+                raise click.ClickException(
+                    "Invalid permission entries:\n  " + "\n  ".join(messages)
+                ) from e
+            else:
+                result = await registry.rbac.replace_role_permissions(replace_input)
+                print_result(result)
         finally:
             await registry.close()
 
-    asyncio.run(_run())
+    run_async(_run)
