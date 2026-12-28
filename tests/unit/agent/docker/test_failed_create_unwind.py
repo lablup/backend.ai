@@ -7,6 +7,7 @@ import functools
 import json
 import pickle
 import uuid
+from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -815,7 +816,7 @@ class TestCreateKernelWhoseContainerStartFails:
             "_take_back_failed_create",
             "_stop_if_destroyed",
             "_settle_held_destroys",
-            "_settle_held_destroys_on_failure",
+            "_settle_held_destroys_at_exit",
         ):
             setattr(agent, name, functools.partial(getattr(AbstractAgent, name), cast(Any, agent)))
         return agent
@@ -993,8 +994,10 @@ class TestADestroyThatComesBeforeTheKernelIsRegistered:
         kernel_id: KernelId,
         session_id: SessionId,
         sema: asyncio.Semaphore | None = None,
+        extra_config: dict[str, str] | None = None,
     ) -> None:
         kernel_config = {
+            **(extra_config or {}),
             "environ": {},
             "image": {"labels": {}, "digest": "sha256:0", "registry": {}},
             "resource_opts": {},
@@ -1058,13 +1061,12 @@ class TestADestroyThatComesBeforeTheKernelIsRegistered:
 
         async def _destroyed_meanwhile(*args: Any, **kwargs: Any) -> Any:
             futures.append(await self._destroy(agent, kernel_id, session_id))
-            assert not futures[0].done()
+            assert futures[0].done()
             return result
 
         async def _report(anycast: Any, broadcast: Any) -> None:
             if isinstance(anycast, KernelTerminatedAnycastEvent):
                 assert ctx.destroy_scratch.await_count == ctx.prepare_scratch.await_count
-                assert not futures[0].done()
 
         getattr(ctx, stage).side_effect = _destroyed_meanwhile
         agent.anycast_and_broadcast_event.side_effect = _report
@@ -1085,32 +1087,146 @@ class TestADestroyThatComesBeforeTheKernelIsRegistered:
         await asyncio.sleep(0)
 
         done = await self._destroy(agent, kernel_id, session_id)
-        sema.release()
 
+        assert done.done()
+        assert not create.done()
+        agent.anycast_and_broadcast_event.assert_not_awaited()
+        sema.release()
         with pytest.raises(ContainerStartupCancelledError):
             await create
-        assert done.done()
         agent.init_kernel_context.assert_not_awaited()
         self._assert_reported_once(agent)
         self._assert_nothing_left(agent, ctx)
 
-    async def test_every_destroy_is_answered_and_reported_once(
+    async def test_a_create_pulling_its_image_answers_at_once(
         self, agent: Any, ctx: MagicMock, kernel_id: KernelId, session_id: SessionId
     ) -> None:
-        futures: list[asyncio.Future[Any]] = []
+        pulling, pulled = asyncio.Event(), asyncio.Event()
 
-        async def _destroyed_twice(*args: Any, **kwargs: Any) -> None:
-            futures.append(await self._destroy(agent, kernel_id, session_id))
-            futures.append(await self._destroy(agent, kernel_id, session_id))
+        async def _pull(*args: Any, **kwargs: Any) -> None:
+            pulling.set()
+            await pulled.wait()
 
-        ctx.prepare_scratch.side_effect = _destroyed_twice
+        ctx.image_ref.is_local = False
+        ctx.image_ref.canonical = "cr.backend.ai/stable/python:latest"
+        agent.check_image = AsyncMock(return_value=True)
+        agent.pull_image = _pull
+        agent.local_config.api.pull_timeout = None
+        create = asyncio.create_task(self._create(agent, kernel_id, session_id))
+        await pulling.wait()
+
+        done = await self._destroy(agent, kernel_id, session_id)
+
+        assert done.done()
+        assert not create.done()
+        assert not any(
+            isinstance(call.args[0], KernelTerminatedAnycastEvent)
+            for call in agent.anycast_and_broadcast_event.await_args_list
+        )
+        pulled.set()
+        with pytest.raises(ContainerStartupCancelledError):
+            await create
+        self._assert_reported_once(agent)
+        self._assert_nothing_left(agent, ctx)
+
+    @pytest.mark.parametrize(
+        "suppressed",
+        [(False, False, False), (True, True, False, False, True)],
+        ids=["reported", "suppressed-first"],
+    )
+    async def test_every_destroy_is_answered_at_once_and_reported_once(
+        self,
+        agent: Any,
+        ctx: MagicMock,
+        kernel_id: KernelId,
+        session_id: SessionId,
+        suppressed: tuple[bool, ...],
+    ) -> None:
+        async def _destroyed_repeatedly(*args: Any, **kwargs: Any) -> None:
+            for suppress_events in suppressed:
+                done = await self._destroy(
+                    agent, kernel_id, session_id, suppress_events=suppress_events
+                )
+                assert done.done()
+            assert len(agent._deferred_destroys[kernel_id]) == len(set(suppressed))
+
+        ctx.prepare_scratch.side_effect = _destroyed_repeatedly
 
         with pytest.raises(ContainerStartupCancelledError):
             await self._create(agent, kernel_id, session_id)
 
-        assert [f.done() for f in futures] == [True, True]
         self._assert_reported_once(agent)
         self._assert_nothing_left(agent, ctx)
+
+    async def test_a_kernel_cleaned_up_before_the_create_ends_is_still_reported(
+        self, agent: Any, ctx: MagicMock, kernel_id: KernelId, session_id: SessionId
+    ) -> None:
+        kernel = ctx.prepare_container.return_value
+        kernel.init = AsyncMock()
+        kernel.check_status = AsyncMock()
+        kernel.get_service_apps = AsyncMock(return_value={"status": "done", "data": []})
+        kernel.update({
+            "kernel_host": "127.0.0.1",
+            "repl_in_port": 2000,
+            "repl_out_port": 2001,
+            "stdin_port": 2002,
+            "stdout_port": 2003,
+        })
+        timeouts = agent.local_config.kernel_lifecycles
+        timeouts.init_polling_attempt = 1
+        timeouts.init_polling_timeout_sec = 60
+        timeouts.init_timeout_sec = 60
+        agent.event_producer = MagicMock()
+        agent._pending_creation_tasks = defaultdict(set)
+        agent.get_public_service_ports = lambda ports: ports
+        futures: list[asyncio.Future[Any]] = []
+        kernel_config = {"scaling_group": "default", "agent_addr": "tcp://127.0.0.1:6001"}
+
+        async def _cleaned_then_destroyed(*args: Any) -> None:
+            # As the CLEAN of a container that died does.
+            agent.kernel_registry.pop(kernel_id)
+            futures.append(await self._destroy(agent, kernel_id, session_id))
+
+        agent._notify_kernel_started = _cleaned_then_destroyed
+
+        with (
+            patch("ai.backend.agent.agent.attrs.asdict", return_value={}),
+            patch("ai.backend.agent.agent.KernelCreationInfo"),
+        ):
+            await self._create(agent, kernel_id, session_id, extra_config=kernel_config)
+
+        assert futures[0].done()
+        self._assert_reported_once(agent)
+        assert agent._deferred_destroys == {}
+        assert agent._active_creates == {}
+
+    async def test_a_destroy_held_for_a_registered_kernel_is_queued_when_the_create_ends(
+        self, agent: Any, kernel_id: KernelId, session_id: SessionId
+    ) -> None:
+        done: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+        agent.kernel_registry[kernel_id] = _Kernel("cid-1")
+
+        with agent.track_create(kernel_id, session_id):
+            async with agent._settle_held_destroys_at_exit(kernel_id, session_id, False):
+                agent._deferred_destroys[kernel_id] = [
+                    ContainerLifecycleEvent(
+                        kernel_id,
+                        session_id,
+                        None,
+                        LifecycleEvent.DESTROY,
+                        KernelLifecycleEventReason.USER_REQUESTED,
+                        done_future=done,
+                    )
+                ]
+
+        ev = agent.container_lifecycle_queue.get_nowait()
+        assert (ev.event, ev.container_id, ev.done_future) == (
+            LifecycleEvent.DESTROY,
+            "cid-1",
+            done,
+        )
+        assert agent._deferred_destroys == {}
+        assert agent._active_creates == {}
 
     async def test_a_destroy_that_comes_during_the_report_is_answered(
         self, agent: Any, ctx: MagicMock, kernel_id: KernelId, session_id: SessionId
@@ -1189,7 +1305,7 @@ class TestADestroyThatComesBeforeTheKernelIsRegistered:
         self._assert_reported_once(agent)
         self._assert_nothing_left(agent, ctx)
 
-    async def test_a_report_that_fails_is_passed_to_the_waiting_destroy(
+    async def test_after_a_failed_report_the_next_destroy_is_already_terminated(
         self, agent: Any, ctx: MagicMock, kernel_id: KernelId, session_id: SessionId
     ) -> None:
         futures: list[asyncio.Future[Any]] = []
@@ -1207,8 +1323,13 @@ class TestADestroyThatComesBeforeTheKernelIsRegistered:
         with pytest.raises(ContainerStartupCancelledError):
             await self._create(agent, kernel_id, session_id)
 
-        assert isinstance(futures[0].exception(), ConnectionError)
+        assert futures[0].result() is None
         self._assert_nothing_left(agent, ctx)
+        agent.anycast_and_broadcast_event.side_effect = None
+        done = await self._destroy(agent, kernel_id, session_id)
+        assert done.done()
+        anycast, _ = agent.anycast_and_broadcast_event.await_args.args
+        assert anycast.reason == KernelLifecycleEventReason.ALREADY_TERMINATED
 
     async def test_a_kernel_neither_known_nor_being_created_is_already_terminated(
         self, agent: Any, kernel_id: KernelId, session_id: SessionId
