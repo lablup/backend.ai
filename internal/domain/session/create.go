@@ -13,6 +13,7 @@ import (
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
 
 // Limits of a create.
@@ -40,11 +41,7 @@ func reservedPort(p int32) bool {
 }
 
 // SlotInput is a requested quantity of a resource slot.
-type SlotInput struct {
-	SlotName string
-	// Quantity is a decimal number.
-	Quantity string
-}
+type SlotInput = resourceopts.Slot
 
 // EnvironInput is an environment variable of a kernel group.
 type EnvironInput struct {

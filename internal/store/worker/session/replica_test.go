@@ -295,6 +295,25 @@ func TestReplicaSessionOfManyKernelsOwnsANetwork(t *testing.T) {
 	}
 }
 
+// A revision of devices holds cuda.mem 0 and the device count, and the kernel group of the
+// replica session asks for the devices. A revision stored before holds cuda.shares and no count.
+func TestReplicaSessionAsksForTheDevicesOfTheRevision(t *testing.T) {
+	w := newReplicaWorld(t)
+	in := w.replica()
+	in.Resources = append(in.Resources, slotOf(w.cudaMem, "0"))
+	in.CudaDevices = 2
+	res := w.create(t, in)
+	if res.Rejected != "" {
+		t.Fatalf("the session was refused: %s", res.Rejected)
+	}
+	if n := w.count(t, `SELECT cuda_devices FROM kernel_groups WHERE session_id = $1`, res.SessionID.UUID()); n != 2 {
+		t.Errorf("cuda_devices = %d, want 2", n)
+	}
+	if got := w.slotsOf(t, res.SessionID)["cuda.mem"]; got != "0" && got != "0.000000" {
+		t.Errorf("cuda.mem = %q, want 0", got)
+	}
+}
+
 // A request a rule refuses is answered as a refusal and writes no row.
 func TestReplicaSessionRefusals(t *testing.T) {
 	w := newReplicaWorld(t)

@@ -31,12 +31,16 @@
 //     model definition or preset value; its runtime_variant_id is NULL and it is answered with no
 //     model mount. A request that names a model needs a runtime variant (or a preset) and a
 //     model folder. The health check and the metrics endpoint name a port of the revision.
+//   - A revision that names no model converts its GPU input as the session create does: cuda.shares
+//     by the share memory of the resource group into cuda.mem, and cuda.device into cuda_devices
+//     with cuda.mem 0. A model revision and a component of a deployment group store the slots as
+//     given.
 //   - A request needs the READ of the image of its revision: the one it names, else the one of
 //     its preset. The store reads the preset images before the transaction, and a preset image
 //     that differs in the write is a conflict. The file reads (ModelFileRequest and the others)
 //     need the same READ.
 //   - A revision may name a device model, stored on both revision tables. It needs a GPU slot
-//     above 0 after the preset filled the slots, and the model exists, else InvalidInput. The
+//     above 0 or a device after the preset filled the slots, and the model exists, else InvalidInput. The
 //     revision that becomes the target (the first one, an activation, an add with activate, a
 //     component of a deployment group) is InvalidInput unless an agent of the resource group has
 //     a device of the model, gone or not. An add with no activation asks no such record. No READ

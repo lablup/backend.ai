@@ -234,7 +234,7 @@ func (f *fakeDeployments) GetRevision(context.Context, deployment.RevisionID) (d
 
 // servedRevision is the revision the store would answer for a request.
 func servedRevision(in deployment.RevisionInput) deployment.Revision {
-	out := deployment.Revision{Ports: in.Ports, MetricsEndpoint: in.MetricsEndpoint}
+	out := deployment.Revision{Ports: in.Ports, MetricsEndpoint: in.MetricsEndpoint, CudaDevices: 1}
 	if in.HealthCheck != nil {
 		h := in.HealthCheck.Resolve()
 		out.HealthCheck = &h
@@ -242,7 +242,7 @@ func servedRevision(in deployment.RevisionInput) deployment.Revision {
 	return out
 }
 
-const servingSelection = `{ runtimeVariantId runtimeVariant { name } modelMountConfig { vfolderId } ports { port protocol }
+const servingSelection = `{ cudaDevices runtimeVariantId runtimeVariant { name } modelMountConfig { vfolderId } ports { port protocol }
 	healthCheck { port path interval maxRetries initialDelay maxWaitTime expectedStatusCode } metricsEndpoint { port path } }`
 
 func TestDeploymentRevisionServingFields(t *testing.T) {
@@ -291,7 +291,7 @@ func TestDeploymentRevisionServingFields(t *testing.T) {
 			t.Errorf("ports = %v", in.Ports)
 		}
 	}
-	const wantJSON = `{"healthCheck":{"expectedStatusCode":200,"initialDelay":60,"interval":10,"maxRetries":10,"maxWaitTime":15,"path":"/health","port":8000},` +
+	const wantJSON = `{"cudaDevices":1,"healthCheck":{"expectedStatusCode":200,"initialDelay":60,"interval":10,"maxRetries":10,"maxWaitTime":15,"path":"/health","port":8000},` +
 		`"metricsEndpoint":{"path":"/metrics","port":8000},"modelMountConfig":null,"ports":[{"port":8000,"protocol":"HTTP"}],` +
 		`"runtimeVariant":null,"runtimeVariantId":null}`
 	for name, got := range map[string]any{"addDeploymentRevision": added, "deploymentRevision": out["data"].(map[string]any)["deploymentRevision"]} {

@@ -16,6 +16,7 @@ import (
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -37,6 +38,7 @@ type revisionValues struct {
 	startup     *string
 	bootstrap   *string
 	slots       []deployment.SlotQuantity
+	cudaDevices int32
 	presets     []deployment.PresetValue
 	defaults    presetDefaults
 	hasPreset   bool
@@ -121,6 +123,11 @@ type revisionRequest struct {
 	op     errcode.Operation
 	in     deployment.RevisionInput
 	images presetImages
+	// group is the resource group of the deployment.
+	group entity.ResourceGroupID
+	// convertGPU converts the GPU input as the session create does. A model deployment and a
+	// component of a deployment group store the slots as given.
+	convertGPU bool
 }
 
 // resolveRevision fills the values a request leaves out from its preset, then from the
@@ -240,7 +247,15 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 	} else if !ok {
 		return v, invalid("the image does not exist or is not ready")
 	}
-	if v.slots, err = s.resolveSlots(ctx, tx, op, slotRequest{fromPreset: slotByType, in: in.Slots}); err != nil {
+	slotReq := slotRequest{fromPreset: slotByType, in: in.Slots}
+	if req.convertGPU {
+		gpu, err := s.convertGPUSlots(ctx, tx, req)
+		if err != nil {
+			return v, err
+		}
+		slotReq.in, v.cudaDevices = gpu.Slots, gpu.Devices
+	}
+	if v.slots, err = s.resolveSlots(ctx, tx, op, slotReq); err != nil {
 		return v, err
 	}
 	v.deviceModel = in.DeviceModelID
@@ -258,7 +273,8 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 // checkDeviceModel checks the device model of a revision against its slots and locks its row,
 // so that a merge or a purge of it waits for the transaction.
 func (s *Store) checkDeviceModel(ctx context.Context, tx pgx.Tx, op errcode.Operation, v revisionValues) error {
-	if err := deployment.CheckDeviceModelRequest(op, v.deviceModel, v.slots); err != nil || v.deviceModel == nil {
+	gpu := deployment.GPURequest{Slots: v.slots, Devices: v.cudaDevices}
+	if err := deployment.CheckDeviceModelRequest(op, v.deviceModel, gpu); err != nil || v.deviceModel == nil {
 		return err
 	}
 	found, err := s.q.LockDeviceModel(ctx, tx, *v.deviceModel)
@@ -295,6 +311,22 @@ type newRevision struct {
 	file deployment.ModelFile
 	// started is the recipe the revision was settled from, nil for none.
 	started *recipeentity.Start
+}
+
+// convertGPUSlots converts the GPU input of the request (deployment.ConvertRevisionSlots) by the
+// share memory of the resource group. A request with a preset names
+// a model, so no preset slot reaches it.
+func (s *Store) convertGPUSlots(ctx context.Context, tx pgx.Tx, req revisionRequest) (resourceopts.GPUInput, error) {
+	typ, op := deployment.Type(), req.op
+	unit := resourceopts.DefaultCudaShareUnitMemory
+	set, found, err := db.Optional(s.q.GetResourceGroupCudaShareUnit(ctx, tx, req.group))
+	if err != nil {
+		return resourceopts.GPUInput{}, db.TranslateError(err, typ, op)
+	}
+	if found && set.Valid {
+		unit = set.Int64
+	}
+	return deployment.ConvertRevisionSlots(op, deployment.SlotLayers{Request: req.in.Slots}, unit)
 }
 
 // resolveSlots merges the slots of the preset with those of the request by slot type.
@@ -389,7 +421,7 @@ func revisionParams(nr newRevision) sqlgen.CreateRevisionParams {
 		ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts,
 		Environ: v.environ, StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap),
 		CallbackUrl: text(in.CallbackURL), TerminationGracePeriod: v.termination, DeviceModelID: v.deviceModel,
-		RecipeChangedFields: []string{},
+		RecipeChangedFields: []string{}, CudaDevices: v.cudaDevices,
 	}
 	if st := nr.started; st != nil {
 		params.RecipeRevisionID, params.RecipeConfigurationID = st.Source.RevisionID, st.Source.ConfigurationID

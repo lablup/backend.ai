@@ -1096,6 +1096,7 @@ type ComplexityRoot struct {
 		ClusterMode            func(childComplexity int) int
 		ClusterSize            func(childComplexity int) int
 		CreatedAt              func(childComplexity int) int
+		CudaDevices            func(childComplexity int) int
 		Deployment             func(childComplexity int) int
 		DeploymentID           func(childComplexity int) int
 		DeviceModel            func(childComplexity int) int
@@ -9328,6 +9329,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevision.CreatedAt(childComplexity), true
+	case "DeploymentRevision.cudaDevices":
+		if e.ComplexityRoot.DeploymentRevision.CudaDevices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.CudaDevices(childComplexity), true
 	case "DeploymentRevision.deployment":
 		if e.ComplexityRoot.DeploymentRevision.Deployment == nil {
 			break
@@ -41589,6 +41596,10 @@ type DeploymentRevision implements Node {
   """
   resourceSlots: [ResourceSlotQuantity!]!
   """
+  Added in 27.01.0. Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot ` + "`" + `cuda.mem` + "`" + `.
+  """
+  cudaDevices: Int!
+  """
   UUID of the runtime variant. ` + "`" + `null` + "`" + ` for a revision that names no model.
   """
   runtimeVariantId: UUID @deprecated(reason: "Use the ModelRevision of the model deployment.")
@@ -41809,7 +41820,7 @@ input AddDeploymentRevisionInput {
   """
   deviceModelId: UUID = null
   """
-  The resources of the revision.
+  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names one takes no GPU value of the revision preset. A deployment a model deployment owns and the create of a deployment group take no ` + "`" + `cuda.shares` + "`" + ` and no ` + "`" + `cuda.device` + "`" + `.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
@@ -41899,7 +41910,7 @@ input InitialDeploymentRevisionInput {
   """
   deviceModelId: UUID = null
   """
-  The resources of the revision.
+  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names one takes no GPU value of the revision preset. A deployment a model deployment owns and the create of a deployment group take no ` + "`" + `cuda.shares` + "`" + ` and no ` + "`" + `cuda.device` + "`" + `.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
@@ -71678,6 +71689,8 @@ func (ec *executionContext) childFields_DeploymentRevision(ctx context.Context, 
 		return ec.fieldContext_DeploymentRevision_resourceOpts(ctx, field)
 	case "resourceSlots":
 		return ec.fieldContext_DeploymentRevision_resourceSlots(ctx, field)
+	case "cudaDevices":
+		return ec.fieldContext_DeploymentRevision_cudaDevices(ctx, field)
 	case "runtimeVariantId":
 		return ec.fieldContext_DeploymentRevision_runtimeVariantId(ctx, field)
 	case "environ":

@@ -111,6 +111,7 @@ type ReplicaSession struct {
 	RevisionID           uuid.UUID
 	ImageID              *entity.ImageID
 	Resources            []Slot
+	CudaDevices          int32
 	ClusterMode          string
 	ClusterSize          int32
 	Mounts               []Mount

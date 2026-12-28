@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -303,6 +304,10 @@ func (r *ReplicaSessions) request(ctx context.Context, tx pgx.Tx, in deployment.
 			return request{refusal: fmt.Sprintf("the resource slot type %s does not exist", s.TypeID)}, nil
 		}
 		slots = append(slots, session.SlotInput{SlotName: name, Quantity: s.Quantity})
+	}
+	// The cuda.mem of a revision of devices is 0, which the conversion takes as no request.
+	if in.CudaDevices > 0 {
+		slots = append(slots, session.SlotInput{SlotName: session.SlotCudaDevice, Quantity: strconv.Itoa(int(in.CudaDevices))})
 	}
 	environ, err := environInputs(in.Environ)
 	if err != nil {

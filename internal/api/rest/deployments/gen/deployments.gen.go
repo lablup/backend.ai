@@ -382,7 +382,7 @@ type AddDeploymentRevisionInput struct {
 	// ResourceOpts Any JSON value.
 	ResourceOpts *JSON `json:"resource_opts,omitempty"`
 
-	// ResourceSlots The resources of the revision.
+	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names one takes no GPU value of the revision preset. A deployment a model deployment owns and the create of a deployment group take no `cuda.shares` and no `cuda.device`.
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
@@ -1361,6 +1361,9 @@ type DeploymentRevision struct {
 	// CreatedAt Time the revision was created.
 	CreatedAt time.Time `json:"created_at"`
 
+	// CudaDevices Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot `cuda.mem`.
+	CudaDevices int `json:"cuda_devices"`
+
 	// DeploymentId UUID of the deployment.
 	DeploymentId openapi_types.UUID `json:"deployment_id"`
 
@@ -1752,7 +1755,7 @@ type InitialDeploymentRevisionInput struct {
 	// ResourceOpts Any JSON value.
 	ResourceOpts *JSON `json:"resource_opts,omitempty"`
 
-	// ResourceSlots The resources of the revision.
+	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names one takes no GPU value of the revision preset. A deployment a model deployment owns and the create of a deployment group take no `cuda.shares` and no `cuda.device`.
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.

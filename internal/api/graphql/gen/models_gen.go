@@ -77,7 +77,7 @@ type AddDeploymentRevisionInput struct {
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
 	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
-	// The resources of the revision.
+	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0. A request that names one takes no GPU value of the revision preset. A deployment a model deployment owns and the create of a deployment group take no `cuda.shares` and no `cuda.device`.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
@@ -5889,6 +5889,8 @@ type DeploymentRevision struct {
 	ResourceOpts any `json:"resourceOpts"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
+	// Added in 27.01.0. Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot `cuda.mem`.
+	CudaDevices int `json:"cudaDevices"`
 	// UUID of the runtime variant. `null` for a revision that names no model.
 	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
 	// Environment variables, names and text values.
@@ -7675,7 +7677,7 @@ type InitialDeploymentRevisionInput struct {
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
 	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
-	// The resources of the revision.
+	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0. A request that names one takes no GPU value of the revision preset. A deployment a model deployment owns and the create of a deployment group take no `cuda.shares` and no `cuda.device`.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
