@@ -244,13 +244,14 @@ func (s *Store) RequestChildren(ctx context.Context, ids []entity.DomainID) ([]e
 			return fmt.Errorf("lock the purging domains: %w", err)
 		}
 		for _, id := range locked {
-			projects, err := s.q.RequestProjectsPurge(ctx, tx, id)
-			if err != nil {
-				return fmt.Errorf("request the purge of the projects of the domain %s: %w", id, err)
-			}
+			// Users before projects, the order in which the writes that hold both lock them.
 			users, err := s.q.RequestUsersPurge(ctx, tx, id)
 			if err != nil {
 				return fmt.Errorf("request the purge of the users of the domain %s: %w", id, err)
+			}
+			projects, err := s.q.RequestProjectsPurge(ctx, tx, id)
+			if err != nil {
+				return fmt.Errorf("request the purge of the projects of the domain %s: %w", id, err)
 			}
 			var targets []entity.RuntimeID
 			for _, p := range projects {

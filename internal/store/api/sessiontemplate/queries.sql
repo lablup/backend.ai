@@ -35,7 +35,8 @@ RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, 
 -- create does, so that their soft delete waits for it, or it reads the state the soft delete
 -- wrote. The user is locked before the project, as the purge of a user takes them. The lock is
 -- shared, so restores do not wait for each other. A bulk restore takes them in the order of
--- its templates: one that deadlocks with a bulk write of them runs again from its start.
+-- its templates: when it deadlocks with a bulk write of them, such as the purge request of a
+-- domain, the transaction that is rolled back runs again.
 
 -- name: LockRestoreUser :many
 SELECT u.id FROM users u JOIN session_templates t ON t.user_id = u.id WHERE t.id = @id FOR SHARE OF u;
