@@ -12,6 +12,8 @@ from ai.backend.client.cli.v2.helpers import (
     parse_order_options,
     print_result,
 )
+from ai.backend.common.dto.manager.v2.kernel.types import KernelStatusEnum
+from ai.backend.common.dto.manager.v2.session.types import SessionStatusEnum
 
 
 @click.group()
@@ -25,7 +27,7 @@ def session() -> None:
 @click.option("--name-contains", type=str, default=None, help="Filter sessions by name (contains).")
 @click.option(
     "--status",
-    type=str,
+    type=click.Choice([status.value for status in SessionStatusEnum], case_sensitive=False),
     multiple=True,
     help="Filter sessions by status (repeatable, e.g., --status RUNNING --status PENDING).",
 )
@@ -67,7 +69,6 @@ def search(
     )
     from ai.backend.common.dto.manager.v2.session.types import (
         SessionOrderField,
-        SessionStatusEnum,
         SessionStatusFilter,
     )
 
@@ -118,7 +119,7 @@ def kernel() -> None:
 @click.option("--offset", type=int, default=0, help="Number of items to skip.")
 @click.option(
     "--status",
-    type=str,
+    type=click.Choice([status.value for status in KernelStatusEnum], case_sensitive=False),
     multiple=True,
     help="Filter kernels by status (repeatable, e.g., --status RUNNING --status TERMINATED).",
 )
@@ -165,8 +166,6 @@ def kernel_search(
     # Build filter only if status option is provided
     filter_dto: KernelFilter | None = None
     if status:
-        from ai.backend.common.dto.manager.v2.kernel.types import KernelStatusEnum
-
         filter_dto = KernelFilter(
             status=KernelStatusFilter(
                 in_=[KernelStatusEnum(s) for s in status],

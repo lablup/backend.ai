@@ -14,6 +14,7 @@ from ai.backend.client.cli.v2.helpers import (
     print_result,
 )
 from ai.backend.common.cli import LazyGroup
+from ai.backend.common.data.model_deployment.types import RouteStatus, RouteTrafficStatus
 
 
 @click.group()
@@ -234,15 +235,17 @@ def replica() -> None:
 )
 @click.option(
     "--status-equals",
-    type=str,
+    type=click.Choice([status.value for status in RouteStatus], case_sensitive=False),
     default=None,
-    help="Filter replicas by exact status (e.g., HEALTHY, UNHEALTHY).",
+    help="Filter replicas by exact status.",
 )
 @click.option(
     "--traffic-status-equals",
-    type=str,
+    type=click.Choice(
+        [traffic_status.value for traffic_status in RouteTrafficStatus], case_sensitive=False
+    ),
     default=None,
-    help="Filter replicas by exact traffic status (e.g., ACTIVE, INACTIVE).",
+    help="Filter replicas by exact traffic status.",
 )
 def replica_search(
     deployment_id: str | None,
@@ -253,10 +256,6 @@ def replica_search(
     traffic_status_equals: str | None,
 ) -> None:
     """Search deployment replicas (admin)."""
-    from ai.backend.common.data.model_deployment.types import (
-        RouteStatus,
-        RouteTrafficStatus,
-    )
     from ai.backend.common.dto.manager.v2.deployment.request import (
         ReplicaFilter,
         ReplicaOrder,
