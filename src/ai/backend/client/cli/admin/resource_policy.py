@@ -111,7 +111,7 @@ def list(ctx: CLIContext) -> None:
     "--vfhost-perms",
     "--allowed-vfolder-hosts",  # legacy name
     type=str,
-    default='{"local:volume1": ["create-vfolder", "delete-vfolder", "mount-in-session", "upload-file", "download-file", "invite-others", "set-user-perm", "modify-vfolder", "clone-vfolder"]}',
+    default='{"local:volume1": ["create-vfolder", "delete-vfolder", "mount-in-session", "upload-file", "download-file", "invite-others", "set-user-specific-permission", "modify-vfolder"]}',
     help=(
         "Allowed virtual folder hosts and permissions for them. It must be JSON string (e.g:"
         ' --vfolder-host-perms=\'{"HOST_NAME": ["create-vfolder", "modify-vfolder"]}\')'
@@ -181,7 +181,9 @@ def add(
             sys.exit(ExitCode.FAILURE)
         ctx.output.print_mutation_result(
             data,
-            item_name="resource_policy",
+            extra_info={
+                "name": name,
+            },
         )
 
 
