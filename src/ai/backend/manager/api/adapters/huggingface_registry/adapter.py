@@ -24,6 +24,7 @@ from ai.backend.common.dto.manager.v2.huggingface_registry.response import (
     UpdateHuggingFaceRegistryPayload,
 )
 from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
+from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.artifact_registries.types import (
     ArtifactRegistryCreatorMeta,
@@ -35,9 +36,12 @@ from ai.backend.manager.data.huggingface_registry.types import (
     HuggingFaceRegistryData,
 )
 from ai.backend.manager.models.huggingface_registry.creators import HuggingFaceRegistryCreator
+from ai.backend.manager.models.huggingface_registry.row import HuggingFaceRegistryRow
+from ai.backend.manager.models.huggingface_registry.searchable_fields import (
+    HuggingFaceRegistrySearchableFields,
+)
 from ai.backend.manager.models.huggingface_registry.searchers import HuggingFaceRegistrySearcher
 from ai.backend.manager.models.huggingface_registry.updaters import HuggingFaceRegistryUpdater
-from ai.backend.manager.models.specs.pagination import OffsetPagination
 from ai.backend.manager.services.artifact_registry.actions.common.get_multi import (
     GetArtifactRegistryMetasAction,
 )
@@ -72,7 +76,10 @@ from ai.backend.manager.services.artifact_registry.actions.huggingface.update im
 from ai.backend.manager.services.artifact_registry.processors import ArtifactRegistryProcessors
 from ai.backend.manager.types import OptionalState
 
-DEFAULT_PAGINATION_LIMIT = 10
+_PAGINATION_SPEC = PaginationSpec(
+    forward_order=HuggingFaceRegistrySearchableFields.own.id.order.apply(ascending=True),
+    cursor_column=HuggingFaceRegistryRow.id,
+)
 
 
 class HuggingFaceRegistryAdapter(BaseAdapter):
@@ -101,11 +108,18 @@ class HuggingFaceRegistryAdapter(BaseAdapter):
         self, input: AdminSearchHuggingFaceRegistriesInput
     ) -> AdminSearchHuggingFaceRegistriesPayload:
         """Search HuggingFace registries with pagination."""
-        pagination = OffsetPagination(
-            limit=input.limit if input.limit is not None else DEFAULT_PAGINATION_LIMIT,
-            offset=input.offset if input.offset is not None else 0,
+        searcher = self._build_searcher(
+            HuggingFaceRegistrySearcher,
+            conditions=[],
+            orders=[],
+            pagination_spec=_PAGINATION_SPEC,
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=input.limit,
+            offset=input.offset,
         )
-        searcher = HuggingFaceRegistrySearcher(pagination=pagination, conditions=[], orders=[])
         action_result = await self._artifact_registry.search_huggingface_registries.run(
             SearchHuggingFaceRegistriesAction(searcher=searcher)
         )

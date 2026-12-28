@@ -35,16 +35,17 @@ from ai.backend.common.dto.manager.v2.object_storage.types import (
     OrderDirection,
 )
 from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
+from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.object_storage.types import ObjectStorageData
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder
 from ai.backend.manager.models.object_storage.creators import ObjectStorageCreator
+from ai.backend.manager.models.object_storage.row import ObjectStorageRow
 from ai.backend.manager.models.object_storage.searchable_fields import (
     ObjectStorageSearchableFields,
 )
 from ai.backend.manager.models.object_storage.searchers import ObjectStorageSearcher
 from ai.backend.manager.models.object_storage.updaters import ObjectStorageUpdater
-from ai.backend.manager.models.specs.pagination import OffsetPagination
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
 from ai.backend.manager.placeholders import SECRET_KEY_PLACEHOLDER
 from ai.backend.manager.services.object_storage.actions.bulk_get import (
@@ -69,6 +70,11 @@ from ai.backend.manager.services.object_storage.actions.search import SearchObje
 from ai.backend.manager.services.object_storage.actions.update import UpdateObjectStorageAction
 from ai.backend.manager.services.object_storage.processors import ObjectStorageProcessors
 from ai.backend.manager.types import OptionalState, TriState
+
+_PAGINATION_SPEC = PaginationSpec(
+    forward_order=ObjectStorageSearchableFields.own.id.order.apply(ascending=True),
+    cursor_column=ObjectStorageRow.id,
+)
 
 
 class ObjectStorageAdapter(BaseAdapter):
@@ -107,9 +113,23 @@ class ObjectStorageAdapter(BaseAdapter):
         """Build the search spec from the search input DTO."""
         conditions = self._convert_filter(input.filter) if input.filter else []
         orders = self._convert_orders(input.order) if input.order else []
-        pagination = self._build_pagination(input)
+        limit = input.limit
+        cursor_arguments = (input.first, input.after, input.last, input.before)
+        if limit is None and all(argument is None for argument in cursor_arguments):
+            limit = DEFAULT_PAGE_LIMIT
 
-        return ObjectStorageSearcher(pagination=pagination, conditions=conditions, orders=orders)
+        return self._build_searcher(
+            ObjectStorageSearcher,
+            conditions=conditions,
+            orders=orders,
+            pagination_spec=_PAGINATION_SPEC,
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=limit,
+            offset=input.offset,
+        )
 
     def _convert_filter(self, filter: ObjectStorageFilter) -> list[QueryCondition]:
         fields = ObjectStorageSearchableFields.own
@@ -137,13 +157,6 @@ class ObjectStorageAdapter(BaseAdapter):
                 case _:
                     assert_never(order.field)
         return result
-
-    @staticmethod
-    def _build_pagination(input: AdminSearchObjectStoragesInput) -> OffsetPagination:
-        return OffsetPagination(
-            limit=input.limit if input.limit is not None else DEFAULT_PAGE_LIMIT,
-            offset=input.offset if input.offset is not None else 0,
-        )
 
     async def batch_load_by_ids(
         self, ids: Sequence[ObjectStorageID]

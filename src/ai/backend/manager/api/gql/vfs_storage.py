@@ -133,12 +133,19 @@ async def vfs_storages(
 ) -> VFSStorageConnection | None:
     has_next_page = False
     has_previous_page = False
-    if limit is None and offset is None:
+    if all(argument is None for argument in (before, after, first, last, limit, offset)):
         items = await info.context.adapters.vfs_storage.list_all()
         total_count = len(items)
     else:
         payload = await info.context.adapters.vfs_storage.search(
-            AdminSearchVFSStoragesInput(limit=limit, offset=offset)
+            AdminSearchVFSStoragesInput(
+                first=first,
+                after=after,
+                last=last,
+                before=before,
+                limit=limit,
+                offset=offset,
+            )
         )
         items = payload.items
         total_count = payload.total_count

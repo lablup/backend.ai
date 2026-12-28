@@ -22,11 +22,14 @@ from ai.backend.common.dto.manager.v2.vfs_storage.response import (
     VFSStorageNode,
 )
 from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
+from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.vfs_storage.types import VFSStorageData
-from ai.backend.manager.models.specs.pagination import NoPagination, OffsetPagination
+from ai.backend.manager.models.specs.pagination import NoPagination
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
 from ai.backend.manager.models.vfs_storage.creators import VFSStorageCreator
+from ai.backend.manager.models.vfs_storage.row import VFSStorageRow
+from ai.backend.manager.models.vfs_storage.searchable_fields import VFSStorageSearchableFields
 from ai.backend.manager.models.vfs_storage.searchers import VFSStorageSearcher
 from ai.backend.manager.models.vfs_storage.updaters import VFSStorageUpdater
 from ai.backend.manager.services.vfs_storage.actions.bulk_get import BulkGetVFSStoragesAction
@@ -45,7 +48,10 @@ from ai.backend.manager.services.vfs_storage.actions.update import UpdateVFSStor
 from ai.backend.manager.services.vfs_storage.processors import VFSStorageProcessors
 from ai.backend.manager.types import OptionalState
 
-DEFAULT_PAGINATION_LIMIT = 10
+_PAGINATION_SPEC = PaginationSpec(
+    forward_order=VFSStorageSearchableFields.own.id.order.apply(ascending=True),
+    cursor_column=VFSStorageRow.id,
+)
 
 
 class VFSStorageAdapter(BaseAdapter):
@@ -73,11 +79,18 @@ class VFSStorageAdapter(BaseAdapter):
 
     async def search(self, input: AdminSearchVFSStoragesInput) -> AdminSearchVFSStoragesPayload:
         """Search VFS storages with pagination."""
-        pagination = OffsetPagination(
-            limit=input.limit if input.limit is not None else DEFAULT_PAGINATION_LIMIT,
-            offset=input.offset if input.offset is not None else 0,
+        searcher = self._build_searcher(
+            VFSStorageSearcher,
+            conditions=[],
+            orders=[],
+            pagination_spec=_PAGINATION_SPEC,
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=input.limit,
+            offset=input.offset,
         )
-        searcher = VFSStorageSearcher(pagination=pagination, conditions=[], orders=[])
         action_result = await self._vfs_storage.global_search_vfs_storages.run(
             SearchVFSStoragesAction(searcher=GlobalSearcher(used_by=(), searcher=searcher))
         )
