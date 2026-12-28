@@ -25,6 +25,7 @@ from collections.abc import (
     MutableMapping,
     Sequence,
 )
+from contextlib import asynccontextmanager as actxmgr
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC
@@ -876,6 +877,8 @@ class AbstractAgent[
     # Health monitoring tracking
     _active_pulls: dict[str, PullTaskInfo]  # key: image canonical name
     _active_creates: dict[KernelId, CreateTaskInfo]
+    # DESTROYs that came while a create had no container yet; that create reports them.
+    _deferred_destroys: dict[KernelId, list[ContainerLifecycleEvent]]
 
     @contextmanager
     def track_pull(self, image: str) -> Generator[bool, None, None]:
@@ -909,7 +912,9 @@ class AbstractAgent[
         try:
             yield True
         finally:
-            self._active_creates.pop(kernel_id, None)
+            # `_settle_held_destroys` may have ended this entry, and a new create added one.
+            if self._active_creates.get(kernel_id) is create_info:
+                del self._active_creates[kernel_id]
 
     def __init__(
         self,
@@ -961,6 +966,7 @@ class AbstractAgent[
         # Initialize health monitoring tracking maps
         self._active_pulls = {}
         self._active_creates = {}
+        self._deferred_destroys = {}
         self._sync_container_lifecycle_observer = SyncContainerLifecycleObserver.instance()
         self._clean_kernel_registry_task = asyncio.create_task(self._clean_kernel_registry_loop())
 
@@ -1451,6 +1457,20 @@ class AbstractAgent[
             async with self.registry_lock:
                 kernel_obj = self.kernel_registry.get(ev.kernel_id)
                 if kernel_obj is None:
+                    if (
+                        ev.kernel_id in self._active_creates
+                        and ev.kernel_id not in self.restarting_kernels
+                    ):
+                        # Not registered yet: answered now, as the manager waits on it under a
+                        # lock; the create stops and reports the termination after its cleanup.
+                        held = self._deferred_destroys.setdefault(ev.kernel_id, [])
+                        # A repeated DESTROY adds nothing, unless only it asks for the event.
+                        if not held or (
+                            not ev.suppress_events and all(h.suppress_events for h in held)
+                        ):
+                            held.append(attrs.evolve(ev, done_future=None))
+                        ev.set_done_future_result(None)
+                        return
                     log.debug(
                         "destroy_kernel(k:{0}, c:{1}) kernel missing (already dead?)",
                         ev.kernel_id,
@@ -2566,6 +2586,103 @@ class AbstractAgent[
             service.start_command = [*service.start_command, *extra_args]
         return models
 
+    async def _run_to_end(self, cleanup: Coroutine[Any, Any, None]) -> None:
+        """Run the cleanup of a create to its end; a cancellation is raised after it.
+
+        The create must not end before: its termination would be reported too early, and a new
+        create of the same kernel would start under the cleanup.
+        """
+        task = asyncio.ensure_future(cleanup)
+        cancellation: asyncio.CancelledError | None = None
+        while not task.done():
+            try:
+                await asyncio.wait([task])
+            except asyncio.CancelledError as e:
+                cancellation = e
+        if cancellation is not None:
+            raise cancellation
+        task.result()
+
+    def _stop_if_destroyed(self, kernel_id: KernelId, restarting: bool) -> None:
+        if not restarting and kernel_id in self._deferred_destroys:
+            raise ContainerStartupCancelledError(
+                f"Kernel destroyed during creation (k:{kernel_id!s})"
+            )
+
+    @actxmgr
+    async def _settle_held_destroys_at_exit(
+        self, kernel_id: KernelId, session_id: SessionId, restarting: bool
+    ) -> AsyncGenerator[None]:
+        try:
+            yield
+        finally:
+            # A create that succeeds has some too, if its kernel was cleaned up before it ended.
+            if not restarting and kernel_id in self._deferred_destroys:
+                await self._run_to_end(self._settle_held_destroys(kernel_id, session_id))
+
+    async def _settle_held_destroys(self, kernel_id: KernelId, session_id: SessionId) -> None:
+        """Handle the DESTROYs still held for a create that ended, after its cleanup.
+
+        A registered kernel gets them through the lifecycle queue. Otherwise nothing is left
+        to destroy: one termination is reported with the held reason.
+        """
+        kernel_obj = self.kernel_registry.get(kernel_id)
+        if kernel_obj is not None:
+            self._active_creates.pop(kernel_id, None)
+            for ev in self._deferred_destroys.pop(kernel_id, []):
+                self.container_lifecycle_queue.put_nowait(
+                    ContainerLifecycleEvent(
+                        kernel_id,
+                        session_id,
+                        kernel_obj.container_id,
+                        LifecycleEvent.DESTROY,
+                        ev.reason,
+                        done_future=ev.done_future,
+                        suppress_events=ev.suppress_events,
+                    ),
+                )
+            return
+        try:
+            await self.reconstruct_resource_usage()
+            reported = next(
+                (ev for ev in self._deferred_destroys[kernel_id] if not ev.suppress_events),
+                None,
+            )
+            if reported is not None:
+                await self.anycast_and_broadcast_event(
+                    KernelTerminatedAnycastEvent(
+                        kernel_id=kernel_id,
+                        session_id=session_id,
+                        reason=reported.reason,
+                    ),
+                    KernelTerminatedBroadcastEvent(
+                        kernel_id=kernel_id,
+                        session_id=session_id,
+                        reason=reported.reason,
+                    ),
+                )
+        except Exception:
+            # The manager sends the DESTROY again, and gets `already-terminated`.
+            log.exception("held destroy report failed (k:{})", kernel_id)
+        finally:
+            # No await from here: a later DESTROY must find neither the create nor its held list.
+            self._active_creates.pop(kernel_id, None)
+            for ev in self._deferred_destroys.pop(kernel_id, []):
+                ev.set_done_future_result(None)
+
+    async def _discard_unregistered_create(
+        self, kernel_id: KernelId, made: Sequence[Callable[[], Awaitable[None]]]
+    ) -> None:
+        for undo in reversed(made):
+            try:
+                await undo()
+            except Exception:
+                log.exception(
+                    "failed create could not undo what it had made on this host (k:{})",
+                    kernel_id,
+                )
+        await self.reconstruct_resource_usage()
+
     @staticmethod
     def _mask_kernel_config(config: KernelCreationConfig) -> dict[str, Any]:
         image = config["image"]
@@ -2615,10 +2732,16 @@ class AbstractAgent[
             if throttle_sema is None:
                 # make a local semaphore
                 throttle_sema = asyncio.Semaphore(1)
-            async with throttle_sema:
+            async with (
+                AbstractAgent._settle_held_destroys_at_exit(
+                    self, kernel_id, session_id, restarting
+                ),
+                throttle_sema,
+            ):
                 log.info(
                     "create_kernel(kernel:{}, session:{}) semaphore acquired", kernel_id, session_id
                 )
+                self._stop_if_destroyed(kernel_id, restarting)
                 if not restarting:
                     await self.anycast_and_broadcast_event(
                         KernelPreparingAnycastEvent(kernel_id, session_id),
@@ -2689,6 +2812,7 @@ class AbstractAgent[
                     kernel_config.get("auto_pull", AutoPullBehavior("digest")),
                 )
                 image_pull_timeout = self.local_config.api.pull_timeout
+                self._stop_if_destroyed(kernel_id, restarting)
                 if do_pull:
                     log.info(
                         "create_kernel(kernel:{}, session:{}) pulling image: {}",
@@ -2726,6 +2850,7 @@ class AbstractAgent[
                         ctx.image_ref.canonical,
                     )
 
+                self._stop_if_destroyed(kernel_id, restarting)
                 if not restarting:
                     await self.anycast_and_broadcast_event(
                         KernelCreatingAnycastEvent(kernel_id, session_id),
@@ -2789,15 +2914,26 @@ class AbstractAgent[
                         kernel_id,
                         session_id,
                     )
+                # Undo steps for what this create made on the host before registering a kernel.
+                made: list[Callable[[], Awaitable[None]]] = []
+                # Only the kernel object this create registered is unwound, never a restart's old one.
+                registered: KernelObjectType | None = None
+
+                async def _discard_scratch() -> None:
+                    await self.clean_kernel(kernel_id, None, False)
+
                 try:
                     # Prepare scratch spaces and dotfiles inside it.
                     if not restarting:
+                        made.append(_discard_scratch)
                         await ctx.prepare_scratch()
                         log.info(
                             "create_kernel(kernel:{}, session:{}) scratch prepared",
                             kernel_id,
                             session_id,
                         )
+
+                    self._stop_if_destroyed(kernel_id, restarting)
 
                     # Prepare networking.
                     await ctx.apply_network(cluster_info)
@@ -3056,6 +3192,7 @@ class AbstractAgent[
                             "kernel starting with resource spec: \n{0}",
                             pretty(attrs.asdict(resource_spec)),
                         )
+                    self._stop_if_destroyed(kernel_id, restarting)
                     log.info(
                         "create_kernel(kernel:{}, session:{}) preparing to start container",
                         kernel_id,
@@ -3074,7 +3211,9 @@ class AbstractAgent[
                     )
                     kernel_obj.session_type = kernel_config["session_type"]
                     async with self.registry_lock:
+                        self._stop_if_destroyed(kernel_id, restarting)
                         self.kernel_registry[kernel_id] = kernel_obj
+                        registered = kernel_obj
                     log.info(
                         "create_kernel(kernel:{}, session:{}) starting container",
                         kernel_id,
@@ -3368,8 +3507,11 @@ class AbstractAgent[
                     # The startup command for the batch-type sessions will be executed by the manager
                     # upon firing of the "session_started" event.
                     return kernel_creation_info
-                except Exception:
-                    await self.reconstruct_resource_usage()
+                except BaseException:
+                    if registered is None:
+                        await self._run_to_end(self._discard_unregistered_create(kernel_id, made))
+                    else:
+                        await self.reconstruct_resource_usage()
                     raise
 
     async def start_model_service_and_handle_failure(
