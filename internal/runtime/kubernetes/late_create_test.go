@@ -120,6 +120,20 @@ func collectGarbage(t *testing.T, e *env) {
 	}
 }
 
+// setSecretUID gives the Secret a UID: a cluster gives one, the fake clientset does not.
+func setSecretUID(t *testing.T, e *env, name, uid string) {
+	t.Helper()
+	secrets := e.client.CoreV1().Secrets(testNamespace)
+	secret, err := secrets.Get(t.Context(), name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret.UID = types.UID(uid)
+	if _, err := secrets.Update(t.Context(), secret, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAKernelMadeAfterItsReleaseIsDeleted(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -149,15 +163,7 @@ func TestAKernelMadeAfterItsReleaseIsDeleted(t *testing.T) {
 			if reply, err := k.PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
 				t.Fatalf("PrepareKernel = %+v, %v, want accepted", reply, err)
 			}
-			// The fake clientset gives no UID, which a cluster does.
-			secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "env-"+req.Name, metav1.GetOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			secret.UID = types.UID("uid-" + req.Name)
-			if _, err := e.client.CoreV1().Secrets(testNamespace).Update(t.Context(), secret, metav1.UpdateOptions{}); err != nil {
-				t.Fatal(err)
-			}
+			setSecretUID(t, e, "env-"+req.Name, "uid-"+req.Name)
 			late.beforeKernel = func() {
 				if err := k.ReleaseKernel(t.Context(), req.Name, true); err != nil {
 					t.Fatalf("ReleaseKernel: %v", err)
@@ -178,17 +184,50 @@ func TestAKernelMadeAfterItsReleaseIsDeleted(t *testing.T) {
 	}
 }
 
-// The garbage collector keeps the Pod of a kernel that was not released.
-func TestTheEnvironSecretOwnsThePod(t *testing.T) {
-	e := newEnv(t, nil)
-	req := newKernel(e.dir.add("node-a"))
-	prepareAndCreate(t, e, req)
-	collectGarbage(t, e)
-	pod, err := e.client.CoreV1().Pods(testNamespace).Get(t.Context(), req.Name, metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("the pod is deleted: %v", err)
-	}
-	if refs := pod.OwnerReferences; len(refs) != 1 || refs[0].Kind != "Secret" || refs[0].Name != "env-"+req.Name {
-		t.Fatalf("owner references = %+v, want the environ secret", refs)
+// The environ Secret owns the Pod or Job by its UID: the garbage collector keeps the object
+// while that Secret is there, and deletes it when another one has the name.
+func TestTheEnvironSecretOwnsTheKernelObject(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		batch bool
+	}{{name: "pod"}, {name: "job", batch: true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, nil)
+			req := newKernel(e.dir.add("node-a"))
+			if tc.batch {
+				command := "true"
+				req.StartupCommand = &command
+			}
+			k := e.rt.Kernels()
+			if reply, err := k.PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+				t.Fatalf("PrepareKernel = %+v, %v, want accepted", reply, err)
+			}
+			setSecretUID(t, e, "env-"+req.Name, "uid-"+req.Name)
+			if reply, err := k.CreateKernel(t.Context(), req); err != nil || reply.Rejected {
+				t.Fatalf("CreateKernel = %+v, %v, want accepted", reply, err)
+			}
+			object := func() (metav1.Object, error) {
+				if tc.batch {
+					return e.client.BatchV1().Jobs(testNamespace).Get(t.Context(), req.Name, metav1.GetOptions{})
+				}
+				return e.client.CoreV1().Pods(testNamespace).Get(t.Context(), req.Name, metav1.GetOptions{})
+			}
+
+			collectGarbage(t, e)
+			made, err := object()
+			if err != nil {
+				t.Fatalf("the object is deleted: %v", err)
+			}
+			refs := made.GetOwnerReferences()
+			if len(refs) != 1 || refs[0].Kind != "Secret" || refs[0].Name != "env-"+req.Name || refs[0].UID != types.UID("uid-"+req.Name) {
+				t.Fatalf("owner references = %+v, want the environ secret with its UID", refs)
+			}
+
+			setSecretUID(t, e, "env-"+req.Name, "another")
+			collectGarbage(t, e)
+			if _, err := object(); !apierrors.IsNotFound(err) {
+				t.Fatalf("get after the owner was replaced: %v, want not found", err)
+			}
+		})
 	}
 }
