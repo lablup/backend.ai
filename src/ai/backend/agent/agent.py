@@ -2680,15 +2680,30 @@ class AbstractAgent[
         registered: AbstractKernel | None,
         made: Sequence[Callable[[], Awaitable[None]]],
     ) -> None:
-        """Take back what a failed or cancelled create left on this host, shielded as a whole.
+        """Take back what a failed or cancelled create left on this host, run to its end.
 
         See `_take_back_failed_create`.
         """
-        await asyncio.shield(
-            asyncio.ensure_future(
-                self._take_back_failed_create(kernel_id, session_id, registered, made)
-            )
+        await self._run_to_end(
+            self._take_back_failed_create(kernel_id, session_id, registered, made)
         )
+
+    async def _run_to_end(self, cleanup: Coroutine[Any, Any, None]) -> None:
+        """Run the cleanup of a create to its end; a cancellation is raised after it.
+
+        The create must not end before: its termination would be reported too early, and a new
+        create of the same kernel would start under the cleanup.
+        """
+        task = asyncio.ensure_future(cleanup)
+        cancellation: asyncio.CancelledError | None = None
+        while not task.done():
+            try:
+                await asyncio.wait([task])
+            except asyncio.CancelledError as e:
+                cancellation = e
+        if cancellation is not None:
+            raise cancellation
+        task.result()
 
     async def _take_back_failed_create(
         self,
@@ -2766,9 +2781,7 @@ class AbstractAgent[
         finally:
             # A create that succeeds has some too, if its kernel was cleaned up before it ended.
             if not restarting and kernel_id in self._deferred_destroys:
-                await asyncio.shield(
-                    asyncio.ensure_future(self._settle_held_destroys(kernel_id, session_id))
-                )
+                await self._run_to_end(self._settle_held_destroys(kernel_id, session_id))
 
     async def _settle_held_destroys(self, kernel_id: KernelId, session_id: SessionId) -> None:
         """Handle the DESTROYs still held for a create that ended, after its cleanup.

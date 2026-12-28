@@ -23,7 +23,10 @@ from ai.backend.agent.errors.agent import (
     ContainerCreationFailedError,
     ContainerStartupCancelledError,
 )
-from ai.backend.agent.errors.resources import PortPoolExhaustedError
+from ai.backend.agent.errors.resources import (
+    KernelCreationInProgress,
+    PortPoolExhaustedError,
+)
 from ai.backend.agent.port_pool import PortPool
 from ai.backend.agent.types import ContainerLifecycleEvent, KernelLifecycleStatus, LifecycleEvent
 from ai.backend.common.events.event_types.kernel.anycast import KernelTerminatedAnycastEvent
@@ -109,6 +112,7 @@ def _agent(registry: dict[Any, Any] | None = None) -> Any:
     agent._take_back_failed_create = functools.partial(
         AbstractAgent._take_back_failed_create, cast(Any, agent)
     )
+    agent._run_to_end = functools.partial(AbstractAgent._run_to_end, cast(Any, agent))
     return agent
 
 
@@ -289,6 +293,7 @@ class TestADestroyThatComesBeforeTheContainer:
         agent._take_back_failed_create = functools.partial(
             AbstractAgent._take_back_failed_create, cast(Any, agent)
         )
+        agent._run_to_end = functools.partial(AbstractAgent._run_to_end, cast(Any, agent))
         return agent
 
     async def _handle(self, agent: Any, ev: ContainerLifecycleEvent) -> None:
@@ -815,6 +820,7 @@ class TestCreateKernelWhoseContainerStartFails:
             "_unwind_failed_create",
             "_take_back_failed_create",
             "_stop_if_destroyed",
+            "_run_to_end",
             "_settle_held_destroys",
             "_settle_held_destroys_at_exit",
         ):
@@ -1330,6 +1336,81 @@ class TestADestroyThatComesBeforeTheKernelIsRegistered:
         assert done.done()
         anycast, _ = agent.anycast_and_broadcast_event.await_args.args
         assert anycast.reason == KernelLifecycleEventReason.ALREADY_TERMINATED
+
+    async def _cancel_again(self, create: asyncio.Task[None]) -> None:
+        create.cancel()
+        # Long enough for a task that lets go of its cleanup to end.
+        for _ in range(10):
+            await asyncio.sleep(0)
+
+    async def test_the_termination_waits_for_the_cleanup_of_a_create_cancelled_meanwhile(
+        self, agent: Any, ctx: MagicMock, kernel_id: KernelId, session_id: SessionId
+    ) -> None:
+        cleaning, cleaned = asyncio.Event(), asyncio.Event()
+
+        async def _destroyed(*args: Any, **kwargs: Any) -> None:
+            await self._destroy(agent, kernel_id, session_id)
+
+        async def _slow_cleanup() -> None:
+            cleaning.set()
+            await cleaned.wait()
+
+        ctx.prepare_scratch.side_effect = _destroyed
+        ctx.destroy_scratch.side_effect = _slow_cleanup
+        create = asyncio.create_task(self._create(agent, kernel_id, session_id))
+        await cleaning.wait()
+
+        await self._cancel_again(create)
+
+        assert not any(
+            isinstance(call.args[0], KernelTerminatedAnycastEvent)
+            for call in agent.anycast_and_broadcast_event.await_args_list
+        ), "the manager would release the hold before the cleanup ended"
+        cleaned.set()
+        with pytest.raises(asyncio.CancelledError):
+            await create
+        self._assert_reported_once(agent)
+        self._assert_nothing_left(agent, ctx)
+
+    @pytest.mark.parametrize("busy_with", ["cleanup", "report"])
+    async def test_no_new_create_starts_before_a_cancelled_one_has_cleaned_up(
+        self,
+        agent: Any,
+        ctx: MagicMock,
+        kernel_id: KernelId,
+        session_id: SessionId,
+        busy_with: str,
+    ) -> None:
+        busy, release = asyncio.Event(), asyncio.Event()
+
+        async def _destroyed(*args: Any, **kwargs: Any) -> None:
+            await self._destroy(agent, kernel_id, session_id)
+
+        async def _slow(*args: Any) -> None:
+            if busy_with == "report" and not isinstance(args[0], KernelTerminatedAnycastEvent):
+                return
+            busy.set()
+            await release.wait()
+
+        ctx.prepare_scratch.side_effect = _destroyed
+        if busy_with == "cleanup":
+            ctx.destroy_scratch.side_effect = _slow
+        else:
+            agent.anycast_and_broadcast_event.side_effect = _slow
+        create = asyncio.create_task(self._create(agent, kernel_id, session_id))
+        await busy.wait()
+        await self._cancel_again(create)
+
+        with pytest.raises(KernelCreationInProgress):
+            await self._create(agent, kernel_id, session_id)
+        done = await self._destroy(agent, kernel_id, session_id)
+
+        assert done.done()
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await create
+        self._assert_reported_once(agent)
+        self._assert_nothing_left(agent, ctx)
 
     async def test_a_kernel_neither_known_nor_being_created_is_already_terminated(
         self, agent: Any, kernel_id: KernelId, session_id: SessionId
