@@ -499,6 +499,7 @@ class VFolderByName(BaseFunction):
                 if dst_dir is not None:
                     params["dst_dir"] = str(dst_dir)
                 download_url = URL(overriden_url).with_query(params)
+            file_path.parent.mkdir(parents=True, exist_ok=True)
             await self._download_file(
                 file_path, download_url, chunk_size, max_retries, show_progress
             )
