@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -69,6 +70,21 @@ func (e *env) start(rt sessionmachine.Runtime) (stop func()) {
 // startWith is start with the options of the session Machine.
 func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (stop func()) {
 	e.t.Helper()
+	return e.startOn(rt, setup{options: so, workers: 1})
+}
+
+// setup is what a test changes of the worker.
+type setup struct {
+	options sessionmachine.Options
+	// workers is reconcile.Options.Workers.
+	workers int
+	// wrap, when set, wraps the store of the Machine of the session.
+	wrap func(sessionmachine.Store) sessionmachine.Store
+}
+
+// startOn is start with su.
+func (e *env) startOn(rt sessionmachine.Runtime, su setup) (stop func()) {
+	e.t.Helper()
 	leases, err := leasestore.New(e.pool)
 	if err != nil {
 		e.t.Fatal(err)
@@ -102,7 +118,11 @@ func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (s
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	ses, err := sessionmachine.New(store, so, set.Sessions...)
+	var sessions sessionmachine.Store = store
+	if su.wrap != nil {
+		sessions = su.wrap(store)
+	}
+	ses, err := sessionmachine.New(sessions, su.options, set.Sessions...)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -111,7 +131,7 @@ func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (s
 		e.t.Fatal(err)
 	}
 	opts := reconcile.Options{
-		Workers: 1, Batch: 50, Backoff: reconcile.Backoff{Base: 50 * time.Millisecond, Max: 200 * time.Millisecond},
+		Workers: su.workers, Batch: 50, Backoff: reconcile.Backoff{Base: 50 * time.Millisecond, Max: 200 * time.Millisecond},
 		PollInterval: 150 * time.Millisecond, ScanGap: 20 * time.Millisecond,
 	}
 	if err := reconcile.Register(w, ses, opts); err != nil {
@@ -416,6 +436,45 @@ func TestForceTerminateDoesNotWaitForTheRuntime(t *testing.T) {
 	if r, u := e.occupied(agentAID()); r != 0 || u != 0 {
 		t.Fatalf("agent reserved %d used %d, want 0 and 0", r, u)
 	}
+}
+
+// slowCreate is the fake runtime whose create requests stay unanswered until the test ends
+// them.
+type slowCreate struct {
+	fake.TargetedKernels
+	asked, answer chan struct{}
+	once          *sync.Once
+}
+
+func (s slowCreate) CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error) {
+	s.once.Do(func() { close(s.asked) })
+	select {
+	case <-s.answer:
+	case <-ctx.Done():
+		return session.Reply{}, ctx.Err()
+	}
+	return s.TargetedKernels.CreateKernel(ctx, r)
+}
+
+// A forced termination reaches terminated while a create request of the kernel is still being
+// handled.
+func TestForceTerminateDoesNotWaitForACreateRequest(t *testing.T) {
+	e := newEnv(t)
+	e.AddAgent(agentAID(), e.GroupA, 8)
+	id, _ := e.AddSession(e.GroupA, "forced in creating")
+	rt := slowCreate{TargetedKernels: fake.NewTargetedKernels(), asked: make(chan struct{}), answer: make(chan struct{}), once: &sync.Once{}}
+	e.start(rt)
+	select {
+	case <-rt.asked:
+	case <-time.After(waitFor):
+		t.Fatal("no create request")
+	}
+	e.setDesired(id, "terminated", true)
+	e.waitState(id, "terminated")
+	if r, u := e.occupied(agentAID()); r != 0 || u != 0 {
+		t.Fatalf("agent reserved %d used %d, want 0 and 0", r, u)
+	}
+	close(rt.answer)
 }
 
 // A worker that stops after it sent the create request of a kernel and starts again goes on to

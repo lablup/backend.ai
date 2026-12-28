@@ -1,8 +1,10 @@
 package reconcile
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/worker"
@@ -19,6 +21,8 @@ type runner interface {
 	candidates(ctx context.Context, skip []entity.RuntimeID, limit int) ([]entity.RuntimeID, error)
 	// isAction reports whether the runner is an Action.
 	isAction() bool
+	// ordered reports whether the targets of one scan are applied together, in order.
+	ordered() bool
 	// step applies the Step to the rows of ids that are in its From with its Desired.
 	step(ctx context.Context, ids []entity.RuntimeID) (stepResult, error)
 }
@@ -44,6 +48,8 @@ type stepRunner[S, D ~string] struct {
 	applyOf      func(ctx context.Context, rows []worker.Row[S, D]) ([]Result, error)
 	// action is true for an Action: its Done moves no row, and its Applied wakes the scans.
 	action bool
+	// inOrder is Transition.Ordered of the Step.
+	inOrder bool
 }
 
 // ActionMachine is a Machine with Actions.
@@ -99,7 +105,7 @@ func newStepRunners[S, D ~string](m Machine[S, D], opts Options) ([]runner, erro
 func newStepRunner[S, D ~string](m Machine[S, D], s Step[S, D], opts Options) *stepRunner[S, D] {
 	t := s.Transition()
 	return &stepRunner[S, D]{
-		machine: m, opts: opts, phaseOf: t.Phase,
+		machine: m, opts: opts, phaseOf: t.Phase, inOrder: t.Ordered,
 		matches: func(row worker.Row[S, D]) bool { return row.State == t.From && row.Desired == t.Desired },
 		candidatesOf: func(ctx context.Context, b Backoff, _ []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
 			return s.Candidates(ctx, b, limit)
@@ -125,6 +131,8 @@ func (r *stepRunner[S, D]) options() Options { return r.opts }
 
 func (r *stepRunner[S, D]) isAction() bool { return r.action }
 
+func (r *stepRunner[S, D]) ordered() bool { return r.inOrder }
+
 func (r *stepRunner[S, D]) candidates(ctx context.Context, skip []entity.RuntimeID, limit int) (ids []entity.RuntimeID, err error) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -149,6 +157,9 @@ func (r *stepRunner[S, D]) step(ctx context.Context, ids []entity.RuntimeID) (re
 		return stepResult{}, err
 	}
 	if rows = r.matching(rows); len(rows) > 0 {
+		if r.inOrder {
+			sortByID(rows, ids)
+		}
 		r.apply(ctx, rows, &res)
 	}
 	return res, nil
@@ -177,6 +188,15 @@ func (r *stepRunner[S, D]) matching(rows []worker.Row[S, D]) []worker.Row[S, D] 
 		}
 	}
 	return out
+}
+
+// sortByID sorts rows in the order of ids, which Current does not keep.
+func sortByID[S, D ~string](rows []worker.Row[S, D], ids []entity.RuntimeID) {
+	at := make(map[entity.RuntimeID]int, len(ids))
+	for i, id := range ids {
+		at[id] = i
+	}
+	slices.SortFunc(rows, func(a, b worker.Row[S, D]) int { return cmp.Compare(at[a.ID], at[b.ID]) })
 }
 
 // apply runs the Step or the Action on rows and adds its results to res.

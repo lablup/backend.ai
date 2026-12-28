@@ -454,9 +454,14 @@ func ensureKernel[T metav1.Object](ctx context.Context, r *Runtime, o kernelObje
 		}
 		cur = found
 	} else {
-		if err := r.markCreated(ctx, req.Kernel.String()); err != nil {
+		env, err := r.markCreated(ctx, req.Kernel.String())
+		if err != nil {
 			return err
 		}
+		// A release that ran after the mark does not see the object. The environ Secret it
+		// deleted owns the object, so the garbage collector of the cluster deletes it, also
+		// when this process stops here. It is set after the hash and is not in it.
+		o.want.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "v1", Kind: "Secret", Name: env.Name, UID: env.UID}})
 		found, created, err := obtain(ctx, r.limit, o.client, o.want)
 		if err != nil || created {
 			return err
@@ -532,22 +537,23 @@ func (r *Runtime) hashOf(req session.KernelRequest, spec corev1.PodSpec) (string
 }
 
 // markCreated records on the environ Secret that the Pod or Job of the kernel is being asked
-// for, before it is. From then on a kernel with no Pod and no Job is gone, not prepared.
-func (r *Runtime) markCreated(ctx context.Context, kernel string) error {
+// for, before it is, and returns the Secret. From then on a kernel with no Pod and no Job is
+// gone, not prepared.
+func (r *Runtime) markCreated(ctx context.Context, kernel string) (*corev1.Secret, error) {
 	release, err := r.limit.acquire(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer release()
 	patch := []byte(`{"metadata":{"annotations":{"` + AnnotationCreated + `":"true"}}}`)
-	_, err = r.client.CoreV1().Secrets(r.opts.Namespace).Patch(ctx, environName(kernel), types.MergePatchType, patch, metav1.PatchOptions{})
+	env, err := r.client.CoreV1().Secrets(r.opts.Namespace).Patch(ctx, environName(kernel), types.MergePatchType, patch, metav1.PatchOptions{})
 	if apierrors.IsNotFound(err) {
-		return rejected(CodeNotFound, "the environ secret of the kernel "+kernel+" is not there; prepare it first")
+		return nil, rejected(CodeNotFound, "the environ secret of the kernel "+kernel+" is not there; prepare it first")
 	}
 	if err != nil {
-		return classify(err)
+		return nil, classify(err)
 	}
-	return nil
+	return env, nil
 }
 
 // TerminateKernel deletes the Job (first, so it makes no Pod again), the Pod, the ResourceClaim and
