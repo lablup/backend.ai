@@ -26,6 +26,7 @@ from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
     PresetTarget,
     PresetValueType,
 )
+from ai.backend.common.exception import PrometheusQueryPresetNotFound
 from ai.backend.common.identifier.deployment import DeploymentID
 from ai.backend.common.identifier.deployment_preset import DeploymentPresetID
 from ai.backend.common.identifier.deployment_revision import DeploymentRevisionID
@@ -127,6 +128,7 @@ from ai.backend.manager.models.group import GroupRow, groups
 from ai.backend.manager.models.image import ImageRow
 from ai.backend.manager.models.kernel import KernelRow
 from ai.backend.manager.models.keypair import keypairs
+from ai.backend.manager.models.prometheus_query_preset.row import PrometheusQueryPresetRow
 from ai.backend.manager.models.replica_group import ReplicaGroupRow
 from ai.backend.manager.models.resource_slot.row import (
     DeploymentRevisionResourceSlotRow,
@@ -932,6 +934,15 @@ class DeploymentDBSource:
 
     # New Model Deployment Auto-scaling Rule methods (using new types)
 
+    async def _ensure_prometheus_query_preset_exists(
+        self, db_sess: SASession, preset_id: uuid.UUID
+    ) -> None:
+        query = sa.select(PrometheusQueryPresetRow.id).where(
+            PrometheusQueryPresetRow.id == preset_id
+        )
+        if await db_sess.scalar(query) is None:
+            raise PrometheusQueryPresetNotFound(f"Prometheus query preset {preset_id} not found")
+
     async def create_model_deployment_autoscaling_rule(
         self,
         creator: ModelDeploymentAutoScalingRuleCreator,
@@ -944,6 +955,10 @@ class DeploymentDBSource:
             endpoint = result.scalar_one_or_none()
             if not endpoint:
                 raise EndpointNotFound(f"Endpoint {creator.model_deployment_id} not found")
+            if creator.prometheus_query_preset_id is not None:
+                await self._ensure_prometheus_query_preset_exists(
+                    db_sess, creator.prometheus_query_preset_id
+                )
 
             row = EndpointAutoScalingRuleRow.from_model_deployment_creator(creator)
             db_sess.add(row)
@@ -965,6 +980,11 @@ class DeploymentDBSource:
 
             if not row:
                 raise AutoScalingRuleNotFound(f"Autoscaling rule {rule_id} not found")
+            prometheus_query_preset_id = modifier.prometheus_query_preset_id.optional_value()
+            if prometheus_query_preset_id is not None:
+                await self._ensure_prometheus_query_preset_exists(
+                    db_sess, prometheus_query_preset_id
+                )
 
             row.apply_model_deployment_modifier(modifier)
             await db_sess.flush()
