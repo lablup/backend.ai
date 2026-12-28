@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -305,6 +306,123 @@ func TestMachinesApplyTheCandidatesInPartsOfTheWorkRoutines(t *testing.T) {
 	}
 }
 
+// orderedRec is fakeRec whose first Step is Ordered.
+type orderedRec struct{ *fakeRec }
+
+func (o orderedRec) Steps() []Step[string, string] {
+	first := tr("first", "s", "x", "t")
+	first.Ordered = true
+	return []Step[string, string]{recStep{f: o.fakeRec, t: first}}
+}
+
+func TestMachinesApplyTheCandidatesOfAnOrderedStepAsOnePart(t *testing.T) {
+	c := newFakeClock()
+	failures := newFakeFailures(c)
+	rec := newFakeRec(c, failures, thingID(1), thingID(2), thingID(3))
+	startJob(t, orderedRec{rec}, loopDeps(c, failures))
+
+	// testOptions has two work routines; an ordered Step has one.
+	if got := recv(t, rec.parts); got != 3 {
+		t.Fatalf("part = %d rows, want the 3 candidates", got)
+	}
+}
+
+// queueStep is an ordered Step whose rows all wait. Its first Apply holds until release is
+// closed.
+type queueStep struct {
+	mu      sync.Mutex
+	queued  []entity.RuntimeID
+	applied [][]entity.RuntimeID
+	release chan struct{}
+}
+
+func (q *queueStep) Type() entity.Type { return thingType }
+
+func (q *queueStep) Steps() []Step[string, string] { return []Step[string, string]{q} }
+
+func (q *queueStep) Transition() worker.Transition[string, string] {
+	t := tr("go", "s", "x", "t")
+	t.Ordered = true
+	return t
+}
+
+func (q *queueStep) Candidates(context.Context, Backoff, int) ([]entity.RuntimeID, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return slices.Clone(q.queued), nil
+}
+
+func (q *queueStep) Current(_ context.Context, ids []entity.RuntimeID) ([]worker.Row[string, string], error) {
+	rows := make([]worker.Row[string, string], 0, len(ids))
+	for _, id := range ids {
+		rows = append(rows, worker.Row[string, string]{ID: id, State: "s", Desired: "x"})
+	}
+	return rows, nil
+}
+
+func (q *queueStep) Apply(_ context.Context, rows []worker.Row[string, string]) ([]Result, error) {
+	ids := make([]entity.RuntimeID, 0, len(rows))
+	results := make([]Result, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+		results = append(results, Result{Kind: Wait})
+	}
+	if q.record(ids) == 1 {
+		<-q.release
+	}
+	return results, nil
+}
+
+func (q *queueStep) record(ids []entity.RuntimeID) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.applied = append(q.applied, ids)
+	return len(q.applied)
+}
+
+func (q *queueStep) queue(ids ...entity.RuntimeID) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.queued = ids
+}
+
+func (q *queueStep) calls() [][]entity.RuntimeID {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return slices.Clone(q.applied)
+}
+
+// A target that arrives while an ordered Step applies is not applied ahead of the targets of
+// that batch: the next batch holds both in the order of Candidates.
+func TestAnOrderedStepScansAfterTheHandlingOfTheLastScan(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newFakeClock()
+		notes := make(chan worker.Notification)
+		q := &queueStep{release: make(chan struct{})}
+		q.queue(thingID(1), thingID(2))
+		startJob(t, q, Deps{Notifications: notes, Failures: newFakeFailures(c), Clock: c})
+		synctest.Wait()
+
+		q.queue(thingID(3), thingID(1), thingID(2))
+		notes <- worker.Notification{Type: thingType}
+		synctest.Wait()
+		c.Advance(testGap)
+		synctest.Wait()
+		if got := q.calls(); len(got) != 1 {
+			t.Fatalf("applied = %v during the first batch, want it alone", got)
+		}
+
+		close(q.release)
+		synctest.Wait()
+		c.Advance(testGap)
+		synctest.Wait()
+		want := [][]entity.RuntimeID{{thingID(1), thingID(2)}, {thingID(3), thingID(1), thingID(2)}}
+		if got := q.calls(); !slices.EqualFunc(got, want, slices.Equal) {
+			t.Fatalf("applied = %v, want %v", got, want)
+		}
+	})
+}
+
 func TestMachinesKeepRunningAfterAFailedScanAndAPanickingStep(t *testing.T) {
 	c := newFakeClock()
 	failures := newFakeFailures(c)
@@ -351,6 +469,7 @@ func (fakeRunner) entityType() entity.Type { return thingType }
 func (fakeRunner) phase() string           { return "go" }
 func (fakeRunner) options() Options        { return testOptions() }
 func (fakeRunner) isAction() bool          { return false }
+func (fakeRunner) ordered() bool           { return false }
 
 func (fakeRunner) candidates(context.Context, []entity.RuntimeID, int) ([]entity.RuntimeID, error) {
 	return nil, nil

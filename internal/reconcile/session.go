@@ -11,8 +11,8 @@ import (
 )
 
 // stepSession runs one Step of a Machine while the lease of its type is held. Its scan
-// routine finds the candidates of the Step and hands them in parts to its work routines; a
-// target is never handled by two work routines of the Step at once. The wake-up outlives a
+// routine finds the candidates of the Step and hands them in parts to its work routines, or
+// applies them itself for an ordered Step; a target is never handled by two work routines of the Step at once. The wake-up outlives a
 // run; begin gives each run of the lease job new parts and claims, so a claim a stopped run
 // left does not hold a target back.
 type stepSession struct {
@@ -151,13 +151,30 @@ func (t *stepSession) scan(ctx context.Context) {
 			claimed = append(claimed, id)
 		}
 	}
-	for _, part := range split(claimed, t.opts.Workers) {
+	if t.run.ordered() {
+		// Applied here, so the next scan reads what this handling left and what arrived
+		// during it, in one order. Wake-ups that arrive meanwhile merge into one.
+		if len(claimed) > 0 {
+			t.handle(ctx, claimed)
+		}
+		return
+	}
+	for _, part := range split(claimed, t.workers()) {
 		select {
 		case t.jobs <- part:
 		case <-ctx.Done():
 			return
 		}
 	}
+}
+
+// workers is the number of work routines of the Step: none for an ordered Step, whose scan
+// routine applies each scan itself.
+func (t *stepSession) workers() int {
+	if t.run.ordered() {
+		return 0
+	}
+	return t.opts.Workers
 }
 
 // split splits ids into at most n parts, in order, whose sizes differ by at most one.
