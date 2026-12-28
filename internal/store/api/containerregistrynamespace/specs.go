@@ -38,11 +38,13 @@ func (l publicLink) set(ctx context.Context, tx pgx.Tx, v registrynamespace.Name
 }
 
 // createSpec is the row.EntityCreator of a namespace: the row, the node and the global scope
-// that owns and governs it. Record writes the first state after the graph rows.
+// that owns and governs it. Record writes the link of the public scope, the last graph row, and
+// then the first state.
 type createSpec struct {
 	q       *sqlgen.Queries
 	in      registrynamespace.CreateInput
 	global  entity.RuntimeID
+	public  publicLink
 	history *history.Writer
 }
 
@@ -64,6 +66,9 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (registrynamespace.Na
 }
 
 func (c createSpec) Record(ctx context.Context, tx pgx.Tx, v registrynamespace.Namespace) error {
+	if err := c.public.set(ctx, tx, v); err != nil {
+		return err
+	}
 	return c.history.RecordState(ctx, tx, history.StateChange{Target: v.ID.Runtime(), To: v.State})
 }
 

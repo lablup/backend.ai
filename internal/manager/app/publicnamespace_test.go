@@ -126,6 +126,11 @@ func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
 	unownedPrivate := row(closedNamespace, "unowned-closed")
 	held := row(openNamespace, "unowned-held")
 	heldNode := entity.NewID[entity.ImageKind](held).Runtime()
+	// A namespace and its image with no node, as a row inserted by hand.
+	var bareNamespace uuid.UUID
+	w.Scan(t, &bareNamespace, `INSERT INTO container_registry_namespaces (registry_id, namespace, is_global) VALUES (@r, 'bare', true) RETURNING id`,
+		pgx.NamedArgs{"r": registry})
+	bare := row(bareNamespace, "bare")
 	inTx(func(g *graph.Writer, tx pgx.Tx) error {
 		if err := g.ProvisionGlobal(t.Context(), tx, heldNode); err != nil {
 			return err
@@ -197,8 +202,9 @@ func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
 	creates("stored", storedPublic)
 
 	for name, c := range map[string]struct{ namespace, image uuid.UUID }{
-		"no node":   {openNamespace, unowned},
-		"main rows": {openNamespace, held},
+		"no node":           {openNamespace, unowned},
+		"main rows":         {openNamespace, held},
+		"no namespace node": {bareNamespace, bare},
 	} {
 		reads("unowned "+name, c.image, true)
 		setGlobal(c.namespace, false)

@@ -1,10 +1,37 @@
 -- +goose Up
 -- A public container registry namespace (`is_global`) is connected to the `public` scope: the
 -- scope governs the namespace under READ (permission_cap 1), and the images are read through
--- the namespace that owns them (BEP-1077). Every image gets the rows of a new image first: the
--- node, the self rows and the own and govern rows of its namespace. Then the other rows of the
+-- the namespace that owns them (BEP-1077). Every namespace and then every image gets the rows of
+-- a new one first where they are missing: the node, the self rows and the own and govern rows of
+-- what it is created in (the `global` scope, the namespace of the image). Then the other rows of the
 -- `public` scope on a namespace or an image are removed: main wrote an own and an uncapped
 -- govern row for each, and a change of `is_global` left them.
+
+INSERT INTO public.virtual_entities (entity_type, entity_id)
+SELECT 'container_registry_namespace', id FROM public.container_registry_namespaces
+ON CONFLICT (entity_type, entity_id) DO NOTHING;
+
+CREATE TEMPORARY TABLE namespace_holder_nodes ON COMMIT DROP AS
+SELECT v.id AS namespace_node, v.id AS holder_node
+FROM public.container_registry_namespaces n
+JOIN public.virtual_entities v ON v.entity_type = 'container_registry_namespace' AND v.entity_id = n.id
+UNION ALL
+SELECT v.id, g.id
+FROM public.container_registry_namespaces n
+JOIN public.virtual_entities v ON v.entity_type = 'container_registry_namespace' AND v.entity_id = n.id
+CROSS JOIN (
+    SELECT gv.id
+    FROM public.virtual_entities gv
+    JOIN public.global_entities ge ON ge.id = gv.entity_id
+    WHERE gv.entity_type = 'global' AND ge.name = 'global') g;
+
+INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT holder_node, namespace_node, false FROM namespace_holder_nodes
+ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
+
+INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+SELECT namespace_node, holder_node, NULL FROM namespace_holder_nodes
+ON CONFLICT DO NOTHING;
 
 INSERT INTO public.virtual_entities (entity_type, entity_id)
 SELECT 'image', id FROM public.images
