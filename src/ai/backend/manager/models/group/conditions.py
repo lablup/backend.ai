@@ -32,9 +32,9 @@ class GroupConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = GroupRow.name.ilike(f"%{spec.value}%")
+                condition = GroupRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = GroupRow.name.like(f"%{spec.value}%")
+                condition = GroupRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -58,9 +58,9 @@ class GroupConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = GroupRow.name.ilike(f"{spec.value}%")
+                condition = GroupRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = GroupRow.name.like(f"{spec.value}%")
+                condition = GroupRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -71,9 +71,9 @@ class GroupConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = GroupRow.name.ilike(f"%{spec.value}")
+                condition = GroupRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = GroupRow.name.like(f"%{spec.value}")
+                condition = GroupRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -88,9 +88,9 @@ class GroupConditions:
     def by_domain_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = GroupRow.domain_name.ilike(f"%{spec.value}%")
+                condition = GroupRow.domain_name.icontains(spec.value, autoescape=True)
             else:
-                condition = GroupRow.domain_name.like(f"%{spec.value}%")
+                condition = GroupRow.domain_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -114,9 +114,9 @@ class GroupConditions:
     def by_domain_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = GroupRow.domain_name.ilike(f"{spec.value}%")
+                condition = GroupRow.domain_name.istartswith(spec.value, autoescape=True)
             else:
-                condition = GroupRow.domain_name.like(f"{spec.value}%")
+                condition = GroupRow.domain_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -127,9 +127,9 @@ class GroupConditions:
     def by_domain_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = GroupRow.domain_name.ilike(f"%{spec.value}")
+                condition = GroupRow.domain_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = GroupRow.domain_name.like(f"%{spec.value}")
+                condition = GroupRow.domain_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -275,9 +275,9 @@ class GroupConditions:
     def by_domain_description_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = DomainRow.description.ilike(f"%{spec.value}%")
+                cond = DomainRow.description.icontains(spec.value, autoescape=True)
             else:
-                cond = DomainRow.description.like(f"%{spec.value}%")
+                cond = DomainRow.description.contains(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return GroupConditions._exists_domain(cond)
@@ -371,9 +371,9 @@ class GroupConditions:
     def by_user_username_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = UserRow.username.ilike(f"%{spec.value}%")
+                cond = UserRow.username.icontains(spec.value, autoescape=True)
             else:
-                cond = UserRow.username.like(f"%{spec.value}%")
+                cond = UserRow.username.contains(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return GroupConditions._exists_user(cond)
@@ -397,9 +397,9 @@ class GroupConditions:
     def by_user_username_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = UserRow.username.ilike(f"{spec.value}%")
+                cond = UserRow.username.istartswith(spec.value, autoescape=True)
             else:
-                cond = UserRow.username.like(f"{spec.value}%")
+                cond = UserRow.username.startswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return GroupConditions._exists_user(cond)
@@ -410,9 +410,9 @@ class GroupConditions:
     def by_user_username_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = UserRow.username.ilike(f"%{spec.value}")
+                cond = UserRow.username.iendswith(spec.value, autoescape=True)
             else:
-                cond = UserRow.username.like(f"%{spec.value}")
+                cond = UserRow.username.endswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return GroupConditions._exists_user(cond)
@@ -423,9 +423,9 @@ class GroupConditions:
     def by_user_email_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = UserRow.email.ilike(f"%{spec.value}%")
+                cond = UserRow.email.icontains(spec.value, autoescape=True)
             else:
-                cond = UserRow.email.like(f"%{spec.value}%")
+                cond = UserRow.email.contains(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return GroupConditions._exists_user(cond)
@@ -449,9 +449,9 @@ class GroupConditions:
     def by_user_email_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = UserRow.email.ilike(f"{spec.value}%")
+                cond = UserRow.email.istartswith(spec.value, autoescape=True)
             else:
-                cond = UserRow.email.like(f"{spec.value}%")
+                cond = UserRow.email.startswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return GroupConditions._exists_user(cond)
@@ -462,9 +462,9 @@ class GroupConditions:
     def by_user_email_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = UserRow.email.ilike(f"%{spec.value}")
+                cond = UserRow.email.iendswith(spec.value, autoescape=True)
             else:
-                cond = UserRow.email.like(f"%{spec.value}")
+                cond = UserRow.email.endswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return GroupConditions._exists_user(cond)

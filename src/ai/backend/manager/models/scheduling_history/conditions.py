@@ -152,10 +152,10 @@ class SessionSchedulingHistoryConditions:
             col = cast(sa.ColumnElement[str | None], SessionSchedulingHistoryRow.error_code)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.contains(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -181,10 +181,10 @@ class SessionSchedulingHistoryConditions:
             col = cast(sa.ColumnElement[str | None], SessionSchedulingHistoryRow.error_code)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.startswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -195,10 +195,10 @@ class SessionSchedulingHistoryConditions:
             col = cast(sa.ColumnElement[str | None], SessionSchedulingHistoryRow.error_code)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.endswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -210,10 +210,10 @@ class SessionSchedulingHistoryConditions:
             col = cast(sa.ColumnElement[str], SessionSchedulingHistoryRow.phase)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.contains(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -239,10 +239,10 @@ class SessionSchedulingHistoryConditions:
             col = cast(sa.ColumnElement[str], SessionSchedulingHistoryRow.phase)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.startswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -253,10 +253,10 @@ class SessionSchedulingHistoryConditions:
             col = cast(sa.ColumnElement[str], SessionSchedulingHistoryRow.phase)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.endswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -268,10 +268,10 @@ class SessionSchedulingHistoryConditions:
             col = cast(sa.ColumnElement[str | None], SessionSchedulingHistoryRow.message)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.contains(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -297,10 +297,10 @@ class SessionSchedulingHistoryConditions:
             col = cast(sa.ColumnElement[str | None], SessionSchedulingHistoryRow.message)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.startswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -311,10 +311,10 @@ class SessionSchedulingHistoryConditions:
             col = cast(sa.ColumnElement[str | None], SessionSchedulingHistoryRow.message)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.endswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -516,10 +516,10 @@ class DeploymentHistoryConditions:
             col = cast(sa.ColumnElement[str | None], DeploymentHistoryRow.error_code)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.contains(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -545,10 +545,10 @@ class DeploymentHistoryConditions:
             col = cast(sa.ColumnElement[str | None], DeploymentHistoryRow.error_code)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.startswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -559,10 +559,10 @@ class DeploymentHistoryConditions:
             col = cast(sa.ColumnElement[str | None], DeploymentHistoryRow.error_code)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.endswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -589,10 +589,10 @@ class DeploymentHistoryConditions:
             col = cast(sa.ColumnElement[str], DeploymentHistoryRow.phase)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.contains(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -618,10 +618,10 @@ class DeploymentHistoryConditions:
             col = cast(sa.ColumnElement[str], DeploymentHistoryRow.phase)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.startswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -632,10 +632,10 @@ class DeploymentHistoryConditions:
             col = cast(sa.ColumnElement[str], DeploymentHistoryRow.phase)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.endswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -647,10 +647,10 @@ class DeploymentHistoryConditions:
             col = cast(sa.ColumnElement[str | None], DeploymentHistoryRow.message)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.contains(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -676,10 +676,10 @@ class DeploymentHistoryConditions:
             col = cast(sa.ColumnElement[str | None], DeploymentHistoryRow.message)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.startswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -690,10 +690,10 @@ class DeploymentHistoryConditions:
             col = cast(sa.ColumnElement[str | None], DeploymentHistoryRow.message)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.endswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -887,10 +887,10 @@ class RouteHistoryConditions:
             col = cast(sa.ColumnElement[str | None], RouteHistoryRow.error_code)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.contains(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -916,10 +916,10 @@ class RouteHistoryConditions:
             col = cast(sa.ColumnElement[str | None], RouteHistoryRow.error_code)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.startswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -930,10 +930,10 @@ class RouteHistoryConditions:
             col = cast(sa.ColumnElement[str | None], RouteHistoryRow.error_code)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.endswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -960,10 +960,10 @@ class RouteHistoryConditions:
             col = cast(sa.ColumnElement[str], RouteHistoryRow.phase)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.contains(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -989,10 +989,10 @@ class RouteHistoryConditions:
             col = cast(sa.ColumnElement[str], RouteHistoryRow.phase)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.startswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -1003,10 +1003,10 @@ class RouteHistoryConditions:
             col = cast(sa.ColumnElement[str], RouteHistoryRow.phase)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.endswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -1018,10 +1018,10 @@ class RouteHistoryConditions:
             col = cast(sa.ColumnElement[str | None], RouteHistoryRow.message)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.contains(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -1047,10 +1047,10 @@ class RouteHistoryConditions:
             col = cast(sa.ColumnElement[str | None], RouteHistoryRow.message)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"{spec.value.lower()}%"
+                val = spec.value.lower()
             else:
-                pattern = f"{spec.value}%"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.startswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner
@@ -1061,10 +1061,10 @@ class RouteHistoryConditions:
             col = cast(sa.ColumnElement[str | None], RouteHistoryRow.message)
             if spec.case_insensitive:
                 col = sa.func.lower(col)
-                pattern = f"%{spec.value.lower()}"
+                val = spec.value.lower()
             else:
-                pattern = f"%{spec.value}"
-            expr = col.like(pattern)
+                val = spec.value
+            expr = col.endswith(val, autoescape=True)
             return ~expr if spec.negated else expr
 
         return inner

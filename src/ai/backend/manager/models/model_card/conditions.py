@@ -77,9 +77,9 @@ class ModelCardConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ModelCardRow.name.ilike(f"%{spec.value}%")
+                condition = ModelCardRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = ModelCardRow.name.like(f"%{spec.value}%")
+                condition = ModelCardRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -103,9 +103,9 @@ class ModelCardConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ModelCardRow.name.ilike(f"{spec.value}%")
+                condition = ModelCardRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = ModelCardRow.name.like(f"{spec.value}%")
+                condition = ModelCardRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -116,9 +116,9 @@ class ModelCardConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ModelCardRow.name.ilike(f"%{spec.value}")
+                condition = ModelCardRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = ModelCardRow.name.like(f"%{spec.value}")
+                condition = ModelCardRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -131,9 +131,9 @@ class ModelCardConditions:
     def by_domain_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ModelCardRow.domain.ilike(f"%{spec.value}%")
+                condition = ModelCardRow.domain.icontains(spec.value, autoescape=True)
             else:
-                condition = ModelCardRow.domain.like(f"%{spec.value}%")
+                condition = ModelCardRow.domain.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -157,9 +157,9 @@ class ModelCardConditions:
     def by_domain_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ModelCardRow.domain.ilike(f"{spec.value}%")
+                condition = ModelCardRow.domain.istartswith(spec.value, autoescape=True)
             else:
-                condition = ModelCardRow.domain.like(f"{spec.value}%")
+                condition = ModelCardRow.domain.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -170,9 +170,9 @@ class ModelCardConditions:
     def by_domain_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ModelCardRow.domain.ilike(f"%{spec.value}")
+                condition = ModelCardRow.domain.iendswith(spec.value, autoescape=True)
             else:
-                condition = ModelCardRow.domain.like(f"%{spec.value}")
+                condition = ModelCardRow.domain.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -210,9 +210,9 @@ class ModelCardConditions:
     def by_storage_host_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = VFolderRow.host.ilike(f"%{spec.value}%")
+                cond = VFolderRow.host.icontains(spec.value, autoescape=True)
             else:
-                cond = VFolderRow.host.like(f"%{spec.value}%")
+                cond = VFolderRow.host.contains(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return ModelCardConditions._exists_vfolder(cond)
@@ -223,9 +223,9 @@ class ModelCardConditions:
     def by_storage_host_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = VFolderRow.host.ilike(f"{spec.value}%")
+                cond = VFolderRow.host.istartswith(spec.value, autoescape=True)
             else:
-                cond = VFolderRow.host.like(f"{spec.value}%")
+                cond = VFolderRow.host.startswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return ModelCardConditions._exists_vfolder(cond)
@@ -236,9 +236,9 @@ class ModelCardConditions:
     def by_storage_host_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = VFolderRow.host.ilike(f"%{spec.value}")
+                cond = VFolderRow.host.iendswith(spec.value, autoescape=True)
             else:
-                cond = VFolderRow.host.like(f"%{spec.value}")
+                cond = VFolderRow.host.endswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return ModelCardConditions._exists_vfolder(cond)

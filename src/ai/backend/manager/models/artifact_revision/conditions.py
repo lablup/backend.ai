@@ -42,9 +42,9 @@ class ArtifactRevisionConditions:
     def by_version_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRevisionRow.version.ilike(f"%{spec.value}%")
+                condition = ArtifactRevisionRow.version.icontains(spec.value, autoescape=True)
             else:
-                condition = ArtifactRevisionRow.version.like(f"%{spec.value}%")
+                condition = ArtifactRevisionRow.version.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -68,9 +68,9 @@ class ArtifactRevisionConditions:
     def by_version_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRevisionRow.version.ilike(f"{spec.value}%")
+                condition = ArtifactRevisionRow.version.istartswith(spec.value, autoescape=True)
             else:
-                condition = ArtifactRevisionRow.version.like(f"{spec.value}%")
+                condition = ArtifactRevisionRow.version.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -81,9 +81,9 @@ class ArtifactRevisionConditions:
     def by_version_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRevisionRow.version.ilike(f"%{spec.value}")
+                condition = ArtifactRevisionRow.version.iendswith(spec.value, autoescape=True)
             else:
-                condition = ArtifactRevisionRow.version.like(f"%{spec.value}")
+                condition = ArtifactRevisionRow.version.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

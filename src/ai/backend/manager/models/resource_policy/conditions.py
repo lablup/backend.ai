@@ -23,9 +23,9 @@ class KeypairResourcePolicyConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = KeyPairResourcePolicyRow.name.ilike(f"%{spec.value}%")
+                cond = KeyPairResourcePolicyRow.name.icontains(spec.value, autoescape=True)
             else:
-                cond = KeyPairResourcePolicyRow.name.like(f"%{spec.value}%")
+                cond = KeyPairResourcePolicyRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return cond
@@ -49,9 +49,9 @@ class KeypairResourcePolicyConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = KeyPairResourcePolicyRow.name.ilike(f"{spec.value}%")
+                cond = KeyPairResourcePolicyRow.name.istartswith(spec.value, autoescape=True)
             else:
-                cond = KeyPairResourcePolicyRow.name.like(f"{spec.value}%")
+                cond = KeyPairResourcePolicyRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return cond
@@ -62,9 +62,9 @@ class KeypairResourcePolicyConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = KeyPairResourcePolicyRow.name.ilike(f"%{spec.value}")
+                cond = KeyPairResourcePolicyRow.name.iendswith(spec.value, autoescape=True)
             else:
-                cond = KeyPairResourcePolicyRow.name.like(f"%{spec.value}")
+                cond = KeyPairResourcePolicyRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return cond
@@ -169,9 +169,9 @@ class UserResourcePolicyConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = UserResourcePolicyRow.name.ilike(f"%{spec.value}%")
+                cond = UserResourcePolicyRow.name.icontains(spec.value, autoescape=True)
             else:
-                cond = UserResourcePolicyRow.name.like(f"%{spec.value}%")
+                cond = UserResourcePolicyRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return cond
@@ -195,9 +195,9 @@ class UserResourcePolicyConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = UserResourcePolicyRow.name.ilike(f"{spec.value}%")
+                cond = UserResourcePolicyRow.name.istartswith(spec.value, autoescape=True)
             else:
-                cond = UserResourcePolicyRow.name.like(f"{spec.value}%")
+                cond = UserResourcePolicyRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return cond
@@ -208,9 +208,9 @@ class UserResourcePolicyConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = UserResourcePolicyRow.name.ilike(f"%{spec.value}")
+                cond = UserResourcePolicyRow.name.iendswith(spec.value, autoescape=True)
             else:
-                cond = UserResourcePolicyRow.name.like(f"%{spec.value}")
+                cond = UserResourcePolicyRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return cond
@@ -290,9 +290,9 @@ class ProjectResourcePolicyConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = ProjectResourcePolicyRow.name.ilike(f"%{spec.value}%")
+                cond = ProjectResourcePolicyRow.name.icontains(spec.value, autoescape=True)
             else:
-                cond = ProjectResourcePolicyRow.name.like(f"%{spec.value}%")
+                cond = ProjectResourcePolicyRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return cond
@@ -316,9 +316,9 @@ class ProjectResourcePolicyConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = ProjectResourcePolicyRow.name.ilike(f"{spec.value}%")
+                cond = ProjectResourcePolicyRow.name.istartswith(spec.value, autoescape=True)
             else:
-                cond = ProjectResourcePolicyRow.name.like(f"{spec.value}%")
+                cond = ProjectResourcePolicyRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return cond
@@ -329,9 +329,9 @@ class ProjectResourcePolicyConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                cond = ProjectResourcePolicyRow.name.ilike(f"%{spec.value}")
+                cond = ProjectResourcePolicyRow.name.iendswith(spec.value, autoescape=True)
             else:
-                cond = ProjectResourcePolicyRow.name.like(f"%{spec.value}")
+                cond = ProjectResourcePolicyRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 cond = sa.not_(cond)
             return cond

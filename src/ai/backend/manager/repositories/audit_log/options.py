@@ -32,9 +32,9 @@ class AuditLogConditions:
     def by_entity_type_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.entity_type.ilike(f"%{spec.value}%")
+                condition = AuditLogRow.entity_type.icontains(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.entity_type.like(f"%{spec.value}%")
+                condition = AuditLogRow.entity_type.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -58,9 +58,9 @@ class AuditLogConditions:
     def by_entity_type_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.entity_type.ilike(f"{spec.value}%")
+                condition = AuditLogRow.entity_type.istartswith(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.entity_type.like(f"{spec.value}%")
+                condition = AuditLogRow.entity_type.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -71,9 +71,9 @@ class AuditLogConditions:
     def by_entity_type_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.entity_type.ilike(f"%{spec.value}")
+                condition = AuditLogRow.entity_type.iendswith(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.entity_type.like(f"%{spec.value}")
+                condition = AuditLogRow.entity_type.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -88,9 +88,9 @@ class AuditLogConditions:
     def by_entity_id_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.entity_id.ilike(f"%{spec.value}%")
+                condition = AuditLogRow.entity_id.icontains(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.entity_id.like(f"%{spec.value}%")
+                condition = AuditLogRow.entity_id.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -114,9 +114,9 @@ class AuditLogConditions:
     def by_entity_id_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.entity_id.ilike(f"{spec.value}%")
+                condition = AuditLogRow.entity_id.istartswith(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.entity_id.like(f"{spec.value}%")
+                condition = AuditLogRow.entity_id.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -127,9 +127,9 @@ class AuditLogConditions:
     def by_entity_id_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.entity_id.ilike(f"%{spec.value}")
+                condition = AuditLogRow.entity_id.iendswith(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.entity_id.like(f"%{spec.value}")
+                condition = AuditLogRow.entity_id.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -144,9 +144,9 @@ class AuditLogConditions:
     def by_operation_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.operation.ilike(f"%{spec.value}%")
+                condition = AuditLogRow.operation.icontains(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.operation.like(f"%{spec.value}%")
+                condition = AuditLogRow.operation.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -170,9 +170,9 @@ class AuditLogConditions:
     def by_operation_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.operation.ilike(f"{spec.value}%")
+                condition = AuditLogRow.operation.istartswith(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.operation.like(f"{spec.value}%")
+                condition = AuditLogRow.operation.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -183,9 +183,9 @@ class AuditLogConditions:
     def by_operation_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.operation.ilike(f"%{spec.value}")
+                condition = AuditLogRow.operation.iendswith(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.operation.like(f"%{spec.value}")
+                condition = AuditLogRow.operation.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -239,9 +239,9 @@ class AuditLogConditions:
     def by_triggered_by_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.triggered_by.ilike(f"%{spec.value}%")
+                condition = AuditLogRow.triggered_by.icontains(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.triggered_by.like(f"%{spec.value}%")
+                condition = AuditLogRow.triggered_by.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -265,9 +265,9 @@ class AuditLogConditions:
     def by_triggered_by_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.triggered_by.ilike(f"{spec.value}%")
+                condition = AuditLogRow.triggered_by.istartswith(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.triggered_by.like(f"{spec.value}%")
+                condition = AuditLogRow.triggered_by.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -278,9 +278,9 @@ class AuditLogConditions:
     def by_triggered_by_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AuditLogRow.triggered_by.ilike(f"%{spec.value}")
+                condition = AuditLogRow.triggered_by.iendswith(spec.value, autoescape=True)
             else:
-                condition = AuditLogRow.triggered_by.like(f"%{spec.value}")
+                condition = AuditLogRow.triggered_by.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

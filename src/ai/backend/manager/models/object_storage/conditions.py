@@ -27,9 +27,9 @@ class ObjectStorageConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ObjectStorageRow.name.ilike(f"%{spec.value}%")
+                condition = ObjectStorageRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = ObjectStorageRow.name.like(f"%{spec.value}%")
+                condition = ObjectStorageRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -53,9 +53,9 @@ class ObjectStorageConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ObjectStorageRow.name.ilike(f"{spec.value}%")
+                condition = ObjectStorageRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = ObjectStorageRow.name.like(f"{spec.value}%")
+                condition = ObjectStorageRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -66,9 +66,9 @@ class ObjectStorageConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ObjectStorageRow.name.ilike(f"%{spec.value}")
+                condition = ObjectStorageRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = ObjectStorageRow.name.like(f"%{spec.value}")
+                condition = ObjectStorageRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -81,9 +81,9 @@ class ObjectStorageConditions:
     def by_host_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ObjectStorageRow.host.ilike(f"%{spec.value}%")
+                condition = ObjectStorageRow.host.icontains(spec.value, autoescape=True)
             else:
-                condition = ObjectStorageRow.host.like(f"%{spec.value}%")
+                condition = ObjectStorageRow.host.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -107,9 +107,9 @@ class ObjectStorageConditions:
     def by_host_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ObjectStorageRow.host.ilike(f"{spec.value}%")
+                condition = ObjectStorageRow.host.istartswith(spec.value, autoescape=True)
             else:
-                condition = ObjectStorageRow.host.like(f"{spec.value}%")
+                condition = ObjectStorageRow.host.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -120,9 +120,9 @@ class ObjectStorageConditions:
     def by_host_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ObjectStorageRow.host.ilike(f"%{spec.value}")
+                condition = ObjectStorageRow.host.iendswith(spec.value, autoescape=True)
             else:
-                condition = ObjectStorageRow.host.like(f"%{spec.value}")
+                condition = ObjectStorageRow.host.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

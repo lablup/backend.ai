@@ -34,9 +34,9 @@ class ServiceCatalogConditions:
     def by_service_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ServiceCatalogRow.service_group.ilike(f"%{spec.value}%")
+                condition = ServiceCatalogRow.service_group.icontains(spec.value, autoescape=True)
             else:
-                condition = ServiceCatalogRow.service_group.like(f"%{spec.value}%")
+                condition = ServiceCatalogRow.service_group.contains(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
@@ -45,9 +45,9 @@ class ServiceCatalogConditions:
     def by_service_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ServiceCatalogRow.service_group.ilike(f"{spec.value}%")
+                condition = ServiceCatalogRow.service_group.istartswith(spec.value, autoescape=True)
             else:
-                condition = ServiceCatalogRow.service_group.like(f"{spec.value}%")
+                condition = ServiceCatalogRow.service_group.startswith(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
@@ -56,9 +56,9 @@ class ServiceCatalogConditions:
     def by_service_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ServiceCatalogRow.service_group.ilike(f"%{spec.value}")
+                condition = ServiceCatalogRow.service_group.iendswith(spec.value, autoescape=True)
             else:
-                condition = ServiceCatalogRow.service_group.like(f"%{spec.value}")
+                condition = ServiceCatalogRow.service_group.endswith(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner

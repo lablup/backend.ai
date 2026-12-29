@@ -46,7 +46,9 @@ class KeypairConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if case_insensitive:
-                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.access_key.ilike(value)
+                cond: sa.sql.expression.ColumnElement[bool] = (
+                    sa.func.lower(KeyPairRow.access_key) == value.lower()
+                )
             else:
                 cond = KeyPairRow.access_key == value
             if negated:
@@ -63,11 +65,11 @@ class KeypairConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if case_insensitive:
-                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.access_key.ilike(
-                    f"%{value}%"
+                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.access_key.icontains(
+                    value, autoescape=True
                 )
             else:
-                cond = KeyPairRow.access_key.contains(value)
+                cond = KeyPairRow.access_key.contains(value, autoescape=True)
             if negated:
                 return sa.not_(cond)
             return cond
@@ -82,11 +84,11 @@ class KeypairConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if case_insensitive:
-                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.access_key.ilike(
-                    f"{value}%"
+                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.access_key.istartswith(
+                    value, autoescape=True
                 )
             else:
-                cond = KeyPairRow.access_key.like(f"{value}%")
+                cond = KeyPairRow.access_key.startswith(value, autoescape=True)
             if negated:
                 return sa.not_(cond)
             return cond
@@ -101,11 +103,11 @@ class KeypairConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if case_insensitive:
-                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.access_key.ilike(
-                    f"%{value}"
+                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.access_key.iendswith(
+                    value, autoescape=True
                 )
             else:
-                cond = KeyPairRow.access_key.like(f"%{value}")
+                cond = KeyPairRow.access_key.endswith(value, autoescape=True)
             if negated:
                 return sa.not_(cond)
             return cond
@@ -120,8 +122,8 @@ class KeypairConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if case_insensitive:
-                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.resource_policy.ilike(
-                    value
+                cond: sa.sql.expression.ColumnElement[bool] = (
+                    sa.func.lower(KeyPairRow.resource_policy) == value.lower()
                 )
             else:
                 cond = KeyPairRow.resource_policy == value
@@ -139,11 +141,11 @@ class KeypairConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if case_insensitive:
-                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.resource_policy.ilike(
-                    f"%{value}%"
+                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.resource_policy.icontains(
+                    value, autoescape=True
                 )
             else:
-                cond = KeyPairRow.resource_policy.contains(value)
+                cond = KeyPairRow.resource_policy.contains(value, autoescape=True)
             if negated:
                 return sa.not_(cond)
             return cond
@@ -158,11 +160,11 @@ class KeypairConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if case_insensitive:
-                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.resource_policy.ilike(
-                    f"{value}%"
+                cond: sa.sql.expression.ColumnElement[bool] = (
+                    KeyPairRow.resource_policy.istartswith(value, autoescape=True)
                 )
             else:
-                cond = KeyPairRow.resource_policy.like(f"{value}%")
+                cond = KeyPairRow.resource_policy.startswith(value, autoescape=True)
             if negated:
                 return sa.not_(cond)
             return cond
@@ -177,11 +179,11 @@ class KeypairConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if case_insensitive:
-                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.resource_policy.ilike(
-                    f"%{value}"
+                cond: sa.sql.expression.ColumnElement[bool] = KeyPairRow.resource_policy.iendswith(
+                    value, autoescape=True
                 )
             else:
-                cond = KeyPairRow.resource_policy.like(f"%{value}")
+                cond = KeyPairRow.resource_policy.endswith(value, autoescape=True)
             if negated:
                 return sa.not_(cond)
             return cond

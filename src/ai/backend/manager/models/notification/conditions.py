@@ -28,9 +28,9 @@ class NotificationChannelConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = NotificationChannelRow.name.ilike(f"%{spec.value}%")
+                condition = NotificationChannelRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = NotificationChannelRow.name.like(f"%{spec.value}%")
+                condition = NotificationChannelRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -54,9 +54,9 @@ class NotificationChannelConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = NotificationChannelRow.name.ilike(f"{spec.value}%")
+                condition = NotificationChannelRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = NotificationChannelRow.name.like(f"{spec.value}%")
+                condition = NotificationChannelRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -67,9 +67,9 @@ class NotificationChannelConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = NotificationChannelRow.name.ilike(f"%{spec.value}")
+                condition = NotificationChannelRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = NotificationChannelRow.name.like(f"%{spec.value}")
+                condition = NotificationChannelRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -130,9 +130,9 @@ class NotificationRuleConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = NotificationRuleRow.name.ilike(f"%{spec.value}%")
+                condition = NotificationRuleRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = NotificationRuleRow.name.like(f"%{spec.value}%")
+                condition = NotificationRuleRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -156,9 +156,9 @@ class NotificationRuleConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = NotificationRuleRow.name.ilike(f"{spec.value}%")
+                condition = NotificationRuleRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = NotificationRuleRow.name.like(f"{spec.value}%")
+                condition = NotificationRuleRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -169,9 +169,9 @@ class NotificationRuleConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = NotificationRuleRow.name.ilike(f"%{spec.value}")
+                condition = NotificationRuleRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = NotificationRuleRow.name.like(f"%{spec.value}")
+                condition = NotificationRuleRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

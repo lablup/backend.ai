@@ -103,7 +103,7 @@ class TestDomainConditionsDescriptionFilters:
         condition = DomainConditions.by_description_contains(spec)
         sql = str(condition().compile(compile_kwargs={"literal_binds": True}))
         assert "LIKE" in sql.upper()
-        assert "%research%" in sql
+        assert "'%' || 'research' || '%'" in sql
 
     def test_by_description_contains_case_insensitive(self) -> None:
         spec = StringMatchSpec(value="research", case_insensitive=True, negated=False)
@@ -141,14 +141,14 @@ class TestDomainConditionsDescriptionFilters:
         condition = DomainConditions.by_description_starts_with(spec)
         sql = str(condition().compile(compile_kwargs={"literal_binds": True}))
         assert "LIKE" in sql.upper()
-        assert "Research%" in sql
+        assert "'Research' || '%'" in sql
 
     def test_by_description_ends_with(self) -> None:
         spec = StringMatchSpec(value="lab", case_insensitive=False, negated=False)
         condition = DomainConditions.by_description_ends_with(spec)
         sql = str(condition().compile(compile_kwargs={"literal_binds": True}))
         assert "LIKE" in sql.upper()
-        assert "%lab" in sql
+        assert "'%' || 'lab'" in sql
 
 
 class TestDomainConditionsProjectNestedFilters:

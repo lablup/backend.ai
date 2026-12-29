@@ -125,9 +125,9 @@ class ImageConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ImageRow.name.ilike(f"%{spec.value}%")
+                condition = ImageRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = ImageRow.name.like(f"%{spec.value}%")
+                condition = ImageRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -151,9 +151,9 @@ class ImageConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ImageRow.name.ilike(f"{spec.value}%")
+                condition = ImageRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = ImageRow.name.like(f"{spec.value}%")
+                condition = ImageRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -164,9 +164,9 @@ class ImageConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ImageRow.name.ilike(f"%{spec.value}")
+                condition = ImageRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = ImageRow.name.like(f"%{spec.value}")
+                condition = ImageRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -178,9 +178,9 @@ class ImageConditions:
     def by_architecture_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ImageRow.architecture.ilike(f"%{spec.value}%")
+                condition = ImageRow.architecture.icontains(spec.value, autoescape=True)
             else:
-                condition = ImageRow.architecture.like(f"%{spec.value}%")
+                condition = ImageRow.architecture.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -204,9 +204,9 @@ class ImageConditions:
     def by_architecture_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ImageRow.architecture.ilike(f"{spec.value}%")
+                condition = ImageRow.architecture.istartswith(spec.value, autoescape=True)
             else:
-                condition = ImageRow.architecture.like(f"{spec.value}%")
+                condition = ImageRow.architecture.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -217,9 +217,9 @@ class ImageConditions:
     def by_architecture_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ImageRow.architecture.ilike(f"%{spec.value}")
+                condition = ImageRow.architecture.iendswith(spec.value, autoescape=True)
             else:
-                condition = ImageRow.architecture.like(f"%{spec.value}")
+                condition = ImageRow.architecture.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -267,9 +267,9 @@ class ImageConditions:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subq = sa.select(sa.literal(1)).where(ImageAliasRow.image_id == ImageRow.id)
             if spec.case_insensitive:
-                subq = subq.where(ImageAliasRow.alias.ilike(f"%{spec.value}%"))
+                subq = subq.where(ImageAliasRow.alias.icontains(spec.value, autoescape=True))
             else:
-                subq = subq.where(ImageAliasRow.alias.like(f"%{spec.value}%"))
+                subq = subq.where(ImageAliasRow.alias.contains(spec.value, autoescape=True))
             condition: sa.sql.expression.ColumnElement[bool] = sa.exists(subq)
             if spec.negated:
                 condition = ~condition
@@ -297,9 +297,9 @@ class ImageConditions:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subq = sa.select(sa.literal(1)).where(ImageAliasRow.image_id == ImageRow.id)
             if spec.case_insensitive:
-                subq = subq.where(ImageAliasRow.alias.ilike(f"{spec.value}%"))
+                subq = subq.where(ImageAliasRow.alias.istartswith(spec.value, autoescape=True))
             else:
-                subq = subq.where(ImageAliasRow.alias.like(f"{spec.value}%"))
+                subq = subq.where(ImageAliasRow.alias.startswith(spec.value, autoescape=True))
             condition: sa.sql.expression.ColumnElement[bool] = sa.exists(subq)
             if spec.negated:
                 condition = ~condition
@@ -312,9 +312,9 @@ class ImageConditions:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subq = sa.select(sa.literal(1)).where(ImageAliasRow.image_id == ImageRow.id)
             if spec.case_insensitive:
-                subq = subq.where(ImageAliasRow.alias.ilike(f"%{spec.value}"))
+                subq = subq.where(ImageAliasRow.alias.iendswith(spec.value, autoescape=True))
             else:
-                subq = subq.where(ImageAliasRow.alias.like(f"%{spec.value}"))
+                subq = subq.where(ImageAliasRow.alias.endswith(spec.value, autoescape=True))
             condition: sa.sql.expression.ColumnElement[bool] = sa.exists(subq)
             if spec.negated:
                 condition = ~condition
@@ -345,9 +345,9 @@ class ImageAliasConditions:
     def by_alias_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ImageAliasRow.alias.ilike(f"%{spec.value}%")
+                condition = ImageAliasRow.alias.icontains(spec.value, autoescape=True)
             else:
-                condition = ImageAliasRow.alias.like(f"%{spec.value}%")
+                condition = ImageAliasRow.alias.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -371,9 +371,9 @@ class ImageAliasConditions:
     def by_alias_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ImageAliasRow.alias.ilike(f"{spec.value}%")
+                condition = ImageAliasRow.alias.istartswith(spec.value, autoescape=True)
             else:
-                condition = ImageAliasRow.alias.like(f"{spec.value}%")
+                condition = ImageAliasRow.alias.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -384,9 +384,9 @@ class ImageAliasConditions:
     def by_alias_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ImageAliasRow.alias.ilike(f"%{spec.value}")
+                condition = ImageAliasRow.alias.iendswith(spec.value, autoescape=True)
             else:
-                condition = ImageAliasRow.alias.like(f"%{spec.value}")
+                condition = ImageAliasRow.alias.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

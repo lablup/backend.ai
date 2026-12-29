@@ -42,9 +42,11 @@ class ContainerRegistryConditions:
     def by_registry_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ContainerRegistryRow.registry_name.ilike(f"%{spec.value}%")
+                condition = ContainerRegistryRow.registry_name.icontains(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ContainerRegistryRow.registry_name.like(f"%{spec.value}%")
+                condition = ContainerRegistryRow.registry_name.contains(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
@@ -53,9 +55,13 @@ class ContainerRegistryConditions:
     def by_registry_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ContainerRegistryRow.registry_name.ilike(f"{spec.value}%")
+                condition = ContainerRegistryRow.registry_name.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ContainerRegistryRow.registry_name.like(f"{spec.value}%")
+                condition = ContainerRegistryRow.registry_name.startswith(
+                    spec.value, autoescape=True
+                )
             return ~condition if spec.negated else condition
 
         return inner
@@ -64,9 +70,11 @@ class ContainerRegistryConditions:
     def by_registry_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ContainerRegistryRow.registry_name.ilike(f"%{spec.value}")
+                condition = ContainerRegistryRow.registry_name.iendswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ContainerRegistryRow.registry_name.like(f"%{spec.value}")
+                condition = ContainerRegistryRow.registry_name.endswith(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
