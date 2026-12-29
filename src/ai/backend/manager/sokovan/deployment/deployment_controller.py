@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ai.backend.common.clients.valkey_client.valkey_schedule import ValkeyScheduleClient
+from ai.backend.common.data.endpoint.types import EndpointLifecycle
 from ai.backend.common.data.model_deployment.types import DeploymentStrategy
 from ai.backend.common.data.permission.types import RBACElementType
 from ai.backend.common.events.dispatcher import EventProducer
@@ -585,13 +586,18 @@ class DeploymentController:
 
         Raises:
             EndpointNotFound: If the deployment does not exist.
-            InvalidEndpointState: If the revision is already current.
+            InvalidEndpointState: If the deployment is being destroyed or destroyed, or the
+                revision is already current.
         """
         # 1. Validate revision exists
         _revision = await self._deployment_repository.get_revision(revision_id)
 
         # 2. Validate deployment state
         deployment_info = await self._deployment_repository.get_endpoint_info(deployment_id)
+        if deployment_info.state.lifecycle in EndpointLifecycle.inactive_states():
+            raise InvalidEndpointState(
+                f"Deployment {deployment_id} is {deployment_info.state.lifecycle.value}."
+            )
         if deployment_info.current_revision_id == revision_id:
             raise InvalidEndpointState(
                 f"Revision {revision_id} is already the current revision "
