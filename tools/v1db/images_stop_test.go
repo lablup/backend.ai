@@ -192,10 +192,21 @@ func TestImageMigrationsStop(t *testing.T) {
 	})
 }
 
-// imageStopSecrets are the passwords, tokens and keys of the areas, which no error holds.
-func imageStopSecrets() []string {
-	return []string{
+// stopSecrets are the passwords, tokens and keys of the areas, which no error holds.
+func stopSecrets() []string {
+	secrets := []string{
 		"test-harbor-pass", "test-legacy-pass", "test-github-token", "test-gitlab-token", "test-ecr-token", "test-aws-secret",
 		"test-webhook-header", "test-legacy-webhook", "test-local-pass", "test-orphan-pass", "test-object-secret", "test-hf-token", "test-reservoir-secret",
 	}
+	// The secrets of the accounts: the keys, the password hashes and the TOTP keys.
+	for _, a := range []area{sessionOwnerArea(), userArea(), keypairArea(), vfolderArea()} {
+		for _, r := range a.rows {
+			for _, column := range r.secrets {
+				if v, ok := r.values[column].(string); ok {
+					secrets = append(secrets, v)
+				}
+			}
+		}
+	}
+	return secrets
 }

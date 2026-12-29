@@ -221,12 +221,12 @@ BEGIN
             CONTINUE;
         END IF;
         mount_sub := CASE WHEN cardinality(kept) = 0 THEN '.' ELSE array_to_string(kept, '/') END;
-        -- The folders the owner can reach, not deleted: the projects the owner is in, the owner's
+        -- The folders the owner can reach, not purged: the projects the owner is in, the owner's
         -- own, and the ones shared and accepted (to the owner or to a project the owner is in).
         -- The order is the one of main: the project of the template, the owner, another project,
-        -- a shared folder.
+        -- a shared folder. main does not mount a folder in the trash, so it comes after the others.
         SELECT v.id INTO vfolder FROM public.vfolders v
-        WHERE v.name = mount_name AND v.status <> 'delete-complete'
+        WHERE v.name = mount_name AND v.status NOT IN ('delete-ongoing', 'delete-complete', 'delete-error')
             AND (v."user" = owner_id
                 OR EXISTS (
                     SELECT 1 FROM public.entity_memberships m
@@ -241,7 +241,7 @@ BEGIN
                                 SELECT 1 FROM public.entity_memberships m
                                 JOIN public.virtual_entities p ON p.id = m.virtual_entity_id AND p.entity_type = 'project' AND p.entity_id = sh.recipient_entity_id
                                 JOIN public.virtual_entities u ON u.id = m.member_entity_id AND u.entity_type = 'user' AND u.entity_id = owner_id)))))
-        ORDER BY CASE
+        ORDER BY v.status = 'delete-pending', CASE
                 WHEN v."group" IS NOT NULL AND v."group" IS NOT DISTINCT FROM project THEN 0
                 WHEN v."user" = owner_id THEN 1
                 WHEN v."group" IS NOT NULL THEN 2
@@ -304,7 +304,7 @@ BEGIN
         IF t.domain_uuid IS NULL THEN
             RAISE EXCEPTION 'the template % (name %) belongs to the domain %, which does not exist', t.id, COALESCE(t.name, '-'), t.domain_name;
         END IF;
-        IF jsonb_typeof(spec) <> 'object' THEN
+        IF jsonb_typeof(spec) IS DISTINCT FROM 'object' THEN
             RAISE EXCEPTION 'the template % (name %) has no spec', t.id, COALESCE(t.name, '-');
         END IF;
         new_name := COALESCE(t.name, doc #>> '{metadata,name}');
@@ -334,7 +334,7 @@ BEGIN
         WHERE st.id = t.id;
 
         IF t.type::text = 'CLUSTER' THEN
-            IF jsonb_typeof(spec -> 'nodes') <> 'array' OR jsonb_array_length(spec -> 'nodes') = 0 THEN
+            IF jsonb_typeof(spec -> 'nodes') IS DISTINCT FROM 'array' OR jsonb_array_length(spec -> 'nodes') = 0 THEN
                 RAISE EXCEPTION 'the cluster template % (name %) has no nodes', t.id, COALESCE(t.name, '-');
             END IF;
             FOR node IN SELECT n FROM jsonb_array_elements(spec -> 'nodes') n LOOP

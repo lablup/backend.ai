@@ -78,12 +78,17 @@ func areas() []area {
 		roleArea(),
 		sessionOwnerArea(),
 		resourceGroupArea(),
+		usageArea(),
+		sessionLinkArea(),
 		sessionArea(),
+		sessionDependencyArea(),
 		registryArea(),
 		imageArea(),
 		artifactArea(),
 		storageVolumeArea(),
 		vfolderArea(),
+		storedMountArea(),
+		sessionTemplateArea(),
 	}
 }
 
