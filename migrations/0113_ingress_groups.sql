@@ -133,6 +133,21 @@ JOIN public.virtual_entities gn ON gn.entity_type = 'ingress_group' AND gn.entit
 JOIN public.virtual_entities sn ON sn.entity_type = r.entity_type AND sn.entity_id = r.entity_id
 ON CONFLICT DO NOTHING;
 
+INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT gn.id, sn.id, true
+FROM public.entity_ingress_group_relations r
+JOIN public.virtual_entities gn ON gn.entity_type = 'ingress_group' AND gn.entity_id = r.ingress_group_id
+JOIN public.virtual_entities sn ON sn.entity_type = r.entity_type AND sn.entity_id = r.entity_id
+ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
+
+INSERT INTO public.entity_membership_caps (membership_id, permission, all_fields)
+SELECT m.id, 1, true
+FROM public.entity_ingress_group_relations r
+JOIN public.virtual_entities gn ON gn.entity_type = 'ingress_group' AND gn.entity_id = r.ingress_group_id
+JOIN public.virtual_entities sn ON sn.entity_type = r.entity_type AND sn.entity_id = r.entity_id
+JOIN public.entity_memberships m ON m.virtual_entity_id = gn.id AND m.member_entity_id = sn.id AND m.capped
+ON CONFLICT (membership_id, permission) DO NOTHING;
+
 -- The READ of an ingress group for the seed presets that read a resource group of their domain or
 -- project. A preset and a role that gain a row get a new `updated_at`.
 WITH added AS (
