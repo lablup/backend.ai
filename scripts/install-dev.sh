@@ -1016,10 +1016,10 @@ enable_etcd_auth() {
     etcd_service="backendai-half-etcd-node01"
   fi
   local etcdctl="$docker_sudo docker compose -f docker-compose.halfstack.current.yml exec -T ${etcd_service} etcdctl"
-  if $etcdctl auth status 2>/dev/null | grep -q "Authentication Status: false"; then
+  if $etcdctl auth status </dev/null 2>/dev/null | grep -q "Authentication Status: false"; then
     show_info "Enabling etcd authentication..."
-    $etcdctl user add root --new-user-password=develove 2>/dev/null || true
-    $etcdctl auth enable
+    $etcdctl user add root --new-user-password=develove </dev/null 2>/dev/null || true
+    $etcdctl auth enable </dev/null
   fi
 }
 
