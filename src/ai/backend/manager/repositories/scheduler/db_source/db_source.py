@@ -4247,7 +4247,7 @@ class ScheduleDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             row = await db_sess.scalar(sa.select(NetworkRow).where(NetworkRow.id == network_id))
             if row is None:
-                raise NetworkNotFound()
+                raise NetworkNotFound(f"Network not found (id:{network_id})")
             return row.to_data()
 
     async def update_session_network_id(
