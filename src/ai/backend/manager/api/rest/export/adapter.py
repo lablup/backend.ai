@@ -6,6 +6,7 @@ Handles conversion of report-specific filter and order parameters.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
@@ -663,7 +664,9 @@ class ExportAdapter(BaseFilterAdapter):
         if filter.entity_id is not None:
             field = report.get_field("entity_id")
             if field:
-                cond = self._build_string_condition(filter.entity_id, field)
+                cond = self._build_string_condition(
+                    filter.entity_id, replace(field, column=sa.cast(field.column, sa.String()))
+                )
                 if cond:
                     conditions.append(cond)
 

@@ -672,6 +672,30 @@ _pg_dialect_cls: Any = postgresql.dialect
 _PG_DIALECT = _pg_dialect_cls()
 
 
+class TestBuildAuditLogQueryEntityIdFilter:
+    @pytest.fixture
+    def query_filtered_by_part_of_entity_id(self) -> StreamingExportQuery:
+        return ExportAdapter().build_audit_log_query(
+            report=AUDIT_LOG_REPORT,
+            fields=None,
+            filter=AuditLogExportFilter(entity_id=StringFilter(contains="aaaa")),
+            order=None,
+            max_rows=1000,
+            statement_timeout_sec=60,
+        )
+
+    def test_part_of_the_uuid_is_matched_as_text(
+        self, query_filtered_by_part_of_entity_id: StreamingExportQuery
+    ) -> None:
+        assert len(query_filtered_by_part_of_entity_id.conditions) == 1
+        condition = str(
+            query_filtered_by_part_of_entity_id.conditions[0]().compile(
+                dialect=_PG_DIALECT, compile_kwargs={"literal_binds": True}
+            )
+        )
+        assert condition.startswith("CAST(audit_logs.entity_id AS VARCHAR) LIKE ")
+
+
 class TestBuildAuditLogQueryActedAsFilter:
     """Tests for build_audit_log_query acted_as (UUID) filtering (BA-6840).
 
