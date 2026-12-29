@@ -2,7 +2,7 @@ package main
 
 // The roles, role preset and entity shares of v1 that allow UPDATE on a session or a deployment.
 // The tables are those of the role and vfolder areas; the values are made up in the shapes of
-// 26.10.3. 0114 moves the shares of a model deployment to `deployment`, and 0117 gives USE to what
+// 26.10.3. 0114 moves the shares of a model deployment to `deployment`, and 0119 gives USE to what
 // has UPDATE, but no USE on `session` to the presets domain_admin and project_admin and their
 // roles.
 
@@ -18,7 +18,7 @@ func usePermissionArea() area {
 		key := values{owner: id, "entity_type": entityType, "permission": 2}
 		used := want{table: table, key: values{owner: id, "entity_type": entityType, "permission": 32}}
 		if !allowed {
-			used.gone = "0117 gives an admin preset and its roles no USE on a session"
+			used.gone = "0119 gives an admin preset and its roles no USE on a session"
 		}
 		rows = append(rows, row{
 			name: table + " " + id + " update of " + entityType, table: table, values: key,
