@@ -30,13 +30,13 @@ for how we name branches and tags.
 
 **Branch and tag naming conventions**:
 - **Major release branches**: `YY.SS` (for example, `25.16`)
-  - These branches are created when a sprint release is designated as an LTS version
-  - They serve LTS backporting and maintenance
+  - The `YY.SS.0rc1` release creates the branch from `main`
+  - A branch receives backports while `.github/maintained-versions.yml` lists its version
   - Patch releases (for example, `25.16.1`, `25.16.2`) are created from these branches
 - **Patch release tags**: `YY.SS.P` (for example, `25.16.0`, `25.16.1`)
   - Tags are created for each patch release on the corresponding branch
   - If there are backported changes for a sprint, patch release tags are created from the sprint branch
-- **`main` branch**: Main development branch, the default recommended branch for creating feature branches
+- **`main` branch**: Takes bug fixes only. The manager, agent and storage proxy are being rewritten in Go on the `v2` branch
 
 Our branch naming sits between
 [GitFlow](https://danielkummer.github.io/git-flow-cheatsheet/index.html)

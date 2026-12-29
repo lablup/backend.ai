@@ -9,21 +9,22 @@ Version Numbering
     Earlier releases have one (e.g., ``24.09.0``), which Python packaging tools drop when they
     normalize the version (``24.9.0``).
 
-* ``YY.S`` is a version branch name (e.g., ``26.8``), and ``YY.S.P`` is a release tag name.
-* Pre-release versions have an ``aN`` (alpha), ``bN`` (beta) or ``rcN`` (release candidate) suffix, where ``N``
-  is an integer (e.g., ``26.8.0rc1``).
+* ``YY.S`` is a release branch name (e.g., ``26.8``), and ``YY.S.P`` is a release tag name.
+* Pre-release versions have an ``aN`` (alpha) or ``rcN`` (release candidate) suffix, where ``N`` is an integer
+  (e.g., ``26.8.0rc1``).
 * ``YY.S.0rc1`` is released from ``main`` and cuts the ``YY.S`` branch.
   Later release candidates and all ``YY.S.P`` releases come from that branch.
   The steps are in :doc:`/dev/daily-workflows`.
 * ``VERSION`` holds the version that the branch released last.
   ``main`` has no development version: a new API or config field records its version as ``NEXT_RELEASE_VERSION``.
-* New development goes on the ``main`` branch, through a pull request.
+* ``main`` takes bug fixes only, through a pull request.
+  The manager, agent and storage proxy are being rewritten in Go on the ``v2`` branch.
 
-  * All fixes must be *first* merged to ``main`` and then *cherry-picked* back to the version branches.
+  * All fixes must be *first* merged to ``main`` and then *cherry-picked* back to the release branches.
     The cherry-pick is automated.  See `Backporting`_ below.
-  * Name a feature branch differently from version branches and release tags.
+  * Name a feature branch differently from release branches and release tags.
 
-* All packages of the mono-repository, including the client SDK, are released with the same version.
+* All packages of the monorepo, including the client SDK, are released with the same version.
 
   * The versions of the server-side components should **exactly match** each other.
   * The API specification has its own ``vN.yyyymmdd`` version.
