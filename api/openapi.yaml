@@ -9433,6 +9433,34 @@ components:
         - network
         - purpose
       type: object
+    CreateIngressInput:
+      description: Input for creating an ingress. An ingress group has one ingress in a cluster; a second one answers a conflict.
+      properties:
+        execution_environment_id:
+          description: UUID of the execution environment, the cluster of the ingress.
+          format: uuid
+          type: string
+        gateway:
+          $ref: '#/components/schemas/IngressGatewayInput'
+          description: The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime.
+        ingress_group_id:
+          description: UUID of the ingress group.
+          format: uuid
+          type: string
+        kind:
+          description: 'Name of the entity extension that runs the ingress: `kubernetes`.'
+          maxLength: 64
+          minLength: 1
+          type: string
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: The settings of the kind, a JSON object. `kubernetes` has none. Left out, `{}`.
+      required:
+        - execution_environment_id
+        - ingress_group_id
+        - kind
+      type: object
     CreateLoginClientTypeInput:
       description: Input for creating a login client type.
       properties:
@@ -15329,6 +15357,80 @@ components:
       required:
         - successes
         - failed
+      type: object
+    Ingress:
+      description: The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
+      properties:
+        created_at:
+          description: Time the ingress was created.
+          format: date-time
+          type: string
+        execution_environment_id:
+          description: UUID of the execution environment, the cluster of the ingress.
+          format: uuid
+          type: string
+        gateway:
+          allOf:
+            - $ref: '#/components/schemas/IngressGateway'
+          description: The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
+          nullable: true
+        id:
+          description: UUID of the ingress.
+          format: uuid
+          type: string
+        ingress_group_id:
+          description: UUID of the ingress group.
+          format: uuid
+          type: string
+        kind:
+          description: Name of the entity extension that runs the ingress.
+          type: string
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: The settings of the kind, a JSON object.
+        updated_at:
+          description: Time the ingress was last updated.
+          format: date-time
+          type: string
+      required:
+        - created_at
+        - execution_environment_id
+        - id
+        - ingress_group_id
+        - kind
+        - settings
+        - updated_at
+      type: object
+    IngressGateway:
+      description: The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
+      properties:
+        name:
+          description: Name of the Gateway.
+          type: string
+        namespace:
+          description: Namespace of the Gateway.
+          type: string
+      required:
+        - name
+        - namespace
+      type: object
+    IngressGatewayInput:
+      description: The Gateway the installation prepared for an ingress of the kind `kubernetes`.
+      properties:
+        name:
+          description: Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
+          maxLength: 253
+          minLength: 1
+          type: string
+        namespace:
+          description: Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+          maxLength: 63
+          minLength: 1
+          type: string
+      required:
+        - name
+        - namespace
       type: object
     IngressGroup:
       description: The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
@@ -51337,6 +51439,75 @@ paths:
       summary: Get an ingress group.
       tags:
         - ingress-groups
+  /v2/ingresses:
+    post:
+      operationId: adminCreateIngress
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIngressInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingress'
+          description: The new ingress.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the ingress group or the execution environment does not exist, or the execution environment does not take the ingress.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The ingress group has an ingress in the cluster, or another ingress uses the Gateway.
+      summary: Create an ingress (a superadmin, or a role with the global create permission).
+      tags:
+        - ingresses
+  /v2/ingresses/{ingress_id}:
+    get:
+      operationId: getIngress
+      parameters:
+        - in: path
+          name: ingress_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingress'
+          description: The ingress.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+      summary: Get an ingress.
+      tags:
+        - ingresses
   /v2/kernel-groups/{kernel_group_id}/environ/search:
     post:
       operationId: searchKernelGroupEnvironsOfKernelGroup

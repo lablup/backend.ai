@@ -145,7 +145,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ![자원과 허용](resource.ko.svg)
 
-볼륨과 ingress 는 자원 그룹의 클러스터에 연결돼 있어야 세션이 사용할 수 있습니다. 이 연결을 기록하는 위치는 BEP 에서 정합니다.
+볼륨과 ingress 는 자원 그룹의 클러스터에 연결돼 있어야 세션이 사용할 수 있습니다. agent 가 자원 그룹에 속하는 것처럼 ingress 는 클러스터 하나(`executionEnvironmentId`)와 ingress group 하나(`ingressGroupId`)에 속합니다. 볼륨의 연결을 기록하는 위치는 BEP 에서 정합니다.
 
 ### 기록과 설정
 
@@ -169,7 +169,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
-ingress group 의 생성과 조회는 API 에 있고, 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
+ingress group 과 ingress 의 생성과 조회는 API 에 있고, 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
 
 | 구분 | 두는 곳 | 정하는 내용 |
 |---|---|---|
