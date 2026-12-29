@@ -108,7 +108,7 @@ INSERT INTO public.agents (id, name, status, status_changed, region, scaling_gro
 INSERT INTO public.agent_resources (agent_id, agent_uuid, slot_name, capacity, prereserved, reserved, used)
 	VALUES ('agent-1', '` + sAgent1 + `', 'cpu', 4, 1, 1, 1), ('agent-1', '` + sAgent1 + `', 'mem', 8, 0, 0, 0);
 INSERT INTO public.vfolders (id, name, host, domain_name, quota_scope_id, ownership_type, usage_mode, cloneable, default_mount_permission, "user")
-	VALUES ('` + sFolder + `', 'data', 'local', 'd1', 'user:x', 'user', 'general', false, 'rw', '` + sUser + `');
+	VALUES ('` + sFolder + `', 'data', 'local', 'd1', 'user:0192a1b2-0100-7000-8000-000000000011', 'user', 'general', false, 'rw', '` + sUser + `');
 INSERT INTO public.networks (id, name, ref_name, driver, options, project, domain_name)
 	VALUES ('` + sNetwork + `', 'net', 'net-ref', 'overlay', '{"mtu": 1400}', '` + sProject + `', 'd1');
 INSERT INTO public.session_groups (domain_id, project_id, owner_user_id, placement_direction, placement_enforcement)
@@ -312,14 +312,14 @@ INSERT INTO public.session_templates (id, is_active, domain_name, group_id, user
 	('` + sTemplate3 + `', NULL, 'd1', NULL, '` + sUser2 + `', 'TASK', 't3', '{"api_version": "6", "kind": "task_template", "metadata": {"name": "n3"},
 		"spec": {"kernel": {"image": "cr/missing:1", "architecture": "x86_64"}, "scaling_group": "nogroup"}}');
 INSERT INTO public.vfolders (name, host, domain_name, quota_scope_id, ownership_type, usage_mode, cloneable, default_mount_permission, "user", "group", status, created_at)
-	VALUES ('logs', 'local', 'd1', 'user:x', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'ready', now()),
-		('docs', 'local', 'd1', 'user:x', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'ready', now()),
-		('tmp', 'local', 'd1', 'user:x', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'ready', now()),
-		('notes', 'local', 'd1', 'user:x', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'ready', now()),
-		('trash', 'local', 'd1', 'user:x', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'delete-complete', now()),
-		('shared', 'local', 'd1', 'user:y', 'user', 'general', false, 'rw', '` + sUser2 + `', NULL, 'ready', now());
+	VALUES ('logs', 'local', 'd1', 'user:0192a1b2-0100-7000-8000-000000000011', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'ready', now()),
+		('docs', 'local', 'd1', 'user:0192a1b2-0100-7000-8000-000000000011', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'ready', now()),
+		('tmp', 'local', 'd1', 'user:0192a1b2-0100-7000-8000-000000000011', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'ready', now()),
+		('notes', 'local', 'd1', 'user:0192a1b2-0100-7000-8000-000000000011', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'ready', now()),
+		('trash', 'local', 'd1', 'user:0192a1b2-0100-7000-8000-000000000011', 'user', 'general', false, 'rw', '` + sUser + `', NULL, 'delete-complete', now()),
+		('shared', 'local', 'd1', 'user:0192a1b2-0100-7000-8000-000000000012', 'user', 'general', false, 'rw', '` + sUser2 + `', NULL, 'ready', now());
 INSERT INTO public.vfolders (id, name, host, domain_name, quota_scope_id, ownership_type, usage_mode, cloneable, default_mount_permission, "user", "group", status, created_at)
-	VALUES ('` + sProjFolder + `', 'data', 'local', 'd1', 'project:x', 'group', 'general', false, 'rw', NULL, '` + sProject + `', 'ready', '2020-01-01 00:00:00+00');
+	VALUES ('` + sProjFolder + `', 'data', 'local', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'group', 'general', false, 'rw', NULL, '` + sProject + `', 'ready', '2020-01-01 00:00:00+00');
 -- The owner is in the project, and a folder of another user is shared with the project.
 INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
 	SELECT p.id, u.id, true FROM public.virtual_entities p, public.virtual_entities u
