@@ -25,13 +25,14 @@ func TestPermissionBits(t *testing.T) {
 		rbac.PermissionCreate:     4,
 		rbac.PermissionSoftDelete: 8,
 		rbac.PermissionHardDelete: 16,
+		rbac.PermissionUse:        32,
 	}
 	for p, bit := range cases {
 		if uint16(p) != bit {
 			t.Errorf("permission %d, want bit %d", p, bit)
 		}
 	}
-	if rbac.PermissionFull() != 31 {
+	if rbac.PermissionFull() != 63 {
 		t.Fatalf("full = %d", rbac.PermissionFull())
 	}
 }
