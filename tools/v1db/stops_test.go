@@ -2,8 +2,10 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5/stdlib"
@@ -14,6 +16,8 @@ import (
 
 // stopCase is one kind of value a migration stops on.
 type stopCase struct {
+	// after is the version applied before sql, for data the schema of v1 cannot take.
+	after int
 	// sql puts the value into the data of the areas.
 	sql []string
 	// version is the migration that stops.
@@ -35,13 +39,18 @@ func checkStops(t *testing.T, cases map[string]stopCase) {
 				t.Fatal(err)
 			}
 			loadRows(t, pool, target{schema: freshSchema, ddl: ddl, areas: areas(), now: time.Now()})
+			sqlDB := stdlib.OpenDBFromPool(pool)
+			t.Cleanup(func() { _ = sqlDB.Close() })
+			if c.after != 0 {
+				if err := migrate.UpFS(t.Context(), sqlDB, upToVersion(t, c.after)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for _, q := range c.sql {
 				if _, err := pool.Exec(t.Context(), q); err != nil {
 					t.Fatal(err)
 				}
 			}
-			sqlDB := stdlib.OpenDBFromPool(pool)
-			t.Cleanup(func() { _ = sqlDB.Close() })
 			err = migrate.UpFS(t.Context(), sqlDB, after0001(t))
 			if err == nil {
 				t.Fatal("the migrations did not stop")
@@ -51,6 +60,33 @@ func checkStops(t *testing.T, cases map[string]stopCase) {
 					t.Errorf("the error does not say %q: %v", want, err)
 				}
 			}
+			for _, secret := range imageStopSecrets() {
+				if strings.Contains(err.Error(), secret) {
+					t.Error("the error holds a secret")
+				}
+			}
 		})
 	}
+}
+
+// upToVersion is the migrations after 0001 up to version.
+func upToVersion(t *testing.T, version int) fs.FS {
+	t.Helper()
+	all := after0001(t)
+	names, err := fs.Glob(all, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{}
+	for _, name := range names {
+		if name >= fmt.Sprintf("%04d", version+1) {
+			continue
+		}
+		data, err := fs.ReadFile(all, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	return files
 }
