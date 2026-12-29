@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -38,7 +37,7 @@ func (f *searchedModels) GlobalAggregateModels(_ context.Context, in deployment.
 
 func TestSearchAndAggregateModelDeployments(t *testing.T) {
 	id := uuid.Must(uuid.NewV7())
-	ops := &searchedModels{fakeModels: &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[modeldeployment.Kind](id)}}}
+	ops := &searchedModels{fakeModels: &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[entity.DeploymentKind](id)}}}
 	mux := http.NewServeMux()
 	modeldeploymentsrest.Mount(mux, "/api", modeldeploymentsrest.Stores{Deployments: ops}, validate.New())
 	srv := httptest.NewServer(mux)

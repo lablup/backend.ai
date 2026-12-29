@@ -9,7 +9,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -70,7 +69,7 @@ func TestTheRevisionListReadsInAConstantNumberOfStatements(t *testing.T) {
 	e := newEnv(t)
 	in := e.fullModelInput(t)
 	d := e.createModel(t, in)
-	model := entity.NewID[modeldeployment.Kind](d.ID.UUID())
+	model := entity.NewID[entity.DeploymentKind](d.ID.UUID())
 	for range 2 {
 		if _, err := e.store.AddModelRevision(e.admin, deployment.AddModelRevisionInput{ModelDeploymentID: model, Revision: in.Revision}, noFile()); err != nil {
 			t.Fatal(err)

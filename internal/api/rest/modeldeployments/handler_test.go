@@ -17,7 +17,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -31,7 +30,7 @@ type fakeModels struct {
 	activated []deployment.ActivateModelInput
 	updated   []deployment.ModelUpdateItem
 	stopped   []deployment.BulkTerminateModelInput
-	purged    []modeldeployment.ModelDeploymentID
+	purged    []entity.DeploymentID
 }
 
 func (f *fakeModels) CreateModel(_ context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error) {
@@ -39,11 +38,11 @@ func (f *fakeModels) CreateModel(_ context.Context, in deployment.CreateInput) (
 	return f.model, nil
 }
 
-func (f *fakeModels) GetModel(context.Context, modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error) {
+func (f *fakeModels) GetModel(context.Context, entity.DeploymentID) (deployment.ModelDeployment, error) {
 	return f.model, nil
 }
 
-func (f *fakeModels) SearchModelRevisions(context.Context, modeldeployment.ModelDeploymentID, query.Page, query.Skip) (query.Result[deployment.ModelRevision], error) {
+func (f *fakeModels) SearchModelRevisions(context.Context, entity.DeploymentID, query.Page, query.Skip) (query.Result[deployment.ModelRevision], error) {
 	revision := deployment.ModelRevision{ModelDeploymentID: f.model.ID, RevisionNumber: 1, CudaDevices: 1}
 	return query.Result[deployment.ModelRevision]{Items: []deployment.ModelRevision{revision}, Total: 1}, nil
 }
@@ -58,36 +57,36 @@ func (f *fakeModels) ActivateModelRevision(_ context.Context, in deployment.Acti
 	return f.model, nil
 }
 
-func (f *fakeModels) UpdateModel(_ context.Context, id modeldeployment.ModelDeploymentID, in deployment.ModelUpdateInput) (deployment.ModelDeployment, error) {
+func (f *fakeModels) UpdateModel(_ context.Context, id entity.DeploymentID, in deployment.ModelUpdateInput) (deployment.ModelDeployment, error) {
 	f.updated = append(f.updated, deployment.ModelUpdateItem{ID: id, Input: in})
 	return f.model, nil
 }
 
-func (f *fakeModels) PartialBulkUpdateModel(_ context.Context, items []deployment.ModelUpdateItem) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error) {
+func (f *fakeModels) PartialBulkUpdateModel(_ context.Context, items []deployment.ModelUpdateItem) (query.Partial[entity.DeploymentID, deployment.ModelDeployment], error) {
 	f.updated = append(f.updated, items...)
 	return f.failed(items[0].ID), nil
 }
 
-func (f *fakeModels) TerminateModel(_ context.Context, id modeldeployment.ModelDeploymentID, in deployment.TerminateInput) (deployment.ModelDeployment, error) {
-	f.stopped = append(f.stopped, deployment.BulkTerminateModelInput{IDs: []modeldeployment.ModelDeploymentID{id}, Force: in.Force})
+func (f *fakeModels) TerminateModel(_ context.Context, id entity.DeploymentID, in deployment.TerminateInput) (deployment.ModelDeployment, error) {
+	f.stopped = append(f.stopped, deployment.BulkTerminateModelInput{IDs: []entity.DeploymentID{id}, Force: in.Force})
 	return f.model, nil
 }
 
-func (f *fakeModels) PartialBulkTerminateModel(_ context.Context, in deployment.BulkTerminateModelInput) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error) {
+func (f *fakeModels) PartialBulkTerminateModel(_ context.Context, in deployment.BulkTerminateModelInput) (query.Partial[entity.DeploymentID, deployment.ModelDeployment], error) {
 	f.stopped = append(f.stopped, in)
 	return f.failed(in.IDs[0]), nil
 }
 
-func (f *fakeModels) PurgeModel(_ context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error) {
+func (f *fakeModels) PurgeModel(_ context.Context, id entity.DeploymentID) (deployment.ModelDeployment, error) {
 	f.purged = append(f.purged, id)
 	return f.model, nil
 }
 
 // failed is a bulk answer with the model deployment processed and id refused.
-func (f *fakeModels) failed(id modeldeployment.ModelDeploymentID) query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment] {
-	return query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment]{
+func (f *fakeModels) failed(id entity.DeploymentID) query.Partial[entity.DeploymentID, deployment.ModelDeployment] {
+	return query.Partial[entity.DeploymentID, deployment.ModelDeployment]{
 		Successes: []deployment.ModelDeployment{f.model},
-		Failed:    []query.Failure[modeldeployment.ModelDeploymentID]{{ID: id, Err: deployment.Conflict(errcode.Update, "refused")}},
+		Failed:    []query.Failure[entity.DeploymentID]{{ID: id, Err: deployment.Conflict(errcode.Update, "refused")}},
 	}
 }
 
@@ -112,7 +111,7 @@ func do(t *testing.T, method, url, body string) (int, string) {
 
 func TestCreateAndReadModelDeployment(t *testing.T) {
 	id := uuid.Must(uuid.NewV7())
-	ops := &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[modeldeployment.Kind](id), CreatedAt: time.Unix(1, 0).UTC()}}
+	ops := &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[entity.DeploymentKind](id), CreatedAt: time.Unix(1, 0).UTC()}}
 	mux := http.NewServeMux()
 	modeldeploymentsrest.Mount(mux, "/api", modeldeploymentsrest.Stores{Deployments: ops}, validate.New())
 	srv := httptest.NewServer(mux)
@@ -139,7 +138,7 @@ func TestCreateAndReadModelDeployment(t *testing.T) {
 
 func TestModelDeploymentChanges(t *testing.T) {
 	id, revision, folder := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	ops := &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[modeldeployment.Kind](id), CreatedAt: time.Unix(1, 0).UTC()}}
+	ops := &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[entity.DeploymentKind](id), CreatedAt: time.Unix(1, 0).UTC()}}
 	mux := http.NewServeMux()
 	modeldeploymentsrest.Mount(mux, "/api", modeldeploymentsrest.Stores{Deployments: ops}, validate.New())
 	srv := httptest.NewServer(mux)

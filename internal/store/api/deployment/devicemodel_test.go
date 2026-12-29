@@ -8,7 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -118,7 +117,7 @@ func TestModelRevisionsKeepTheDeviceModel(t *testing.T) {
 
 	next := in.Revision
 	next.DeviceModelID = &elsewhere
-	id := entity.NewID[modeldeployment.Kind](made.ID.UUID())
+	id := entity.NewID[entity.DeploymentKind](made.ID.UUID())
 	added, err := e.store.AddModelRevision(e.admin, deployment.AddModelRevisionInput{ModelDeploymentID: id, Revision: next}, deployment.ModelFile{})
 	if err != nil || added.DeviceModelID == nil || *added.DeviceModelID != elsewhere {
 		t.Fatalf("a model revision added without activation = %+v, %v", added.DeviceModelID, err)

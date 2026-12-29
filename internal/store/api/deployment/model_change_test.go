@@ -10,7 +10,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -19,7 +18,7 @@ import (
 
 // servedModel is a model deployment of the admin with the input it was made from.
 type servedModel struct {
-	id  modeldeployment.ModelDeploymentID
+	id  entity.DeploymentID
 	dep entity.DeploymentID
 	in  deployment.CreateInput
 }
@@ -40,7 +39,7 @@ func (m servedModel) revisionInput(activate bool) deployment.AddModelRevisionInp
 	return deployment.AddModelRevisionInput{ModelDeploymentID: m.id, Revision: rev}
 }
 
-func (e *env) modelRevisions(t *testing.T, id modeldeployment.ModelDeploymentID) []deployment.ModelRevision {
+func (e *env) modelRevisions(t *testing.T, id entity.DeploymentID) []deployment.ModelRevision {
 	t.Helper()
 	res, err := e.store.SearchModelRevisions(e.admin, id, query.Page{}, query.Skip{})
 	if err != nil {
@@ -104,7 +103,7 @@ func TestAddAndActivateModelRevision(t *testing.T) {
 	_, err = e.store.AddModelRevision(e.admin, missing, noFile())
 	wantKind(t, err, errcode.InvalidInput)
 	general := m.revisionInput(false)
-	general.ModelDeploymentID = entity.NewID[modeldeployment.Kind](e.insert(t, fixture{name: "general"}).UUID())
+	general.ModelDeploymentID = entity.NewID[entity.DeploymentKind](e.insert(t, fixture{name: "general"}).UUID())
 	_, err = e.store.AddModelRevision(e.admin, general, noFile())
 	wantKind(t, err, errcode.NotFound)
 	if ec, _ := errors.AsType[*errcode.Error](err); ec.Code() != "deployment_update_not-found" {
@@ -153,7 +152,7 @@ func TestUpdateTerminateAndPurgeAModelDeployment(t *testing.T) {
 
 	_, err = e.store.PurgeModel(e.admin, m.id)
 	wantKind(t, err, errcode.Conflict)
-	stopped, err := e.store.PartialBulkTerminateModel(e.admin, deployment.BulkTerminateModelInput{IDs: []modeldeployment.ModelDeploymentID{m.id}})
+	stopped, err := e.store.PartialBulkTerminateModel(e.admin, deployment.BulkTerminateModelInput{IDs: []entity.DeploymentID{m.id}})
 	if err != nil || len(stopped.Successes) != 1 {
 		t.Fatalf("bulk terminate = %+v, %v", stopped, err)
 	}
