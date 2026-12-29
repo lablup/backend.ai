@@ -106,7 +106,7 @@ def search(
     message: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search session scheduling histories."""
+    """Search session scheduling histories (superadmin only)."""
     from ai.backend.common.dto.manager.v2.scheduling_history.request import (
         AdminSearchSessionHistoriesInput,
         SessionHistoryOrder,
@@ -180,7 +180,7 @@ def search_scoped(
     message: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search scheduling history for a specific session."""
+    """Search scheduling history for a specific session (superadmin only)."""
     from ai.backend.common.dto.manager.v2.scheduling_history.request import (
         AdminSearchSessionHistoriesInput,
         SessionHistoryOrder,

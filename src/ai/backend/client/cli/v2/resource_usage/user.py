@@ -40,7 +40,7 @@ def search(
     user_uuid: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search user usage buckets."""
+    """Search user usage buckets (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.resource_usage.request import (

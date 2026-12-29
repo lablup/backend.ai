@@ -169,7 +169,7 @@ def upload(vfolder_id: UUID, filenames: tuple[str, ...]) -> None:
 @click.option("--offset", type=int, default=0, help="Number of items to skip.")
 @entity_label_filter_options
 def admin_search(limit: int, offset: int, label: tuple[EntityLabelTerm, ...]) -> None:
-    """Search all vfolders (admin)."""
+    """Search all vfolders (superadmin only)."""
 
     from ai.backend.common.dto.manager.v2.vfolder.request import (
         SearchVFoldersInput,

@@ -95,7 +95,7 @@ def search(
     action_kind: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search audit logs."""
+    """Search audit logs (superadmin only)."""
     from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
     from ai.backend.common.dto.manager.v2.audit_log.request import (
         AdminSearchAuditLogsInput,

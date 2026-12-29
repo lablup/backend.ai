@@ -36,7 +36,7 @@ def search(
     domain_name: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search domain fair shares."""
+    """Search domain fair shares (superadmin only)."""
     from ai.backend.common.dto.manager.v2.fair_share.request import (
         DomainFairShareFilter,
         DomainFairShareOrder,
@@ -85,7 +85,7 @@ def search(
 @click.option("--resource-group", required=True, help="Scaling group name.")
 @click.option("--domain-name", required=True, help="Domain name.")
 def get(resource_group: str, domain_name: str) -> None:
-    """Get a single domain fair share record."""
+    """Get a single domain fair share record (superadmin only)."""
     from ai.backend.common.dto.manager.v2.fair_share.request import GetDomainFairShareInput
 
     async def _run() -> None:

@@ -27,7 +27,7 @@ def create(
     secret_key: str,
     api_version: str,
 ) -> None:
-    """Create a new Reservoir registry."""
+    """Create a new Reservoir registry (superadmin only)."""
     from ai.backend.common.dto.manager.v2.reservoir_registry.request import (
         CreateReservoirRegistryInput,
     )
@@ -55,7 +55,7 @@ def create(
 @click.option("--limit", default=None, type=int, help="Max results per page.")
 @click.option("--offset", default=None, type=int, help="Pagination offset.")
 def search(limit: int | None, offset: int | None) -> None:
-    """Search Reservoir registries with pagination."""
+    """Search Reservoir registries with pagination (superadmin only)."""
     from ai.backend.common.dto.manager.v2.reservoir_registry.request import (
         AdminSearchReservoirRegistriesInput,
     )
@@ -76,7 +76,7 @@ def search(limit: int | None, offset: int | None) -> None:
 @reservoir_registry.command()
 @click.argument("registry_id")
 def get(registry_id: str) -> None:
-    """Get a single Reservoir registry by ID."""
+    """Get a single Reservoir registry by ID (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:
@@ -105,7 +105,7 @@ def update(
     secret_key: str | None,
     api_version: str | None,
 ) -> None:
-    """Update an existing Reservoir registry."""
+    """Update an existing Reservoir registry (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.reservoir_registry.request import (
@@ -135,7 +135,7 @@ def update(
 @reservoir_registry.command()
 @click.option("--id", "registry_id", required=True, help="Registry ID to delete.")
 def delete(registry_id: str) -> None:
-    """Delete a Reservoir registry."""
+    """Delete a Reservoir registry (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.reservoir_registry.request import (

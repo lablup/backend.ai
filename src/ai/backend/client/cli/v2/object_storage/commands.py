@@ -34,7 +34,7 @@ def create(
     endpoint: str,
     region: str,
 ) -> None:
-    """Create a new object storage."""
+    """Create a new object storage (superadmin only)."""
     from ai.backend.common.dto.manager.v2.object_storage.request import CreateObjectStorageInput
 
     async def _run() -> None:
@@ -60,7 +60,7 @@ def create(
 @object_storage.command()
 @click.argument("storage_id")
 def get(storage_id: str) -> None:
-    """Get a single object storage by ID."""
+    """Get a single object storage by ID (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:
@@ -162,7 +162,7 @@ def search(
     host_contains: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search object storages with admin scope."""
+    """Search object storages (superadmin only)."""
     from ai.backend.common.dto.manager.v2.object_storage.request import (
         AdminSearchObjectStoragesInput,
         ObjectStorageFilter,
@@ -208,7 +208,7 @@ def search(
 @object_storage.command()
 @click.option("--id", "storage_id", required=True, help="Object storage ID to delete.")
 def delete(storage_id: str) -> None:
-    """Delete an object storage."""
+    """Delete an object storage (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.object_storage.request import DeleteObjectStorageInput

@@ -39,7 +39,7 @@ def search(
     role_id: str | None,
     entity_type: str | None,
 ) -> None:
-    """Search permissions."""
+    """Search permissions (superadmin only)."""
     from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
     from ai.backend.common.dto.manager.v2.rbac.request import (
         AdminSearchPermissionsGQLInput,

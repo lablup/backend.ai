@@ -29,7 +29,7 @@ artifact.add_command(revision)
 @artifact.command()
 @click.argument("artifact_id")
 def get(artifact_id: str) -> None:
-    """Get a single artifact by ID."""
+    """Get a single artifact by ID (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:
@@ -92,7 +92,7 @@ def update(
     help="JSON array of artifact IDs to delete.",
 )
 def delete(artifact_ids: str) -> None:
-    """Delete multiple artifacts by ID."""
+    """Delete multiple artifacts by ID (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.artifact.request import DeleteArtifactsInput
@@ -119,7 +119,7 @@ def delete(artifact_ids: str) -> None:
     help="JSON array of artifact IDs to restore.",
 )
 def restore(artifact_ids: str) -> None:
-    """Restore previously deleted artifacts."""
+    """Restore previously deleted artifacts (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.artifact.request import RestoreArtifactsInput

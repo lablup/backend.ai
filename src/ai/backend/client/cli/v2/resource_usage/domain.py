@@ -36,7 +36,7 @@ def search(
     resource_group: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search domain usage buckets."""
+    """Search domain usage buckets (superadmin only)."""
     from ai.backend.common.dto.manager.v2.resource_usage.request import (
         AdminSearchDomainUsageBucketsInput,
     )

@@ -38,7 +38,7 @@ def search(
     project_id: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search project usage buckets."""
+    """Search project usage buckets (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.resource_usage.request import (

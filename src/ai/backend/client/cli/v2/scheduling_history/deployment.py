@@ -108,7 +108,7 @@ def search(
     message: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search deployment scheduling histories."""
+    """Search deployment scheduling histories (superadmin only)."""
     from ai.backend.common.dto.manager.v2.scheduling_history.request import (
         AdminSearchDeploymentHistoriesInput,
         DeploymentHistoryOrder,
@@ -184,7 +184,7 @@ def search_scoped(
     message: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search scheduling history for a specific deployment."""
+    """Search scheduling history for a specific deployment (superadmin only)."""
     from ai.backend.common.dto.manager.v2.scheduling_history.request import (
         AdminSearchDeploymentHistoriesInput,
         DeploymentHistoryOrder,

@@ -109,7 +109,7 @@ def create(
     round_length: int,
     rank: int,
 ) -> None:
-    """Register a new resource slot type."""
+    """Register a new resource slot type (superadmin only)."""
     from ai.backend.common.dto.manager.v2.resource_slot.request import (
         CreateResourceSlotTypeInput,
     )
@@ -176,7 +176,7 @@ def update(
     round_length: int | None,
     rank: int | None,
 ) -> None:
-    """Update a resource slot type. The slot name and slot type are immutable."""
+    """Update a resource slot type (superadmin only). The slot name and slot type are immutable."""
     from ai.backend.common.dto.manager.v2.resource_slot.request import (
         UpdateResourceSlotTypeInput,
     )
@@ -220,7 +220,7 @@ def update(
 @slot_type.command()
 @click.argument("slot_name", type=str)
 def delete(slot_name: str) -> None:
-    """Remove a resource slot type. Refused while anything still references it."""
+    """Remove a resource slot type (superadmin only). Refused while anything still references it."""
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())

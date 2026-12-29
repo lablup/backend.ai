@@ -36,7 +36,7 @@ def search(
     domain_name: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search user fair shares."""
+    """Search user fair shares (superadmin only)."""
     from ai.backend.common.dto.manager.v2.fair_share.request import (
         SearchUserFairSharesInput,
         UserFairShareFilter,
@@ -86,7 +86,7 @@ def search(
 @click.option("--project-id", required=True, help="Project UUID.")
 @click.option("--user-uuid", required=True, help="User UUID.")
 def get(resource_group: str, project_id: str, user_uuid: str) -> None:
-    """Get a single user fair share record."""
+    """Get a single user fair share record (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.fair_share.request import GetUserFairShareInput

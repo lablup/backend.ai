@@ -40,7 +40,7 @@ def search(
     name_contains: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search notification rules."""
+    """Search notification rules (superadmin only)."""
     from ai.backend.common.dto.manager.v2.notification.request import (
         NotificationRuleFilter,
         NotificationRuleOrder,
@@ -85,7 +85,7 @@ def search(
 @rule.command()
 @click.argument("rule_id", type=str)
 def get(rule_id: str) -> None:
-    """Get a notification rule by ID."""
+    """Get a notification rule by ID (superadmin only)."""
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
@@ -101,7 +101,7 @@ def get(rule_id: str) -> None:
 @rule.command()
 @click.argument("rule_id", type=str)
 def delete(rule_id: str) -> None:
-    """Delete a notification rule."""
+    """Delete a notification rule (superadmin only)."""
     from ai.backend.common.dto.manager.v2.notification.request import (
         DeleteNotificationRuleInput,
     )
