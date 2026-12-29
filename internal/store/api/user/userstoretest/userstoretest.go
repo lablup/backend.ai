@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -32,7 +33,7 @@ func New(t *testing.T, pool *pgxpool.Pool, rec audit.Recorder) *userstore.Store 
 		t.Fatal(err)
 	}
 	if rec == nil {
-		rec = audit.New()
+		rec = clientipmaskingstoretest.Recorder(t)
 	}
 	s, err := userstore.New(userstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: rec,

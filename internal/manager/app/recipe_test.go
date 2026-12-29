@@ -17,7 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/manager/app"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -38,7 +38,7 @@ func TestServerServesARecipe(t *testing.T) {
 	require.NoError(t, err)
 	store, err := recipestore.New(recipestore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: audit.New(), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
 	})
 	require.NoError(t, err)
 	creator := seed.NewUser(t, pool, seed.User{Domain: seed.NewDomain(t, pool, seed.Domain{})})

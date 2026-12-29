@@ -18,7 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	vfolderstore "github.com/lablup/backend.ai/internal/store/api/vfolder"
@@ -62,7 +62,7 @@ func newStoreWith(t *testing.T, pool *pgxpool.Pool, wk interface{ Notify(entity.
 	s, err := vfolderstore.New(vfolderstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     audit.New(),
+		Audit:     clientipmaskingstoretest.Recorder(t),
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),

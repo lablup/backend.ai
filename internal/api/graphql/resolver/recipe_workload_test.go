@@ -31,7 +31,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
@@ -123,11 +123,11 @@ func newWorkloadEnv(t *testing.T) *workloadEnv {
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	require.NoError(t, err)
 	gate, pools := rbacstore.NewGate(rbacstore.NewReader(), singletons), db.NewPools(pool, nil, nil, "")
-	recipes, err := recipestore.New(recipestore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
+	recipes, err := recipestore.New(recipestore.Deps{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
 	require.NoError(t, err)
-	sessions, err := sessionstore.New(sessionstore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
+	sessions, err := sessionstore.New(sessionstore.Deps{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
 	require.NoError(t, err)
-	deployments, err := deploymentstore.New(deploymentstore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
+	deployments, err := deploymentstore.New(deploymentstore.Deps{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
 	require.NoError(t, err)
 
 	e.recipeStore, e.sessionStore, e.deploymentStore = recipes, sessions, deployments

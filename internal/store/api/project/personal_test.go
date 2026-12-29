@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	projectstore "github.com/lablup/backend.ai/internal/store/api/project"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -71,7 +71,7 @@ func TestSoftDeleteOfAPersonalProjectIsAConflict(t *testing.T) {
 	s, err := projectstore.New(projectstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     audit.New(),
+		Audit:     clientipmaskingstoretest.Recorder(t),
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),

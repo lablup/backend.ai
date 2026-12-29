@@ -16,7 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	secretpool "github.com/lablup/backend.ai/internal/domain/secret"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -79,7 +79,7 @@ func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	t.Helper()
 	pool := dbtest.New(t)
 	d := allColumns(t)
-	d.Pools, d.Gate, d.Audit, d.Positions = db.NewPools(pool, nil, nil, ""), rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), audit.New(), writepos.New()
+	d.Pools, d.Gate, d.Audit, d.Positions = db.NewPools(pool, nil, nil, ""), rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), clientipmaskingstoretest.Recorder(t), writepos.New()
 	s, err := loginstore.New(d)
 	if err != nil {
 		t.Fatal(err)
@@ -534,7 +534,7 @@ func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	full := loginstore.Deps{
-		Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New(),
+		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New(),
 		Carry: cols.Carry, TOTPKey: cols.TOTPKey, ProviderSecret: cols.ProviderSecret, IDToken: cols.IDToken,
 	}
 	without := func(mod func(*loginstore.Deps)) loginstore.Deps {

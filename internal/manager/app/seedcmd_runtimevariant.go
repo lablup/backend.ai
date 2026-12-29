@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/runtimevariant"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	runtimevariantstore "github.com/lablup/backend.ai/internal/store/api/runtimevariant"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -270,9 +269,13 @@ func newSeedRuntimeVariantStores(ctx context.Context, pools *db.Pools) (seedRunt
 	if err != nil {
 		return seedRuntimeVariantStores{}, fmt.Errorf("load the global singletons: %w", err)
 	}
+	recorder, err := newAuditRecorder()
+	if err != nil {
+		return seedRuntimeVariantStores{}, err
+	}
 	deps := runtimevariantstore.Deps{
 		Pools: pools, Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: audit.New(), Graph: graph.New(), Positions: writepos.New(),
+		Audit: recorder, Graph: graph.New(), Positions: writepos.New(),
 	}
 	variants, err := runtimevariantstore.New(deps)
 	if err != nil {

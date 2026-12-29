@@ -34,8 +34,3 @@ CROSS JOIN (
     FROM unnest(sqlc.arg(scope_types)::text[]) WITH ORDINALITY AS st(scope_type, n)
     JOIN unnest(sqlc.arg(scope_ids)::uuid[]) WITH ORDINALITY AS si(scope_id, n) ON si.n = st.n
 ) AS s;
-
--- name: ListAuditMaskingPolicies :many
-SELECT target_type, mode, ipv4_prefix, ipv6_prefix
-FROM client_ip_masking_policies
-WHERE target_type IN ('default', 'audit_logs');

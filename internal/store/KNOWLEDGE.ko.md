@@ -38,7 +38,7 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-28
+  at: 2026-12-29
 status: draft
 ---
 
@@ -116,7 +116,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 모델 하나의 import(`importArtifactModel`)는 모델 하나를 지정한 scan row 에 credential(`artifact_registry_scans.credential_id`), import 표시, 대상 vfolder 를 담는다. 게이트는 registry READ, credential READ, vfolder 를 주면 그 UPDATE 이고 artifact 권한은 묻지 않는다(artifact 는 worker 가 만든다). worker 의 `finish_scan` 이 같은 트랜잭션에서 revision 이 scanned 이고 요청이 없으면 `desired_state=available` 과 `import_credential_id` 를 쓰고 scan 에 `artifact_revision_id` 를 남긴다. revision 고르기는 `artifactregistry.PickModelRevision`, import 가능 판단은 `artifactrevision.CheckImportAfterScan`, 파일 위치는 `artifactrevision.PlaceImport` 이고 API 의 import 도 `PlaceImport` 를 쓴다. available, 진행 중, 승인 대기, 요청 있음인 revision 은 그대로 두고 scan 은 succeeded 이다. report 에 가져올 revision 이 하나가 아니거나 artifact 가 soft delete 이거나 기본 storage 가 없거나, 요청한 vfolder 가 사라졌으면(`target_vfolder_requested` 가 true 이고 `target_vfolder_id` 가 NULL) scan 이 failed 이다. scan 이 끝나면 `credential_id` 를 비워 credential purge 가 기다리지 않는다. import 는 (registry, model)마다 진행 중 하나이다(model id 는 대소문자를 가리지 않는다. `uq_artifact_registry_scans_active_import`). 같은 model 의 두 번째 요청은 Conflict 이고 code 가 `artifact-registry-scan_create_conflict` 라서 다른 Conflict(`artifact-registry_update_conflict`)와 구분된다. 다른 model, 다른 사용자, registry 전체 scan 은 서로 차단하지 않는다. 전체 scan 은 import 가 아닌 scan 이 하나만 진행 중이다. report 적용은 artifact 와 revision 을 (registry, name), (artifact, version) 으로 upsert 하고(없으면 넣고 있으면 readme, 원본 시각만 고침, 마지막에 쓴 쪽이 이김) import 는 revision 을 `FOR UPDATE` 로 잠그므로 동시에 돌아도 서로의 행을 지우거나 덮어 깨지 않는다. 사용자가 자기 범위 credential 을 만들 수 있도록 `user_owner` 에 `credential` 의 다섯 연산이 있다. `manager seed apply` 를 다시 돌리면 기존 role 에 전파되므로 migration 은 필요 없다.
 - 종류 column 에 unique key 가 있는 table(`client_ip_masking_policies.target_type`)의 두 번째 create 는 `db.TranslateError` 로 Conflict 가 된다.
 - 다른 row 의 변경과 경쟁하면 안 되는 쓰기는 그 row 를 `FOR KEY SHARE`(label 대상의 `virtual_entities` node) 나 `FOR UPDATE`(target type 과 label 을 검사하기 전의 metric preset row) 로 읽는다.
-- audit writer 와 login history 를 기록하는 store 는 같은 트랜잭션 안에서 masking 정책을 읽어 `client_ip` 를 마스킹한 값으로 기록한다(`clientipmasking.MaskWrite`). 검색도 읽는 트랜잭션 안에서 같은 정책으로 주소를 다시 마스킹하므로, 정책을 더 엄격하게 변경한 경우에만 이미 저장된 기록에도 적용된다.
+- audit writer 와 login history 를 기록하는 store 는 같은 트랜잭션 안에서 masking 정책을 읽어 `client_ip` 를 마스킹한 값으로 기록한다(`clientipmasking.MaskWrite`). audit writer 는 조립이 `audit.New` 에 넣는 `audit.Masker`(`clientipmaskingstore.AuditMasker`)로 정책을 읽으므로, `store/api/audit` 은 엔티티 domain 을 import 하지 않는다. 검색도 읽는 트랜잭션 안에서 같은 정책으로 주소를 다시 마스킹하므로, 정책을 더 엄격하게 변경한 경우에만 이미 저장된 기록에도 적용된다.
 - 모든 id 의 owner 가 없는 bulk get 은 `ReadBulk` 를 호출하지 않고 id 마다 Forbidden 실패로 답한다(`ReadBulk` 는 빈 item 목록을 거부한다). 정렬을 제공하는 entity 의 store 테스트는 `searchtest.CheckOrderIndexes` 를 order map 전체에 호출하고 뺀 정렬이 없다. 이 검사는 Seq Scan 만 보며, `0057_order_indexes.sql` 이 index 가 없던 정렬 field 에 `(column, id)` index 를 두고, 양방향에서 NULL 을 뒤로 보내는 nullable column 에는 `(column DESC NULLS LAST, id DESC)` 도 둔다.
 - `retention_policies.retention_period` 는 `make_interval(days => ...)` 로 일 단위로 쓰는 interval 이다. store 는 interval 의 month, day, microsecond 로 일 수를 읽는다.
 - label 에 쓰는 동작은 owner 를 이름으로 가리키므로 store 가 gate 가 판정하기 전에 primary 에서 label 의 owner 를 읽고, 본문이 그 row 를 다시 확인한다.

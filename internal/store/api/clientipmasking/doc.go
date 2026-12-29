@@ -8,4 +8,5 @@
 //     internal/store/api/standard with policyRows.
 //   - Purge and PartialBulkPurge delete the row in the request (row.Purge). The target type
 //     then follows the default policy.
+//   - AuditMasker is the audit.Masker: it masks the client address of an audit record.
 package clientipmaskingstore

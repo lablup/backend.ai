@@ -15,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/storagepolicy"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	storagepolicystore "github.com/lablup/backend.ai/internal/store/api/storagepolicy"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -32,7 +32,7 @@ func MakeUserDefault(t *testing.T, pool *pgxpool.Pool, name string) entity.Stora
 		t.Fatal(err)
 	}
 	s, err := storagepolicystore.New(storagepolicystore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: audit.New(),
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: clientipmaskingstoretest.Recorder(t),
 		Graph: graph.New(), Positions: writepos.New(),
 	})
 	if err != nil {
