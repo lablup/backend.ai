@@ -425,6 +425,8 @@ func TestEveryMigrationAppliesToRowsOfTheDeploymentArea(t *testing.T) {
 	t.Parallel()
 	db := dbBefore(t)
 	mustExec(t, db, withIDs(deploymentSeed))
+	// main puts every deployment in the permission graph, which 0111 requires of a model deployment.
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) SELECT 'deployment', id FROM public.deployments`)
 
 	upAll(t, db)
 
