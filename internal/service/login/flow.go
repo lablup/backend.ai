@@ -258,6 +258,9 @@ func (f *Flow) countFailure(ctx context.Context, a attempt, result login.History
 	}
 	if known {
 		key = key.WithUser(facts.ID)
+		if h := facts.PasswordHash; h != nil && login.BcryptCostTooHigh(*h) {
+			slog.WarnContext(ctx, "the stored password of a user has a bcrypt cost above the supported range", "user_id", facts.ID)
+		}
 	}
 	if err := f.d.Failures.Record(ctx, key); err != nil {
 		slog.WarnContext(ctx, "count a failed login", "error", err)
@@ -323,7 +326,7 @@ func (f *Flow) verified(ctx context.Context, a attempt, subject, acr string) (lo
 // the login: the next login tries again.
 func (f *Flow) rehash(ctx context.Context, facts login.Facts, password string) {
 	old := facts.PasswordHash
-	if old == nil || !login.NeedsRehash(*old) || !login.VerifyPassword(*old, password, f.d.Bcrypt) {
+	if old == nil || !login.NeedsRehash(*old, password) || !login.VerifyPassword(*old, password, f.d.Bcrypt) {
 		return
 	}
 	hash, err := f.d.Hasher.Hash(password)

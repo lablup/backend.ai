@@ -41,7 +41,7 @@ func TestVerifyPasswordReadsTheSchemesOfV1(t *testing.T) {
 		if match, spend := login.VerifyPasswordSpend(stored, "wrong", nil); match || !spend {
 			t.Errorf("%s: wrong password: match %v, spend %v", scheme, match, spend)
 		}
-		if got, want := login.NeedsRehash(stored), scheme != "pbkdf2_sha256"; got != want {
+		if got, want := login.NeedsRehash(stored, v1Plain), scheme != "pbkdf2_sha256"; got != want {
 			t.Errorf("%s: NeedsRehash = %v", scheme, got)
 		}
 	}
@@ -50,7 +50,7 @@ func TestVerifyPasswordReadsTheSchemesOfV1(t *testing.T) {
 func TestVerifyPasswordGivesBcryptToTheAssemblysCheck(t *testing.T) {
 	asked := 0
 	bc := yes{&asked}
-	cheap, costly := "$2b$04$"+v1Body[:53], "$2b$12$"+v1Body[:53]
+	cheap, costly := "$2b$09$"+v1Body[:53], "$2b$10$"+v1Body[:53]
 	if !login.VerifyPassword(cheap, v1Plain, bc) || login.VerifyPassword(cheap, "wrong", bc) || asked != 2 {
 		t.Errorf("asked %d times", asked)
 	}
@@ -59,6 +59,28 @@ func TestVerifyPasswordGivesBcryptToTheAssemblysCheck(t *testing.T) {
 	}
 	if _, spend := login.VerifyPasswordSpend(costly, "wrong", bc); spend {
 		t.Error("a wrong password of a costly value costs the dummy work")
+	}
+}
+
+func TestBcryptStoresAgainOnlyAPasswordItReadWhole(t *testing.T) {
+	stored := "$2b$04$" + v1Body[:53]
+	if !login.NeedsRehash(stored, strings.Repeat("p", 72)) || login.NeedsRehash(stored, strings.Repeat("p", 73)) {
+		t.Error("the limit is not 72 bytes")
+	}
+	if !login.NeedsRehash(v1Values()["sha256"], strings.Repeat("p", 73)) {
+		t.Error("a sha256 value reads the whole password")
+	}
+}
+
+func TestBcryptCostTooHigh(t *testing.T) {
+	body := v1Body[:53]
+	for stored, want := range map[string]bool{
+		"$2b$16$" + body: false, "$2b$17$" + body: true, "$2b$31$" + body: true,
+		"$2b$17$" + body[:20]: false, v1Values()["sha256"]: false,
+	} {
+		if got := login.BcryptCostTooHigh(stored); got != want {
+			t.Errorf("%q: got %v", stored[:7], got)
+		}
 	}
 }
 

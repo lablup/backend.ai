@@ -37,8 +37,12 @@ const (
 	maxBcryptCost = 16
 	// bcryptLength is the length of a bcrypt value.
 	bcryptLength = 60
-	// defaultBcryptCost is the default of bcrypt: a lower cost is cheaper than the dummy check.
-	defaultBcryptCost = 12
+	// bcryptPasswordBytes is how much of a password bcrypt reads.
+	bcryptPasswordBytes = 72
+	// dummyBcryptCost is the bcrypt cost whose work is nearest to the dummy check (measured:
+	// 56ms at cost 10, 60ms for dummyRounds). A wrong password of a higher cost takes longer
+	// than a name that is no user (226ms at cost 12), until the user logs in once.
+	dummyBcryptCost = 10
 	// dummyRounds is the work of the check of a name that has no password to compare with.
 	dummyRounds = 600_000
 )
@@ -67,8 +71,22 @@ func VerifyPassword(stored, plain string, bc Bcrypt) bool {
 	return match
 }
 
-// NeedsRehash reports whether a stored value that verified is not of the scheme v2 writes.
-func NeedsRehash(stored string) bool { return !strings.HasPrefix(stored, schemePBKDF2SHA256+"$") }
+// NeedsRehash reports whether a stored value that plain verified against is stored again in the
+// scheme v2 writes. bcrypt reads the first 72 bytes: a longer plain may differ past them from
+// the password, so it is not stored.
+func NeedsRehash(stored, plain string) bool {
+	if strings.HasPrefix(stored, bcryptPrefix) {
+		return len(plain) <= bcryptPasswordBytes
+	}
+	return !strings.HasPrefix(stored, schemePBKDF2SHA256+"$")
+}
+
+// BcryptCostTooHigh reports whether stored is a bcrypt value of a cost above the supported
+// range: no password matches it, so the user needs a new one.
+func BcryptCostTooHigh(stored string) bool {
+	cost, ok := bcryptShape(stored)
+	return ok && cost > maxBcryptCost
+}
 
 // verifyPassword reports the match, and whether the check has to spend the dummy work.
 func verifyPassword(stored, plain string, bc Bcrypt) (match, spend bool) {
@@ -78,7 +96,7 @@ func verifyPassword(stored, plain string, bc Bcrypt) (match, spend bool) {
 			return false, true
 		}
 		match = bc.Match(stored, plain)
-		return match, !match && cost < defaultBcryptCost
+		return match, !match && cost < dummyBcryptCost
 	}
 	v, ok := parseHash(stored)
 	if !ok {
@@ -92,14 +110,23 @@ func verifyPassword(stored, plain string, bc Bcrypt) (match, spend bool) {
 	return match, !match && v.rounds < dummyRounds
 }
 
-// bcryptCost reads the cost of a `$2b$<cost>$<salt and hash>` value within the bounds.
+// bcryptCost reads the cost of a bcrypt value within the bounds.
 func bcryptCost(stored string) (int, bool) {
+	cost, ok := bcryptShape(stored)
+	return cost, ok && cost >= minBcryptCost && cost <= maxBcryptCost
+}
+
+// bcryptShape reads the cost of a `$2b$<cost>$<salt and hash>` value.
+func bcryptShape(stored string) (int, bool) {
+	if !strings.HasPrefix(stored, bcryptPrefix) {
+		return 0, false
+	}
 	parts := strings.Split(stored, "$")
 	if len(stored) != bcryptLength || len(parts) != 4 || len(parts[1]) > 2 || len(parts[2]) != 2 {
 		return 0, false
 	}
 	cost, err := strconv.Atoi(parts[2])
-	if err != nil || cost < minBcryptCost || cost > maxBcryptCost {
+	if err != nil {
 		return 0, false
 	}
 	return cost, true

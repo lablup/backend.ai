@@ -23,7 +23,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 | A read before the login that is not a search of rows | `ReadPublic` with `PublicReader[T]` |
 | A read of the server with no acting user (the check of a login block, the credential of a user token, the entity extension states) | `ReadPublic` with `PublicReader[T]` |
 | A read before the operation that names its requirement or references, and the check of a manager command before its seed | `ReadPublic` with `PublicReader[T]` |
-| A write of the login path before the requester is known (the count of failed logins, the last use of a user token) | `WriteAsWorker` with `WorkerWriter[T]` |
+| A write of the login path before the requester is known (the count of failed logins, the last use of a user token, the new hash of a v1 password, which has no history row) | `WriteAsWorker` with `WorkerWriter[T]` |
 | A read of a catalog with no permission, for every signed-in user (metric presets, the names of data sources) | `ReadSignedIn` with `SignedInReader[T]`, `ReadSignedInBulk` with `SignedInBulkReader[K, T]`. A standard operation uses `standard.SignedInGet`, `SignedInBulkGet` or `SignedInSearch` |
 | A write of a caller with no acting user that proves itself in the body (the secret of a webhook) | `WriteAsWorker` with `WorkerWriter[T]` |
 | A manager command whose proof is the access to the database (`manager seed apply`, `manager token issue`) | `WriteAsWorker` with `WorkerWriter[T]` |

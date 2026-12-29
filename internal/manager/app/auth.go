@@ -70,7 +70,7 @@ func (s *authSlot) build(d storeDeps) error {
 		return err
 	}
 	for _, p := range []authplugin.Provider{
-		&passwordProvider{users: store}, ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}, oidc.Provider{}, oauth2.Provider{},
+		&passwordProvider{users: store, bcrypt: userstore.Bcrypt{}}, ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}, oidc.Provider{}, oauth2.Provider{},
 	} {
 		if err := authplugin.Register(kinds, p); err != nil {
 			return err

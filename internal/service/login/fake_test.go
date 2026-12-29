@@ -499,7 +499,7 @@ func newWorld(t *testing.T) *world {
 	methods := &fakeMethods{store: store, plugins: map[string]authplugin.Method{}}
 	identities := &fakeIdentities{store: store}
 	flow, err := loginservice.New(loginservice.Deps{
-		Store: store, Failures: failures, Methods: methods, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Identities: identities, Bcrypt: noBcrypt{}, Options: login.DefaultOptions(),
+		Store: store, Failures: failures, Methods: methods, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Identities: identities, Bcrypt: fakeBcrypt{}, Options: login.DefaultOptions(),
 		Redirect: login.RedirectOptions{CallbackBase: "https://bai.example/api", ReturnOrigins: []string{"https://webui.example"}},
 	})
 	if err != nil {
@@ -562,7 +562,7 @@ func (m fakePassword) Authenticate(ctx context.Context, username, password strin
 	if err != nil {
 		return login.Verdict{}, err
 	}
-	if !found || f.PasswordHash == nil || !login.VerifyPassword(*f.PasswordHash, password, noBcrypt{}) {
+	if !found || f.PasswordHash == nil || !login.VerifyPassword(*f.PasswordHash, password, fakeBcrypt{}) {
 		return login.Verdict{Failure: &login.Failure{Class: login.FailureInvalidCredentials}}, nil
 	}
 	if !f.Active {
