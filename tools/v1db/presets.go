@@ -30,6 +30,7 @@ const (
 	pvRevisionKind  = 2
 	pvOrphanRevNo   = 90
 	pvDeletedImgNo  = 91
+	pvPurgedImgNo   = 92
 	pvCreatedAt     = dpCreatedAt
 	pvRevisionScope = "deployment_preset"
 )
@@ -141,8 +142,8 @@ type v1RevisionPreset struct {
 
 func (p v1RevisionPreset) id() string { return pvRevisionID(p.n) }
 
-// gone says that 0049 deletes the preset.
-func (p v1RevisionPreset) gone() bool { return p.variant == pvPurged }
+// gone says that 0049 deletes the preset: its runtime variant or its image does not exist.
+func (p v1RevisionPreset) gone() bool { return p.variant == pvPurged || p.image == pvPurged }
 
 // strategy is the strategy and the settings of p in v2.
 func (p v1RevisionPreset) strategy() (string, any) {
@@ -204,6 +205,7 @@ func v1RevisionPresets() []v1RevisionPreset {
 	list = append(list,
 		v1RevisionPreset{n: pvOrphanRevNo, name: "of-a-purged-variant", variant: pvPurged},
 		v1RevisionPreset{n: pvDeletedImgNo, name: "of-a-deleted-image", image: imageID(3)},
+		v1RevisionPreset{n: pvPurgedImgNo, name: "of-a-purged-image", image: pvPurged},
 	)
 	for i := range list {
 		if list[i].variant == "" {
@@ -217,7 +219,7 @@ func v1RevisionPresets() []v1RevisionPreset {
 }
 
 func (p v1RevisionPreset) rows(rank int) []row {
-	const why = "0049 deletes a preset of a runtime variant that does not exist"
+	const why = "0049 deletes a preset of a runtime variant or an image that does not exist"
 	id := p.id()
 	v := values{
 		"id": id, "runtime_variant": p.variant, "name": p.name, "rank": rank, "image_id": p.image, "created_at": pvCreatedAt,

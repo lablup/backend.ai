@@ -48,6 +48,7 @@ func TestTheNoticesOfThePresetUpgrade(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	for _, want := range []string{
+		"deleted 1 deployment revision presets of an image that does not exist",
 		"deleted 2 preset resource slots with a quantity of 0",
 		"1 deployment revision presets repeated a resource option name, the last value stays",
 		"1 model cards had a domain other than the one of their project, and take the one of the project",

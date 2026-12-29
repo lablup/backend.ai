@@ -22,7 +22,6 @@ func TestPresetMigrateStops(t *testing.T) {
 		"preset target":          stop(48, variantPreset("preset_target = 'made-up'"), pvEnvPreset),
 		"value type":             stop(48, variantPreset("value_type = 'made-up'"), pvEnvPreset),
 		"flag of env":            stop(48, variantPreset("value_type = 'flag'"), pvEnvPreset),
-		"image that is not":      stop(49, revision("image_id = '"+pvPurged+"'"), preset),
 		"cluster mode":           stop(49, revision("cluster_mode = 'made-up'"), preset),
 		"options not a list":     stop(49, revision("resource_opts = '{}'"), preset),
 		"values not a list":      stop(49, revision("preset_values = '{}'"), preset),

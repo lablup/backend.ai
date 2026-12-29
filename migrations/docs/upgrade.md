@@ -186,6 +186,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0046` | `audit_logs.lookup_kind`, `lookup_key` and `error_logs.is_read` are dropped, and a `triggered_by` that is not a UUID becomes NULL |
 | `0047` to `0051` | A row the spec drops goes with its node, the roles scoped to it, its shares and its labels (`NOTICE`) |
 | `0049` | A null `count` or `percent` of the rolling settings of a revision preset is cleared |
+| `0049` | A revision preset whose image does not exist is deleted with its resource slots and values, and a revision made from it names no preset. This includes a preset that was used on `main` by naming an image in the deployment request (`NOTICE`) |
 | `0049` | A preset resource slot of quantity 0 is deleted, a repeated resource option name keeps its last value, a `revision_history_limit` of 0 or less becomes 2147483647, and a `preset_values` entry with no runtime variant preset or repeating one is left out (`NOTICE`) |
 | `0050` | A model card whose domain is not the domain of its project takes the one of the project (`NOTICE`) |
 | `0051` | Every access token is deleted, and a `NOTICE` gives the number of them. Issue them again |

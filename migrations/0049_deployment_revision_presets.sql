@@ -30,6 +30,7 @@ CREATE TEMPORARY TABLE pg_temp.gone_keys (entity_type text NOT NULL, entity_id u
 
 WITH RECURSIVE keys (entity_type, entity_id) AS (
     SELECT 'deployment_preset', p.id FROM public.deployment_revision_presets p WHERE NOT EXISTS (SELECT 1 FROM public.runtime_variants v WHERE v.id = p.runtime_variant)
+        OR NOT EXISTS (SELECT 1 FROM public.images i WHERE i.id = p.image_id)
     UNION
     SELECT x.entity_type, x.entity_id
     FROM keys k
@@ -50,7 +51,8 @@ DELETE FROM public.virtual_entities n USING pg_temp.gone_keys g WHERE n.entity_t
 
 DROP TABLE pg_temp.gone_keys;
 
--- A preset of a runtime variant that does not exist cannot be used.
+-- A preset of a runtime variant or an image that does not exist cannot be used. main lets a request
+-- name another image, but a preset here has one. The revisions made from it name no preset.
 -- +goose StatementBegin
 DO $$
 DECLARE
@@ -60,14 +62,13 @@ BEGIN
     WHERE NOT EXISTS (SELECT 1 FROM public.runtime_variants v WHERE v.id = p.runtime_variant);
     GET DIAGNOSTICS removed = ROW_COUNT;
     RAISE NOTICE 'deleted % deployment revision presets of a runtime variant that does not exist', removed;
+    DELETE FROM public.deployment_revision_presets p
+    WHERE NOT EXISTS (SELECT 1 FROM public.images i WHERE i.id = p.image_id);
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RAISE NOTICE 'deleted % deployment revision presets of an image that does not exist', removed;
 END
 $$;
 -- +goose StatementEnd
-
-SELECT pg_temp.fail_on_rows('deployment revision presets of an image that does not exist', $q$
-    SELECT p.id, p.name FROM public.deployment_revision_presets p
-    WHERE NOT EXISTS (SELECT 1 FROM public.images i WHERE i.id = p.image_id)
-$q$);
 
 SELECT pg_temp.fail_on_rows('deployment revision presets whose cluster_mode is not single-node or multi-node', $q$
     SELECT id, name FROM public.deployment_revision_presets
