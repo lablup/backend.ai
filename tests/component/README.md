@@ -26,7 +26,7 @@ A component test in this directory follows these rules:
 A component test typically covers:
 
 - `tests/component/auth/test_auth.py` - Authentication routes
-- `tests/component/group/test_group_crud.py` - Create, get, update and delete of a project
+- `tests/component/group/test_group_crud.py` - Create, get and update of a project
 - `tests/component/config/test_config.py` - Configuration API
 - `tests/component/rbac/test_rbac_role_lifecycle.py` - Role lifecycle and permissions
 - `tests/component/session/test_session_lifecycle.py` - Session creation and termination

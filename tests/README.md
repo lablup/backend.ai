@@ -59,16 +59,16 @@ Tests **multiple Backend.AI components** working together as a complete system.
 
 ## Comparison Table
 
-| Aspect | Unit Tests | Component Tests | Integration Tests |
-|--------|-----------|-----------------|-------------------|
-| **Backend.AI components** | Test parts of one component | Test one complete component | Test multiple components together |
-| **Scope** | Individual function, class or module | Complete component (manager, agent, etc.) | Multiple components (manager, agent and storage proxy) |
-| **Internal Parts** | Test specific parts | Test all parts of one component | Test components working together |
-| **Infrastructure** | May use real PostgreSQL, Valkey, etc. | May use real PostgreSQL, Valkey, etc. | Use real PostgreSQL, Valkey, etc. |
-| **Environment** | In-process or single process | Single component process | Multi-component cluster |
-| **Speed** | Fast (milliseconds to seconds) | Moderate (seconds) | Slow (seconds to minutes) |
-| **Focus** | How specific parts work | What one component does | How components interact |
-| **Example** | Testing a repository class | Testing an API route | Testing the manager scheduling a session on an agent |
+| Aspect | Unit Tests | Scenario Tests | Component Tests | Integration Tests |
+|--------|-----------|----------------|-----------------|-------------------|
+| **Backend.AI components** | Test parts of one component | Test one manager adapter | Test one complete component | Test multiple components together |
+| **Scope** | Individual function, class or module | One adapter call | Complete component (manager, agent, etc.) | Multiple components (manager, agent and storage proxy) |
+| **Internal Parts** | Test specific parts | Test the adapter and the layers under it | Test all parts of one component | Test components working together |
+| **Infrastructure** | May use real PostgreSQL, Valkey, etc. | Use real PostgreSQL and Valkey | May use real PostgreSQL, Valkey, etc. | Use real PostgreSQL, Valkey, etc. |
+| **Environment** | In-process or single process | In-process | Single component process | Multi-component cluster |
+| **Speed** | Fast (milliseconds to seconds) | Each test copies the template database | Moderate (seconds) | Slow (seconds to minutes) |
+| **Focus** | How specific parts work | What one request returns | What one component does | How components interact |
+| **Example** | Testing a repository class | Testing a domain lookup by name | Testing an API route | Testing the manager scheduling a session on an agent |
 
 ## Quick Start
 
@@ -135,13 +135,18 @@ file that uses `test_database_url` gets a new database.
    - Do not need to run the entire component
    - Example: Testing a repository class, a service method
 
-2. **Testing one complete Backend.AI component** → Component test
+2. **Testing a manager component that has a directory in `tests/scenario/bai_scenario/manager/`** → Scenario test
+   - Testing what one adapter call returns
+   - Do not add component tests for these components (`tests/AGENTS.md`)
+   - Example: Testing a domain lookup by name
+
+3. **Testing another complete Backend.AI component** → Component test
    - Testing the entire component (manager, agent, etc.)
    - Testing from the outside through APIs
    - Do not need other Backend.AI components running
    - Example: Testing the manager's HTTP API routes
 
-3. **Testing multiple Backend.AI components together** → Integration test
+4. **Testing multiple Backend.AI components together** → Integration test
    - Testing the manager, agent and storage proxy working together
    - Testing communication between components
    - Testing complete end-to-end workflows
