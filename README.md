@@ -23,7 +23,7 @@ All its functions are exposed as REST and GraphQL APIs.
 ### Python and Build Tools
 
 - **Python**: 3.13.x (main branch requires CPython 3.13.18)
-- **Pants**: 2.27.x
+- **Pants**: 2.32.x
 - See [full version compatibility table](src/ai/backend/README.md#development-setup)
 
 ### Infrastructure
@@ -87,7 +87,7 @@ The script:
 - Checks required dependencies (Docker, Python and others)
 - Downloads the Git LFS files with `git lfs pull --exclude=""`, because `.lfsconfig` excludes them from `git clone` and `git pull`
 - Sets up the Python virtual environment with Pants
-- Starts halfstack infrastructure (PostgreSQL, Valkey, etcd, Apollo Router). Only required services start by default; observability and object storage are opt-in through Compose profiles (`--profile observability`, `--profile storage`)
+- Starts halfstack infrastructure (PostgreSQL, Valkey, etcd, Prometheus, Hive Gateway, OpenTelemetry Collector, Loki). `--disable-telemetry` leaves out OpenTelemetry Collector and Loki. `--enable-observability` adds Grafana, Tempo, Pyroscope and the exporters, and `--enable-storage` adds MinIO
 - Initializes database schemas
 - Creates default API keypairs and user accounts
 
@@ -222,7 +222,10 @@ as a reference implementation of API clients.
   - `accelerator/`: Intrinsic accelerator plugins
 * `docs/`: Unified documentation
 * `tests/`
-  - `manager/`, `agent/`, ...: Per-component unit tests
+  - `unit/`: Tests for parts of one component
+  - `component/`: Tests for one complete component
+  - `integration/`: Tests for multiple components working together
+  - `scenario/`: Tests that run one adapter against a real database and Valkey
 * `configs/`
   - `manager/`, `agent/`, ...: Per-component sample configurations
 * `docker/`: Dockerfiles for auxiliary containers
@@ -244,7 +247,9 @@ as a reference implementation of API clients.
 * `AGENTS.md`: The steering guide for agent-assisted development (`CLAUDE.md` is a symlink to it)
 * `requirements.txt`: The unified requirements file
 * `*.lock`, `tools/*.lock`: The dependency lock files
-* `docker-compose.*.yml`: Per-version recommended halfstack container configs
+* `docker-compose.halfstack-main.yml`: The default halfstack container config
+* `docker-compose.halfstack-ha.yml`: The halfstack container config for `install-dev.sh --configure-ha`
+* `docker-compose.monorepo.yml`: A partial, legacy example that runs the Manager, Webserver and App Proxy in containers
 * `README.md`: This file
 * `MIGRATION.md`: The migration guide for updating between major releases
 * `VERSION`: The unified version declaration
@@ -270,7 +275,7 @@ Backend.AI consists of the following core components:
 - Routes REST and GraphQL requests and orchestrates cluster operations
 - Session scheduling through the Sokovan orchestrator
 - User authentication and RBAC authorization
-- Plugin interfaces: `backendai_scheduler_v10`, `backendai_agentselector_v10`, `backendai_hook_v20`, `backendai_webapp_v20`, `backendai_monitor_stats_v10`, `backendai_monitor_error_v10`
+- Plugin interfaces: `backendai_hook_v20`, `backendai_webapp_v20`, `backendai_stats_monitor_v20`, `backendai_error_monitor_v20`
 - Legacy repo: https://github.com/lablup/backend.ai-manager
 
 **[Account Manager](src/ai/backend/account_manager/README.md)** - Unified user profile and SSO daemon
@@ -280,7 +285,7 @@ Backend.AI consists of the following core components:
 **[Agent](src/ai/backend/agent/README.md)** - Kernel lifecycle management on nodes
 - Manages Docker containers (kernels) on individual nodes
 - Registers itself with the cluster through the agent heartbeat
-- Plugin interfaces: `backendai_accelerator_v21`, `backendai_monitor_stats_v10`, `backendai_monitor_error_v10`
+- Plugin interfaces: `backendai_accelerator_v21`, `backendai_stats_monitor_v20`, `backendai_error_monitor_v20`
 - Legacy repo: https://github.com/lablup/backend.ai-agent
 
 **[Storage Proxy](src/ai/backend/storage/README.md)** - Vfolder and storage backend abstraction
@@ -343,8 +348,8 @@ Backend.AI supports plugin-based extensibility through Python package entrypoint
 - [TPU](src/ai/backend/accelerator/tpu) - Google TPU (v2 and newer generations) support
 
 **Monitoring plugins**
-- [`backendai_monitor_stats_v10`](https://github.com/lablup/backend.ai-monitor-datadog) - Datadog statistics collector
-- [`backendai_monitor_error_v10`](https://github.com/lablup/backend.ai-monitor-sentry) - Sentry exception collector
+- [`backendai_stats_monitor_v20`](https://github.com/lablup/backend.ai-monitor-datadog) - Datadog statistics collector
+- [`backendai_error_monitor_v20`](https://github.com/lablup/backend.ai-monitor-sentry) - Sentry exception collector
 
 
 ## Legacy Components
@@ -370,7 +375,7 @@ Packages are placed in the `dist/` directory.
 
 ### Code Quality Hooks
 
-The git hooks (pre-commit, pre-push) run the low-cost checks, and CI runs the pants-based checks (lint, typecheck, test).
+The git hooks (pre-commit, pre-push) run the low-cost checks, and CI runs lint, type checking and tests.
 See [BUILDING.md](BUILDING.md#automated-quality-checks) for what each hook runs.
 
 ### Development Guide
@@ -388,14 +393,8 @@ To enable shell tab completion for the Backend.AI CLI during development:
 # For bash/zsh (from repository root) - MUST use 'source', not execute directly
 source scripts/setup-dev-completion.sh
 
-# For fish shell
-source scripts/setup-dev-completion.fish
-
 # Or create a permanent alias
-# bash/zsh:
 echo 'alias bai-dev="cd /path/to/backend.ai && source scripts/setup-dev-completion.sh"' >> ~/.zshrc
-# fish:
-echo 'alias bai-dev="cd /path/to/backend.ai; and source scripts/setup-dev-completion.fish"' >> ~/.config/fish/config.fish
 ```
 
 This enables tab completion for:
@@ -404,7 +403,7 @@ This enables tab completion for:
 - `backend.ai admin <tab>` - Admin operations
 - `backend.ai --<tab>` - Global options
 
-Supports the **bash**, **zsh** and **fish** shells.
+Supports the **bash** and **zsh** shells.
 
 ## License
 
