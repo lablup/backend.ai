@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import Field
@@ -14,6 +14,7 @@ from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
+from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .types import ModelClusterMode, ModelFolderMountPermission
 
@@ -98,13 +99,16 @@ class CreateModelDeploymentInput(BaseRequestModel):
 
 
 class UpdateModelDeploymentInput(BaseRequestModel):
-    """Input of the update of a model deployment. A field left out stays as it is."""
+    """Input of the update of a model deployment. A field left out stays as it is.
 
-    name: str | None = Field(default=None, min_length=1, max_length=256)
-    revision_history_limit: int | None = Field(default=None, ge=1)
-    deploying_timeout_seconds: int | None = Field(default=None, ge=1)
-    strategy: str | None = Field(default=None, min_length=1, max_length=64)
-    strategy_settings: dict[str, Any] | None = None
+    No field accepts null: the API schema has no nullable one.
+    """
+
+    name: Annotated[str, Field(min_length=1, max_length=256)] | Unset = Field(default=UNSET)
+    revision_history_limit: Annotated[int, Field(ge=1)] | Unset = Field(default=UNSET)
+    deploying_timeout_seconds: Annotated[int, Field(ge=1)] | Unset = Field(default=UNSET)
+    strategy: Annotated[str, Field(min_length=1, max_length=64)] | Unset = Field(default=UNSET)
+    strategy_settings: dict[str, Any] | Unset = Field(default=UNSET)
 
 
 class TerminateModelDeploymentInput(BaseRequestModel):

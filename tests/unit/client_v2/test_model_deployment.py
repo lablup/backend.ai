@@ -27,6 +27,7 @@ from ai.backend.common.dto.manager.v2.model_deployment.types import (
     ModelClusterMode,
     ModelFolderMountPermission,
 )
+from ai.backend.common.exception import BackendAISchemaValidationFailed
 
 from .conftest import MockAuth
 
@@ -102,6 +103,21 @@ async def test_update(client: V2ModelDeploymentClient, session: MagicMock) -> No
     await client.update(_ID, UpdateModelDeploymentInput(name="n"))
 
     assert _last_request(session) == ("PATCH", f"{_BASE}/{_ID}", {"name": "n"})
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "name",
+        "revision_history_limit",
+        "deploying_timeout_seconds",
+        "strategy",
+        "strategy_settings",
+    ],
+)
+def test_update_rejects_null(field: str) -> None:
+    with pytest.raises(BackendAISchemaValidationFailed):
+        UpdateModelDeploymentInput.model_validate({field: None})
 
 
 async def test_terminate(client: V2ModelDeploymentClient, session: MagicMock) -> None:

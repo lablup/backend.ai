@@ -36,12 +36,19 @@ def model_deployment() -> None:
 )
 @click.option("--tag", "tags", multiple=True, type=str, help="Tag (repeatable).")
 def create(
+    project_id: UUID,
+    name: str,
+    resource_group_id: UUID | None,
     initial_revision: str | None,
     recipe: str | None,
-    strategy_settings: str | None,
     agent_ids: tuple[UUID, ...],
+    open_to_public: bool | None,
+    replica_count: int | None,
+    revision_history_limit: int | None,
+    route_port: int | None,
+    strategy: str | None,
+    strategy_settings: str | None,
     tags: tuple[str, ...],
-    **fields: Any,
 ) -> None:
     """Create a model deployment."""
 
@@ -52,25 +59,36 @@ def create(
         print_result,
         run_async,
     )
+    from ai.backend.common.data.entity.agent import AgentUUID
+    from ai.backend.common.data.entity.project import ProjectID
+    from ai.backend.common.data.entity.resource_group import ResourceGroupID
     from ai.backend.common.dto.manager.v2.model_deployment.request import (
         CreateModelDeploymentInput,
         InitialModelRevisionInput,
         ModelRecipeStartInput,
     )
 
-    if initial_revision is not None:
-        fields["initial_revision"] = load_model(initial_revision, InitialModelRevisionInput)
-    if recipe is not None:
-        fields["recipe"] = load_model(recipe, ModelRecipeStartInput)
-    if strategy_settings is not None:
-        fields["strategy_settings"] = load_model(strategy_settings, dict[str, Any])
-    if agent_ids:
-        fields["agent_ids"] = list(agent_ids)
-    if tags:
-        fields["tags"] = list(tags)
-    body = CreateModelDeploymentInput.model_validate({
-        key: value for key, value in fields.items() if value is not None
-    })
+    body = CreateModelDeploymentInput(
+        project_id=ProjectID(project_id),
+        name=name,
+        resource_group_id=ResourceGroupID(resource_group_id) if resource_group_id else None,
+        initial_revision=(
+            load_model(initial_revision, InitialModelRevisionInput)
+            if initial_revision is not None
+            else None
+        ),
+        recipe=load_model(recipe, ModelRecipeStartInput) if recipe is not None else None,
+        agent_ids=[AgentUUID(agent_id) for agent_id in agent_ids] or None,
+        open_to_public=open_to_public,
+        replica_count=replica_count,
+        revision_history_limit=revision_history_limit,
+        route_port=route_port,
+        strategy=strategy,
+        strategy_settings=(
+            load_model(strategy_settings, dict[str, Any]) if strategy_settings is not None else None
+        ),
+        tags=list(tags) or None,
+    )
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
@@ -117,7 +135,14 @@ def get(model_deployment_id: UUID) -> None:
 @click.option(
     "--strategy-settings", type=str, help="Strategy settings as JSON string or @file path."
 )
-def update(model_deployment_id: UUID, strategy_settings: str | None, **fields: Any) -> None:
+def update(
+    model_deployment_id: UUID,
+    name: str | None,
+    revision_history_limit: int | None,
+    deploying_timeout_seconds: int | None,
+    strategy: str | None,
+    strategy_settings: str | None,
+) -> None:
     """Update a model deployment."""
 
     from ai.backend.client.cli.v2.helpers import (
@@ -130,12 +155,23 @@ def update(model_deployment_id: UUID, strategy_settings: str | None, **fields: A
     from ai.backend.common.dto.manager.v2.model_deployment.request import (
         UpdateModelDeploymentInput,
     )
+    from ai.backend.common.tristate.unset import UNSET
 
-    if strategy_settings is not None:
-        fields["strategy_settings"] = load_model(strategy_settings, dict[str, Any])
-    body = UpdateModelDeploymentInput.model_validate({
-        key: value for key, value in fields.items() if value is not None
-    })
+    body = UpdateModelDeploymentInput(
+        name=name if name is not None else UNSET,
+        revision_history_limit=(
+            revision_history_limit if revision_history_limit is not None else UNSET
+        ),
+        deploying_timeout_seconds=(
+            deploying_timeout_seconds if deploying_timeout_seconds is not None else UNSET
+        ),
+        strategy=strategy if strategy is not None else UNSET,
+        strategy_settings=(
+            load_model(strategy_settings, dict[str, Any])
+            if strategy_settings is not None
+            else UNSET
+        ),
+    )
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
