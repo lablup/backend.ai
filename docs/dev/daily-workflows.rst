@@ -6,7 +6,8 @@ About Pants
 
 We use `Pants <https://pantsbuild.org>`_ to build packages, manage the lockfiles,
 export the virtualenvs, check ``BUILD`` files and run tests in the mono-repository
-of Python components.  ruff, flake8, import-linter and ty run outside Pants.
+of Python components.  ruff, flake8 and import-linter run outside Pants.  ty runs
+outside Pants with ``./ty``, or through Pants with ``pants check``, which is slower.
 
 Pants is a graph-based async-parallel task executor written in Rust and Python.
 It is tailored to building programs with explicit and auto-inferred
@@ -450,8 +451,14 @@ This is equivalent to:
     >   https://github.com/<github-owner>/<repo-name> \
     >   plugins/<repo-name>
 
-These plugins are auto-detected by scanning ``setup.cfg`` of plugin subdirectories
-by the ``ai.backend.plugin.entrypoint`` module, even without explicit editable installations.
+Then install the plugin into the exported virtualenv, because the components load
+a plugin only when it is installed:
+
+.. code-block:: console
+
+    $ ./py -m pip install -e plugins/<repo-name>
+
+Repeat the installation when ``pants export`` recreates the virtualenv.
 
 Writing test cases
 ------------------
