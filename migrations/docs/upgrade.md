@@ -9,7 +9,7 @@ What an operator needs to know that the header comment of the SQL file does not 
 1. Read "Data that stops a migration" and "Conversions that cannot be undone" below.
 2. Stop the manager and every other process of `main` that uses the database.
 3. Back up the database. There is no way back to `main` but this backup.
-4. Upgrade the schema with 26.10.3: run `alembic upgrade head`, then, when the database comes from an earlier release, `backend.ai mgr schema apply-missing-revisions <version before the upgrade>`.
+4. Upgrade the schema with 26.10.3: run `alembic upgrade head`.
 5. Check that `SELECT version_num FROM alembic_version;` returns `c4f8a1d27e63`.
 6. Run `manager migrate up`. When it stops, the files before the one that stopped stay applied: fix what it names and run it again.
 7. Start the processes of `v2`.

@@ -10,7 +10,7 @@ v2 Go 코드를 조립, 진입, 동작, 구현, 공용의 다섯 층과 포트�
 | 외부 호출 패키지 | 아직 없음. 외부 시스템별 client 패키지가 없음(`internal/`) | 외부 요청 코드가 `clients/<시스템>` 에 있음. auth 의 IdP HTTP 는 제외 | (이슈 미정) |
 | 종류별 구현 선택 | 아직 없음. 구현을 고르는 패키지의 공통 위치가 없음(`internal/`) | `providers/<능력>/<구현>` 을 추가하고 조립에서 등록해 종류를 추가 | (이슈 미정) |
 | 구조 검사 | 아직 없음(`tools/lint/rules/`) | 구조도에 없는 import 가 `go tool lint run` 에서 실패 | BAI-3116 |
-| alembic DB 의 goose 전환 | 아직 없음(`internal/store/common/migrate/`) | 26.10 최신 DB 와 빈 DB 의 `migrate up` 결과 schema 가 같음 | (이슈 미정) |
+| alembic DB 의 goose 전환 | 이어받기만 있음. 두 DB 의 결과 schema 비교가 없음(`internal/store/common/migrate/`) | 26.10 최신 DB 와 빈 DB 의 `migrate up` 결과 schema 가 같음 | BAI-3343 |
 
 ## 목표가 아닌 것
 

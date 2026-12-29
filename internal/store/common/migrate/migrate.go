@@ -42,14 +42,15 @@ func UpFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 
 // UpApplied is Up that returns the file names it applied, in the order it applied them. It holds a
 // session advisory lock of the database while it applies, so two runs at once apply in turn and
-// the second applies what the first left. A run waits for the lock at most lockWait, and fails
-// when the lock is still held then. A lockWait of zero is the default wait of goose (5 minutes).
+// the second applies what the first left. A run waits for the lock at most lockWait in total (the
+// takeover and the apply each take it), and fails when the lock is still held then. A lockWait of zero is the default wait of goose (5 minutes).
 func UpApplied(ctx context.Context, db *sql.DB, lockWait time.Duration) ([]string, error) {
-	p, err := newProvider(db, migrations.Files, lockWait)
+	waited, err := takeover(ctx, db, lockWait)
 	if err != nil {
 		return nil, err
 	}
-	if err := takeover(ctx, db, lockWait); err != nil {
+	p, err := newProvider(db, migrations.Files, remainingWait(lockWait, waited))
+	if err != nil {
 		return nil, err
 	}
 	results, err := p.Up(ctx)
@@ -64,11 +65,12 @@ func UpApplied(ctx context.Context, db *sql.DB, lockWait time.Duration) ([]strin
 }
 
 func up(ctx context.Context, db *sql.DB, fsys fs.FS) error {
-	p, err := newProvider(db, fsys, 0)
+	waited, err := takeover(ctx, db, 0)
 	if err != nil {
 		return err
 	}
-	if err := takeover(ctx, db, 0); err != nil {
+	p, err := newProvider(db, fsys, remainingWait(0, waited))
+	if err != nil {
 		return err
 	}
 	if _, err := p.Up(ctx); err != nil {
@@ -99,8 +101,12 @@ func Status(ctx context.Context, db *sql.DB) ([]Migration, error) {
 	return out, nil
 }
 
-// lockProbePeriod is the time between two tries of the lock.
-const lockProbePeriod = 5 * time.Second
+// lockProbePeriod is the time between two tries of the lock, and gooseLockWait is the default wait
+// of goose.
+const (
+	lockProbePeriod = 5 * time.Second
+	gooseLockWait   = 5 * time.Minute
+)
 
 // newLocker returns the lock of the migrations.
 func newLocker(lockWait time.Duration) (lock.SessionLocker, error) {

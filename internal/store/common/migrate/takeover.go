@@ -26,24 +26,41 @@ const initialVersion = 1
 // takeover prepares a database that alembic made: with no applied version of goose and
 // alembic_version at takeoverRevision, it records 0001 as applied; with any other alembic_version,
 // it fails without a change. A database without alembic_version is left to goose. It holds the
-// lock of the migrations, and runs before goose, which creates its table outside that lock.
-func takeover(ctx context.Context, db *sql.DB, lockWait time.Duration) (retErr error) {
+// lock of the migrations, and runs before goose, which creates its table outside that lock. It
+// returns the time it waited for the lock.
+func takeover(ctx context.Context, db *sql.DB, lockWait time.Duration) (waited time.Duration, retErr error) {
 	locker, err := newLocker(lockWait)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	conn, err := db.Conn(ctx)
 	if err != nil {
-		return fmt.Errorf("connect to the database: %w", err)
+		return 0, fmt.Errorf("connect to the database: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
+	start := time.Now()
 	if err := locker.SessionLock(ctx, conn); err != nil {
-		return fmt.Errorf("lock the migrations: %w", err)
+		return 0, fmt.Errorf("lock the migrations: %w", err)
 	}
+	waited = time.Since(start)
 	defer func() {
 		retErr = errors.Join(retErr, locker.SessionUnlock(context.WithoutCancel(ctx), conn))
 	}()
+	return waited, takeoverLocked(ctx, conn)
+}
 
+// remainingWait is what is left of lockWait after waited, so the waits of takeover and of goose are
+// at most lockWait together, up to the period between two tries. A lockWait of zero is the default
+// wait of goose. The result is never zero, which would be that default again.
+func remainingWait(lockWait, waited time.Duration) time.Duration {
+	if lockWait == 0 {
+		lockWait = gooseLockWait
+	}
+	return max(lockWait-waited, time.Nanosecond)
+}
+
+// takeoverLocked is takeover on the connection that holds the lock.
+func takeoverLocked(ctx context.Context, conn *sql.Conn) error {
 	hasGooseTable, err := tableExists(ctx, conn, versionTable)
 	if err != nil {
 		return err
@@ -68,14 +85,7 @@ func takeover(ctx context.Context, db *sql.DB, lockWait time.Duration) (retErr e
 		return err
 	}
 	if !slices.Equal(revisions, []string{takeoverRevision}) {
-		current := "empty"
-		if len(revisions) > 0 {
-			current = strings.Join(revisions, ", ")
-		}
-		return fmt.Errorf("cannot take over the database: alembic_version is %s, but %s (Backend.AI %s) is required. "+
-			"Upgrade the database to Backend.AI %s with the alembic of that release (`alembic upgrade head`, see migrations/docs/upgrade.md), "+
-			"then run `manager migrate up` again. The database was not changed",
-			current, takeoverRevision, takeoverRelease, takeoverRelease)
+		return refusal(revisions)
 	}
 	if err := recordInitial(ctx, conn, hasGooseTable); err != nil {
 		return err
@@ -83,6 +93,28 @@ func takeover(ctx context.Context, db *sql.DB, lockWait time.Duration) (retErr e
 	slog.InfoContext(ctx, "took over the alembic database: recorded 0001 as applied",
 		slog.String("alembic_version", takeoverRevision))
 	return nil
+}
+
+// refusal is the error for an alembic_version that is not takeoverRevision: what it holds and what
+// to do about it.
+func refusal(revisions []string) error {
+	var found, todo string
+	switch len(revisions) {
+	case 0:
+		found = "has no row"
+		todo = "Do not run `alembic upgrade head`, which would start from the first revision. " +
+			"Find the revision the schema is at and record it again, or restore the database from a backup"
+	case 1:
+		found = "is " + revisions[0]
+		todo = "Upgrade the database to Backend.AI " + takeoverRelease + " with the alembic of that release (`alembic upgrade head`)"
+	default:
+		found = "has the rows " + strings.Join(revisions, ", ")
+		todo = "Run `alembic upgrade head` of Backend.AI " + takeoverRelease + ". " +
+			"When it fails, find the revision the schema is at and correct the rows, or restore the database from a backup"
+	}
+	return fmt.Errorf("cannot take over the database: alembic_version %s, but %s (Backend.AI %s) is required. "+
+		"%s, then run `manager migrate up` again (see migrations/docs/upgrade.md). The database was not changed",
+		found, takeoverRevision, takeoverRelease, todo)
 }
 
 func tableExists(ctx context.Context, conn *sql.Conn, name string) (bool, error) {

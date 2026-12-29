@@ -93,12 +93,13 @@ func TestUpRefusesOtherAlembicVersion(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		revisions []string
-		current   string
+		found     string
+		todo      string
 	}{
-		"26.10.2":  {[]string{"a7c41d9e2b58"}, "a7c41d9e2b58"},
-		"26.4":     {[]string{"bd1bf0524350"}, "bd1bf0524350"},
-		"no row":   {nil, "empty"},
-		"two rows": {[]string{head2610, "a7c41d9e2b58"}, "a7c41d9e2b58, " + head2610},
+		"26.10.2":  {[]string{"a7c41d9e2b58"}, "is a7c41d9e2b58", "Upgrade the database"},
+		"26.4":     {[]string{"bd1bf0524350"}, "is bd1bf0524350", "Upgrade the database"},
+		"no row":   {nil, "has no row", "Do not run `alembic upgrade head`"},
+		"two rows": {[]string{head2610, "a7c41d9e2b58"}, "has the rows a7c41d9e2b58, " + head2610, "correct the rows"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -112,7 +113,7 @@ func TestUpRefusesOtherAlembicVersion(t *testing.T) {
 				t.Fatal("Up returned nil")
 			}
 			t.Log(err)
-			for _, want := range []string{"alembic_version is " + c.current + ",", head2610, "26.10.3", "was not changed"} {
+			for _, want := range []string{"alembic_version " + c.found + ",", c.todo, head2610, "26.10.3", "was not changed"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not have %q", err, want)
 				}
