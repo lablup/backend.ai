@@ -13,6 +13,7 @@ from aiohttp import web
 from aiohttp.web_urldispatcher import AbstractResource, DynamicResource
 from pydantic import BaseModel, TypeAdapter
 from pydantic.errors import PydanticInvalidForJsonSchema
+from pydantic.json_schema import JsonSchemaMode
 from trafaret.lib import _empty
 
 import ai.backend.common.validators as tx
@@ -272,6 +273,47 @@ def extract_api_handler_params(
     return body_model, query_model, path_model
 
 
+class _ComponentSchemas:
+    """The schemas of the models the routes use.
+
+    Names are settled after every model is known: models that share a class name get
+    their module path in the name, instead of one overwriting the other.
+    """
+
+    _adapters_by_type: dict[Any, TypeAdapter[Any]]
+    _refs_by_type: dict[Any, dict[str, Any]]
+
+    def __init__(self) -> None:
+        self._adapters_by_type = {}
+        self._refs_by_type = {}
+
+    def ref(self, model_type: Any) -> dict[str, Any]:
+        """The schema object that points at the model, empty until :meth:`build`.
+
+        Raises:
+            PydanticInvalidForJsonSchema: If the model has a field with no JSON schema.
+        """
+        if model_type not in self._refs_by_type:
+            adapter = TypeAdapter(model_type)
+            adapter.json_schema()
+            self._adapters_by_type[model_type] = adapter
+            self._refs_by_type[model_type] = {}
+        return self._refs_by_type[model_type]
+
+    def build(self) -> dict[str, Any]:
+        """Fill the schema objects handed out and return the schemas by name."""
+        adapters: list[tuple[Any, JsonSchemaMode, TypeAdapter[Any]]] = [
+            (model_type, "validation", adapter)
+            for model_type, adapter in self._adapters_by_type.items()
+        ]
+        schemas, definitions = TypeAdapter.json_schemas(
+            adapters, ref_template="#/components/schemas/{model}"
+        )
+        for model_type, ref in self._refs_by_type.items():
+            ref.update(schemas[model_type, "validation"])
+        return definitions.get("$defs", {})
+
+
 def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> dict[str, Any]:
     openapi: dict[str, Any] = {
         "openapi": "3.1.0",
@@ -301,6 +343,7 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
         },
         "paths": defaultdict(dict),
     }
+    component_schemas = _ComponentSchemas()
     operation_id_mapping: defaultdict[str, int] = defaultdict(lambda: 0)
     for app in subapps:
         prefix = app.get("_registry_prefix", app.get("prefix", "root"))
@@ -389,18 +432,11 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
                                 }
                             }
                     elif issubclass(request_scheme, BaseModel):
-                        schema_name = request_scheme.__name__
                         try:
-                            request_schema = request_scheme.model_json_schema(
-                                ref_template="#/components/schemas/{model}"
-                            )
-                            if additional_definitions := request_schema.pop("$defs", None):
-                                openapi["components"]["schemas"].update(additional_definitions)
-                            openapi["components"]["schemas"][schema_name] = request_schema
                             route_def["requestBody"] = {
                                 "content": {
                                     "application/json": {
-                                        "schema": {"$ref": f"#/components/schemas/{schema_name}"}
+                                        "schema": component_schemas.ref(request_scheme)
                                     }
                                 }
                             }
@@ -423,18 +459,9 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
 
                 try:
                     if body_model is not None:
-                        schema_name = body_model.__name__
-                        request_schema = body_model.model_json_schema(
-                            ref_template="#/components/schemas/{model}"
-                        )
-                        if additional_definitions := request_schema.pop("$defs", None):
-                            openapi["components"]["schemas"].update(additional_definitions)
-                        openapi["components"]["schemas"][schema_name] = request_schema
                         route_def["requestBody"] = {
                             "content": {
-                                "application/json": {
-                                    "schema": {"$ref": f"#/components/schemas/{schema_name}"}
-                                }
+                                "application/json": {"schema": component_schemas.ref(body_model)}
                             }
                         }
 
@@ -529,33 +556,19 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
                         # Handle list[SomeModel] return type
                         arg: type[BackendAISchema]
                         (arg,) = get_args(ret_type)
-                        schema_name = f"{arg.__name__}_List"
-                        response_schema = TypeAdapter(list[arg]).json_schema(  # ty: ignore[invalid-type-form]
-                            ref_template="#/components/schemas/{model}"
-                        )
+                        response_schema = component_schemas.ref(list[arg])  # ty: ignore[invalid-type-form]
                     elif issubclass(response_cls, BaseModel):
                         # Handle direct BaseModel return type
-                        schema_name = response_cls.__name__
-                        response_schema = response_cls.model_json_schema(
-                            ref_template="#/components/schemas/{model}"
-                        )
+                        response_schema = component_schemas.ref(response_cls)
                     else:
                         raise RuntimeError(
                             f"{response_cls} not considered as a valid response type"
                         )
 
-                    # Extract nested model definitions (e.g., referenced models) to components
-                    if additional_definitions := response_schema.pop("$defs", None):
-                        openapi["components"]["schemas"].update(additional_definitions)
-                    openapi["components"]["schemas"][schema_name] = response_schema
                     route_def["responses"] = {
                         "200": {
                             "description": "",
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": f"#/components/schemas/{schema_name}"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": response_schema}},
                         }
                     }
                 except PydanticInvalidForJsonSchema as exc:
@@ -567,6 +580,7 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
                         exc_info=exc,
                     )
             openapi["paths"][path][method.lower()] = route_def
+    openapi["components"]["schemas"] = component_schemas.build()
     return openapi
 
 
