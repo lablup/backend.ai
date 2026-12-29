@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/util/validation"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	clienttesting "k8s.io/client-go/testing"
@@ -227,15 +228,21 @@ func (e addressEnv) routePort(t *testing.T, address appaddress.Address) int32 {
 	return int32(*rules[len(rules)-1].BackendRefs[0].Port)
 }
 
-// servicePort is the number of the Service port of the backend.
-func (e addressEnv) servicePort(t *testing.T, group appaddress.Group, backend ingressfrontend.BackendID) int32 {
+// servicePort is the number of the Service port that sends to the port of the backend.
+func (e addressEnv) servicePort(t *testing.T, address appaddress.Address, backend ingressfrontend.BackendID) int32 {
 	t.Helper()
-	for _, p := range e.service(t, group).Spec.Ports {
-		if p.Name == "b-"+backend.String() {
+	target := intstr.FromString(kubernetes.ServicePortName)
+	for _, b := range address.Backends {
+		if b.ID == backend && b.Port != nil {
+			target = intstr.FromInt32(*b.Port)
+		}
+	}
+	for _, p := range e.service(t, address.Groups[0]).Spec.Ports {
+		if p.TargetPort == target {
 			return p.Port
 		}
 	}
-	t.Fatalf("no port of the backend %s", backend)
+	t.Fatalf("no Service port to %s", target.String())
 	return 0
 }
 
@@ -250,9 +257,9 @@ func TestTheServicePortOfABackendStays(t *testing.T) {
 	e.apply(t, first)
 	e.apply(t, second)
 	group, number := first.Groups[0], e.routePort(t, second)
-	check := func(step string) {
+	check := func(step string, written appaddress.Address) {
 		t.Helper()
-		if got := e.servicePort(t, group, second.Backend); got != number {
+		if got := e.servicePort(t, written, second.Backend); got != number {
 			t.Errorf("%s: the Service port is %d, the route refers to %d", step, got, number)
 		}
 	}
@@ -261,12 +268,12 @@ func TestTheServicePortOfABackendStays(t *testing.T) {
 	backends[1].Port = new(int32(8000))
 	first.Backends = backends
 	e.apply(t, first)
-	check("a changed port")
+	check("a changed port", first)
 
 	// 65535 is a port like any other, next to a backend with an empty port.
 	first.Backends = append(slices.Clone(backends), appaddress.Backend{ID: newFieldID[ingressfrontend.BackendKind](), Port: new(int32(65535))})
 	e.apply(t, first)
-	check("an added backend")
+	check("an added backend", first)
 
 	// The frontend of the first backend is released before the backend is left out.
 	if err := e.rt.DeleteAppRoute(t.Context(), first.Frontend); err != nil {
@@ -274,13 +281,13 @@ func TestTheServicePortOfABackendStays(t *testing.T) {
 	}
 	second.Backends = slices.Clone(first.Backends[1:])
 	e.apply(t, second)
-	check("a removed backend")
+	check("a removed backend", second)
 
 	if err := e.client.CoreV1().Services(testNamespace).Delete(t.Context(), "rg-"+group.ID.String(), metav1.DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	e.apply(t, second)
-	check("a Service made again")
+	check("a Service made again", second)
 }
 
 // Backends whose ids give one number take numbers apart.
@@ -298,7 +305,7 @@ func TestTwoBackendsOfOneNumberGetTwoPorts(t *testing.T) {
 	if ports[0].Port == ports[1].Port || ports[0].Port < 1 || ports[1].Port < 1 {
 		t.Errorf("ports = %+v", ports)
 	}
-	if e.routePort(t, address) != e.servicePort(t, address.Groups[0], address.Backend) {
+	if e.routePort(t, address) != e.servicePort(t, address, address.Backend) {
 		t.Error("the route does not refer to the port of its backend")
 	}
 }
@@ -366,7 +373,7 @@ func TestTheNamesOfTheServiceAndItsPortsAreValid(t *testing.T) {
 		t.Errorf("the Service name %q: %v", svc.Name, errs)
 	}
 	for _, port := range svc.Spec.Ports {
-		if errs := validation.IsDNS1123Label(port.Name); len(errs) > 0 {
+		if errs := validation.IsValidPortName(port.Name); len(errs) > 0 {
 			t.Errorf("the port name %q: %v", port.Name, errs)
 		}
 	}

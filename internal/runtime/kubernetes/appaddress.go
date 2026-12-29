@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
@@ -73,7 +74,8 @@ func (r *Runtime) applyAppAddress(ctx context.Context, address appaddress.Addres
 // servicePorts gives each backend the number of its Service port, 1 to 65535. The number comes
 // from the id, not from the port of the backend, so that a change of that port, another backend
 // added or removed, or a Service made again leaves the number the HTTPRoutes refer to. Backends
-// whose ids give one number take the next free one in the order of the ids.
+// whose ids give one number take the next free one in the order of the ids, so leaving one of
+// them out can move the number of another (see appaddress.Address.Backends).
 func servicePorts(backends []appaddress.Backend) map[ingressfrontend.BackendID]int32 {
 	ports := make(map[ingressfrontend.BackendID]int32, len(backends))
 	used := map[int32]bool{}
@@ -106,9 +108,8 @@ func (r *Runtime) appService(group appaddress.Group, backends []appaddress.Backe
 		if b.Port != nil {
 			target = intstr.FromInt32(*b.Port)
 		}
-		// A Service port name is a DNS label, up to 63 characters.
 		ports = append(ports, corev1.ServicePort{
-			Name: appPortPrefix + b.ID.String(), Protocol: corev1.ProtocolTCP, Port: numbers[b.ID], TargetPort: target,
+			Name: appPortPrefix + strconv.Itoa(int(numbers[b.ID])), Protocol: corev1.ProtocolTCP, Port: numbers[b.ID], TargetPort: target,
 		})
 	}
 	// Set as the API would fill it, so that the spec of the cluster compares with it.
