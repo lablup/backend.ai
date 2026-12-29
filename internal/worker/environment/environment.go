@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -48,13 +50,36 @@ type NetworkRuntime interface {
 	Observe(ctx context.Context, names []string) ([]network.Report, error)
 }
 
-// Environment is the runtime of one execution environment: the runtimes of its kernels and of
-// its networks, and the nodes it has.
+// AppAddressRuntime is the runtime of the addresses of the apps of one execution environment
+// (BEP-1092). Every request is idempotent. A component token never passes through it.
+type AppAddressRuntime interface {
+	// ApplyAppAddress writes the Services of the replica groups and the route of the frontend.
+	// Address.Backends are all backends of the deployment. To leave a backend out, delete the
+	// routes of its frontends first, then write the address of every other frontend of the
+	// deployment. AllowedOrigins of a frontend of a public group is empty.
+	ApplyAppAddress(ctx context.Context, address appaddress.Address) (appaddress.Reply, error)
+	// DeleteAppRoute deletes the route of the frontend. An absent one is success.
+	DeleteAppRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error
+	// DeleteAppServices deletes the Services of the replica groups. Call it only for a group no
+	// route sends to. An absent one is success.
+	DeleteAppServices(ctx context.Context, groups []appaddress.Group) error
+	// ObserveAppAddress returns how far the route of the frontend is applied and why it is not.
+	ObserveAppAddress(ctx context.Context, frontend ingressfrontend.FrontendID) (appaddress.Status, error)
+	// LabelReplica sets the replica group of a replica and whether it receives requests. An
+	// absent kernel is success for a replica that does not receive, and an error to retry for
+	// one that does.
+	LabelReplica(ctx context.Context, replica appaddress.Replica) (appaddress.Reply, error)
+}
+
+// Environment is the runtime of one execution environment: the runtimes of its kernels, of its
+// networks and of its app addresses, and the nodes it has.
 type Environment interface {
 	// Kernels is the runtime of the kernels.
 	Kernels() KernelRuntime
 	// Networks is the runtime of the networks.
 	Networks() NetworkRuntime
+	// AppAddresses is the runtime of the app addresses.
+	AppAddresses() AppAddressRuntime
 	// Nodes returns what the environment knows of its nodes now, a report for each. The name of
 	// a report is `executionenvironment.ClusterAgentName` of the environment and the node. The
 	// reports name no resource group: the row of the resource group decides it.

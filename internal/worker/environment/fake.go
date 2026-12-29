@@ -18,13 +18,15 @@ const (
 )
 
 // FakeEnvironment is an Environment of the in-memory runtimes of `runtime/fake`, for tests and
-// local runs. A test changes what the runtimes report with Kernel and Network, and the nodes
-// with SetNodes.
+// local runs. A test changes what the runtimes report with Kernel, Network and AppAddress, and
+// the nodes with SetNodes.
 type FakeEnvironment struct {
 	// Kernel is the fake runtime of the kernels.
 	Kernel *fake.Kernels
 	// Network is the fake runtime of the networks.
 	Network *fake.Networks
+	// AppAddress is the fake runtime of the app addresses, on the kernels of Kernel.
+	AppAddress *fake.AppAddresses
 
 	mu       sync.Mutex
 	name     string
@@ -36,7 +38,8 @@ type FakeEnvironment struct {
 // NewFakeEnvironment returns a fake environment of the name, which has one node named `local`
 // with no capacity.
 func NewFakeEnvironment(name string) *FakeEnvironment {
-	e := &FakeEnvironment{Kernel: fake.NewKernels(), Network: fake.NewNetworks(), name: name}
+	kernels := fake.NewKernels()
+	e := &FakeEnvironment{Kernel: kernels, Network: fake.NewNetworks(), AppAddress: fake.NewAppAddresses(kernels), name: name}
 	e.nodes = []agent.Report{{
 		Name: executionenvironment.ClusterAgentName(name, "local"), Status: agent.StatusAlive,
 		Architecture: FakeArchitecture, Version: FakeVersion,
@@ -49,6 +52,9 @@ func (e *FakeEnvironment) Kernels() KernelRuntime { return e.Kernel }
 
 // Networks returns the fake runtime of the networks.
 func (e *FakeEnvironment) Networks() NetworkRuntime { return e.Network }
+
+// AppAddresses returns the fake runtime of the app addresses.
+func (e *FakeEnvironment) AppAddresses() AppAddressRuntime { return e.AppAddress }
 
 // Close releases nothing: the runtimes live in memory.
 func (e *FakeEnvironment) Close() error { return nil }
