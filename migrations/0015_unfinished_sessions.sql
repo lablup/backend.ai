@@ -10,6 +10,7 @@ DECLARE
     unfinished_sessions bigint;
     unfinished_kernels bigint;
     session_ids text;
+    kernel_ids text;
 BEGIN
     SELECT count(*) INTO unfinished_sessions
     FROM public.sessions s
@@ -31,7 +32,16 @@ BEGIN
     FROM public.kernels k
     WHERE upper(k.status) NOT IN ('TERMINATED', 'ERROR', 'CANCELLED');
     IF unfinished_kernels > 0 THEN
-        RAISE EXCEPTION '% kernels are not finished: end every session before the upgrade', unfinished_kernels;
+        SELECT string_agg(first.id::text, ', ' ORDER BY first.id) INTO kernel_ids
+        FROM (
+            SELECT k.id
+            FROM public.kernels k
+            WHERE upper(k.status) NOT IN ('TERMINATED', 'ERROR', 'CANCELLED')
+            ORDER BY k.id
+            LIMIT 20
+        ) first;
+        RAISE EXCEPTION '% kernels are not finished (first ids: %): end every session before the upgrade',
+            unfinished_kernels, kernel_ids;
     END IF;
 END
 $$;

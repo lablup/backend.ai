@@ -62,17 +62,20 @@ The list is not complete. A migration that stops names what it found.
 
 | Migration | Stops on | To pass |
 |---|---|---|
+| `0015` | A session or a kernel that is not `TERMINATED`, `ERROR` or `CANCELLED` (the count and up to 20 ids) | End every session with the previous version |
+| `0018` | A shared memory size of a kernel that is not a number of bytes, a batch timeout below 0 or over 2147483647 | Correct the value and run it again |
 | `0024` | A host that does not hold `proxy:volume`, one volume name on two proxies, a JSON value or a status with no counterpart | |
 | `0027` | A Reservoir revision that main stored with the id of the remote artifact | Delete the revision and scan the registry again |
 | `0028` | A vfolder of a user whose `group` is empty or not the personal project, a mount permission or a status with no counterpart | |
 | `0029` | An `extra` key or a login with no place in v2, or a login over the size of the credential settings | |
 | `0029` | Rows of one `registry_name` that differ in `url`, `type`, `ssl_verify` or server settings, a repeated `(registry_name, namespace)`, a `type` that main does not have | |
 | `0029` | A row that points at a registry node by a foreign key that cannot be deferred | Remove the rows |
+| `0032` | A slot type that is not `count`, `bytes`, `unique` or `unified` | Correct the value and run it again |
 | `0034`, `0036`, `0038` | A slot that `resource_slot_types` does not have (policy, default kernel, preset) | |
 | `0034` | A quantity that is not a number or is `10^18` or more, a user without a keypair when no keypair policy is the default | |
 | `0034`, `0035` | A policy name made from more than one policy of main, or over 256 characters | |
 | `0036` | A scheduler or an agent selector that is not registered | |
-| `0036`, `0039` | A fair share weight of 0 or less | |
+| `0036`, `0039` | A fair share weight of 0 or less, or one that is not a number | |
 | `0038` | A preset slot of null | |
 | `0042` | A project that has `dotfiles` and no `auto_generated_files` row | Create its auto generated files, or clear its `dotfiles` |
 | `0042` to `0046` | A value the conversion cannot map | |

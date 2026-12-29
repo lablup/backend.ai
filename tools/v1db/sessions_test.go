@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +36,7 @@ func TestMigrateStopsOnSessions(t *testing.T) {
 	} {
 		cases["kernel "+status] = stopCase{
 			sql:     []string{"UPDATE public.kernels SET status = '" + status + "' WHERE id = '" + kernelTestID(1) + "'"},
-			version: 15, want: []string{"1 kernels are not finished"},
+			version: 15, want: []string{"1 kernels are not finished", kernelTestID(1)},
 		}
 	}
 	group := func(set string) []string {
@@ -69,6 +68,24 @@ func TestMigrateStopsOnSessions(t *testing.T) {
 		sql:     group(`fair_share_spec = '{"resource_weights": {"made.up": "1"}}'`),
 		version: 36, want: []string{"s-fair", "made.up"},
 	}
+	const ghost = "33500000-0000-7000-8099-000000000001"
+	for _, field := range []string{"order", "mode", "victim_scope"} {
+		cases["preemption "+field+" that is not registered"] = stopCase{
+			sql:     group(`scheduler_opts = '{"preemption": {"` + field + `": "made-up"}}'`),
+			version: 36, want: []string{"s-fair", "made-up"},
+		}
+	}
+	cases["default kernel of an image that does not exist"] = stopCase{
+		sql:     group(`default_session_options = '{"default_kernel_execution_spec": {"resource_input": {"image_id": "` + ghost + `"}}}'`),
+		version: 36, want: []string{"s-fair", ghost},
+	}
+	cases["default kernel of a folder that does not exist"] = stopCase{
+		sql:     group(`default_session_options = '{"default_kernel_execution_spec": {"mounts": [{"vfolder_id": "` + ghost + `"}]}}'`),
+		version: 36, want: []string{"s-fair", ghost},
+	}
+	cases["fair share weight that is not a number"] = stopCase{
+		sql: group(`fair_share_spec = '{"default_weight": "many"}'`), version: 36, want: []string{"s-fair", "many"},
+	}
 	preset := func(slots string) []string {
 		return []string{"UPDATE public.resource_presets SET resource_slots = '" + slots + "' WHERE name = 's-preset'"}
 	}
@@ -87,22 +104,23 @@ func TestSearchSessionsOfAnUpgradedDatabase(t *testing.T) {
 		t.Run(string(kind), func(t *testing.T) {
 			t.Parallel()
 			loginURL := startManager(t, migrated(t, kind))
-			jar, err := cookiejar.New(nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			client := &http.Client{Jar: jar}
+			// The session cookie is Secure and the test server speaks http, so it is set by hand.
+			var cookies []*http.Cookie
 			post := func(url, body string, out any) {
 				req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(body))
 				if err != nil {
 					t.Fatal(err)
 				}
 				req.Header.Set("Content-Type", "application/json")
-				resp, err := client.Do(req)
+				for _, c := range cookies {
+					req.AddCookie(c)
+				}
+				resp, err := http.DefaultClient.Do(req)
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer func() { _ = resp.Body.Close() }()
+				cookies = append(cookies, resp.Cookies()...)
 				data, err := io.ReadAll(resp.Body)
 				if err != nil {
 					t.Fatal(err)
@@ -142,7 +160,7 @@ func TestSearchSessionsOfAnUpgradedDatabase(t *testing.T) {
 				if s.status == "CANCELLED" {
 					state = "cancelled"
 				}
-				if line := s.name + "|" + sessionType + "|" + state; got[sessionTestID(s.n)] != line {
+				if line := s.displayName() + "|" + sessionType + "|" + state; got[sessionTestID(s.n)] != line {
 					t.Errorf("session %d = %q, want %q", s.n, got[sessionTestID(s.n)], line)
 				}
 			}
@@ -185,10 +203,16 @@ WHERE source IN ('session_scheduling_history', 'kernel_scheduling_history') AND 
 					t.Fatal(err)
 				}
 			}
-			const rows = `SELECT string_agg(concat_ws(' ', right(id::text, 1), from_state, to_state, result), ', ' ORDER BY created_at, id)
-FROM public.transition_history WHERE target_type = `
-			checkQuery(t, pool, "1 pending preparing success, 2 preparing running success, 3 running terminated failure", rows+"'session'")
-			checkQuery(t, pool, "7 pending preparing success, 8 running terminated success", rows+"'kernel'")
+			// The times are compared with the ones of the old row, which the migrations keep.
+			const rows = `SELECT string_agg(concat_ws(' ', right(h.id::text, 1), h.from_state, h.to_state, h.result,
+    h.phase, h.message, h.attempts, h.created_at = o.created_at, h.updated_at = o.updated_at), ', ' ORDER BY h.created_at, h.id)
+FROM public.transition_history h JOIN public.`
+			const on = ` o ON o.id = h.id WHERE h.target_type = `
+			checkQuery(t, pool, "1 pending preparing success enqueue 메시지 1 1 t t, "+
+				"2 preparing running success start-sessions 메시지 2 2 t t, "+
+				"3 running terminated failure terminate-sessions 메시지 3 3 t t", rows+"session_scheduling_history"+on+"'session'")
+			checkQuery(t, pool, "7 pending preparing success enqueue 메시지 7 7 t t, "+
+				"8 running terminated success terminate-sessions 메시지 8 8 t t", rows+"kernel_scheduling_history"+on+"'kernel'")
 			checkQuery(t, pool, "kernel_scheduling_history:0, session_scheduling_history:2",
 				`SELECT string_agg(source || ':' || skipped, ', ' ORDER BY source) FROM public.transition_history_imports`)
 		})

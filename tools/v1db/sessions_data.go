@@ -9,9 +9,10 @@ import (
 // The ended sessions and kernels of v1 and their histories. The values are from 26.10.3:
 // src/ai/backend/manager/models/session/row.py and kernel/row.py (columns), data/session/types.py
 // and data/kernel/types.py (statuses), common/types.py (SessionTypes, SessionResult,
-// ClusterMode), models/scheduling_history/row.py. v1 creates a session in its user and its
-// project (session/creators.py). 0018 changes them, and the worker copies the histories
-// (internal/worker/historyimport).
+// ClusterMode, VFolderMount.to_json), models/scheduling_history/row.py, and
+// repositories/scheduler/db_source/db_source.py (starts_at set at RUNNING, the phases enqueue and
+// cancel). v1 creates a session in its user and its project (session/creators.py). 0018 changes
+// them, and the worker copies the histories (internal/worker/historyimport).
 
 func sessionTestID(n int) string { return fmt.Sprintf("33500000-0000-7000-8020-%012x", n) }
 func kernelTestID(n int) string  { return fmt.Sprintf("33500000-0000-7000-8021-%012x", n) }
@@ -20,23 +21,60 @@ func historyTestID(n int) string { return fmt.Sprintf("33500000-0000-7000-8022-%
 // testSession is one ended session. An empty field takes a successful interactive session of one
 // kernel of the user s-user.
 type testSession struct {
-	n                  int
-	name, kind, status string
-	result, cluster    string
-	user               string
-	kernels            int
-	environ            []string
-	wantEnviron        map[string]string
-	mount              bool
-	options            values
+	n                    int
+	name, kind, status   string
+	result, cluster      string
+	user                 string
+	kernels              int
+	environ              []string
+	wantEnviron          map[string]string
+	droppedEnviron       []string
+	mounts               []any
+	kept, dropped        []testMount
+	options              values
+	batchTimeout         any
+	requestedStartsAt    any
+	noName, noUser, null bool
+}
+
+// testMount is a mount of a kernel group, or one that 0018 leaves out.
+type testMount struct{ destination, subpath, perm string }
+
+// displayName is the name the session has after the migrations.
+func (s testSession) displayName() string {
+	if s.noName {
+		return sessionTestID(s.n)
+	}
+	return s.name
+}
+
+// mountJSON is a mount as VFolderMount.to_json writes it.
+func mountJSON(vfid string, m testMount) values {
+	return values{
+		"name": "s-folder", "vfid": vfid, "vfsubpath": m.subpath, "host_path": "/mnt/vfroot/s-folder",
+		"kernel_path": m.destination, "mount_perm": m.perm, "usage_mode": "general",
+	}
 }
 
 func testSessions() []testSession {
 	long := strings.Repeat("v", 4000)
+	folder := strings.ReplaceAll(seedFolderID, "-", "")
+	scoped := "project:" + seedProjectID + "/" + folder
+	home := testMount{"/home/work/s-folder", ".", "rw"}
+	twice := testMount{"/home/work/s-folder", "other", "rw"}
+	missing := testMount{"/home/work/s-missing", ".", "rw"}
+	deep := testMount{"/home/work/자료/" + strings.Repeat("긴", 200), "하위 폴더/" + strings.Repeat("d", 200), "ro"}
 	return []testSession{
-		{n: 1, name: "s-interactive", environ: []string{"LANG=ko_KR.UTF-8", "EMPTY=", "UNICODE=한글 값", "LONG=" + long, "EQUALS=a=b"},
-			wantEnviron: map[string]string{"LANG": "ko_KR.UTF-8", "EMPTY": "", "UNICODE": "한글 값", "LONG": long, "EQUALS": "a=b"}, mount: true},
-		{n: 2, name: "s-batch", kind: "batch", status: "ERROR", result: "FAILURE"},
+		{n: 1, name: "s-interactive",
+			environ:        []string{"LANG=ko_KR.UTF-8", "EMPTY=", "UNICODE=한글 값", "LONG=" + long, "EQUALS=a=b", "my.var=1"},
+			wantEnviron:    map[string]string{"LANG": "ko_KR.UTF-8", "EMPTY": "", "UNICODE": "한글 값", "LONG": long, "EQUALS": "a=b"},
+			droppedEnviron: []string{"my.var"},
+			mounts: []any{
+				mountJSON(scoped, home), mountJSON(scoped, twice),
+				mountJSON("project:"+seedProjectID+"/"+strings.Repeat("f", 32), missing),
+			},
+			kept: []testMount{home}, dropped: []testMount{twice, missing}},
+		{n: 2, name: "s-batch", kind: "batch", status: "ERROR", result: "FAILURE", batchTimeout: 3600, requestedStartsAt: ago(20 * time.Hour)},
 		{n: 3, name: "s-inference", kind: "inference", status: "CANCELLED", result: "UNDEFINED"},
 		{n: 4, name: "s-system", kind: "system", environ: []string{}},
 		{n: 5, name: "s-cluster", cluster: "MULTI_NODE", kernels: 3},
@@ -45,6 +83,12 @@ func testSessions() []testSession {
 		// Two ended sessions of one user may have one name.
 		{n: 8, name: "s-batch", kind: "batch", options: values{"agent_selection_policy": "strict"}},
 		{n: 9, name: "세션 " + strings.Repeat("이", 60)},
+		// The NULL values of an earlier version.
+		{n: 10, noName: true, null: true},
+		// The row of the user was deleted, which sets user_uuid to NULL.
+		{n: 11, name: "s-of-purged-user", noUser: true},
+		// A vfid with no quota scope, as an earlier version wrote it.
+		{n: 12, name: "s-old-mount", mounts: []any{mountJSON(folder, deep)}, kept: []testMount{deep}},
 	}
 }
 
@@ -64,7 +108,7 @@ func sessionArea() area {
 		if s.cluster == "" {
 			s.cluster = "SINGLE_NODE"
 		}
-		if s.user == "" {
+		if s.user == "" && !s.noUser {
 			s.user = seedUserID
 		}
 		if s.kernels == 0 {
@@ -74,7 +118,23 @@ func sessionArea() area {
 			s.options = values{}
 		}
 		id, group := sessionTestID(s.n), groupTestID(1)
-		created, ended := ago(time.Duration(s.n+10)*time.Hour), ago(time.Duration(s.n)*time.Hour)
+		age := time.Duration(s.n) * time.Hour
+		t := testTimes{created: ago(age + 10*time.Hour), ended: ago(age), changed: ago(age + time.Minute)}
+		var user, name, started, history any
+		if !s.noUser {
+			user = s.user
+		}
+		if !s.noName {
+			name = s.name
+		}
+		if s.status != "CANCELLED" {
+			started = ago(age + 30*time.Minute)
+		}
+		// With no history, the session changed when it ended.
+		changed := t.ended
+		if !s.null {
+			history, changed = values{"PENDING": t.created, s.status: t.changed}, t.changed
+		}
 		state, result := "terminated", strings.ToLower(s.result)
 		if s.status == "CANCELLED" {
 			state = "cancelled"
@@ -88,97 +148,146 @@ func sessionArea() area {
 		}
 		size := max(s.kernels, 1)
 		r := plainRow(fmt.Sprintf("session %d", s.n), "sessions", values{
-			"id": id, "name": s.name, "session_type": strings.ToUpper(s.kind), "priority": 10, "job_priority": 3,
+			"id": id, "name": name, "session_type": strings.ToUpper(s.kind), "priority": 10, "job_priority": 3,
 			"cluster_mode": s.cluster, "cluster_size": size, "options": s.options, "resource_group_id": group,
 			"scaling_group_name": "s-fifo", "domain_name": seedDomain, "domain_id": seedDomainID, "group_id": seedProjectID,
-			"user_uuid": s.user, "access_key": seedKey, "use_host_network": false, "status": s.status, "result": s.result,
-			"status_history": values{"PENDING": created, s.status: ended}, "created_at": created, "terminated_at": ended,
+			"user_uuid": user, "access_key": seedKey, "use_host_network": false, "status": s.status, "result": s.result,
+			"status_history": history, "created_at": t.created, "terminated_at": t.ended, "starts_at": started,
+			"batch_timeout": s.batchTimeout, "requested_starts_at": s.requestedStartsAt,
 		}, want{table: "sessions", key: values{"id": id}, values: values{
-			"name": s.name, "session_type": s.kind, "state": state, "desired_state": "terminated", "result": result,
+			"name": s.displayName(), "session_type": s.kind, "state": state, "desired_state": "terminated", "result": result,
 			"cluster_mode": strings.ReplaceAll(strings.ToLower(s.cluster), "_", "-"), "cluster_size": size,
-			"tier": 10, "priority": 3, "project_id": seedProjectID, "user_id": s.user, "resource_group_id": group,
-			"agent_selection_policy": policy, "created_at": created, "terminated_at": ended, "state_changed_at": ended,
+			"tier": 10, "priority": 3, "project_id": seedProjectID, "user_id": user, "resource_group_id": group,
+			"agent_selection_policy": policy, "created_at": t.created, "terminated_at": t.ended, "state_changed_at": changed,
+			"started_at": started, "batch_timeout_sec": s.batchTimeout, "requested_starts_at": s.requestedStartsAt,
 		}})
 		rows = append(rows, r)
-		rows = append(rows, entityRows(r.name, "session", id, s.user, seedProjectID)...)
+		// The node of a deleted user is gone with its edges.
+		scopes := []string{seedProjectID}
+		if !s.noUser {
+			scopes = append(scopes, s.user)
+		}
+		rows = append(rows, entityRows(r.name, "session", id, scopes...)...)
 		for i := range max(s.kernels, 0) {
 			kernel++
 			rows = append(rows, kernelRows(testKernel{
-				session: s, n: kernel, i: i, state: state, result: result, created: created, ended: ended,
+				session: s, n: kernel, i: i, state: state, result: result, user: user, started: started, times: t,
 			})...)
 		}
 	}
 	return area{name: "sessions", rows: append(rows, historyRows()...)}
 }
 
+// testTimes are the times of a session and its kernels. changed is the time of the last status.
+type testTimes struct{ created, ended, changed ago }
+
 // testKernel is the i-th kernel of a session. state and result are what it becomes.
 type testKernel struct {
-	session        testSession
-	n, i           int
-	state, result  string
-	created, ended ago
+	session       testSession
+	n, i          int
+	state, result string
+	user, started any
+	times         testTimes
 }
 
 // kernelRows is a kernel, its allocation of cpu and, for the first one of a role, what the kernel
 // group becomes.
-func kernelRows(t testKernel) []row {
-	s, n, i, state, result, created, ended := t.session, t.n, t.i, t.state, t.result, t.created, t.ended
+func kernelRows(k testKernel) []row {
+	s, n, i := k.session, k.n, k.i
 	id, session := kernelTestID(n), sessionTestID(s.n)
-	role, hostname := "main", "main1"
+	// cluster_idx counts from 1 in a role, local_rank from 0 in the session.
+	role, idx, hostname := "main", 1, "main1"
 	if i > 0 {
-		role, hostname = "sub", fmt.Sprintf("sub%d", i)
+		role, idx, hostname = "sub", i, fmt.Sprintf("sub%d", i)
 	}
-	environ := s.environ
-	if environ == nil {
-		environ = []string{}
+	environ, mounts, resourceOpts := any([]string{}), any([]any{}), any(values{"shmem": "67108864"})
+	var statusChanged, shmem any
+	statusChanged, shmem = k.times.changed, 67108864
+	changed := k.times.changed
+	if s.environ != nil {
+		environ = s.environ
 	}
-	mounts := []any{}
-	if s.mount {
-		mounts = []any{values{
-			"name": "s-folder", "vfid": "project:" + seedProjectID + "/" + strings.ReplaceAll(seedFolderID, "-", ""),
-			"vfsubpath": ".", "kernel_path": "/home/work/s-folder", "mount_perm": "rw",
-		}}
+	if s.mounts != nil {
+		mounts = s.mounts
+	}
+	if s.null {
+		environ, mounts, resourceOpts, statusChanged, shmem = nil, nil, nil, nil, nil
+		changed = k.times.ended
 	}
 	group := ref{table: "kernel_groups", column: "id", key: values{"session_id": session, "role": role}}
-	k := plainRow(fmt.Sprintf("kernel %d", n), "kernels", values{
+	r := plainRow(fmt.Sprintf("kernel %d", n), "kernels", values{
 		"id": id, "session_id": session, "session_type": strings.ToUpper(s.kind), "cluster_mode": s.cluster,
-		"cluster_size": max(s.kernels, 1), "cluster_role": role, "cluster_idx": i + 1, "local_rank": i, "cluster_hostname": hostname,
+		"cluster_size": max(s.kernels, 1), "cluster_role": role, "cluster_idx": idx, "local_rank": i, "cluster_hostname": hostname,
 		"scaling_group": "s-fifo", "resource_group_id": groupTestID(1), "agent": "s-agent-alive", "domain_name": seedDomain,
-		"group_id": seedProjectID, "user_uuid": s.user, "access_key": seedKey,
+		"group_id": seedProjectID, "user_uuid": k.user, "access_key": seedKey,
 		// The image of the data has no row: it was purged.
 		"image": "cr.example.com/s/python:3.13", "architecture": "x86_64", "occupied_shares": values{},
-		"environ": environ, "vfolder_mounts": mounts, "resource_opts": values{"shmem": "67108864"},
+		"environ": environ, "vfolder_mounts": mounts, "resource_opts": resourceOpts,
 		"repl_in_port": 2000, "repl_out_port": 2001, "stdin_port": 2002, "stdout_port": 2003, "use_host_network": false,
-		"status": s.status, "result": s.result, "status_changed": ended, "created_at": created, "terminated_at": ended,
-		"status_data": values{"kernel": values{"exit_code": 1}},
+		"status": s.status, "result": s.result, "status_changed": statusChanged, "created_at": k.times.created,
+		"terminated_at": k.times.ended, "starts_at": k.started, "status_data": values{"kernel": values{"exit_code": 1}},
 	}, want{table: "kernels", key: values{"id": id}, values: values{
-		"session_id": session, "state": state, "result": result, "agent_id": agentTestID(1), "is_current": true,
-		"cluster_idx": i + 1, "exit_code": 1, "kernel_group_id": group, "terminated_at": ended, "state_changed_at": ended,
+		"session_id": session, "state": k.state, "result": k.result, "agent_id": agentTestID(1), "is_current": true,
+		"cluster_idx": idx, "local_rank": i, "cluster_hostname": hostname, "exit_code": 1, "kernel_group_id": group,
+		"created_at": k.times.created, "started_at": k.started, "terminated_at": k.times.ended, "state_changed_at": changed,
 	}})
 	if i < 2 {
 		replicas := 1
 		if i == 1 {
 			replicas = s.kernels - 1
 		}
-		k.want = append(k.want, want{table: "kernel_groups", key: values{"session_id": session, "role": role}, values: values{
+		r.want = append(r.want, want{table: "kernel_groups", key: values{"session_id": session, "role": role}, values: values{
 			"replica_count": replicas, "image_name": "cr.example.com/s/python:3.13", "architecture": "x86_64",
-			"image_id": nil, "shmem": 67108864,
+			"image_id": nil, "shmem": shmem,
 		}})
-		for key, value := range s.wantEnviron {
-			k.want = append(k.want, want{table: "kernel_group_environ", key: values{"kernel_group_id": group, "key": key}, values: values{"value": value}})
-		}
-		if s.mount {
-			k.want = append(k.want, want{table: "kernel_group_vfolder_mounts", key: values{"kernel_group_id": group, "vfolder_id": seedFolderID},
-				values: values{"subpath": ".", "mount_destination": "/home/work/s-folder", "mount_perm": "rw"}})
-		}
-		k.want = append(k.want, want{table: "kernel_group_resource_slots", key: values{"kernel_group_id": group, "resource_slot_type_id": slotType("cpu")},
-			values: values{"quantity": 2}})
+		r.want = append(r.want, groupContentWants(s, group)...)
 	}
-	// An allocation of an ended kernel that v1 did not free.
-	a := plainRow(fmt.Sprintf("allocation %d", n), "resource_allocations", values{
-		"kernel_id": id, "slot_name": "cpu", "requested": 2, "used": 2, "used_at": created,
-	}, want{table: "resource_allocations", key: values{"kernel_id": id, "resource_slot_type_id": slotType("cpu")}, values: values{"requested": 2, "used": 2, "freed_at": ended}})
-	return []row{k, a}
+	return []row{r, allocationRow(k, id)}
+}
+
+func groupContentWants(s testSession, group ref) []want {
+	wants := []want{{table: "kernel_group_resource_slots", key: values{"kernel_group_id": group, "resource_slot_type_id": slotType("cpu")},
+		values: values{"quantity": 2}}}
+	for key, value := range s.wantEnviron {
+		wants = append(wants, want{table: "kernel_group_environ", key: values{"kernel_group_id": group, "key": key}, values: values{"value": value}})
+	}
+	for _, key := range s.droppedEnviron {
+		wants = append(wants, want{table: "kernel_group_environ", key: values{"kernel_group_id": group, "key": key},
+			gone: "0018 leaves out a name that is not an environment variable name, with a NOTICE"})
+	}
+	for _, m := range s.kept {
+		wants = append(wants, want{table: "kernel_group_vfolder_mounts", key: values{"kernel_group_id": group, "mount_destination": m.destination},
+			values: values{"vfolder_id": seedFolderID, "subpath": m.subpath, "mount_perm": m.perm}})
+	}
+	for _, m := range s.dropped {
+		wants = append(wants, want{table: "kernel_group_vfolder_mounts",
+			key:  values{"kernel_group_id": group, "mount_destination": m.destination, "subpath": m.subpath},
+			gone: "0018 leaves out a mount of no folder and a second mount of one destination, with a NOTICE"})
+	}
+	if s.null {
+		wants = append(wants,
+			want{table: "kernel_group_environ", key: values{"kernel_group_id": group}, gone: "environ is NULL"},
+			want{table: "kernel_group_vfolder_mounts", key: values{"kernel_group_id": group}, gone: "vfolder_mounts is NULL"})
+	}
+	return wants
+}
+
+// allocationRow is the cpu of a kernel. v1 frees it when the kernel ends; the one of the first
+// kernel was not freed. A cancelled kernel used nothing.
+func allocationRow(k testKernel, kernelID string) row {
+	freed := k.times.ended - ago(time.Second)
+	var freeAt, used, usedAt any
+	freeAt = freed
+	if k.n == 1 {
+		freeAt, freed = nil, k.times.ended
+	}
+	if k.state != "cancelled" {
+		used, usedAt = 2, k.times.created
+	}
+	return plainRow(fmt.Sprintf("allocation %d", k.n), "resource_allocations", values{
+		"kernel_id": kernelID, "slot_name": "cpu", "requested": 2, "used": used, "used_at": usedAt, "free_at": freeAt,
+	}, want{table: "resource_allocations", key: values{"kernel_id": kernelID, "resource_slot_type_id": slotType("cpu")},
+		values: values{"requested": 2, "used": used, "used_at": usedAt, "freed_at": freed}})
 }
 
 // historyRows is the histories of the first session and its kernel. A row older than the period of
@@ -186,27 +295,31 @@ func kernelRows(t testKernel) []row {
 func historyRows() []row {
 	rows := []row{}
 	session, kernel := sessionTestID(1), kernelTestID(1)
-	add := func(n int, table, from, to, result string, age time.Duration) {
+	add := func(n int, table, phase, from, to, result string, age time.Duration) {
 		v := values{
-			"id": historyTestID(n), "session_id": session, "phase": "schedule", "from_status": from, "to_status": to,
-			"result": result, "message": "메시지", "attempts": 1, "created_at": ago(age), "updated_at": ago(age),
+			"id": historyTestID(n), "session_id": session, "phase": phase, "from_status": from, "to_status": to,
+			"result": result, "message": fmt.Sprintf("메시지 %d", n), "attempts": n, "created_at": ago(age), "updated_at": ago(age - time.Minute),
 		}
 		if table == "kernel_scheduling_history" {
 			v["kernel_id"] = kernel
 		}
 		// The migrations keep the old table.
-		rows = append(rows, plainRow(fmt.Sprintf("history %d", n), table, v, want{table: table, key: values{"id": historyTestID(n)}, values: values{"from_status": from, "to_status": to, "result": result}}))
+		rows = append(rows, plainRow(fmt.Sprintf("history %d", n), table, v, want{table: table, key: values{"id": historyTestID(n)},
+			values: values{
+				"phase": phase, "from_status": from, "to_status": to, "result": result, "message": v["message"], "attempts": n,
+				"created_at": v["created_at"], "updated_at": v["updated_at"],
+			}}))
 	}
 	day := 24 * time.Hour
-	add(1, "session_scheduling_history", "PENDING", "SCHEDULED", "SUCCESS", 3*day)
-	add(2, "session_scheduling_history", "PREPARED", "RUNNING", "SUCCESS", 2*day)
-	add(3, "session_scheduling_history", "RUNNING", "TERMINATED", "FAILURE", day)
+	add(1, "session_scheduling_history", "enqueue", "PENDING", "SCHEDULED", "SUCCESS", 3*day)
+	add(2, "session_scheduling_history", "start-sessions", "PREPARED", "RUNNING", "SUCCESS", 2*day)
+	add(3, "session_scheduling_history", "terminate-sessions", "RUNNING", "TERMINATED", "FAILURE", day)
 	// Left out: a skipped pass and a success that changes nothing.
-	add(4, "session_scheduling_history", "PENDING", "PENDING", "SKIPPED", day)
-	add(5, "session_scheduling_history", "RUNNING", "RUNNING", "SUCCESS", day)
+	add(4, "session_scheduling_history", "schedule-sessions", "PENDING", "PENDING", "SKIPPED", day)
+	add(5, "session_scheduling_history", "cancel", "RUNNING", "RUNNING", "SUCCESS", day)
 	// Older than the period of the copy.
-	add(6, "session_scheduling_history", "PENDING", "SCHEDULED", "SUCCESS", 200*day)
-	add(7, "kernel_scheduling_history", "PENDING", "SCHEDULED", "SUCCESS", 2*day)
-	add(8, "kernel_scheduling_history", "RUNNING", "TERMINATED", "SUCCESS", day)
+	add(6, "session_scheduling_history", "enqueue", "PENDING", "SCHEDULED", "SUCCESS", 200*day)
+	add(7, "kernel_scheduling_history", "enqueue", "PENDING", "SCHEDULED", "SUCCESS", 2*day)
+	add(8, "kernel_scheduling_history", "terminate-sessions", "RUNNING", "TERMINATED", "SUCCESS", day)
 	return rows
 }

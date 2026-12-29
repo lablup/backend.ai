@@ -104,7 +104,7 @@ func testGroups() []testGroup {
 }
 
 func resourceGroupArea() area {
-	rows := []row{}
+	rows := defaultImageRows()
 	for _, g := range testGroups() {
 		r := plainRow(g.name, "scaling_groups", values{
 			"id": groupTestID(g.n), "name": g.name, "description": "그룹", "is_active": g.active, "driver": "static",
@@ -116,6 +116,12 @@ func resourceGroupArea() area {
 		r.want = append(r.want, want{table: "scheduling_profiles", key: values{"name": g.name}, values: values{
 			"scheduler": g.scheduler, "agent_selector": g.selector,
 		}})
+		if g.n == 2 {
+			o := settingsOptions()
+			r.values["scheduler_opts"], r.values["default_session_options"] = o.scheduler, o.session
+			r.values["default_deployment_options"], r.values["fair_share_spec"] = o.deployment, o.fairShare
+			r.want = append(r.want, settingsWants()...)
+		}
 		rows = append(rows, r)
 		rows = append(rows, entityRows(g.name, "resource_group", groupTestID(g.n), globalID)...)
 	}
@@ -125,6 +131,9 @@ func resourceGroupArea() area {
 		plainRow("s-group of the project", "sgroups_for_groups", values{"resource_group_id": group, "group": seedProjectID}, want{table: "project_resource_group_relations", key: values{"resource_group_id": group, "project_id": seedProjectID}}),
 		plainRow("s-group of the keypair", "sgroups_for_keypairs", values{"resource_group_id": group, "access_key": seedKey}, want{table: "user_resource_group_relations", key: values{"resource_group_id": group, "user_id": seedUserID}}),
 	)
+	for i, scope := range []string{seedDomainID, seedProjectID, seedUserID} {
+		rows = append(rows, relationGraphRows(i, scope)...)
+	}
 	for i, status := range []string{"ALIVE", "LOST", "RESTARTING", "TERMINATED"} {
 		id, name := agentTestID(i+1), "s-agent-"+strings.ToLower(status)
 		v := values{
@@ -138,6 +147,7 @@ func resourceGroupArea() area {
 		}
 		r := plainRow(name, "agents", v, want{table: "agents", key: values{"id": id}, values: values{
 			"name": name, "resource_group_id": group, "schedulable": status == "ALIVE", "first_contact_at": ago(100 * time.Hour),
+			"addr": "tcp://10.0.0.1:6001", "region": "local", "version": "26.10.3", "architecture": "x86_64",
 		}})
 		r.want = append(r.want, want{table: "runtime_objects", key: values{"target_type": "agent", "target_id": id}, values: values{
 			"external_id": name, "observed_state": strings.ToLower(status), "observed_at": observed,
