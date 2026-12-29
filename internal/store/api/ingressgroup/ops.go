@@ -54,7 +54,7 @@ func (w *createWrite) AuditTargets(v ingressgroup.IngressGroup) []entity.Runtime
 // empty the allowed client IPs while a frontend holds a TCP port. An input that changes nothing
 // reads the group.
 func (s *Store) Update(ctx context.Context, id ingressgroupid.IngressGroupID, in ingressgroup.UpdateInput) (ingressgroup.IngressGroup, error) {
-	return standard.Update(ctx, s.std, &editRows{groupRows: s.rows}, ingressgroup.UpdateItem{ID: id, Input: in})
+	return standard.Update(ctx, s.std, s.rows.forUpdate(), ingressgroup.UpdateItem{ID: id, Input: in})
 }
 
 // Purge deletes the group, its relations to domains and projects and its graph node in the

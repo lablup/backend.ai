@@ -17,9 +17,18 @@ import (
 )
 
 // groupRows is the ingress_groups table as the standard operations see it: standard.Rows and
-// standard.BulkRows.
+// standard.BulkRows, standard.Immediate and standard.Edit.
 type groupRows struct {
 	s *Store
+	// cleared receives the group that lost the default mark in one update. forUpdate sets it,
+	// so the rows the Store shares hold none.
+	cleared *[]entity.RuntimeID
+}
+
+// forUpdate returns the rows of one update.
+func (r groupRows) forUpdate() groupRows {
+	r.cleared = new([]entity.RuntimeID)
+	return r
 }
 
 func (groupRows) Type() entity.Type { return ingressgroup.Type() }
@@ -72,21 +81,19 @@ func (r groupRows) PurgeRow(id ingressgroupid.IngressGroupID) row.Purger {
 	return purgeSpec{s: r.s, id: id}
 }
 
-// editRows is standard.Edit of one update. It names in the audit entry the group that lost the
-// default mark.
-type editRows struct {
-	groupRows
-	cleared []entity.RuntimeID
-}
-
-func (*editRows) Updatable(ingressgroup.IngressGroup) error { return nil }
+func (groupRows) Updatable(ingressgroup.IngressGroup) error { return nil }
 
 // UpdateRow starts a run of the write, which runs again after a deadlock, so it forgets the
 // groups of an earlier run.
-func (r *editRows) UpdateRow(id ingressgroupid.IngressGroupID, in ingressgroup.UpdateInput) row.Updater[ingressgroup.IngressGroup] {
-	r.cleared = nil
-	return updateSpec{s: r.s, id: id, in: in, cleared: &r.cleared}
+func (r groupRows) UpdateRow(id ingressgroupid.IngressGroupID, in ingressgroup.UpdateInput) row.Updater[ingressgroup.IngressGroup] {
+	*r.cleared = nil
+	return updateSpec{s: r.s, id: id, in: in, cleared: r.cleared}
 }
 
-// AuditTargets implements pipeline.AuditTargeter.
-func (r *editRows) AuditTargets(ingressgroup.IngressGroup) []entity.RuntimeID { return r.cleared }
+// AuditTargets implements pipeline.AuditTargeter: the group that lost the default mark.
+func (r groupRows) AuditTargets(ingressgroup.IngressGroup) []entity.RuntimeID {
+	if r.cleared == nil {
+		return nil
+	}
+	return *r.cleared
+}
