@@ -1,10 +1,9 @@
 # Plugin Development Flow
 
-Run `./scripts/install-plugin.sh {github-owner}/{repo-name}`.
-(Example: `./scripts/install-plugin.sh lablup/backend.ai-accelerator-cuda-mock`)
+Run `./scripts/install-plugin.sh <github-owner>/<repo-name>`.
 
-The script clones the plugin code into `./plugins/{repo-name}` and installs it as an editable
-package inside the Pants-exported unified virtualenv.
+The script clones the plugin repository into `./plugins/<repo-name>`. Installing it into the virtualenv is not
+necessary: `ai.backend.plugin.entrypoint` finds the plugin by scanning the `setup.cfg` and `BUILD` files under
+`./plugins`.
 
-After every `pants export`, run `./scripts/reinstall-plugins.sh` again to redo the editable
-installation.
+The mock accelerator plugin is in this repository, at `src/ai/backend/accelerator/mock`.
