@@ -49,9 +49,10 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M930 392H894"/><path class="ah" d="M888 392l6 -4v8z"/>
 <path class="ln" d="M888 193H930M930 193V392"/><circle class="ah" cx="888" cy="193" r="3.5"/>
 <path class="ln go" d="M944 263H894"/><path class="ah" d="M888 263l6 -4v8z"/>
-<path class="ln go" d="M888 202H944M944 202V263"/><circle class="ah" cx="888" cy="202" r="3.5"/>
-<path class="ln" d="M958 401H894"/><path class="ah" d="M888 401l6 -4v8z"/>
-<path class="ln" d="M888 272H958M958 272V401"/><circle class="ah" cx="888" cy="272" r="3.5"/>
+<path class="ln go" d="M944 401H894"/><path class="ah" d="M888 401l6 -4v8z"/>
+<path class="ln go" d="M888 202H944M944 202V401"/><circle class="ah" cx="888" cy="202" r="3.5"/>
+<path class="ln" d="M958 410H894"/><path class="ah" d="M888 410l6 -4v8z"/>
+<path class="ln" d="M888 272H958M958 272V410"/><circle class="ah" cx="888" cy="272" r="3.5"/>
 <rect class="box exists" x="18" y="489" width="22" height="14" rx="3"/><text x="48" y="500">있음</text>
 <rect class="box planned" x="138" y="489" width="22" height="14" rx="3"/><text x="168" y="500">예정</text>
 <rect class="box deprecated" x="258" y="489" width="22" height="14" rx="3"/><text x="288" y="500">폐기 예정</text>

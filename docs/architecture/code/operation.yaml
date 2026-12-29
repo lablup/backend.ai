@@ -7,33 +7,32 @@ boxes:
     packages: ["api/*api"]
     servers: [api]
     imports: [domain, domain-common, api-shared]
-    calls: [store-api, old-service, old-providers, old-clients, clients]
+    calls: [store-api, old-service, old-providers, old-clients, old-modeldefinition]
   - id: old-service
     label: {en: "Operations of service", ko: "service 의 동작"}
     packages: [service/authprovider, service/containerregistrynamespace, service/credential, service/login]
     servers: [api]
     state: deprecated
     imports: [domain, domain-common]
-    calls: [store-api, old-auth]
+    calls: [store-api, old-auth, old-providers]
   - id: machines
     label: {en: "Machines", ko: "Machine"}
     packages: ["worker/machines/**"]
     servers: [worker]
     imports: [reconcile, domain, domain-common]
-    calls: [store-worker, old-runtime, old-clients, clients, providers-runtime]
+    calls: [store-worker, old-runtime, old-clients, old-providers]
   - id: periodic
     label: {en: "Periodic jobs", ko: "주기 실행"}
     packages: ["worker/periodic/**"]
     servers: [worker]
     state: planned
-    calls: [store-worker, clients, providers]
   - id: old-periodic
     label: {en: "Periodic jobs to move", ko: "이동할 주기 실행"}
     packages: [worker/identityrecheck, worker/modelmigration, worker/notification, worker/retention, worker/revisionports, worker/volumeusage, "worker/routines/**"]
     servers: [worker]
     state: deprecated
     imports: [reconcile, domain, domain-common, old-contracts, old-modeldefinition]
-    calls: [store-worker]
+    calls: [store-worker, old-auth, old-providers, old-clients]
   - id: historyimport
     label: {en: "History import", ko: "history 이관"}
     packages: [worker/historyimport]

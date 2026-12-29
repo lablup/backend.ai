@@ -67,8 +67,14 @@ boxes:
     imports: [domain, domain-common, old-contracts]
   - id: old-clients
     label: {en: "Outside clients to move", ko: "이동할 외부 client"}
-    packages: [service/ldapclient, service/vfolder, "runtime/kubernetes/**", worker/storageproxyclient]
+    packages: [service/ldapclient, service/vfolder, worker/storageproxyclient]
     servers: [api, worker]
+    state: deprecated
+    imports: [domain, domain-common]
+  - id: old-kubernetes
+    label: {en: "Kubernetes client to move", ko: "이동할 Kubernetes client"}
+    packages: ["runtime/kubernetes/**"]
+    servers: [worker]
     state: deprecated
     imports: [domain, domain-common, routine]
   - id: old-runtime
@@ -76,4 +82,4 @@ boxes:
     packages: [runtime/fake, worker/environment, worker/kubernetesenv]
     servers: [worker]
     state: deprecated
-    imports: [reconcile, old-clients, domain, domain-common, routine]
+    imports: [reconcile, old-kubernetes, domain, domain-common, routine]

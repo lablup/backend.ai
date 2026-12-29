@@ -22,8 +22,13 @@ boxes:
     imports: [domain, domain-common]
   - id: contracts
     label: {en: "Provider contracts", ko: "provider 계약"}
-    packages: [providers/metric, providers/log, providers/notification, providers/containerregistry, providers/auth, providers/runtime, providers/auth/classify]
+    packages: [providers/metric, providers/log, providers/notification, providers/containerregistry, providers/auth, providers/auth/classify]
     servers: [api, worker]
+    state: planned
+  - id: contracts-runtime
+    label: {en: "Runtime contract", ko: "runtime 계약"}
+    packages: [providers/runtime]
+    servers: [worker]
     state: planned
   - id: old-contracts
     label: {en: "Plugin contracts to move", ko: "이동할 plugin 계약"}
