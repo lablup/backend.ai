@@ -20,7 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
-	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
+	"github.com/lablup/backend.ai/internal/store/worker/agent/agentstoretest"
 )
 
 type dropAudit struct{}
@@ -35,7 +35,7 @@ type env struct {
 	pool  *pgxpool.Pool
 	store *agentstore.Store
 	// reporter stores the reports of the agents.
-	reporter *workeragent.Store
+	reporter agentstoretest.Reporter
 	admin    context.Context
 	user     context.Context
 	group    entity.ResourceGroupID
@@ -83,11 +83,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	store := buildStore(t, pool, singletons)
-	reporter, err := workeragent.New(pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := &env{pool: pool, store: store, reporter: reporter, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	e := &env{pool: pool, store: store, reporter: agentstoretest.New(t, pool), admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
 	for _, name := range []string{"cpu", "mem"} {
 		if _, err := pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') ON CONFLICT DO NOTHING`, name); err != nil {
 			t.Fatal(err)
