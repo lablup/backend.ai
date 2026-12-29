@@ -87,7 +87,9 @@ type v1Folder struct {
 	mount, mountAfter string
 	usage             string
 	// unchanged says that v1 wrote no status_changed.
-	unchanged         bool
+	unchanged bool
+	cloneable bool
+	// maxFiles and maxSize are dropped by 0028, empty, 0 or set.
 	maxFiles, maxSize any
 }
 
@@ -101,12 +103,13 @@ func v1Folders() []v1Folder {
 	gone := vfOwnerOf{project: vfGoneProject, user: vfGoneUser}
 	closed := vfOwnerOf{project: vfClosed}
 	folders := []v1Folder{
-		{name: "data", owner: owner, status: "ready", state: "ready", mount: "rw", mountAfter: "rw", maxFiles: 1000},
+		{name: "data", owner: owner, status: "ready", state: "ready", mount: "rw", mountAfter: "rw", cloneable: true, maxFiles: 1000, maxSize: 1024},
 		{name: "data", owner: team, status: "performing", state: "ready", host: "nas:vf-vol2", mount: "ro", mountAfter: "ro", usage: "data", maxFiles: 0, maxSize: 0},
 		{name: "data", owner: member, status: "cloning", state: "ready", host: "local:vf-undeclared", mount: "none", mountAfter: "none", usage: "model"},
 		{name: ".local", owner: team, status: "mounted", state: "ready", mount: "wd", mountAfter: "rw"},
-		// A creating folder of v1 gets no path: v2 makes an empty folder and the files of v1 stay
-		// where they are. This is the current result, not the wanted one.
+		// A creating folder of v1 gets no path: v2 makes an empty folder at its own path, and files
+		// at the path of v1 are not found. A path set here would not move where v2 makes the folder.
+		// This is the current result, not the wanted one.
 		{name: "making", owner: team, status: "creating", state: "creating", mount: "rw_delete", mountAfter: "rw"},
 		{name: "broken", owner: team, status: "error", state: "failed", mount: "owner_perm", mountAfter: "rw"},
 		{name: "trashed", owner: owner, status: "delete-pending", state: "deleted", mount: "read_write", mountAfter: "rw"},
@@ -138,8 +141,10 @@ func v1Folders() []v1Folder {
 const (
 	vfData       = 1
 	vfTeamData   = 2
+	vfMemberData = 3
 	vfLocal      = 4
 	vfGoneFolder = 10
+	vfUnmanaged  = 12
 )
 
 // vfolderRow is a folder of v1 and its row in v2. The creator of a folder of the member is a user
@@ -177,7 +182,7 @@ func vfolderRow(f v1Folder) row {
 	after := want{table: "vfolders", key: values{"id": f.id()}, values: values{
 		"name": f.name, "project_id": f.owner.project, "quota_scope_id": f.owner.quotaScope(), "storage_volume_id": volume,
 		"unmanaged_path": unmanaged, "relative_path": path, "state": f.state, "desired_state": desired, "deleted_at": deletedAt,
-		"usage_mode": f.usage, "default_mount_permission": f.mountAfter, "creator_id": creatorAfter,
+		"usage_mode": f.usage, "default_mount_permission": f.mountAfter, "creator_id": creatorAfter, "cloneable": f.cloneable,
 	}}
 	if f.state == "" {
 		after = want{table: "vfolders", key: after.key, gone: "0028 deletes a folder that is delete-complete"}
@@ -187,39 +192,24 @@ func vfolderRow(f v1Folder) row {
 		values: values{
 			"id": f.id(), "host": f.host, "domain_name": "vf-domain", "quota_scope_id": f.owner.quotaScope(), "name": f.name,
 			"usage_mode": f.usage, "default_mount_permission": f.mount, "ownership_type": "group", "user": ownerUser,
-			"group": f.owner.project, "creator_id": creator, "unmanaged_path": unmanaged, "cloneable": false,
+			"group": f.owner.project, "creator_id": creator, "unmanaged_path": unmanaged, "cloneable": f.cloneable,
 			"status": f.status, "status_changed": changed, "updated_at": vfUpdated,
+			// 0028 drops them, so no want holds them.
 			"max_files": f.maxFiles, "max_size": f.maxSize,
 		},
 		want: []want{after},
 	}
 }
 
-// vfNode is the id of the graph node of an entity.
-func vfNode(entityID string) string { return "f" + entityID[1:] }
-
-// vfGraphRows are the node of an entity, which owns and governs itself, and when parent is not
-// empty, the edges of the parent that owns and governs it. The node goes with its entity.
-func vfGraphRows(entityType, entityID, parent, gone string) []row {
-	node := vfNode(entityID)
-	rows := []row{{
-		name: "node " + entityID, table: "virtual_entities",
-		values: values{"id": node, "entity_type": entityType, "entity_id": entityID},
-		want:   []want{{table: "virtual_entities", key: values{"entity_type": entityType, "entity_id": entityID}, gone: gone}},
-	}}
-	edges := [][2]string{{node, node}}
-	if parent != "" {
-		edges = append(edges, [2]string{vfNode(parent), node})
+// vfGone makes the graph rows of an entity that is deleted want no row, for the reason why.
+func vfGone(rows []row, why string) []row {
+	if why == "" {
+		return rows
 	}
-	for _, e := range edges {
-		member := values{"virtual_entity_id": e[0], "member_entity_id": e[1]}
-		bound := values{"virtual_entity_id": e[1], "scope_entity_id": e[0]}
-		rows = append(rows,
-			row{name: "membership " + e[0] + " " + e[1], table: "entity_memberships", values: member,
-				want: []want{{table: "entity_memberships", key: member, gone: gone}}},
-			row{name: "binding " + e[1] + " " + e[0], table: "scope_bindings", values: bound,
-				want: []want{{table: "scope_bindings", key: bound, gone: gone}}},
-		)
+	for _, r := range rows {
+		for i := range r.want {
+			r.want[i].values, r.want[i].gone = nil, why
+		}
 	}
 	return rows
 }
@@ -240,8 +230,8 @@ func vfUserRows(u vfAccount) []row {
 		},
 		vfProjectRow(vfProject{id: project, name: name, kind: "personal", creator: id, hosts: values{}}),
 	}
-	rows = append(rows, vfGraphRows("user", id, "", "")...)
-	return append(rows, vfGraphRows("project", project, "", "")...)
+	rows = append(rows, entityRows("vf "+name, "user", id, vfDomainID, globalID)...)
+	return append(rows, entityRows("vf "+name, "project", project, vfDomainID, globalID)...)
 }
 
 // vfProject is a project of the data.
@@ -280,11 +270,11 @@ func vfOwnerRows() []row {
 	team.want = append(team.want, volumeHostAssignment(volumeAssignee{"project_storage_group_assignments", "project_id", vfTeam}, "vf-project-only", []any{})...)
 	team.want = append(team.want, volumeOfHost("vf-project-only"), volumeOfHost("vf-undeclared"))
 	rows = append(rows, team, vfProjectRow(vfProject{id: vfClosed, name: "vf-closed", kind: "general", hosts: values{}}))
-	rows = append(rows, vfGraphRows("project", vfTeam, "", "")...)
-	rows = append(rows, vfGraphRows("project", vfClosed, "", "")...)
+	rows = append(rows, entityRows("vf-team", "project", vfTeam, vfDomainID, globalID)...)
+	rows = append(rows, entityRows("vf-closed", "project", vfClosed, vfDomainID, globalID)...)
 
 	keypair := row{
-		name: "keypair", table: "keypairs",
+		name: "keypair", table: "keypairs", secrets: []string{"secret_key"},
 		values: values{"access_key": "AKIAVFOWNEREXAMPLE00", "secret_key": "test-secret", "is_active": true, "is_default": true,
 			"user": vfOwner, "resource_policy": "vf-hosts"},
 		want: volumeHostAssignment(volumeAssignee{"user_storage_group_assignments", "user_id", vfOwner}, "vf-vol1", []any{"create-vfolder"}),
@@ -341,11 +331,12 @@ func vfShareRows() []row {
 			gone = "0028 deletes the offers of a folder that is delete-complete"
 			after = want{table: "entity_shares", key: after.key, gone: gone}
 		}
-		rows = append(rows, vfGraphRows("entity_share", id, folder, gone)...)
+		label := fmt.Sprintf("share %d", i+1)
+		rows = append(rows, vfGone(entityRows(label, "entity_share", id, folder), gone)...)
 		rows = append(rows, row{name: fmt.Sprintf("share %d %s", i+1, s.status), table: "entity_shares", values: v, want: []want{after}})
 	}
 	lent := vfID(vfEdgeKind, 1)
-	edge := values{"id": lent, "virtual_entity_id": vfNode(vfMemberProject), "member_entity_id": vfNode(folders[vfData-1].id()), "capped": true}
+	edge := values{"id": lent, "virtual_entity_id": nodeID(vfMemberProject), "member_entity_id": nodeID(folders[vfData-1].id()), "capped": true}
 	rows = append(rows, row{name: "lent folder", table: "entity_memberships", values: edge,
 		want: []want{{table: "entity_memberships", key: values{"id": lent}, values: edge}}})
 	for _, bit := range []int{1, 2, 8} {
@@ -384,22 +375,28 @@ func vfMountPolicyRows() []row {
 	return rows
 }
 
-// vfAutoMountRows are auto mounts of projects and users, one of them soft deleted.
+// vfAutoMountRows are auto mounts of projects and users, one of them soft deleted. A folder of one
+// is in the project, or in the personal project of the user, and its scope owns and governs it
+// (models/vfolder_auto_mount/creators.py; alembic ae624fa26235).
 func vfAutoMountRows() []row {
 	folders := v1Folders()
 	var rows []row
 	for i, m := range []struct {
 		scope, id, destination, before, after string
+		subpath                               string
 		folder                                int
 		deleted                               bool
 	}{
 		{scope: "project", id: vfTeam, destination: ".local", before: "rw", after: "rw", folder: vfLocal},
-		{scope: "user", id: vfOwner, destination: "datasets", before: "read_only", after: "ro", folder: vfData},
-		{scope: "user", id: vfMember, destination: "team", before: "WD", after: "rw", folder: vfTeamData},
-		{scope: "user", id: vfOwner, destination: "old", before: "ro", after: "ro", folder: vfTeamData, deleted: true},
+		{scope: "user", id: vfOwner, destination: "datasets", subpath: "raw/2024", before: "read_only", after: "ro", folder: vfData},
+		{scope: "user", id: vfMember, destination: "models", before: "WD", after: "rw", folder: vfMemberData},
+		{scope: "user", id: vfOwner, destination: "old", before: "ro", after: "ro", folder: vfUnmanaged, deleted: true},
 		{scope: "project", id: vfTeam, destination: "gone", before: "rw", folder: vfGoneFolder},
 	} {
 		id, folder := vfID(vfAutoMountKind, i+1), folders[m.folder-1].id()
+		if m.subpath == "" {
+			m.subpath = "."
+		}
 		var deletedAt any
 		state := "ready"
 		if m.deleted {
@@ -409,17 +406,18 @@ func vfAutoMountRows() []row {
 		owner[m.scope+"_id"] = m.id
 		after := want{table: "vfolder_auto_mounts", key: values{"id": id}, values: values{
 			"project_id": owner["project_id"], "user_id": owner["user_id"], "vfolder_id": folder,
-			"mount_destination": m.destination, "mount_permission": m.after, "state": state, "deleted_at": deletedAt,
+			"mount_destination": m.destination, "subpath": m.subpath, "mount_permission": m.after, "state": state, "deleted_at": deletedAt,
 		}}
 		gone := ""
 		if m.folder == vfGoneFolder {
 			gone = "an auto mount goes with its folder"
 			after = want{table: "vfolder_auto_mounts", key: after.key, gone: gone}
 		}
-		rows = append(rows, vfGraphRows("vfolder_auto_mount", id, "", gone)...)
+		label := fmt.Sprintf("auto mount %d", i+1)
+		rows = append(rows, vfGone(entityRows(label, "vfolder_auto_mount", id, m.id), gone)...)
 		rows = append(rows, row{name: fmt.Sprintf("auto mount %d", i+1), table: "vfolder_auto_mounts",
 			values: values{"id": id, "scope_type": m.scope, "scope_id": m.id, "vfolder_id": folder,
-				"mount_destination": m.destination, "mount_permission": m.before, "deleted_at": deletedAt},
+				"mount_destination": m.destination, "subpath": m.subpath, "mount_permission": m.before, "deleted_at": deletedAt},
 			want: []want{after}})
 	}
 	return rows
@@ -433,7 +431,7 @@ func vfolderArea() area {
 			gone = "0028 deletes a folder that is delete-complete"
 		}
 		rows = append(rows, vfolderRow(f))
-		rows = append(rows, vfGraphRows("vfolder", f.id(), f.owner.project, gone)...)
+		rows = append(rows, vfGone(entityRows(fmt.Sprintf("folder %d", f.n), "vfolder", f.id(), f.owner.project), gone)...)
 	}
 	rows = append(rows, vfShareRows()...)
 	rows = append(rows, vfMountPolicyRows()...)

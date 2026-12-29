@@ -8,11 +8,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -20,7 +18,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
 // vfSuperadmin authenticates every request as the superadmin of the data.
@@ -28,22 +25,6 @@ type vfSuperadmin struct{ id entity.UserID }
 
 func (a vfSuperadmin) Authenticate(*http.Request) (requestctx.ActorUser, error) {
 	return requestctx.ActorUser{ID: a.id, Role: rbac.Superadmin}, nil
-}
-
-// vfMigrated is a v1 database of kind with the rows of the areas, after the migrations.
-func vfMigrated(t *testing.T, kind schemaKind) *pgxpool.Pool {
-	t.Helper()
-	pool := dbtest.NewEmpty(t)
-	args := []string{"-schema", string(kind), "-database-url", dbtest.URL(t, pool), "-schema-dir", "schema"}
-	if err := run(t.Context(), args, io.Discard, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	sqlDB := stdlib.OpenDBFromPool(pool)
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := migrate.UpFS(t.Context(), sqlDB, after0001(t)); err != nil {
-		t.Fatal(err)
-	}
-	return pool
 }
 
 // vfSearchURL runs the assembly of the Manager on the database of pool and returns the URL of the
@@ -95,7 +76,7 @@ func TestVFolderSearchOnAnUpgradedDatabase(t *testing.T) {
 	for _, kind := range []schemaKind{freshSchema, upgradedSchema} {
 		t.Run(string(kind), func(t *testing.T) {
 			t.Parallel()
-			url := vfSearchURL(t, vfMigrated(t, kind))
+			url := vfSearchURL(t, migrated(t, kind))
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(body))
 			if err != nil {
 				t.Fatal(err)

@@ -32,8 +32,9 @@ func storageVolumeArea() area {
 		values{"id": vfDomainID, "state": "ready"})
 	domain.want = append(domain.want, volumeHostAssignment(volumeAssignee{"domain_storage_group_assignments", "domain_id", vfDomainID},
 		"vf-vol1", volumeHostPermissions())...)
-	rows := []row{
-		domain,
+	rows := []row{domain}
+	rows = append(rows, entityRows("vf-domain", "domain", vfDomainID, globalID)...)
+	rows = append(rows, []row{
 		volumeBackendTypeRow(vfTypeID, "vf-xfs", values{"supported": []any{"vfolder", "quota", "metric"}}, []any{"metric", "quota", "vfolder"}),
 		volumeBackendTypeRow(vfBareID, "vf-bare", values{}, []any{}),
 		{
@@ -60,7 +61,7 @@ func storageVolumeArea() area {
 			want: []want{{table: "service_catalog_storage_backend_relations",
 				key: values{"service_catalog_id": vfServiceID, "storage_backend_id": vfBackendID}, values: values{"checked_at": ago(0)}}},
 		},
-	}
+	}...)
 	return area{name: "storage_volumes", rows: rows}
 }
 
