@@ -41,7 +41,7 @@ def cli() -> None:
         path_type=pathlib.Path,
     ),
     default="./configs/agent/sample.toml.j2",
-    help="Output path for the generated sample template. (default: sample.toml.j2)",
+    help="Output path for the generated sample template. (default: ./configs/agent/sample.toml.j2)",
 )
 @click.option(
     "-e",
