@@ -172,3 +172,50 @@ func TestTargetCount(t *testing.T) {
 		t.Fatalf("count without it = %d, want 3", got)
 	}
 }
+
+// A replacement stops no serving replica past Want-Unavailable and keeps at most Want+Surge live.
+func TestPlanReplace(t *testing.T) {
+	for name, c := range map[string]struct {
+		in   deployment.ReplaceInput
+		want deployment.ScalePlan
+	}{
+		"unavailable stops one and creates one": {
+			deployment.ReplaceInput{Want: 3, Unavailable: 1, Live: 3, Serving: 3, Undeclared: 3, UndeclaredServing: 3},
+			deployment.ScalePlan{CreateCurrent: 1, StopUndeclared: 1},
+		},
+		"waits for the new one to serve": {
+			deployment.ReplaceInput{Want: 3, Unavailable: 1, Live: 3, Serving: 2, Undeclared: 2, UndeclaredServing: 2},
+			deployment.ScalePlan{},
+		},
+		"surge creates before it stops": {
+			deployment.ReplaceInput{Want: 2, Surge: 1, Live: 2, Serving: 2, Undeclared: 2, UndeclaredServing: 2},
+			deployment.ScalePlan{CreateCurrent: 1},
+		},
+		"stops an old one once the new one serves": {
+			deployment.ReplaceInput{Want: 2, Surge: 1, Live: 3, Serving: 3, Undeclared: 2, UndeclaredServing: 2},
+			deployment.ScalePlan{CreateCurrent: 1, StopUndeclared: 1},
+		},
+		"stops the old ones that do not serve": {
+			deployment.ReplaceInput{Want: 2, Live: 2, Undeclared: 2},
+			deployment.ScalePlan{CreateCurrent: 2, StopUndeclared: 2},
+		},
+		"a lowered count stops the surplus of both": {
+			deployment.ReplaceInput{Want: 1, Surge: 1, Live: 3, Serving: 3, Undeclared: 1, UndeclaredServing: 1},
+			deployment.ScalePlan{StopCurrent: 1, StopUndeclared: 1},
+		},
+		"a count of 0 stops all": {
+			deployment.ReplaceInput{Live: 2, Serving: 2, Undeclared: 2, UndeclaredServing: 2},
+			deployment.ScalePlan{StopUndeclared: 2},
+		},
+		"no room without surge and unavailable": {
+			deployment.ReplaceInput{Want: 2, Live: 2, Serving: 2, Undeclared: 2, UndeclaredServing: 2},
+			deployment.ScalePlan{},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := deployment.PlanReplace(c.in); got != c.want {
+				t.Errorf("plan = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
