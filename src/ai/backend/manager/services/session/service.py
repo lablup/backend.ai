@@ -1574,6 +1574,10 @@ class SessionService:
         await self._scheduler_repository.check_available_image(
             ImageID(action.image_id), domain_name, user_id
         )
+        if action.scheduling.attach_network is not None:
+            await self._scheduler_repository.get_attached_network_ref(
+                action.scheduling.attach_network
+            )
 
         resource_entries = tuple(
             ResourceSlotEntry(resource_type=entry.resource_type, quantity=entry.quantity)

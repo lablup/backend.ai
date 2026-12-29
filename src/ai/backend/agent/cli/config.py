@@ -40,7 +40,10 @@ def cli() -> None:
         path_type=pathlib.Path,
     ),
     default="./configs/agent/sample.toml",
-    help="Output path for the generated sample configuration file. (default: sample.toml)",
+    help=(
+        "Output path for the generated sample configuration file. "
+        "(default: ./configs/agent/sample.toml)"
+    ),
 )
 @click.option(
     "-e",
@@ -74,6 +77,7 @@ def generate_sample(
     (local or prod), proper secret masking, and comprehensive documentation from
     BackendAIConfigMeta annotations.
 
+    \b
     Features:
     - Environment-specific examples (--env local|prod)
     - Secret field masking (use --unmask-secrets to show actual values)

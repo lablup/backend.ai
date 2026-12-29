@@ -46,19 +46,22 @@ def verify(
     This command attempts to initialize all web server dependencies (infrastructure,
     components) and reports any failures during the setup process.
 
+    \b
     The output shows dependency initialization with status indicators:
     - ▶ Starting (for composers)
     - ✓ Completed (for dependencies)
     - ✗ Failed (for dependencies)
 
+    \b
     Examples:
-
         # Verify all dependencies with default WARNING log level
         $ backend.ai web dependencies verify
 
+    \b
         # Hide timestamps in output
         $ backend.ai web dependencies verify --no-timestamps
 
+    \b
         # Set log level to DEBUG to see detailed initialization logs
         $ backend.ai web dependencies verify --log-level DEBUG
     """

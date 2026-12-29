@@ -23,7 +23,10 @@ _LOG_LEVELS = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "TRACE", "NOTSET
         path_type=Path,
     ),
     default=None,
-    help="The config file path. (default: ./app-proxy-worker.toml)",
+    help=(
+        "The config file path. (default: ./app-proxy-worker.toml and"
+        " /etc/backend.ai/app-proxy-worker.toml)"
+    ),
 )
 @click.option(
     "--debug",
@@ -115,7 +118,7 @@ async def _generate() -> dict[str, Any]:
 )
 def generate_openapi_spec(output: Path | None) -> None:
     """
-    Generates OpenAPI specification of Backend.AI API.
+    Generates OpenAPI specification of the App Proxy Worker API.
     """
     import asyncio
     import json
