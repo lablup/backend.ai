@@ -138,6 +138,60 @@ func TestSomething(t *testing.T) {
 }
 ```
 
+### API scenario test
+
+An API scenario runs one WebUI scenario against a running server through the API and records the APIs it called. `tests/integration/deployment_scale_test.go` is the example.
+
+- `RunScenario(t, <name>, <protocol>, <body>)` takes the name of the WebUI scenario (`deployment.scale`) and `ProtocolGraphQL` or `ProtocolREST`. The body is `func(t, s)`, and one scenario run is one (sub)test.
+- `s.Call(<phase>).GraphQL` and `.REST` make the calls: `PhaseSetup` prepares resources, `PhaseScenario` is what the scenario checks, `PhaseCleanup` removes them.
+- Name a resource with `s.Name`, remove it with `Cleanup`, and wait with `Wait`. Register the cleanup before the create request, and find the resource by name (`IDsByName`) when no id came back.
+- Register a password with `s.Secret` before it is sent, and a new token of a response right after it is received.
+- A failed call returns a `*CallError` (`Status`, `Codes`). A scenario that expects a rejection, and a cleanup that meets a 404, check it with `errors.AsType[*CallError]`.
+- Pick the project, the image and the resource group by name (`ProjectID`, `ImageID`, `ResourceGroupID`), never the first item of a list.
+
+| Variable | Value |
+|---|---|
+| `INTEGRATION_ENDPOINT` | Server address without `/api`. Unset skips the test |
+| `INTEGRATION_TOKEN` | Token of a superadmin. Unset with an endpoint fails the test |
+| `INTEGRATION_PROJECT`, `INTEGRATION_RESOURCE_GROUP` | Names, default `default` |
+| `INTEGRATION_IMAGE` | Image name, default `bai-local-kernel-bai-local:1` (`<cluster>` in `bai-local-kernel-<cluster>:1`) |
+
+On the local stack (`scripts/k8s-local-stack.sh up`) the address is that of `env` without `/api/v2`, and the token is `BAI_LOCAL_TOKEN`.
+
+#### Scenario line
+
+Readers outside this repository parse this format. Do not change it.
+
+Each scenario run writes one line to standard output when it ends, passed or failed: the marker `BAI-SCENARIO `, then one JSON object.
+
+```
+BAI-SCENARIO {"scenario":"deployment.scale","protocol":"graphql","test":"TestDeploymentScale/graphql","result":"pass","calls":[{"phase":"scenario","api":"updateDeployment","status":200}]}
+```
+
+| Key | Value |
+|---|---|
+| `scenario` | Name of the WebUI scenario |
+| `protocol` | `graphql` or `rest`: how the `scenario` calls are made. Setup and cleanup calls may use the other |
+| `test` | Test name (`t.Name()`). It joins the line to the test in a parallel run |
+| `result` | `pass`, `fail` or `skip` of the test, cleanup included |
+| `calls` | The calls in order. Equal calls in a row (same phase, API, status and error codes) are one item. The number of items is not the number of calls |
+| `calls[].phase` | `setup`, `scenario` or `cleanup` |
+| `calls[].api` | GraphQL: the root field (`updateDeployment`). REST: the method and the path template of `api/openapi` (`PATCH /v2/deployments/{deployment_id}`) |
+| `calls[].status` | HTTP status, `0` when no response came |
+| `calls[].errors` | Error codes, absent without one. GraphQL: `errors[].extensions.code` (`unknown` without it), also with status 200. REST, and a GraphQL request rejected before it runs (such as 401): `error_code` of the response |
+
+- A call succeeded when `status` is 2xx and it has no `errors`. A call without a response (`0`) and an error response that is not JSON failed, but have no `errors`.
+- The result is `fail` when the body or a subtest panics.
+- A test skipped for a missing endpoint and a test process that is killed (`-timeout`, a panic in a goroutine the test started with `go`) write no line. When a panic ends the process, the scenarios left write no line either.
+- The line starts at column 0 and has no file and line prefix.
+- `go test -json` splits a long line into several `output` events. Join the `Output` of the events before splitting into lines.
+
+```
+go test -tags integration -count=1 -json ./tests/integration/... | jq -j 'select(.Action=="output").Output' | grep '^BAI-SCENARIO '
+```
+
+- With parallel tests the `Test` of the event may name another test. Use the `test` of the line.
+
 ### Database tests of an entity
 
 The database tests of an entity store (`store/api/<entity>`) hold:
@@ -198,7 +252,8 @@ Run only the tests you changed or added.
 | All unit tests | `go test -short ./...` |
 | One package, one test | `go test -short -run <test name> ./<package>/` |
 | With the database | `TEST_DATABASE_URL=<postgres URL> go test -race ./<package>/` |
-| Integration | `INTEGRATION_ENDPOINT=<server address> TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -v ./tests/integration/...` |
+| Integration | `INTEGRATION_ENDPOINT=<server address> INTEGRATION_TOKEN=<token> TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -v ./tests/integration/...` |
+| API scenarios | `INTEGRATION_ENDPOINT=<server address> INTEGRATION_TOKEN=<token> go test -tags integration -count=1 -v ./tests/integration/...` |
 
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
 - The PR checks of CI are lint, build, `go test -short ./...`, `test-db`, the generated code diff and `sql-check` (the SQL test against PostgreSQL 16).

@@ -5,7 +5,7 @@
 // INTEGRATION_ENDPOINT; a test that starts the manager and the worker itself on a test
 // database skips without TEST_DATABASE_URL.
 //
-// Run: INTEGRATION_ENDPOINT=http://127.0.0.1:8091 TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -v ./tests/integration/...
+// Run: INTEGRATION_ENDPOINT=http://127.0.0.1:8091 INTEGRATION_TOKEN=<token> TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -v ./tests/integration/...
 //
 // The Kubernetes session tests (kubernetes_session_test.go) run the manager and the worker in
 // the test process on a local kind cluster (BEP-1099). They register the cluster as an execution
