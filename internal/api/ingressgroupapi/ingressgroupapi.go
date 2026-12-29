@@ -3,6 +3,7 @@
 package ingressgroupapi
 
 import (
+	"context"
 	"fmt"
 	"net/netip"
 
@@ -17,18 +18,20 @@ import (
 type Ops interface {
 	capability.Creator[ingressgroup.CreateInput, ingressgroup.IngressGroup]
 	capability.Getter[ingressgroupid.IngressGroupID, ingressgroup.IngressGroup]
+	Update(ctx context.Context, id ingressgroupid.IngressGroupID, in ingressgroup.UpdateInput) (ingressgroup.IngressGroup, error)
+	Purge(ctx context.Context, id ingressgroupid.IngressGroupID) (ingressgroup.IngressGroup, error)
 }
 
-// ClientNetworks parses the allowed client IPs of a create: an address is the network of that
-// address. Whether a network is a valid one is the rule of the domain input.
-func ClientNetworks(ss []string) ([]netip.Prefix, error) {
+// ClientNetworks parses the allowed client IPs of a create or an update, op: an address is
+// the network of that address. Whether a network is a valid one is the rule of the domain input.
+func ClientNetworks(op errcode.Operation, ss []string) ([]netip.Prefix, error) {
 	out := make([]netip.Prefix, len(ss))
 	for i, s := range ss {
 		p, err := netip.ParsePrefix(s)
 		if err != nil {
 			a, aerr := netip.ParseAddr(s)
 			if aerr != nil || a.Zone() != "" {
-				return nil, errcode.NewEntity(ingressgroup.Type(), errcode.Create, errcode.InvalidInput).
+				return nil, errcode.NewEntity(ingressgroup.Type(), op, errcode.InvalidInput).
 					WithMsg(fmt.Sprintf("%q is not an address or a network", s))
 			}
 			p = netip.PrefixFrom(a, a.BitLen())
