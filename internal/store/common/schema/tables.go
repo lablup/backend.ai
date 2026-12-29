@@ -1328,6 +1328,7 @@ const (
 	ReplicasCreatedAt                                                  Col[time.Time]                           = "replicas.created_at"
 	ReplicasDeploymentID                                               Col[entity.DeploymentID]                 = "replicas.deployment_id"
 	ReplicasID                                                         Col[uuid.UUID]                           = "replicas.id"
+	ReplicasPortsDeclared                                              Col[bool]                                = "replicas.ports_declared"
 	ReplicasReplicaGroupID                                             Col[uuid.UUID]                           = "replicas.replica_group_id"
 	ReplicasRevisionID                                                 Col[uuid.UUID]                           = "replicas.revision_id"
 	ReplicasState                                                      Col[string]                              = "replicas.state"

@@ -811,6 +811,9 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
         OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <>
             CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
                 THEN LEAST(g.desired_target_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)) ELSE g.desired_target_replica_count END)
+        -- A replica that did not declare the ports of its revision is replaced.
+        OR (g.target_revision_id IS NULL AND EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
+            AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id)))
     )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
@@ -833,7 +836,12 @@ LIMIT @lim;
 -- name: GroupScaleFacts :many
 SELECT g.id, g.deployment_id, g.state, g.current_revision_id, g.target_revision_id,
     g.desired_current_replica_count, g.desired_target_replica_count, g.session_group_id,
-    d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy,
+    d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy, d.strategy, d.strategy_settings,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id)::int AS serving_current,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
+        AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id))::int AS undeclared_current,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
+        AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id))::int AS undeclared_serving_current,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)::int AS live_target,
     -- A model revision main made gets no replica until the worker fills its ports and its command.
     EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)) AS current_unfilled,
@@ -849,7 +857,8 @@ SELECT r.id, r.state
 FROM replicas r
 WHERE r.replica_group_id = @group_id AND r.state IN ('creating', 'running')
     AND r.revision_id IS NOT DISTINCT FROM sqlc.narg(revision_id)::uuid
-ORDER BY (r.state = 'running'), r.created_at, r.id
+    AND (sqlc.narg(ports_declared)::boolean IS NULL OR r.ports_declared = sqlc.narg(ports_declared)::boolean)
+ORDER BY (r.state = 'running' AND r.traffic = 'active'), r.created_at, r.id
 LIMIT @lim;
 
 -- name: StopReplicas :many
@@ -867,8 +876,9 @@ WHERE r.id = old.id
 RETURNING r.id, old.state AS from_state;
 
 -- name: InsertReplica :one
-INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
-VALUES (@deployment_id, @replica_group_id, @revision_id, 'creating', now(), 'inactive')
+INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, ports_declared)
+VALUES (@deployment_id, @replica_group_id, @revision_id, 'creating', now(), 'inactive',
+    EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = @revision_id))
 RETURNING id;
 
 -- name: ScaleAgents :many
