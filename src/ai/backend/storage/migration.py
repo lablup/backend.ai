@@ -357,8 +357,8 @@ async def check_and_upgrade(
     is_flag=True,
     help=(
         "Also scan size of the folder residing in FSOp solution without fast folder size scan"
-        " (StorageBackendCapability.FAST_SIZE) capability."
-        "WARNING: Enabling this option can slow down whole total migration process a lot!"
+        " (StorageBackendCapability.FAST_SIZE) capability. "
+        "WARNING: Enabling this option can slow down the whole migration process a lot!"
     ),
 )
 @click.option(

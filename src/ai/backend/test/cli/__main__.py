@@ -40,7 +40,7 @@ def main(ctx: click.Context) -> None:
         "allow_extra_args": True,
         "allow_interspersed_args": True,
     },
-    usage_args="[PKGS] [PYTEST_ARGS] --user-file [PATH] --user2-file [PATH] --admin-file [PATH]",
+    usage_args="PKGS [PYTEST_ARGS]... [--user-file PATH] [--user2-file PATH] [--admin-file PATH]",
 )
 @click.argument(
     "pkgs",
@@ -54,18 +54,21 @@ def main(ctx: click.Context) -> None:
     "--user-file",
     type=click.Path(exists=True, dir_okay=False, resolve_path=True),
     default="env-local-user-api.sh",
+    show_default=True,
     help="The path to the environment file for the first user",
 )
 @click.option(
     "--user2-file",
     type=click.Path(exists=True, dir_okay=False, resolve_path=True),
     default="env-local-user2-api.sh",
+    show_default=True,
     help="The path to the environment file for the second user",
 )
 @click.option(
     "--admin-file",
     type=click.Path(exists=True, dir_okay=False, resolve_path=True),
     default="env-local-admin-api.sh",
+    show_default=True,
     help="The path to the environment file for the admin user",
 )
 @click.pass_context
@@ -79,28 +82,14 @@ def run_cli(
     """A shortcut command to run pytest against a specific set of CLI-based
     integration tests
 
-    It takes one or more test package names in a comma-separated list (PKGS)
+    It takes one or more test package names (admin, user) in a comma-separated list (PKGS)
     and forwards all other extra arguments and options (PYTEST_ARGS) to
     the underlying pytest command.
 
-
-    \b
-    Parameters:
-        pkgs: A comma-separated list of package names to test. Available options are 'admin' and 'user'.
-        user_file: Path to the environment file for the 'user' profile. Defaults to 'env-local-user-api.sh'.
-        user2_file: Path to the environment file for the 'user2' profile. Defaults to 'env-local-user2-api.sh'.
-        admin_file: Path to the environment file for the 'admin' profile. Defaults to 'env-local-admin-api.sh'.
-
-    \b
-    Usage:
-        run_cli [PKGS] [PYTEST_ARGS] --user-file [PATH] --user2-file [PATH] --admin-file [PATH]
-
     \b
     Examples:
-        run_cli admin,user --some-pytest-option
-        run_cli user --user-file custom-user-env.sh --pytest-arg1 --pytest-arg2
-
-    The command simplifies the process of running CLI-based integration tests for specific packages, allowing customization of the environment and passing additional arguments to pytest.
+        backend.ai test run-cli admin,user --some-pytest-option
+        backend.ai test run-cli user --user-file custom-user-env.sh --pytest-arg1 --pytest-arg2
     """
     import os
     import subprocess
@@ -130,6 +119,7 @@ def run_cli(
 @main.command()
 @click.pass_obj
 def get_all_specs(_cli_ctx: CLIContext) -> None:
+    """List the names and descriptions of all test specifications."""
     spec_manager = _spec_manager()
     print("Available test specifications:")
     print("====================================")
