@@ -1,6 +1,7 @@
 # The Gateway, the ext_authz server, the app and the routes of gateway_auth_test.go, in the kernel
 # namespace. The route `it-auth-filtered` removes the token header, as an HTTPRoute of Backend.AI
-# does; `it-auth-plain` leaves the removal to the ext_authz response.
+# does; `it-auth-plain` leaves the removal to the ext_authz response and has the CORS rule of the
+# WebUI origin.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -77,6 +78,11 @@ metadata:
 spec:
   parentRefs: [{name: it-auth}]
   rules:
+    - matches: [{path: {type: PathPrefix, value: /plain}, headers: [{name: origin, value: "https://webui.example.com"}]}]
+      filters:
+        - type: CORS
+          cors: {allowOrigins: ["https://webui.example.com"], allowCredentials: true, allowMethods: ["*"], allowHeaders: ["*"]}
+      backendRefs: [{name: it-auth-app, port: 8000}]
     - matches: [{path: {type: PathPrefix, value: /plain}}]
       backendRefs: [{name: it-auth-app, port: 8000}]
 ---
