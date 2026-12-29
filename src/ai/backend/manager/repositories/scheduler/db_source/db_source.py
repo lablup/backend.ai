@@ -3587,7 +3587,7 @@ class ScheduleDBSource:
                 sa.select(NetworkRow.ref_name).where(NetworkRow.id == network_id)
             )
             if ref_name is None:
-                raise ObjectNotFound(object_name="network")
+                raise ObjectNotFound(f"Network not found (id:{network_id})", object_name="network")
             return ref_name
 
     async def update_session_network_id(
