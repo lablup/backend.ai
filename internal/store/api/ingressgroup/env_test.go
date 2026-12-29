@@ -3,6 +3,7 @@ package ingressgroupstore_test
 import (
 	"context"
 	"net/netip"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,13 +25,23 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-type dropAudit struct{}
+// auditTargets keeps the targets of the last entry.
+type auditTargets struct {
+	mu   sync.Mutex
+	last []entity.RuntimeID
+}
 
-func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+func (a *auditTargets) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.last = e.Targets
+	return nil
+}
 
 type env struct {
 	pool  *pgxpool.Pool
 	store *ingressgroupstore.Store
+	audit *auditTargets
 	admin context.Context
 }
 
@@ -49,10 +60,11 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rec := &auditTargets{}
 	store, err := ingressgroupstore.New(ingressgroupstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     dropAudit{},
+		Audit:     rec,
 		Graph:     graph.New(),
 		Positions: writepos.New(),
 	})
@@ -60,7 +72,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	admin := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	return &env{pool: pool, store: store, admin: userCtx(admin, rbac.Superadmin)}
+	return &env{pool: pool, store: store, audit: rec, admin: userCtx(admin, rbac.Superadmin)}
 }
 
 // input is a valid input of an authenticated group.

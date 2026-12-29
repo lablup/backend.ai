@@ -183,6 +183,24 @@ func TestOneDefaultOfAPurpose(t *testing.T) {
 	}
 }
 
+func TestAuditNamesTheGroupThatLostTheDefault(t *testing.T) {
+	e := newEnv(t)
+	in := input("old")
+	in.IsDefault = true
+	old, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Name = "new"
+	next, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []entity.RuntimeID{next.ID.Runtime(), old.ID.Runtime()}; !reflect.DeepEqual(e.audit.last, want) {
+		t.Errorf("audit targets = %v, want %v", e.audit.last, want)
+	}
+}
+
 func TestFailedCreateLeavesNothing(t *testing.T) {
 	e := newEnv(t)
 	before := e.defaults(t)
