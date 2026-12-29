@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 )
@@ -18,18 +19,19 @@ func TestDeploymentScale(t *testing.T) {
 	const want = 2
 	for _, protocol := range []Protocol{ProtocolGraphQL, ProtocolREST} {
 		t.Run(string(protocol), func(t *testing.T) {
-			s := NewScenario(t, "deployment.scale", protocol)
-			id := createDeployment(t, s)
-			var got int
-			switch protocol {
-			case ProtocolGraphQL:
-				got = scaleByGraphQL(t, s.Call(PhaseScenario), id, want)
-			case ProtocolREST:
-				got = scaleByREST(t, s.Call(PhaseScenario), id, want)
-			}
-			if got != want {
-				t.Errorf("replica count = %d, want %d", got, want)
-			}
+			RunScenario(t, "deployment.scale", protocol, func(t *testing.T, s *Scenario) {
+				id := createDeployment(t, s)
+				var got int
+				switch protocol {
+				case ProtocolGraphQL:
+					got = scaleByGraphQL(t, s.Call(PhaseScenario), id, want)
+				case ProtocolREST:
+					got = scaleByREST(t, s.Call(PhaseScenario), id, want)
+				}
+				if got != want {
+					t.Errorf("replica count = %d, want %d", got, want)
+				}
+			})
 		})
 	}
 }
@@ -50,8 +52,22 @@ func createDeployment(t *testing.T, s *Scenario) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	name := s.Name("it-scale")
+	var created scaledDeployment
+	// Registered before the request: the server may create it and the response be lost.
+	Cleanup(t, func(ctx context.Context) error {
+		c := s.Call(PhaseCleanup)
+		if created.ID != "" {
+			return removeDeployment(ctx, c, created.ID)
+		}
+		ids, err := c.IDsByName(ctx, "/v2/deployments/search", name)
+		for _, id := range ids {
+			err = errors.Join(err, removeDeployment(ctx, c, id))
+		}
+		return err
+	})
 	in := map[string]any{
-		"project_id": project, "resource_group_id": group, "name": s.Name("it-scale"), "replica_count": 1,
+		"project_id": project, "resource_group_id": group, "name": name, "replica_count": 1,
 		"initial_revision": map[string]any{
 			"image_id": image,
 			"resource_slots": []map[string]string{
@@ -60,13 +76,9 @@ func createDeployment(t *testing.T, s *Scenario) string {
 			},
 		},
 	}
-	var created scaledDeployment
 	if err := setup.REST(ctx, Route{Method: http.MethodPost, Path: "/v2/deployments"}, in, &created); err != nil {
 		t.Fatal(err)
 	}
-	Cleanup(t, func(ctx context.Context) error {
-		return removeDeployment(ctx, s.Call(PhaseCleanup), created.ID)
-	})
 	return created.ID
 }
 

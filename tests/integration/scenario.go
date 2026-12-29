@@ -7,11 +7,13 @@
 package integration
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -57,6 +59,7 @@ func (c apiCall) equal(o apiCall) bool {
 type scenarioLine struct {
 	Scenario string    `json:"scenario"`
 	Protocol Protocol  `json:"protocol"`
+	Test     string    `json:"test"`
 	Result   string    `json:"result"`
 	Calls    []apiCall `json:"calls"`
 }
@@ -65,6 +68,8 @@ type scenarioLine struct {
 type ScenarioOptions struct {
 	Name     string
 	Protocol Protocol
+	// Test is the name of the test that runs the scenario.
+	Test     string
 	Endpoint string
 	Token    string
 	// Output receives the line of the scenario.
@@ -87,12 +92,15 @@ func newScenario(opts ScenarioOptions) *Scenario {
 	return s
 }
 
-// NewScenario returns the scenario of the name, which is that of the WebUI scenario. It skips the
-// test without INTEGRATION_ENDPOINT and fails it without INTEGRATION_TOKEN. The line is written
-// when the test ends, after the cleanups registered later.
-func NewScenario(t *testing.T, name string, protocol Protocol) *Scenario {
+// RunScenario runs body as the scenario of the name, which is that of the WebUI scenario. It skips
+// the test without INTEGRATION_ENDPOINT and fails it without INTEGRATION_TOKEN. The line is written
+// when the test ends, after the cleanups body registers. A panic is not recovered.
+func RunScenario(t *testing.T, name string, protocol Protocol, body func(*testing.T, *Scenario)) {
 	t.Helper()
-	s := newScenario(ScenarioOptions{Name: name, Protocol: protocol, Endpoint: Endpoint(t), Token: os.Getenv(envToken), Output: os.Stdout})
+	s := newScenario(ScenarioOptions{Name: name, Protocol: protocol, Test: t.Name(), Endpoint: Endpoint(t), Token: os.Getenv(envToken), Output: os.Stdout})
+	// A panic does not mark the test as failed before the cleanups run, so the line tells by
+	// finished.
+	finished := false
 	t.Cleanup(func() {
 		result := "pass"
 		switch {
@@ -100,6 +108,8 @@ func NewScenario(t *testing.T, name string, protocol Protocol) *Scenario {
 			result = "fail"
 		case t.Skipped():
 			result = "skip"
+		case !finished:
+			result = "fail"
 		}
 		if err := s.write(result); err != nil {
 			t.Error(err)
@@ -108,7 +118,8 @@ func NewScenario(t *testing.T, name string, protocol Protocol) *Scenario {
 	if s.opts.Token == "" {
 		t.Fatalf("%s is set and %s is not", envEndpoint, envToken)
 	}
-	return s
+	body(t, s)
+	finished = true
 }
 
 // Name returns a resource name that no other run uses.
@@ -130,10 +141,49 @@ func (s *Scenario) Secret(value string) {
 func (s *Scenario) redact(text string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var forms []string
 	for _, secret := range s.secrets {
-		text = strings.ReplaceAll(text, secret, "[redacted]")
+		forms = append(forms, escapedForms(secret)...)
+	}
+	// The longest first, so that a form inside another does not leave a part of it.
+	slices.SortFunc(forms, func(a, b string) int { return len(b) - len(a) })
+	for _, form := range forms {
+		text = strings.ReplaceAll(text, form, "[redacted]")
 	}
 	return text
+}
+
+// escapedForms returns the value as it is and URL escaped, each also JSON escaped once or twice (a
+// JSON request echoed in a JSON message).
+func escapedForms(value string) []string {
+	query := url.QueryEscape(value)
+	var forms []string
+	for _, plain := range []string{value, query, strings.ReplaceAll(query, "+", "%20"), url.PathEscape(value)} {
+		forms = append(forms, plain)
+		for _, once := range jsonEscaped(plain) {
+			forms = append(forms, once)
+			forms = append(forms, jsonEscaped(once)...)
+		}
+	}
+	return forms
+}
+
+// jsonEscaped returns the content of the JSON string of the value as encoders write it: with and
+// without the HTML characters escaped, and with the slash escaped.
+func jsonEscaped(value string) []string {
+	var forms []string
+	for _, escapeHTML := range []bool{true, false} {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(escapeHTML)
+		if err := enc.Encode(value); err != nil {
+			continue
+		}
+		quoted := strings.TrimSuffix(buf.String(), "\n")
+		content := quoted[1 : len(quoted)-1]
+		forms = append(forms, content, strings.ReplaceAll(content, "/", `\/`))
+	}
+	return forms
 }
 
 // record appends the call; a call equal to the one before it, as of a poll, is kept once.
@@ -150,7 +200,7 @@ func (s *Scenario) record(c apiCall) {
 func (s *Scenario) write(result string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	body, err := json.Marshal(scenarioLine{Scenario: s.opts.Name, Protocol: s.opts.Protocol, Result: result, Calls: s.calls})
+	body, err := json.Marshal(scenarioLine{Scenario: s.opts.Name, Protocol: s.opts.Protocol, Test: s.opts.Test, Result: result, Calls: s.calls})
 	if err != nil {
 		return fmt.Errorf("encode the scenario line: %w", err)
 	}

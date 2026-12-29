@@ -43,6 +43,18 @@ func (c Caller) ResourceGroupID(ctx context.Context) (string, error) {
 }
 
 func (c Caller) idByName(ctx context.Context, path, name string) (string, error) {
+	ids, err := c.IDsByName(ctx, path, name)
+	if err != nil {
+		return "", err
+	}
+	if len(ids) != 1 {
+		return "", fmt.Errorf("%s: %d items are named %q, want 1", path, len(ids), name)
+	}
+	return ids[0], nil
+}
+
+// IDsByName returns the ids of the items of the search at path that have the name.
+func (c Caller) IDsByName(ctx context.Context, path, name string) ([]string, error) {
 	var page struct {
 		Items []struct {
 			ID string `json:"id"`
@@ -50,12 +62,13 @@ func (c Caller) idByName(ctx context.Context, path, name string) (string, error)
 	}
 	in := map[string]any{"filter": map[string]any{"name": map[string]any{"equals": name}}}
 	if err := c.REST(ctx, Route{Method: http.MethodPost, Path: path}, in, &page); err != nil {
-		return "", err
+		return nil, err
 	}
-	if len(page.Items) != 1 {
-		return "", fmt.Errorf("%s: %d items are named %q, want 1", path, len(page.Items), name)
+	var ids []string
+	for _, item := range page.Items {
+		ids = append(ids, item.ID)
 	}
-	return page.Items[0].ID, nil
+	return ids, nil
 }
 
 // Wait calls done every second until it returns true or an error, or ctx ends.
@@ -76,14 +89,23 @@ func Wait(ctx context.Context, done func(context.Context) (bool, error)) error {
 }
 
 // Cleanup removes a resource when the test ends, passed or failed. The context outlives the one
-// of the test, and an error of remove fails the test without stopping the other cleanups.
+// of the test, and an error or a panic of remove fails the test.
 func Cleanup(t *testing.T, remove func(context.Context) error) {
 	t.Helper()
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
 		defer cancel()
+		// A panic does not mark the test as failed by itself, so the line of the scenario would
+		// tell of a pass.
+		finished := false
+		defer func() {
+			if !finished {
+				t.Error("the cleanup did not finish")
+			}
+		}()
 		if err := remove(ctx); err != nil {
 			t.Error(err)
 		}
+		finished = true
 	})
 }
