@@ -397,6 +397,20 @@ func TestFieldOwnerRequirement(t *testing.T) {
 		wantResults(t, h, audit.Refused)
 		wantTargets(t, h.rec.entries[0], owner.Runtime())
 	})
+	t.Run("a caller that may read every refused owner is forbidden", func(t *testing.T) {
+		h, a, b := tdb.harness(t), newID(), newID()
+		req := fieldOwnerReq()
+		req.Read = rbac.SingleOp{Operation: readOp()}
+		w := ownerWriter{testWriter: testWriter[string]{req: req, body: write("w", false)}, owners: []entity.RuntimeID{a.Runtime(), b.Runtime()}}
+		h.grants.owned[a.Runtime()] = rbac.PermissionRead
+		_, err := pipeline.Write(ctxOf(rbac.User), h.env, w)
+		wantCode(t, err, "domain_update_bad-request")
+		h.grants.owned[b.Runtime()] = rbac.PermissionRead
+		_, err = pipeline.Write(ctxOf(rbac.User), h.env, w)
+		wantCode(t, err, "domain_update_forbidden")
+		wantWrites(t, h)
+		wantResults(t, h, audit.Refused, audit.Refused)
+	})
 	t.Run("a missing row of a write is a failure entry", func(t *testing.T) {
 		h := tdb.harness(t)
 		w := missingOwnerWriter{testWriter: testWriter[string]{req: fieldOwnerReq(), body: write("w", false)}}

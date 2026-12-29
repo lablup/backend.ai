@@ -729,6 +729,8 @@ sql:
   - {<<: *store, queries: internal/store/api/kernelgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernelgroup/internal/sqlgen}}}
   # ingress
   - {<<: *store, queries: internal/store/api/ingress/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingress/internal/sqlgen}}}
+  # ingressaccesstoken
+  - {<<: *store, queries: internal/store/api/ingressaccesstoken/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingressaccesstoken/internal/sqlgen}}}
   # ingressgroup
   - {<<: *store, queries: internal/store/api/ingressgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingressgroup/internal/sqlgen}}}
   # kernel

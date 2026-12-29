@@ -73,6 +73,9 @@ type AnyOfRequirement struct {
 // a caller that is not a superadmin, so the answer does not tell whether the row exists.
 type FieldOwnerRequirement struct {
 	Op SingleOp
+	// Read is the read of the owner. A caller that holds it on every refused owner knows the row,
+	// and gets Forbidden. The zero value is not decided.
+	Read SingleOp
 }
 
 // FieldOwnerCandidatesRequirement reads the field rows named by id alone whose owner is not

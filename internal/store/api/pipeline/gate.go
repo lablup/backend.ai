@@ -116,7 +116,8 @@ func (c *call) adopt(option rbac.Requirement) {
 
 // decideFieldOwner reads the owners of the field rows and decides the bit on all of them with
 // Gate.Bulk. A row that does not exist and a refused owner are the same InvalidInput, except
-// for a superadmin, who gets the miss as it is. The audit entry of a write names the owners.
+// for a superadmin, who gets the miss as it is, and for a caller that holds r.Read on the refused
+// owners, who gets Forbidden. The audit entry of a write names the owners.
 func (c *call) decideFieldOwner(ctx context.Context, r rbac.FieldOwnerRequirement) error {
 	op := r.Op.Operation
 	if c.owners == nil {
@@ -138,10 +139,19 @@ func (c *call) decideFieldOwner(ctx context.Context, r rbac.FieldOwnerRequiremen
 	if err != nil {
 		return err
 	}
-	if len(decision.Denied) > 0 {
-		return refusal{unresolvable(a.ActedAs, op, forbidden(op))}
+	if len(decision.Denied) == 0 {
+		return nil
 	}
-	return nil
+	if r.Read != (rbac.SingleOp{}) {
+		readable, err := c.env.Gate.Bulk(ctx, c.tx, rbac.BulkOp(r.Read), decision.Denied)
+		if err != nil {
+			return err
+		}
+		if len(readable.Denied) == 0 {
+			return forbidden(op)
+		}
+	}
+	return refusal{unresolvable(a.ActedAs, op, forbidden(op))}
 }
 
 // decideFieldOwnerCandidates reads the candidate owners of the field rows and passes when the
