@@ -26,7 +26,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <rect class="band" x="8" y="255" width="370" height="672" rx="8"/>
 <text class="t" x="18" y="274">연산</text>
 <text class="s" x="18" y="291">어디서 실행하는가</text>
-<text class="s" x="18" y="308">의존: 스토리지, 외부 접속 정보</text>
+<text class="s" x="18" y="308">의존: 네트워크, 스토리지, 외부 접속 정보</text>
 <path class="zone" d="M8 655h370v264a8 8 0 0 1 -8 8h-354a8 8 0 0 1 -8 -8z"/>
 <text class="t" x="18" y="672">외부</text>
 <g id="resource_group"><rect class="box exists" x="16" y="318" width="342" height="57" rx="7"/><text class="t" x="26" y="339">자원 그룹</text><rect class="exists" x="26" y="346" width="80" height="20" rx="0"/><text x="34" y="360">fair share</text><rect class="exists" x="112" y="346" width="84" height="20" rx="0"/><rect class="bar" x="112" y="346" width="4" height="20"/><text x="120" y="360">기간별 사용량</text></g>
@@ -45,6 +45,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M25 738V779H34"/>
 <path class="ln" d="M25 738V845H34"/>
 <path class="ln" d="M358 614H369V845H364"/><path class="ah" d="M358 845l6 -4v8z"/>
+<path class="ln" d="M378 591H396"/><path class="ah" d="M402 591l-6 -4v8z"/>
 <rect class="band" x="402" y="255" width="173" height="672" rx="8"/>
 <text class="t" x="412" y="274">네트워크</text>
 <text class="s" x="412" y="291">어디와 통신하는가</text>

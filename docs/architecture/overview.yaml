@@ -197,7 +197,7 @@ panels:
         external: true
         label: {en: Ingress, ko: ingress}
         note: {en: Where the app requests from outside enter a cluster. Replaces the App Proxy, ko: 외부의 앱 요청이 클러스터로 들어오는 지점. App Proxy 를 대체}
-        refs: [{field: ingressGroupId, to: ingress_group, member: true}]
+        refs: [{field: ingressGroupId, to: ingress_group, member: true}, {field: executionEnvironmentId, to: cluster, member: true}]
       - id: image
         type: Image
         state: exists

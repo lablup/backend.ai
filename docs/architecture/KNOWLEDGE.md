@@ -171,7 +171,7 @@ GraphQL and REST create a recipe, read one by id, search them by scope, rename, 
 
 ![Resources and access](resource.svg)
 
-A session can use a volume or an ingress only when it is connected to the cluster of the resource group. An ingress names its cluster (`executionEnvironmentId`). A BEP decides where the connection of a volume is recorded.
+A session can use a volume or an ingress only when it is connected to the cluster of the resource group. An ingress belongs to one cluster (`executionEnvironmentId`) and one ingress group (`ingressGroupId`), as an agent belongs to a resource group. A BEP decides where the connection of a volume is recorded.
 
 ### Records and settings
 
