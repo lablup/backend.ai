@@ -1310,6 +1310,8 @@ class DeploymentDBSource:
                     RuntimeVariantRow.name.label("runtime_variant"),
                     EndpointRow.session_owner.label("session_owner"),
                     EndpointRow.project.label("project"),
+                    RoutingRow.session.label("session_id"),
+                    KernelRow.id.label("kernel_id"),
                     KernelRow.kernel_host,
                     KernelRow.service_ports,
                 )
@@ -1367,6 +1369,8 @@ class DeploymentDBSource:
                         kernel_port=inference_port,
                         session_owner=row.session_owner,
                         project=row.project,
+                        session_id=SessionId(row.session_id),
+                        kernel_id=KernelId(row.kernel_id),
                     )
                 )
 

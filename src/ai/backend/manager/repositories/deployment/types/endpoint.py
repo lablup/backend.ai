@@ -16,7 +16,7 @@ from ai.backend.common.data.endpoint.types import EndpointLifecycle
 from ai.backend.common.identifier.deployment import DeploymentID
 from ai.backend.common.identifier.deployment_revision import DeploymentRevisionID
 from ai.backend.common.identifier.replica import ReplicaID
-from ai.backend.common.types import SessionId
+from ai.backend.common.types import KernelId, SessionId
 from ai.backend.manager.data.deployment.types import (
     RouteHealthStatus,
     RouteStatus,
@@ -144,6 +144,8 @@ class RouteServiceDiscoveryInfo:
     kernel_port: int
     session_owner: uuid.UUID
     project: uuid.UUID
+    session_id: SessionId
+    kernel_id: KernelId  # The session's main kernel, which serves the inference port.
 
 
 @dataclass(frozen=True)
