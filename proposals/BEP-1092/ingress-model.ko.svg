@@ -12,8 +12,8 @@
 <text class="t" x="345.0" y="50.0" text-anchor="middle">ingress group</text>
 <text class="s" x="345.0" y="68.0" text-anchor="middle">용도, 망, 와일드카드 도메인</text>
 <rect class="acc" x="470" y="20" width="180" height="70" rx="10"/>
-<text class="t" x="560.0" y="50.0" text-anchor="middle">접근 설정</text>
-<text class="s" x="560.0" y="68.0" text-anchor="middle">세션의 앱, deployment 의 포트</text>
+<text class="t" x="560.0" y="50.0" text-anchor="middle">ingress frontend</text>
+<text class="s" x="560.0" y="68.0" text-anchor="middle">사용자가 접근할 주소</text>
 <path class="ln" d="M220 55 L250 55"/>
 <polygon class="al" points="243,61 243,49 250,55"/>
 <path class="ac" d="M470 55 L440 55"/>
@@ -39,5 +39,5 @@
 <polygon class="al" points="180,232 183,244 175,240"/>
 <path class="ln" d="M390 200 L505 240"/>
 <polygon class="al" points="496,243 500,232 505,240"/>
-<text class="s" x="30" y="350" text-anchor="start">접근 설정 하나에 HTTPRoute 나 route 설정 하나. 도메인이 빈 group 은 기록하지 않음</text>
+<text class="s" x="30" y="350" text-anchor="start">ingress frontend 하나에 HTTPRoute 나 route 설정 하나. 도메인이 빈 group 은 기록하지 않음</text>
 </svg>

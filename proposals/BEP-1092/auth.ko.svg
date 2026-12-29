@@ -19,7 +19,7 @@
 <text class="s" x="575.0" y="63.0" text-anchor="middle">커널</text>
 <rect class="acc" x="500" y="130" width="150" height="60" rx="10"/>
 <text class="t" x="575.0" y="155.0" text-anchor="middle">Manager api</text>
-<text class="s" x="575.0" y="173.0" text-anchor="middle">접근 설정으로 판정</text>
+<text class="s" x="575.0" y="173.0" text-anchor="middle">ingress frontend 로 판정</text>
 <path class="ln" d="M180 85 L250 50"/>
 <polygon class="al" points="246,58 241,48 250,50"/>
 <path class="ln" d="M180 110 L250 160"/>
@@ -32,12 +32,12 @@
 <polygon class="al" points="497,84 491,74 500,75"/>
 <rect class="box" x="30" y="230" width="190" height="70" rx="10"/>
 <text class="t" x="125.0" y="260.0" text-anchor="middle">접근 토큰</text>
-<text class="s" x="125.0" y="278.0" text-anchor="middle">접근 설정의 field</text>
+<text class="s" x="125.0" y="278.0" text-anchor="middle">ingress frontend 의 field</text>
 <rect class="box" x="245" y="230" width="190" height="70" rx="10"/>
 <text class="t" x="340.0" y="260.0" text-anchor="middle">앱 쿠키</text>
 <text class="s" x="340.0" y="278.0" text-anchor="middle">로그인 세션, USE 권한</text>
 <rect class="box" x="460" y="230" width="190" height="70" rx="10"/>
 <text class="t" x="555.0" y="260.0" text-anchor="middle">컴포넌트 토큰</text>
 <text class="s" x="555.0" y="278.0" text-anchor="middle">Envoy 의 ext_authz 호출</text>
-<text class="s" x="30" y="335" text-anchor="start">인증 group 은 host 로 접근 설정을 찾아 토큰이나 앱 쿠키로 판정</text>
+<text class="s" x="30" y="335" text-anchor="start">인증 group 은 host 로 ingress frontend 를 찾아 토큰이나 앱 쿠키로 판정</text>
 </svg>

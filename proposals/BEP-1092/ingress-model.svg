@@ -12,8 +12,8 @@
 <text class="t" x="345.0" y="50.0" text-anchor="middle">ingress group</text>
 <text class="s" x="345.0" y="68.0" text-anchor="middle">purpose, network, domain</text>
 <rect class="acc" x="470" y="20" width="180" height="70" rx="10"/>
-<text class="t" x="560.0" y="50.0" text-anchor="middle">access setting</text>
-<text class="s" x="560.0" y="68.0" text-anchor="middle">session app, deployment port</text>
+<text class="t" x="560.0" y="50.0" text-anchor="middle">ingress frontend</text>
+<text class="s" x="560.0" y="68.0" text-anchor="middle">address users reach</text>
 <path class="ln" d="M220 55 L250 55"/>
 <polygon class="al" points="243,61 243,49 250,55"/>
 <path class="ac" d="M470 55 L440 55"/>
@@ -39,5 +39,5 @@
 <polygon class="al" points="180,232 183,244 175,240"/>
 <path class="ln" d="M390 200 L505 240"/>
 <polygon class="al" points="496,243 500,232 505,240"/>
-<text class="s" x="30" y="350" text-anchor="start">One HTTPRoute or route configuration per access setting. Nothing is written for an empty domain</text>
+<text class="s" x="30" y="350" text-anchor="start">One HTTPRoute or route configuration per ingress frontend. Nothing is written for an empty domain</text>
 </svg>

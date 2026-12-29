@@ -6,13 +6,13 @@
 </style>
 <rect class="bg" width="680" height="270" rx="12"/>
 <rect class="ext" x="30" y="20" width="180" height="70" rx="10"/>
-<text class="t" x="120.0" y="41.0" text-anchor="middle">대상</text>
+<text class="t" x="120.0" y="41.0" text-anchor="middle">ingress backend</text>
 <text class="s" x="120.0" y="59.0" text-anchor="middle">세션의 앱</text>
 <text class="s" x="120.0" y="77.0" text-anchor="middle">deployment 의 포트</text>
 <rect class="acc" x="260" y="20" width="180" height="70" rx="10"/>
-<text class="t" x="350.0" y="41.0" text-anchor="middle">접근 설정</text>
+<text class="t" x="350.0" y="41.0" text-anchor="middle">ingress frontend</text>
 <text class="s" x="350.0" y="59.0" text-anchor="middle">주소, 상태</text>
-<text class="s" x="350.0" y="77.0" text-anchor="middle">ingress_accesses</text>
+<text class="s" x="350.0" y="77.0" text-anchor="middle">ingress_frontends</text>
 <rect class="box" x="490" y="20" width="160" height="70" rx="10"/>
 <text class="t" x="570.0" y="50.0" text-anchor="middle">ingress group</text>
 <text class="s" x="570.0" y="68.0" text-anchor="middle">용도, 도메인</text>
@@ -27,9 +27,9 @@
 <path class="ln" d="M120 140 L120 115 L300 115 L300 90"/>
 <polygon class="al" points="294,97 306,97 300,90"/>
 <rect class="ext" x="260" y="140" width="390" height="70" rx="10"/>
-<text class="t" x="455.0" y="170.0" text-anchor="middle">https://&lt;이름&gt;.&lt;group 도메인&gt;</text>
-<text class="s" x="455.0" y="188.0" text-anchor="middle">host 로 접근 설정을 찾음</text>
+<text class="t" x="455.0" y="170.0" text-anchor="middle">https://&lt;이름&gt;.&lt;group 도메인&gt;[:&lt;포트&gt;]</text>
+<text class="s" x="455.0" y="188.0" text-anchor="middle">이름과 포트는 지정 가능, host 로 ingress frontend 를 찾음</text>
 <path class="ac" d="M395 90 L395 140"/>
 <polygon class="ah" points="389,133 401,133 395,140"/>
-<text class="s" x="30" y="250" text-anchor="start">이관: 배포 토큰과 JWT 는 접근 토큰, open_to_public 은 기본 공개 또는 인증 group 의 접근 설정</text>
+<text class="s" x="30" y="250" text-anchor="start">이관: 배포 토큰과 JWT 는 접근 토큰, open_to_public 은 기본 공개 또는 인증 group 의 ingress frontend</text>
 </svg>

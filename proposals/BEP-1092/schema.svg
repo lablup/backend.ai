@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1070 690" width="1070" height="690" role="img" aria-label="Data structure of ingress"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+.ds{stroke-dasharray:5 4}
+</style>
+<rect class="bg" width="1070" height="690" rx="12"/>
+<rect class="ext" x="20" y="20" width="180" height="52" rx="10"/>
+<text class="t" x="34" y="42">domains, projects</text>
+<text class="h" x="34" y="62">where the target belongs</text>
+<rect class="box" x="500" y="20" width="250" height="106" rx="10"/>
+<text class="t" x="514" y="42">entity_ingress_group_relations</text>
+<text class="h" x="514" y="62">use of a group</text>
+<text class="s" x="514" y="80">ingress_group_id</text>
+<text class="s" x="514" y="98">entity_type, entity_id</text>
+<text class="s" x="514" y="116">(domain, project)</text>
+<rect class="acc" x="800" y="20" width="250" height="106" rx="10"/>
+<text class="t" x="814" y="42">ingress_groups</text>
+<text class="h" x="814" y="62">how it is reached</text>
+<text class="s" x="814" y="80">purpose, network</text>
+<text class="s" x="814" y="98">wildcard domain, port pool</text>
+<text class="s" x="814" y="116">IP allow list, default group</text>
+<path class="ln" d="M500 46 L200 46"/>
+<polygon class="al" points="207,40 207,52 200,46"/>
+<path class="ln" d="M750 65 L800 65"/>
+<polygon class="al" points="793,59 793,71 800,65"/>
+<rect class="ext" x="20" y="190" width="180" height="52" rx="10"/>
+<text class="t" x="34" y="212">sessions</text>
+<text class="h" x="34" y="232">unit of execution</text>
+<rect class="ext" x="20" y="270" width="180" height="52" rx="10"/>
+<text class="t" x="34" y="292">deployments</text>
+<text class="h" x="34" y="312">manages replicas</text>
+<rect class="acc" x="240" y="190" width="220" height="106" rx="10"/>
+<text class="t" x="254" y="212">ingress_backends</text>
+<text class="h" x="254" y="232">receives requests</text>
+<text class="s" x="254" y="250">entity_type, entity_id</text>
+<text class="s" x="254" y="268">(session, deployment)</text>
+<text class="s" x="254" y="286">app name, port</text>
+<rect class="acc" x="500" y="190" width="250" height="124" rx="10"/>
+<text class="t" x="514" y="212">ingress_frontends</text>
+<text class="h" x="514" y="232">address users reach</text>
+<text class="s" x="514" y="250">ingress_backend_id, ingress_group_id</text>
+<text class="s" x="514" y="268">subdomain, port (can be chosen)</text>
+<text class="s" x="514" y="286">url, state, failure reason</text>
+<text class="s" x="514" y="304">unique (group, name), (group, port)</text>
+<rect class="acc" x="800" y="190" width="250" height="124" rx="10"/>
+<text class="t" x="814" y="212">ingresses</text>
+<text class="h" x="814" y="232">real entrance of a cluster</text>
+<text class="s" x="814" y="250">ingress_group_id</text>
+<text class="s" x="814" y="268">execution_environment_id</text>
+<text class="s" x="814" y="286">kind, settings</text>
+<text class="s" x="814" y="304">unique (group, cluster)</text>
+<path class="ac" d="M240 216 L200 216"/>
+<polygon class="ah" points="207,210 207,222 200,216"/>
+<path class="ac" d="M240 275 L220 275 L220 296 L200 296"/>
+<polygon class="ah" points="207,290 207,302 200,296"/>
+<path class="ac" d="M500 230 L460 230"/>
+<polygon class="ah" points="467,224 467,236 460,230"/>
+<path class="ac" d="M750 212 L775 212 L775 100 L800 100"/>
+<polygon class="ah" points="793,94 793,106 800,100"/>
+<path class="ac" d="M925 190 L925 126"/>
+<polygon class="ah" points="919,133 931,133 925,126"/>
+<path class="ac ds" d="M750 260 L800 260"/>
+<polygon class="ah" points="793,254 793,266 800,260"/>
+<rect class="ext" x="20" y="390" width="180" height="70" rx="10"/>
+<text class="t" x="34" y="412">resource_groups</text>
+<text class="h" x="34" y="432">selects the cluster</text>
+<text class="s" x="34" y="450">execution_environment_id</text>
+<rect class="ext" x="800" y="390" width="250" height="52" rx="10"/>
+<text class="t" x="814" y="412">execution_environments</text>
+<text class="h" x="814" y="432">cluster</text>
+<path class="ac" d="M925 314 L925 390"/>
+<polygon class="ah" points="919,383 931,383 925,390"/>
+<path class="ln" d="M110 322 L110 390"/>
+<polygon class="al" points="104,383 116,383 110,390"/>
+<path class="ln" d="M20 216 L10 216 L10 425 L20 425"/>
+<polygon class="al" points="13,419 13,431 20,425"/>
+<path class="ln" d="M200 410 L220 410 L220 362 L775 362 L775 410 L800 410"/>
+<polygon class="al" points="793,404 793,416 800,410"/>
+<rect class="acc" x="500" y="390" width="250" height="124" rx="10"/>
+<text class="t" x="514" y="412">ingress_access_tokens</text>
+<text class="h" x="514" y="432">access by programs</text>
+<text class="s" x="514" y="450">ingress_frontend_id</text>
+<text class="s" x="514" y="468">SHA-256 hash, expiry</text>
+<text class="s" x="514" y="486">user_id (personal)</text>
+<text class="s" x="514" y="504">deployment_group_id</text>
+<path class="ac" d="M640 390 L640 314"/>
+<polygon class="ah" points="634,321 646,321 640,314"/>
+<rect class="acc" x="500" y="540" width="250" height="88" rx="10"/>
+<text class="t" x="514" y="562">ingress_access_logins</text>
+<text class="h" x="514" y="582">access by browsers</text>
+<text class="s" x="514" y="600">ingress_frontend_id, login_session_id</text>
+<text class="s" x="514" y="618">hashes of code, state, app cookie</text>
+<path class="ac" d="M500 570 L480 570 L480 290 L500 290"/>
+<polygon class="ah" points="493,284 493,296 500,290"/>
+<rect class="ext" x="800" y="470" width="250" height="52" rx="10"/>
+<text class="t" x="814" y="492">users, deployment_groups</text>
+<text class="h" x="814" y="512">issuer of the token</text>
+<path class="ln" d="M750 496 L800 496"/>
+<polygon class="al" points="793,490 793,502 800,496"/>
+<rect class="ext" x="800" y="560" width="250" height="52" rx="10"/>
+<text class="t" x="814" y="582">login_sessions</text>
+<text class="h" x="814" y="602">login state</text>
+<path class="ln" d="M750 586 L800 586"/>
+<polygon class="al" points="793,580 793,592 800,586"/>
+<text class="s" x="20" y="672">Dashed boxes are existing tables. Solid lines are FKs (entity_type, entity_id: composite FK to virtual_entities). The dashed line finds the ingress by group and cluster</text>
+</svg>
