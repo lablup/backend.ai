@@ -35,7 +35,7 @@
 | 이름(table) | 역할 | 주요 칸과 규칙 |
 |---|---|---|
 | ingress group(`ingress_groups`) | 같은 용도의 ingress 묶음. entity | 이름, 용도(`public`, `authenticated`, 변경 불가), 망(`external`, `internal`), 와일드카드 도메인(group 마다 다름), 지정할 수 있는 포트 pool(포트마다 HTTPS 나 TCP), IP 허용 목록, 용도별 기본 group |
-| ingress(`ingresses`) | 외부의 앱 요청이 클러스터로 들어오는 지점. entity | group, 클러스터, 종류(구현 선택), 설정. (group, 클러스터) 고유 |
+| ingress(`ingresses`) | 외부의 앱 요청이 클러스터로 들어오는 지점. entity | group, 클러스터, 종류(구현 선택), 설정, Gateway(k8s) 의 namespace 와 이름(`kubernetes` 종류는 필수). (group, 클러스터), (클러스터, Gateway 의 namespace, 이름) 고유 |
 | 사용 허용(`entity_ingress_group_relations`) | 도메인이나 프로젝트가 group 을 사용할 수 있음 | group, `entity_type`(`domain`, `project`), `entity_id`. 셋이 PK 이고 뒤의 둘은 `virtual_entities` 의 복합 FK. 새 도메인, 프로젝트는 기본 인증 group 만 자동 연결하고 기본 공개 group 은 관리자가 연결. 연결을 해제해도 기존 ingress frontend 는 유지하고 관리자가 조회해 해제 |
 | ingress backend(`ingress_backends`) | 요청을 받을 쪽. 세션의 앱 하나나 deployment 의 포트 하나이고 주소를 모름. deployment 의 replica 는 worker 가 찾음. 세션, deployment 의 field | `entity_type`(`session`, `deployment`)과 `entity_id`(`virtual_entities` 의 복합 FK), 세션은 main 커널의 앱 이름, deployment 는 `port`(비우면 revision 의 첫 항목). 세션의 `preopenPorts` 는 포트마다 HTTP 앱 하나이고 앱 이름은 포트 번호(main 과 같음). 대상마다 앱 이름이나 포트가 고유 |
 | ingress frontend(`ingress_frontends`) | 사용자가 접근할 주소 하나. backend 하나를 ingress group 하나로 공개. 권한은 backend 의 대상을 따름 | backend, group, 이름 `subdomain`, 포트 `port`, 주소 `url`, 상태(반영 대기, 반영됨, 실패, 해제 대기)와 실패 이유, `changed_at`. (group, 이름), 443 을 뺀 (group, 포트), (backend, group) 이 고유 |

@@ -567,6 +567,12 @@ func (d v1Deployment) revisionRows(i int) []row {
 		}
 		r.want = append(r.want, want{table: table, key: values{"model_revision_id": model}, values: copied})
 	}
+	// 0112 adds the model folder to the mounts of the revision, with the destination main mounts it at.
+	if after != nil {
+		r.want = append(r.want, dpMountWant(id, values{
+			"vfolder_id": after, "mount_destination": "/models", "mount_permission": permission, "subpath": subpath,
+		}))
+	}
 	rows := []row{r}
 	for j, v := range []struct {
 		name     string
@@ -588,7 +594,8 @@ func (d v1Deployment) revisionRows(i int) []row {
 }
 
 func dpMountWant(revision string, v values) want {
-	return want{table: "deployment_revision_mounts", key: values{"deployment_revision_id": revision}, values: v}
+	key := values{"deployment_revision_id": revision, "mount_destination": v["mount_destination"]}
+	return want{table: "deployment_revision_mounts", key: key, values: v}
 }
 
 // dpRouteRows are the routes of v1. They point at ended sessions of the sessions area: the operator

@@ -145,7 +145,7 @@ func (j *Job) fillFromFile(ctx context.Context, p *filePass, r deployment.Portle
 	if !ok {
 		return nil
 	}
-	serving, err := deployment.ServingOf(r.LayersWithFile(definition)...)
+	serving, err := r.Serve(r.LayersWithFile(definition))
 	switch {
 	case err != nil:
 		j.fail(ctx, p, r.ID, err.Error())
@@ -154,7 +154,7 @@ func (j *Job) fillFromFile(ctx context.Context, p *filePass, r deployment.Portle
 		j.fail(ctx, p, r.ID, "the model definition names no port")
 		return nil
 	}
-	if _, err := j.store.Fill(ctx, r.ID, serving); err != nil {
+	if err := j.fill(ctx, r.ID, serving); err != nil {
 		return err
 	}
 	delete(j.failed, r.ID)

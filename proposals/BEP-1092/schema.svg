@@ -49,7 +49,7 @@
 <text class="h" x="814" y="232">real entrance of a cluster</text>
 <text class="s" x="814" y="250">ingress_group_id</text>
 <text class="s" x="814" y="268">execution_environment_id</text>
-<text class="s" x="814" y="286">kind, settings</text>
+<text class="s" x="814" y="286">kind, settings, Gateway</text>
 <text class="s" x="814" y="304">unique (group, cluster)</text>
 <path class="ac" d="M240 216 L200 216"/>
 <polygon class="ah" points="207,210 207,222 200,216"/>
