@@ -141,6 +141,35 @@ type KernelRequest struct {
 	UseSudo         bool
 	BootstrapScript *string
 	StartupCommand  *string
+	// HealthCheck is the health check of the revision of a replica session, set for its main
+	// kernel. nil for a kernel with no application to check.
+	HealthCheck *HealthCheck
+}
+
+// HealthCheck is the HTTP check of the application a kernel serves. The times are seconds.
+type HealthCheck struct {
+	Port               int32
+	Path               string
+	Interval           float64
+	MaxRetries         int32
+	InitialDelay       float64
+	MaxWaitTime        float64
+	ExpectedStatusCode int32
+}
+
+// KernelHealth is whether the application of a kernel passes its health check.
+type KernelHealth string
+
+const (
+	KernelHealthy   KernelHealth = "healthy"
+	KernelUnhealthy KernelHealth = "unhealthy"
+)
+
+// KernelHealthReport is what the runtime knows of the health of a kernel with a health check.
+type KernelHealthReport struct {
+	Name   string
+	Health KernelHealth
+	At     time.Time
 }
 
 // KernelReport is what the runtime knows of a kernel.

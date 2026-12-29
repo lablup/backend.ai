@@ -438,7 +438,7 @@ type kernelObject[T metav1.Object] struct {
 }
 
 // ensureKernel marks the environ Secret and creates the Pod or Job. One that exists succeeds when
-// its hash is the wanted one or the one an earlier version gave the same request. An unplaced kernel
+// its hash is the wanted one or an earlier one of the same request (hashedEarlier). An unplaced kernel
 // gets no new object: it succeeds on the one that exists and is retried without one, until the
 // resource group selects a value of the cluster again.
 func ensureKernel[T metav1.Object](ctx context.Context, r *Runtime, o kernelObject[T]) error {
@@ -471,11 +471,27 @@ func ensureKernel[T metav1.Object](ctx context.Context, r *Runtime, o kernelObje
 	if sameSpec(cur, o.want) {
 		return nil
 	}
-	earlier, err := r.hashedWithNodePool(o.launch, o.specOf(cur), cur.GetAnnotations()[AnnotationHash])
+	earlier, err := r.hashedEarlier(o.launch, o.specOf(cur), cur.GetAnnotations()[AnnotationHash])
 	if err != nil || earlier {
 		return err
 	}
 	return specConflict(o.want.GetName())
+}
+
+// hashedEarlier reports whether hash is one an earlier CreateKernel of the request can have given:
+// with the node pool in the hashed spec (an earlier version), without the health check (an earlier
+// version, or a revision that had none yet), or both.
+func (r *Runtime) hashedEarlier(l launch, cur corev1.PodSpec, hash string) (bool, error) {
+	found, err := r.hashedWithNodePool(l, cur, hash)
+	if err != nil || found || l.req.HealthCheck == nil {
+		return found, err
+	}
+	l.req.HealthCheck = nil
+	got, err := r.hashOf(l.req, r.hashedSpec(l.req, l.p, l.hasPull))
+	if err != nil || got == hash {
+		return err == nil, err
+	}
+	return r.hashedWithNodePool(l, cur, hash)
 }
 
 // hashedWithNodePool reports whether hash is the one of the request with the node pool of the

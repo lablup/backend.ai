@@ -23,6 +23,9 @@
 // node selector, or with the key of its node condition and the current pool value: for the latter,
 // a change of the pool value is a spec conflict.
 //
+// An object made without the health check of the request is no spec conflict either, and is left
+// with its probes.
+//
 // The Pod of a kernel (the Pod template of a Job) also has the labels that scope its metrics: the
 // project, domain, user (owner) and resource group ids, and the deployment id of a replica session.
 // They are put on after the hash of the object is made, so that they are not in it.
@@ -89,6 +92,12 @@
 // It fails at once when the cluster says it does not serve the PodGroup API and DisablePodGroups
 // is not set; another discovery error is tried again. The runtime writes no DB: Runtime.Observations returns every observation for the caller
 // that records them.
+//
+// A kernel whose request has a health check has an HTTP readiness probe of it, and the readiness
+// probe of the kernel entrypoint is its startup probe. It is running once its container started,
+// and ObserveHealth answers Pod Ready as the health of the application.
+// An HTTP probe takes every status from 200 to 399 as success, so the expected status code of the
+// health check is not compared: a kernel that expects a code outside that range is never healthy.
 //
 // A kernel report carries the devices of GPUDriver in the allocation of the claim of the kernel,
 // with the consumed memory of a share. It carries no allocation, which is unknown, without a claim

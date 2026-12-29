@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 
@@ -334,11 +335,38 @@ func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container 
 	if o.EntrypointImage != "" {
 		c.Command = []string{o.EntrypointDir + "/" + entrypointFile}
 		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: entrypointVol, MountPath: o.EntrypointDir})
-		c.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
+		ready := &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
 			TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(o.ReadinessPort)},
 		}}
+		if req.HealthCheck == nil {
+			c.ReadinessProbe = ready
+		} else {
+			// A startup probe that fails ends the container: it never gives up, so that the
+			// start timeout of the session stays the one limit, as with the readiness probe.
+			ready.FailureThreshold = math.MaxInt32
+			c.StartupProbe = ready
+		}
+	}
+	if req.HealthCheck != nil {
+		c.ReadinessProbe = appProbe(*req.HealthCheck)
 	}
 	return c
+}
+
+// appProbe is the readiness probe of the application of a kernel.
+func appProbe(h session.HealthCheck) *corev1.Probe {
+	return &corev1.Probe{
+		ProbeHandler:        corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Port: intstr.FromInt32(h.Port), Path: h.Path}},
+		InitialDelaySeconds: probeSeconds(h.InitialDelay),
+		PeriodSeconds:       probeSeconds(h.Interval),
+		TimeoutSeconds:      probeSeconds(h.MaxWaitTime),
+		FailureThreshold:    h.MaxRetries,
+	}
+}
+
+// probeSeconds rounds a time up to the whole seconds a probe takes.
+func probeSeconds(s float64) int32 {
+	return int32(min(math.Ceil(s), math.MaxInt32))
 }
 
 // env returns the environment of the container: the user environ by reference to the environ

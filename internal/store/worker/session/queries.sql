@@ -857,7 +857,9 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
             ON v.execution_environment_id = o.execution_environment_id AND v.value = o.node_label_value
         WHERE o.execution_environment_id = a.execution_environment_id AND v.resource_group_id = s.resource_group_id
             AND o.resource_group_id IS DISTINCT FROM s.resource_group_id
-        ORDER BY o.name)::text[] AS other_group_agents
+        ORDER BY o.name)::text[] AS other_group_agents,
+    dr.health_check_port, dr.health_check_path, dr.health_check_interval, dr.health_check_max_retries,
+    dr.health_check_initial_delay, dr.health_check_max_wait_time, dr.health_check_expected_status_code
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
 LEFT JOIN agents a ON a.id = k.agent_id
@@ -866,6 +868,9 @@ JOIN sessions s ON s.id = k.session_id
 JOIN projects p ON p.id = s.project_id
 LEFT JOIN images i ON i.id = g.image_id
 LEFT JOIN container_registry_namespaces n ON n.id = i.namespace_id
+-- The application of a replica is served by its main kernel.
+LEFT JOIN replicas hr ON hr.id = s.replica_id AND g.role = 'main' AND k.local_rank = 0
+LEFT JOIN deployment_revisions dr ON dr.id = hr.revision_id
 WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = @state AND k.agent_id IS NOT NULL
     AND NOT EXISTS (
         SELECT 1 FROM runtime_objects o

@@ -2132,7 +2132,9 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
             ON v.execution_environment_id = o.execution_environment_id AND v.value = o.node_label_value
         WHERE o.execution_environment_id = a.execution_environment_id AND v.resource_group_id = s.resource_group_id
             AND o.resource_group_id IS DISTINCT FROM s.resource_group_id
-        ORDER BY o.name)::text[] AS other_group_agents
+        ORDER BY o.name)::text[] AS other_group_agents,
+    dr.health_check_port, dr.health_check_path, dr.health_check_interval, dr.health_check_max_retries,
+    dr.health_check_initial_delay, dr.health_check_max_wait_time, dr.health_check_expected_status_code
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
 LEFT JOIN agents a ON a.id = k.agent_id
@@ -2141,6 +2143,8 @@ JOIN sessions s ON s.id = k.session_id
 JOIN projects p ON p.id = s.project_id
 LEFT JOIN images i ON i.id = g.image_id
 LEFT JOIN container_registry_namespaces n ON n.id = i.namespace_id
+LEFT JOIN replicas hr ON hr.id = s.replica_id AND g.role = 'main' AND k.local_rank = 0
+LEFT JOIN deployment_revisions dr ON dr.id = hr.revision_id
 WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND k.state = $2 AND k.agent_id IS NOT NULL
     AND NOT EXISTS (
         SELECT 1 FROM runtime_objects o
@@ -2156,51 +2160,59 @@ type KernelSpecsParams struct {
 }
 
 type KernelSpecsRow struct {
-	ID                     uuid.UUID
-	SessionID              entity.SessionID
-	AgentID                *entity.AgentID
-	ClusterIdx             int32
-	LocalRank              int32
-	ClusterHostname        string
-	Uid                    pgtype.Int4
-	MainGid                pgtype.Int4
-	SupplementaryGids      []int32
-	KernelGroupID          uuid.UUID
-	Role                   string
-	ReplicaCount           int32
-	Shmem                  pgtype.Int8
-	CudaDevices            int32
-	CudaDeviceMemory       int64
-	DeviceMemory           int64
-	HasDeviceModel         bool
-	ModelDrivers           []string
-	ModelNames             []string
-	PreopenPorts           []int32
-	BootstrapScript        pgtype.Text
-	StartupCommand         pgtype.Text
-	Image                  string
-	Architecture           string
-	RegistryID             uuid.UUID
-	SessionName            string
-	ClusterMode            string
-	ClusterSize            int32
-	UseSudo                bool
-	NetworkType            pgtype.Text
-	NetworkID              *entity.NetworkID
-	ProjectID              entity.ProjectID
-	UserID                 *entity.UserID
-	ResourceGroupID        entity.ResourceGroupID
-	DomainID               entity.DomainID
-	DeploymentID           uuid.UUID
-	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
-	NodeLabelKey           string
-	NodeLabelValues        []string
-	EnvironmentName        string
-	OtherGroupAgents       []string
+	ID                            uuid.UUID
+	SessionID                     entity.SessionID
+	AgentID                       *entity.AgentID
+	ClusterIdx                    int32
+	LocalRank                     int32
+	ClusterHostname               string
+	Uid                           pgtype.Int4
+	MainGid                       pgtype.Int4
+	SupplementaryGids             []int32
+	KernelGroupID                 uuid.UUID
+	Role                          string
+	ReplicaCount                  int32
+	Shmem                         pgtype.Int8
+	CudaDevices                   int32
+	CudaDeviceMemory              int64
+	DeviceMemory                  int64
+	HasDeviceModel                bool
+	ModelDrivers                  []string
+	ModelNames                    []string
+	PreopenPorts                  []int32
+	BootstrapScript               pgtype.Text
+	StartupCommand                pgtype.Text
+	Image                         string
+	Architecture                  string
+	RegistryID                    uuid.UUID
+	SessionName                   string
+	ClusterMode                   string
+	ClusterSize                   int32
+	UseSudo                       bool
+	NetworkType                   pgtype.Text
+	NetworkID                     *entity.NetworkID
+	ProjectID                     entity.ProjectID
+	UserID                        *entity.UserID
+	ResourceGroupID               entity.ResourceGroupID
+	DomainID                      entity.DomainID
+	DeploymentID                  uuid.UUID
+	ExecutionEnvironmentID        *entity.ExecutionEnvironmentID
+	NodeLabelKey                  string
+	NodeLabelValues               []string
+	EnvironmentName               string
+	OtherGroupAgents              []string
+	HealthCheckPort               pgtype.Int4
+	HealthCheckPath               pgtype.Text
+	HealthCheckInterval           pgtype.Float8
+	HealthCheckMaxRetries         pgtype.Int4
+	HealthCheckInitialDelay       pgtype.Float8
+	HealthCheckMaxWaitTime        pgtype.Float8
+	HealthCheckExpectedStatusCode pgtype.Int4
 }
 
 // The kernels of the sessions whose kernel is in @state with an agent, that the runtime has no
 // report of in @hidden_states.
+// The application of a replica is served by its main kernel.
 func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParams) ([]KernelSpecsRow, error) {
 	rows, err := db.Query(ctx, kernelSpecs, arg.SessionIds, arg.State, arg.HiddenStates)
 	if err != nil {
@@ -2252,6 +2264,13 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.NodeLabelValues,
 			&i.EnvironmentName,
 			&i.OtherGroupAgents,
+			&i.HealthCheckPort,
+			&i.HealthCheckPath,
+			&i.HealthCheckInterval,
+			&i.HealthCheckMaxRetries,
+			&i.HealthCheckInitialDelay,
+			&i.HealthCheckMaxWaitTime,
+			&i.HealthCheckExpectedStatusCode,
 		); err != nil {
 			return nil, err
 		}

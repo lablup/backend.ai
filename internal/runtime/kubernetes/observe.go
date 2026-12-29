@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -100,7 +101,48 @@ func (r *Runtime) stateReport(ctx context.Context, l *listers, name string) (ses
 	return r.preparedReport(l, rep)
 }
 
-// podReport maps the Pod of a kernel. Ready is running, a finished container is terminated with
+// ObserveHealth returns the health of each kernel of names whose Pod has the readiness probe of
+// an application: healthy while the Pod is Ready. It reads the cache as Observe does.
+func (k *Kernels) ObserveHealth(_ context.Context, names []string) ([]session.KernelHealthReport, error) {
+	l, err := k.rt.cache.view()
+	if err != nil {
+		return nil, err
+	}
+	var out []session.KernelHealthReport
+	for _, name := range names {
+		pods, err := l.podsOf(k.rt.cache.ns, name)
+		if err != nil {
+			return nil, err
+		}
+		if len(pods) == 0 || !healthChecked(pods[0]) {
+			continue
+		}
+		health := session.KernelUnhealthy
+		if podReady(pods[0]) {
+			health = session.KernelHealthy
+		}
+		out = append(out, session.KernelHealthReport{Name: name, Health: health, At: k.rt.opts.Now()})
+	}
+	return out, nil
+}
+
+// healthChecked reports whether the readiness probe of the Pod is the one of an application.
+func healthChecked(pod *corev1.Pod) bool {
+	return slices.ContainsFunc(pod.Spec.Containers, func(c corev1.Container) bool {
+		return c.Name == containerName && c.ReadinessProbe != nil && c.ReadinessProbe.HTTPGet != nil
+	})
+}
+
+// running reports whether the Pod of a kernel is up. Ready says so, but with a health check Ready
+// is the health of the application: there the container runs and passed its startup probe.
+func running(pod *corev1.Pod, main *corev1.ContainerStatus) bool {
+	if !healthChecked(pod) {
+		return podReady(pod)
+	}
+	return main != nil && main.State.Running != nil && main.Started != nil && *main.Started
+}
+
+// podReport maps the Pod of a kernel. A Pod that is up is running, a finished container is terminated with
 // its exit code, and a Pod that is neither waits with the reason kubelet or the scheduler gave.
 func (r *Runtime) podReport(ctx context.Context, rep session.KernelReport, pod *corev1.Pod) (session.KernelReport, error) {
 	if pod.Spec.NodeName != "" && r.opts.Directory != nil {
@@ -120,7 +162,7 @@ func (r *Runtime) podReport(ctx context.Context, rep session.KernelReport, pod *
 		rep.State, rep.ExitCode, rep.WaitReason = session.ObservedTerminated, &code, terminationReason(t)
 	case pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed:
 		rep.State, rep.WaitReason = session.ObservedTerminated, cmp.Or(pod.Status.Reason, waitReason(pod))
-	case podReady(pod):
+	case running(pod, main):
 		rep.State = session.ObservedRunning
 	default:
 		rep.State, rep.WaitReason = session.ObservedPrepared, waitReason(pod)

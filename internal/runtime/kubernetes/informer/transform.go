@@ -10,14 +10,14 @@ import (
 )
 
 // Transform drops what the runtime does not read before an object enters the cache: the managed
-// fields of every object, the spec of everything but the node of a Pod, the spec of a NetworkPolicy (its hash annotation is what the runtime reads), the fields of the
+// fields of every object, the spec of everything but the node and the HTTP readiness probes of a Pod, the spec of a NetworkPolicy (its hash annotation is what the runtime reads), the fields of the
 // devices of a ResourceSlice but the name, the capacity, the attributes and whether several claims
 // can share it, the images of a Node, and the spec and status of a ResourceClaim but the devices
 // of its allocation.
 func Transform(obj any) (any, error) {
 	switch o := obj.(type) {
 	case *corev1.Pod:
-		return &corev1.Pod{ObjectMeta: slim(o.ObjectMeta), Spec: corev1.PodSpec{NodeName: o.Spec.NodeName}, Status: o.Status}, nil
+		return &corev1.Pod{ObjectMeta: slim(o.ObjectMeta), Spec: corev1.PodSpec{NodeName: o.Spec.NodeName, Containers: probed(o.Spec.Containers)}, Status: o.Status}, nil
 	case *metav1.PartialObjectMetadata:
 		return &metav1.PartialObjectMetadata{TypeMeta: o.TypeMeta, ObjectMeta: slim(o.ObjectMeta)}, nil
 	case *networkingv1.NetworkPolicy:
@@ -45,6 +45,17 @@ func Transform(obj any) (any, error) {
 		return &resourcev1.ResourceSlice{ObjectMeta: slim(o.ObjectMeta), Spec: resourcev1.ResourceSliceSpec{Driver: o.Spec.Driver, Pool: o.Spec.Pool, NodeName: o.Spec.NodeName, Devices: devices}}, nil
 	}
 	return obj, nil
+}
+
+// probed keeps the name and the probe of the containers with an HTTP readiness probe.
+func probed(containers []corev1.Container) []corev1.Container {
+	var out []corev1.Container
+	for _, c := range containers {
+		if c.ReadinessProbe != nil && c.ReadinessProbe.HTTPGet != nil {
+			out = append(out, corev1.Container{Name: c.Name, ReadinessProbe: c.ReadinessProbe})
+		}
+	}
+	return out
 }
 
 // claimStatus keeps the devices of the allocation and what each consumed.

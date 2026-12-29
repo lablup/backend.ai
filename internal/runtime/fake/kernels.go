@@ -16,6 +16,17 @@ type kernel struct {
 	agent    entity.AgentID
 	exitCode *int32
 	waitFor  string
+	// health is nil for a kernel with no health check.
+	health *session.KernelHealth
+}
+
+// healthOf is the health a new kernel of the request starts with.
+func healthOf(r session.KernelRequest) *session.KernelHealth {
+	if r.HealthCheck == nil {
+		return nil
+	}
+	h := session.KernelUnhealthy
+	return &h
 }
 
 // Kernels is the fake runtime of kernels. Build it with NewKernels.
@@ -83,7 +94,7 @@ func (k *Kernels) CreateKernel(_ context.Context, r session.KernelRequest) (sess
 	if other, ok := k.runOn[r.Name]; ok {
 		agent = other
 	}
-	k.kernels[r.Name] = kernel{state: session.ObservedRunning, agent: agent}
+	k.kernels[r.Name] = kernel{state: session.ObservedRunning, agent: agent, health: healthOf(r)}
 	return session.Reply{}, nil
 }
 
@@ -129,6 +140,43 @@ func (k *Kernels) Observe(_ context.Context, names []string) ([]session.KernelRe
 		out = append(out, session.KernelReport{Name: n, State: cur.state, AgentID: &agent, ExitCode: cur.exitCode, WaitReason: cur.waitFor, At: now})
 	}
 	return out, nil
+}
+
+// ObserveHealth returns the health of each kernel of names that was created with a health check.
+// A kernel that does not run is unhealthy.
+func (k *Kernels) ObserveHealth(_ context.Context, names []string) ([]session.KernelHealthReport, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.takeFailure(); err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	var out []session.KernelHealthReport
+	for _, n := range names {
+		cur, ok := k.kernels[n]
+		if !ok || cur.health == nil {
+			continue
+		}
+		health := *cur.health
+		if cur.state != session.ObservedRunning {
+			health = session.KernelUnhealthy
+		}
+		out = append(out, session.KernelHealthReport{Name: n, Health: health, At: now})
+	}
+	return out, nil
+}
+
+// SetHealth sets what the application of a kernel with a health check answers.
+func (k *Kernels) SetHealth(name string, health session.KernelHealth) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	cur, ok := k.kernels[name]
+	if !ok || cur.health == nil {
+		return errors.New("fake runtime: no kernel with a health check " + name)
+	}
+	cur.health = &health
+	k.kernels[name] = cur
+	return nil
 }
 
 // takeFailure returns the failure set with FailNext, once. The caller holds the lock.

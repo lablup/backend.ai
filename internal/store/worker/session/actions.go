@@ -187,6 +187,14 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 			ExcludedNodes: nodeNames(r.EnvironmentName, r.OtherGroupAgents),
 			Device:        kernelDevice(r),
 		}
+		// The columns of the health check are all NULL or none is.
+		if r.HealthCheckPort.Valid {
+			req.HealthCheck = &session.HealthCheck{
+				Port: r.HealthCheckPort.Int32, Path: r.HealthCheckPath.String, Interval: r.HealthCheckInterval.Float64,
+				MaxRetries: r.HealthCheckMaxRetries.Int32, InitialDelay: r.HealthCheckInitialDelay.Float64,
+				MaxWaitTime: r.HealthCheckMaxWaitTime.Float64, ExpectedStatusCode: r.HealthCheckExpectedStatusCode.Int32,
+			}
+		}
 		if r.DeploymentID != uuid.Nil {
 			id := entity.NewID[entity.DeploymentKind](r.DeploymentID)
 			req.DeploymentID = &id
