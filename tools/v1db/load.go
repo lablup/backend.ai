@@ -64,6 +64,8 @@ func areas() []area {
 	return []area{
 		resourcePolicyArea(),
 		domainArea(),
+		storageVolumeArea(),
+		vfolderArea(),
 	}
 }
 
