@@ -68,6 +68,12 @@ WHERE conname IN ('sharer_user_id', 'ck_permission_fields_ck_permission_fields_p
 					}
 				}
 			}
+			// Every domain and project of v1 may use both default ingress groups.
+			checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.ingress_groups g
+CROSS JOIN (SELECT 'domain' AS t, id FROM public.domains UNION ALL SELECT 'project', id FROM public.projects) e
+LEFT JOIN public.entity_ingress_group_relations r ON r.ingress_group_id = g.id AND r.entity_type = e.t AND r.entity_id = e.id
+WHERE r.entity_id IS NULL`)
+			checkQuery(t, pool, "2", "SELECT count(*)::text FROM public.ingress_groups WHERE is_default")
 			checkLines(t, describe(t, pool), describe(t, dbtest.New(t)))
 		})
 	}

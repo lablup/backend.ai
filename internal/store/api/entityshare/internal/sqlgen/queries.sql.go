@@ -478,6 +478,9 @@ SELECT 'image'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS na
 FROM images t JOIN pairs p ON p.entity_type = 'image' AND p.entity_id = t.id
 WHERE t.deleted_at IS NULL
 UNION ALL
+SELECT 'ingress_group'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM ingress_groups t JOIN pairs p ON p.entity_type = 'ingress_group' AND p.entity_id = t.id
+UNION ALL
 SELECT 'login_client_type'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM login_client_types t JOIN pairs p ON p.entity_type = 'login_client_type' AND p.entity_id = t.id
 UNION ALL
