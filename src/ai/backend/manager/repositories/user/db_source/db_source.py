@@ -13,7 +13,6 @@ from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from sqlalchemy.orm import load_only, noload
-from sqlalchemy.sql.expression import bindparam
 
 from ai.backend.common.clients.valkey_client.valkey_stat.client import ValkeyStatClient
 from ai.backend.common.data.entity.bootstrap_script import BootstrapScript
@@ -55,7 +54,6 @@ from ai.backend.manager.errors.user import (
     KeyPairNotFound,
     UserConflict,
     UserModificationBadRequest,
-    UserModificationFailure,
     UserNotFound,
     UserPurgeInProgress,
 )
@@ -76,7 +74,6 @@ from ai.backend.manager.models.bootstrap_script_revision.searchable_fields impor
 from ai.backend.manager.models.bootstrap_script_revision.searchers import (
     DefaultBootstrapScriptRevisionSearcher,
 )
-from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.endpoint.purgers import UserEndpointPurger
 from ai.backend.manager.models.endpoint.row import EndpointRow, EndpointTokenRow
 from ai.backend.manager.models.entity_share.purgers import EntitySharePendingOfferBatchPurger
@@ -96,7 +93,6 @@ from ai.backend.manager.models.project.updaters import PersonalProjectSoftDelete
 from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
 from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
-    UserResourcePolicyRow,
 )
 from ai.backend.manager.models.resource_slot.aggregates import kernel_allocated_slots_expr
 from ai.backend.manager.models.routing.row import RoutingRow
@@ -117,7 +113,7 @@ from ai.backend.manager.models.user.purgers import (
     UserSessionGroupPurger,
     UserVFolderAutoMountPurger,
 )
-from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus, users
+from ai.backend.manager.models.user.row import UserRow, UserStatus, users
 from ai.backend.manager.models.user.searchable_fields import UserSearchableFields
 from ai.backend.manager.models.user.searchers import UserSearcher
 from ai.backend.manager.models.user.updaters import UserUpdater
@@ -338,11 +334,11 @@ class UserDBSource:
         successes: list[UserData] = []
         failures: list[BulkUpdateFailure] = []
 
-        async with self._db.begin_session() as session:
+        async with self._user_ops_provider.write_ops() as w:
             for idx, item in enumerate(items):
                 try:
-                    async with session.begin_nested():
-                        updated_user = await self._update_single_user_validated(session, item)
+                    async with w.savepoint():
+                        updated_user = await self._update_single_user_validated(w, item)
                         successes.append(updated_user)
                 except Exception as e:
                     log.trace("user update failed: {}", e, target_user_id=item.user_id)
@@ -352,95 +348,27 @@ class UserDBSource:
 
     async def _update_single_user_validated(
         self,
-        session: SASession,
+        w: V2UserWriteOps,
         updater: UserUpdater,
     ) -> UserData:
-        """Update a single user with full validation, shared by the single and bulk paths."""
-        user_id = updater.user_id
-        to_update = updater.build_values()
-
-        # Get current user data for validation (by UUID)
-        current_user = await self._get_user_by_uuid_with_session(session, user_id)
-        await self._raise_failing_guard(session, updater)
-
-        # Check if new username is already taken by another user
-        new_username = updater.username.optional_value()
-        if new_username and new_username != current_user.username:
-            username_exists = await self._check_username_exists_for_other_user(
-                session, username=new_username, exclude_email=current_user.email
-            )
-            if username_exists:
-                raise UserModificationBadRequest(
-                    f"Username '{new_username}' is already taken by another user."
-                )
-
-        # Check if new domain_name exists
-        new_domain_name = updater.domain_name.optional_value()
-        if new_domain_name and new_domain_name != current_user.domain_name:
-            domain_exists = await self._check_domain_exists(session, new_domain_name)
-            if not domain_exists:
-                raise UserModificationBadRequest(f"Domain '{new_domain_name}' does not exist.")
-
-        # Check if new resource_policy exists
-        new_resource_policy = updater.resource_policy.optional_value()
-        if new_resource_policy and new_resource_policy != current_user.resource_policy:
-            policy_exists = await self._check_resource_policy_exists(session, new_resource_policy)
-            if not policy_exists:
-                raise UserModificationBadRequest(
-                    f"Resource policy '{new_resource_policy}' does not exist."
-                )
-
-        # Update user
-        if updater.password.optional_value():
-            to_update["password_changed_at"] = sa.func.now()
-        status = updater.status.optional_value()
-        if status is not None and status != current_user.status:
-            to_update["status_info"] = "admin-requested"
-        update_query = (
-            sa
-            .update(users)
-            .where(users.c.uuid == user_id, *[g.condition() for g in updater.guard_checks()])
-            .values(to_update)
-            .returning(users)
-        )
-        result = await session.execute(update_query)
-        updated_user = result.first()
-        if not updated_user:
-            await self._raise_failing_guard(session, updater)
-            raise UserModificationFailure("Failed to update user")
-
-        # Handle role changes
-        prev_role = current_user.role
-        role = updater.role.optional_value()
-        if role is not None and role != prev_role:
-            await self._sync_keypair_roles(session, updated_user.uuid, role)
-
-        # Handle group updates through the RBAC member ops in its own transaction.
+        """Update a user, the projects it is on and the policies it is lent within the
+        caller's write ops transaction. The user row stays locked until that transaction
+        ends, so a membership written from another one would wait for it forever."""
+        updated_user = await w.update_user(updater)
+        user_id = UserID(updated_user.id)
         group_ids = updater.group_ids_value
         if group_ids is not None:
-            await self._sync_user_project_memberships(
-                updated_user.uuid, updated_user.domain_name, group_ids
+            await w.replace_user_projects(
+                user_id, updated_user.domain_name, [ProjectID(UUID(gid)) for gid in group_ids]
             )
-        await self._restate_user_policy_shares(UserID(updated_user.uuid))
-        return UserData.from_row(updated_user)
-
-    async def _raise_failing_guard(self, session: SASession, updater: UserUpdater) -> None:
-        """Raise the first guard of ``updater`` the user's current row fails."""
-        guards = updater.guard_checks()
-        stmt = sa.select(*[g.condition().label(f"guard_{i}") for i, g in enumerate(guards)]).where(
-            users.c.uuid == updater.user_id
-        )
-        row = (await session.execute(stmt)).mappings().first()
-        if row is None:
-            return
-        for i, guard in enumerate(guards):
-            if not row[f"guard_{i}"]:
-                raise guard.error
+        await w.restate_user_resource_policy_share(user_id)
+        await w.restate_keypair_resource_policy_share(user_id)
+        return updated_user
 
     async def update_user_by_uuid_validated(self, updater: UserUpdater) -> UserData:
         """Update user by UUID with validation and handle role/group changes."""
-        async with self._db.begin_session() as session:
-            return await self._update_single_user_validated(session, updater)
+        async with self._user_ops_provider.write_ops() as w:
+            return await self._update_single_user_validated(w, updater)
 
     async def delete_user_by_uuid_validated(self, user_uuid: UUID) -> UserData:
         """Soft delete a user by UUID, setting status to DELETED.
@@ -754,33 +682,6 @@ class UserDBSource:
             )
             return result.rowcount
 
-    async def _check_domain_exists(
-        self, session: SASession | AsyncConnection, domain_name: str
-    ) -> bool:
-        query = sa.select(DomainRow.name).where(DomainRow.name == domain_name)
-        result = await session.scalar(query)
-        return result is not None
-
-    async def _check_resource_policy_exists(
-        self, session: SASession | AsyncConnection, policy_name: str
-    ) -> bool:
-        """Check if the resource policy exists."""
-        query = sa.select(UserResourcePolicyRow.name).where(
-            UserResourcePolicyRow.name == policy_name
-        )
-        result = await session.scalar(query)
-        return result is not None
-
-    async def _check_username_exists_for_other_user(
-        self, session: SASession, *, username: str, exclude_email: str
-    ) -> bool:
-        """Check if the username is already taken by another user."""
-        query = sa.select(UserRow.uuid).where(
-            sa.and_(UserRow.username == username, UserRow.email != exclude_email)
-        )
-        result = await session.scalar(query)
-        return result is not None
-
     async def _get_user_by_email(self, session: SASession, email: str) -> UserRow:
         """Private method to get user by email."""
         res = await session.scalar(sa.select(UserRow).where(UserRow.email == email))
@@ -794,19 +695,6 @@ class UserDBSource:
         if res is None:
             raise UserNotFound(f"User with UUID {user_uuid} not found.")
         return res
-
-    async def _get_user_by_uuid_with_session(self, session: SASession, user_uuid: UUID) -> UserRow:
-        """Private method to get user by UUID using a session.
-
-        Uses a Core-level select on the ``users`` table so that the returned row exposes
-        column attributes without requiring ORM mapping. Callers treat the result as a
-        read-only snapshot.
-        """
-        result = await session.execute(sa.select(users).where(users.c.uuid == user_uuid))
-        res = result.first()
-        if res is None:
-            raise UserNotFound(f"User with UUID {user_uuid} not found.")
-        return cast(UserRow, res)
 
     async def _switch_default_keypair(
         self, session: SASession, user_id: UserID, access_key: str
@@ -838,91 +726,6 @@ class UserDBSource:
             # The target stopped being an active key of the user between the two
             # statements; the same transaction carries the cleared marker back.
             raise KeyPairForbidden("The access key is no longer an active key of this user.")
-
-    async def _sync_keypair_roles(
-        self, session: SASession, user_uuid: UUID, new_role: UserRole
-    ) -> None:
-        """Private method to sync keypair roles with user role."""
-        result = await session.execute(
-            sa
-            .select(
-                keypairs.c.user,
-                keypairs.c.is_active,
-                keypairs.c.is_admin,
-                keypairs.c.access_key,
-            )
-            .select_from(keypairs)
-            .where(keypairs.c.user == user_uuid)
-            .order_by(sa.desc(keypairs.c.is_admin))
-            .order_by(sa.desc(keypairs.c.is_active))
-        )
-
-        if new_role in [UserRole.SUPERADMIN, UserRole.ADMIN]:
-            # User becomes admin - set first keypair as active admin
-            kp = result.first()
-            if kp is None:
-                return
-            kp_data = {}
-            if not kp.is_admin:
-                kp_data["is_admin"] = True
-            if not kp.is_active:
-                kp_data["is_active"] = True
-            if kp_data:
-                await session.execute(
-                    sa.update(keypairs).values(kp_data).where(keypairs.c.user == user_uuid)
-                )
-        else:
-            # User becomes non-admin - update keypairs accordingly
-            rows = result.fetchall()
-            kp_updates = []
-            for idx, row in enumerate(rows):
-                kp_data = {
-                    "b_access_key": row.access_key,
-                    "is_admin": row.is_admin,
-                    "is_active": row.is_active,
-                }
-                if idx == 0:
-                    kp_data["is_admin"] = False
-                    kp_updates.append(kp_data)
-                    continue
-                if row.is_admin and row.is_active:
-                    kp_data["is_active"] = False
-                    kp_updates.append(kp_data)
-
-            if kp_updates:
-                await session.execute(
-                    sa
-                    .update(keypairs)
-                    .values({
-                        "is_admin": bindparam("is_admin"),
-                        "is_active": bindparam("is_active"),
-                    })
-                    .where(keypairs.c.access_key == bindparam("b_access_key")),
-                    kp_updates,
-                )
-
-    async def _sync_user_project_memberships(
-        self,
-        user_uuid: UUID,
-        domain_name: str,
-        group_ids: list[str],
-    ) -> None:
-        """Sync the user's project memberships to match ``group_ids``.
-
-        Leaving a project takes that project's roles back with it, so this is one
-        transaction and not a membership write followed by a role sweep that a crash
-        could leave undone."""
-        async with self._user_ops_provider.write_ops() as w:
-            await w.replace_user_projects(
-                UserID(user_uuid), domain_name, [ProjectID(UUID(gid)) for gid in group_ids]
-            )
-
-    async def _restate_user_policy_shares(self, user_id: UserID) -> None:
-        """Lend the user the user and keypair policies they are now subject to — the
-        write above may have moved either one."""
-        async with self._policy_ops.write_ops() as w:
-            await w.restate_user_resource_policy_share(user_id)
-            await w.restate_keypair_resource_policy_share(user_id)
 
     async def _restate_keypair_policy_share(self, user_id: UserID) -> None:
         """Lend the user the keypair policy the key they now authorize with is subject

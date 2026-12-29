@@ -1,6 +1,6 @@
-"""User provisioning writes: creating a user in full within one transaction.
+"""User writes: creating a user in full, and updating one, within one transaction.
 
-Only the user domain provisions a user, so the primitives sit here: the general v2
+Only the user domain writes a user, so the primitives sit here: the general v2
 write ops plus these, and a repository handed the general ops never sees them.
 
 Setting the user's projects is its own method — the projects are stated again on every
@@ -14,9 +14,11 @@ import re
 from collections.abc import Collection
 from dataclasses import dataclass
 from re import Pattern
-from typing import ClassVar
+from typing import ClassVar, cast
+from uuid import UUID
 
 import sqlalchemy as sa
+from sqlalchemy.sql.expression import bindparam
 
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.global_entity import GlobalEntityName
@@ -27,12 +29,20 @@ from ai.backend.manager.data.permission.global_entity import global_entity_id
 from ai.backend.manager.data.project.types import ProjectData
 from ai.backend.manager.data.user.types import UserData
 from ai.backend.manager.errors.resource import DomainNotFound
+from ai.backend.manager.errors.user import (
+    UserModificationBadRequest,
+    UserModificationFailure,
+    UserNotFound,
+)
 from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.keypair.creators import DefaultKeypairCreator
+from ai.backend.manager.models.keypair.row import keypairs
 from ai.backend.manager.models.project.creators import ProjectCreator
 from ai.backend.manager.models.project.row import ProjectRow, ProjectType
+from ai.backend.manager.models.resource_policy.row import UserResourcePolicyRow
 from ai.backend.manager.models.user.creators import UserCreator
-from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
+from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus, users
+from ai.backend.manager.models.user.updaters import UserUpdater
 from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_query
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.ops.v2.resource_policy.write import (
@@ -63,7 +73,7 @@ class FullUserCreatorResult:
 
 
 class V2UserWriteOps(V2RosterWriteOps, V2ResourcePolicyWriteOps):
-    """The roster write ops plus provisioning a user."""
+    """The roster write ops plus provisioning and updating a user."""
 
     # groups.name is a slug of at most 64 characters; the tail is reserved for the
     # collision suffix a personal project's name may need.
@@ -104,6 +114,174 @@ class V2UserWriteOps(V2RosterWriteOps, V2ResourcePolicyWriteOps):
         await self.restate_user_resource_policy_share(user_id)
         await self.restate_keypair_resource_policy_share(user_id)
         return FullUserCreatorResult(user=user, keypair=keypair, personal_project=personal_project)
+
+    async def update_user(self, updater: UserUpdater) -> UserData:
+        """Validate and write the user's columns, and bring its keypairs in line with a
+        changed role. The projects and the policy shares are the caller's to write."""
+        user_id = updater.user_id
+        to_update = updater.build_values()
+
+        # Get current user data for validation (by UUID)
+        current_user = await self._current_user_row(user_id)
+        await self._refuse_unwritable_user(updater)
+
+        # Check if new username is already taken by another user
+        new_username = updater.username.optional_value()
+        if new_username and new_username != current_user.username:
+            username_exists = await self._check_username_exists_for_other_user(
+                username=new_username, exclude_email=current_user.email
+            )
+            if username_exists:
+                raise UserModificationBadRequest(
+                    f"Username '{new_username}' is already taken by another user."
+                )
+
+        # Check if new domain_name exists
+        new_domain_name = updater.domain_name.optional_value()
+        if new_domain_name and new_domain_name != current_user.domain_name:
+            domain_exists = await self._check_domain_exists(new_domain_name)
+            if not domain_exists:
+                raise UserModificationBadRequest(f"Domain '{new_domain_name}' does not exist.")
+
+        # Check if new resource_policy exists
+        new_resource_policy = updater.resource_policy.optional_value()
+        if new_resource_policy and new_resource_policy != current_user.resource_policy:
+            policy_exists = await self._check_resource_policy_exists(new_resource_policy)
+            if not policy_exists:
+                raise UserModificationBadRequest(
+                    f"Resource policy '{new_resource_policy}' does not exist."
+                )
+
+        # Update user
+        if updater.password.optional_value():
+            to_update["password_changed_at"] = sa.func.now()
+        status = updater.status.optional_value()
+        if status is not None and status != current_user.status:
+            to_update["status_info"] = "admin-requested"
+        update_query = (
+            sa
+            .update(users)
+            .where(users.c.uuid == user_id, *[g.condition() for g in updater.guard_checks()])
+            .values(to_update)
+            .returning(users)
+        )
+        result = await self._sess.execute(update_query)
+        updated_user = result.first()
+        if not updated_user:
+            await self._refuse_unwritable_user(updater)
+            raise UserModificationFailure("Failed to update user")
+
+        # Handle role changes
+        prev_role = current_user.role
+        role = updater.role.optional_value()
+        if role is not None and role != prev_role:
+            await self._sync_keypair_roles(updated_user.uuid, role)
+        return UserData.from_row(updated_user)
+
+    async def _refuse_unwritable_user(self, updater: UserUpdater) -> None:
+        """Raise the first guard of ``updater`` the user's current row fails."""
+        guards = updater.guard_checks()
+        stmt = sa.select(*[g.condition().label(f"guard_{i}") for i, g in enumerate(guards)]).where(
+            users.c.uuid == updater.user_id
+        )
+        row = (await self._sess.execute(stmt)).mappings().first()
+        if row is None:
+            return
+        for i, guard in enumerate(guards):
+            if not row[f"guard_{i}"]:
+                raise guard.error
+
+    async def _check_domain_exists(self, domain_name: str) -> bool:
+        query = sa.select(DomainRow.name).where(DomainRow.name == domain_name)
+        result = await self._sess.scalar(query)
+        return result is not None
+
+    async def _check_resource_policy_exists(self, policy_name: str) -> bool:
+        """Check if the resource policy exists."""
+        query = sa.select(UserResourcePolicyRow.name).where(
+            UserResourcePolicyRow.name == policy_name
+        )
+        result = await self._sess.scalar(query)
+        return result is not None
+
+    async def _check_username_exists_for_other_user(
+        self, *, username: str, exclude_email: str
+    ) -> bool:
+        """Check if the username is already taken by another user."""
+        query = sa.select(UserRow.uuid).where(
+            sa.and_(UserRow.username == username, UserRow.email != exclude_email)
+        )
+        result = await self._sess.scalar(query)
+        return result is not None
+
+    async def _current_user_row(self, user_uuid: UUID) -> UserRow:
+        """The user as it stands before the write. A Core-level select, so the row is a
+        read-only snapshot the update does not change."""
+        result = await self._sess.execute(sa.select(users).where(users.c.uuid == user_uuid))
+        res = result.first()
+        if res is None:
+            raise UserNotFound(f"User with UUID {user_uuid} not found.")
+        return cast(UserRow, res)
+
+    async def _sync_keypair_roles(self, user_uuid: UUID, new_role: UserRole) -> None:
+        """Bring the user's keypairs in line with their new role."""
+        result = await self._sess.execute(
+            sa
+            .select(
+                keypairs.c.user,
+                keypairs.c.is_active,
+                keypairs.c.is_admin,
+                keypairs.c.access_key,
+            )
+            .select_from(keypairs)
+            .where(keypairs.c.user == user_uuid)
+            .order_by(sa.desc(keypairs.c.is_admin))
+            .order_by(sa.desc(keypairs.c.is_active))
+        )
+
+        if new_role in [UserRole.SUPERADMIN, UserRole.ADMIN]:
+            # User becomes admin - set first keypair as active admin
+            kp = result.first()
+            if kp is None:
+                return
+            kp_data = {}
+            if not kp.is_admin:
+                kp_data["is_admin"] = True
+            if not kp.is_active:
+                kp_data["is_active"] = True
+            if kp_data:
+                await self._sess.execute(
+                    sa.update(keypairs).values(kp_data).where(keypairs.c.user == user_uuid)
+                )
+        else:
+            # User becomes non-admin - update keypairs accordingly
+            rows = result.fetchall()
+            kp_updates = []
+            for idx, row in enumerate(rows):
+                kp_data = {
+                    "b_access_key": row.access_key,
+                    "is_admin": row.is_admin,
+                    "is_active": row.is_active,
+                }
+                if idx == 0:
+                    kp_data["is_admin"] = False
+                    kp_updates.append(kp_data)
+                    continue
+                if row.is_admin and row.is_active:
+                    kp_data["is_active"] = False
+                    kp_updates.append(kp_data)
+
+            if kp_updates:
+                await self._sess.execute(
+                    sa
+                    .update(keypairs)
+                    .values({
+                        "is_admin": bindparam("is_admin"),
+                        "is_active": bindparam("is_active"),
+                    })
+                    .where(keypairs.c.access_key == bindparam("b_access_key")),
+                    kp_updates,
+                )
 
     async def _create_default_keypair(
         self, user: UserData, creation: FullUserCreator
