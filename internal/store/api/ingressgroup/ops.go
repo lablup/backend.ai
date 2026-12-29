@@ -46,6 +46,24 @@ func (w *createWrite) AuditTargets(v ingressgroup.IngressGroup) []entity.Runtime
 	return append([]entity.RuntimeID{v.ID.Runtime()}, w.cleared...)
 }
 
+// Update changes the fields given: a field left out stays, an empty list and a null wildcard
+// domain clear the value. A new default takes the mark from the previous one. A changed wildcard
+// domain makes every frontend of the group that is not releasing pending, and changed allowed
+// client IPs make those of TCP ports pending. It is a conflict to take the name or the domain of
+// another group, to unset the default, to remove a port a frontend holds from the pool and to
+// empty the allowed client IPs while a frontend holds a TCP port. An input that changes nothing
+// reads the group.
+func (s *Store) Update(ctx context.Context, id ingressgroupid.IngressGroupID, in ingressgroup.UpdateInput) (ingressgroup.IngressGroup, error) {
+	return standard.Update(ctx, s.std, &editRows{groupRows: s.rows}, ingressgroup.UpdateItem{ID: id, Input: in})
+}
+
+// Purge deletes the group, its relations to domains and projects and its graph node in the
+// request, and returns the group as it was. A default group and one with a frontend or an ingress
+// are a conflict.
+func (s *Store) Purge(ctx context.Context, id ingressgroupid.IngressGroupID) (ingressgroup.IngressGroup, error) {
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
+}
+
 // Get returns an ingress group, read from the primary. A read records no audit entry.
 func (s *Store) Get(ctx context.Context, id ingressgroupid.IngressGroupID) (ingressgroup.IngressGroup, error) {
 	return standard.Get(ctx, s.std, s.rows, id)

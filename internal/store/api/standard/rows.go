@@ -94,7 +94,8 @@ type UpdateItem[I pipeline.ID, U UpdateInput] interface {
 	ItemInput() U
 }
 
-// Edit builds the update of one row.
+// Edit builds the update of one row. One whose update changes other entities too implements
+// pipeline.AuditTargeter; it is then built for one update and names what the last run changed.
 type Edit[I pipeline.ID, U UpdateInput, T any] interface {
 	Rows[I, T]
 	// Updatable checks that the row as read may be updated, for an input that changes nothing.
