@@ -101,6 +101,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - `object_storage` 와 `vfs_storage` 는 `artifact_storage` 하나의 entity 타입이다. vfolder 는 project 가 소유하고 storage volume 의 id 로 위치를 가진다(`migrations/0025_artifact_storages.sql`, `migrations/0028_vfolders.sql`).
 - storage volume 의 graph 간선은 migration `0074_storage_graph.sql` 이 기존 행의 storage group 간선(group 이 volume 을 own, govern)을 채운다.
 - ingress group 을 사용할 수 있는 도메인, 프로젝트는 `entity_ingress_group_relations` 의 row 를 가지고 그 group 을 READ 로 govern 한다(관계의 scope binding). 용도별 기본 group 은 고정 이름이 아니라 `is_default` 인 row 다. `kubernetes` ingress 의 Gateway namespace 와 이름은 `ingresses` 의 column 이고, 실행 환경 안에서 Gateway 하나는 ingress 하나가 쓴다.
+- ingress frontend 의 현재와 이전 이름, 포트는 `ingress_frontend_subdomains`, `ingress_frontend_ports` 의 확보 row 를 가지며, frontend 는 자기 확보 row 를 commit 때 검사하는 FK 로 참조한다. group 안에서 이름과 443 이 아닌 포트는 frontend 하나가 사용한다. frontend 가 남은 backend 는 삭제할 수 없어, 세션과 deployment 를 purge 하려면 frontend 를 먼저 해제해야 한다.
 - migration `0077_permission_types.sql` 은 권한 matrix 에서 빠진 쌍의 `permissions`, `role_permission_presets` row 를 삭제하고, 적용한 DB 에는 그 쌍이 남지 않는다.
 - migration `0078_scope_admin.sql` 은 main 이 남긴 `scope_admin` row 중 domain, project 의 UPDATE 가 아닌 것을 삭제하고(`permissions`, `role_permission_presets`), preset `domain_admin`, `project_admin`(scope id NULL)과 그 preset 으로 만든 role 에 `scope_admin` UPDATE 를 추가한다.
 - role 을 넣는 migration 테스트는 그 scope 의 `virtual_entities` row 를 먼저 넣는다. `fk_roles_scope_virtual_entities` 는 테스트 연결의 commit 마다 검사한다.
