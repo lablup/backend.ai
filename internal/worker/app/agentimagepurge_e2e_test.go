@@ -1,4 +1,4 @@
-package agentimagepurge_test
+package app_test
 
 import (
 	"testing"
@@ -40,8 +40,8 @@ func insertPurge(t *testing.T, pool *pgxpool.Pool, names ...string) uuid.UUID {
 	return id
 }
 
-// result returns the status of the request and the errors of its images in the order of the request.
-func result(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (string, []string) {
+// purgeResult returns the status of the request and the errors of its images in the order of the request.
+func purgeResult(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (string, []string) {
 	t.Helper()
 	var status string
 	if err := pool.QueryRow(t.Context(), `SELECT status FROM agent_image_purges WHERE id = $1`, id).Scan(&status); err != nil {
@@ -83,7 +83,7 @@ func TestTheRoutineEndsAPendingRowWithTheAnswerOfTheRuntime(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	status, errs := result(t, pool, id)
+	status, errs := purgeResult(t, pool, id)
 	if status != "failed" || errs[0] != "" || errs[1] != "in use by a container" || !rt.Deleted("img-a") || rt.Purges("img-a") != 1 {
 		t.Fatalf("row = %s %+v, purges of img-a = %d, want failed with the error of img-b and one request", status, errs, rt.Purges("img-a"))
 	}

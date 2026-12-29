@@ -1,4 +1,4 @@
-package sessionmachine_test
+package app_test
 
 import (
 	"context"
@@ -28,12 +28,6 @@ import (
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
-)
-
-const (
-	waitFor    = 30 * time.Second
-	checkEvery = 50 * time.Millisecond
-	stopWithin = 10 * time.Second
 )
 
 // The agents have fixed ids so the placement, which takes the lowest id with room, is known.

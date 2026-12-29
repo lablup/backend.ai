@@ -1,4 +1,4 @@
-package retentionjob_test
+package app_test
 
 import (
 	"testing"
@@ -12,7 +12,7 @@ import (
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 )
 
-func realJob(t *testing.T, pool *pgxpool.Pool) *retentionjob.Job {
+func retentionJob(t *testing.T, pool *pgxpool.Pool) *retentionjob.Job {
 	t.Helper()
 	store, err := workerretention.New(pool)
 	if err != nil {
@@ -123,7 +123,7 @@ func TestSessionsPastTheRetentionAreDeleted(t *testing.T) {
 	runningOld := addSession(t, pool, "running", 0)
 	execSQL(t, pool, `UPDATE sessions SET created_at = now() - interval '90 days' WHERE id = $1`, runningOld)
 
-	if err := realJob(t, pool).Once(t.Context()); err != nil {
+	if err := retentionJob(t, pool).Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	for name, tt := range map[string]struct {
@@ -159,7 +159,7 @@ func TestDisabledPolicyKeepsItsRows(t *testing.T) {
 	setPolicy(t, pool, policySpec{"logs", 30, false})
 	setPolicy(t, pool, policySpec{"login", 30, true})
 
-	if err := realJob(t, pool).Once(t.Context()); err != nil {
+	if err := retentionJob(t, pool).Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM audit_logs`); n != 2 {
@@ -182,7 +182,7 @@ func TestLogsAreNotRecordedAsSwept(t *testing.T) {
 			VALUES ('create', 'x', gen_random_uuid(), 'd', 'success', now() - $1::interval)`, age)
 	}
 	setPolicy(t, pool, policySpec{"logs", 30, true})
-	if err := realJob(t, pool).Once(t.Context()); err != nil {
+	if err := retentionJob(t, pool).Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM audit_logs`); n != 1 {

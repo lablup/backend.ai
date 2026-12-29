@@ -1,6 +1,7 @@
-package notificationjob_test
+package app_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -15,7 +16,20 @@ import (
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 )
 
-func realJob(t *testing.T, pool *pgxpool.Pool, sender *fakeSender) *notificationjob.Job {
+// recordingSender records the messages it is asked to send.
+type recordingSender struct {
+	types []string
+	sent  []notificationdispatch.Message
+}
+
+func (s *recordingSender) Types() []string { return s.types }
+
+func (s *recordingSender) Send(_ context.Context, m notificationdispatch.Message) error {
+	s.sent = append(s.sent, m)
+	return nil
+}
+
+func notificationJob(t *testing.T, pool *pgxpool.Pool, sender *recordingSender) *notificationjob.Job {
 	t.Helper()
 	secrets, err := secretcol.Config{}.Pool()
 	if err != nil {
@@ -34,13 +48,6 @@ func realJob(t *testing.T, pool *pgxpool.Pool, sender *fakeSender) *notification
 	return j
 }
 
-func execSQL(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
-	t.Helper()
-	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
-		t.Fatalf("%s: %v", sql, err)
-	}
-}
-
 // A rule that reports the end of a session and a session that ends: one message is sent and a
 // delivery is recorded as succeeded. A new Job on the same database, as after a restart right
 // after the send, sends nothing.
@@ -54,8 +61,8 @@ func TestSessionTerminatedIsSentOnceAcrossARestart(t *testing.T) {
 	execSQL(t, pool, `INSERT INTO transition_history (id, created_at, updated_at, target_type, target_id, category, from_state, to_state, actor_type, result)
 		VALUES ($1, now() - interval '5 minutes', now() - interval '5 minutes', 'session', $2, 'state', 'terminating', 'terminated', 'worker', 'success')`, history, session)
 
-	sender := &fakeSender{types: []string{"webhook"}}
-	if err := realJob(t, pool, sender).Once(t.Context()); err != nil {
+	sender := &recordingSender{types: []string{"webhook"}}
+	if err := notificationJob(t, pool, sender).Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if len(sender.sent) != 1 || sender.sent[0].Body != "train is terminated" || sender.sent[0].HistoryID != history {
@@ -69,7 +76,7 @@ func TestSessionTerminatedIsSentOnceAcrossARestart(t *testing.T) {
 	if status != "succeeded" || attempts != 1 {
 		t.Errorf("delivery = %s after %d attempts, want succeeded after 1", status, attempts)
 	}
-	if err := realJob(t, pool, sender).Once(t.Context()); err != nil {
+	if err := notificationJob(t, pool, sender).Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if len(sender.sent) != 1 {
