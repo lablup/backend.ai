@@ -507,6 +507,15 @@ class TestScaleDeploymentInput:
             ScaleDeploymentInput.model_validate({"replicas": 3})
 
 
+class TestClusterConfigInput:
+    """Tests for ClusterConfigInput validation."""
+
+    @pytest.mark.parametrize("size", [0, -1])
+    def test_size_below_one_raises_validation_error(self, size: int) -> None:
+        with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
+            ClusterConfigInput(mode=ClusterMode.SINGLE_NODE, size=size)
+
+
 def _make_model_mount_config_input(**kwargs: object) -> ModelMountConfigInput:
     defaults: dict[str, Any] = {
         "vfolder_id": VFolderUUID(uuid.uuid4()),
