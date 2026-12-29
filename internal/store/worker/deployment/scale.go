@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
@@ -308,10 +310,16 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 	if err != nil {
 		return deployment.ReplicaSession{}, fmt.Errorf("read the agents of %s: %w", f.DeploymentID, err)
 	}
+	// main took names no kernel takes: the replica runs without them.
+	environ, refused := resourceopts.SplitEnviron(rev.Environ)
+	if len(refused) > 0 {
+		slog.WarnContext(ctx, "a replica leaves out environment variables no kernel takes",
+			"deployment", f.DeploymentID, "revision", revision, "names", refused)
+	}
 	in := deployment.ReplicaSession{
 		SessionGroupID: f.SessionGroupID, DomainID: f.DomainID, ProjectID: f.ProjectID, OwnerID: f.OwnerID,
 		ResourceGroupID: f.ResourceGroupID, RevisionID: revision, ImageID: rev.ImageID,
-		ClusterMode: rev.ClusterMode, ClusterSize: rev.ClusterSize, Environ: rev.Environ, ResourceOpts: rev.ResourceOpts,
+		ClusterMode: rev.ClusterMode, ClusterSize: rev.ClusterSize, Environ: environ, ResourceOpts: rev.ResourceOpts,
 		StartupCommand: textPointer(rev.StartupCommand), BootstrapScript: textPointer(rev.BootstrapScript),
 		CallbackURL: textPointer(rev.CallbackUrl), AgentIDs: agents,
 		AgentSelectionPolicy: deployment.AgentSelectionPolicy(f.AgentSelectionPolicy), DeviceModelID: rev.DeviceModelID,

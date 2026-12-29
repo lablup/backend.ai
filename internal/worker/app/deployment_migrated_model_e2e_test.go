@@ -62,7 +62,7 @@ func TestAMigratedModelRevisionIsServedAsANewOneIs(t *testing.T) {
 		VALUES ('m', $1, gen_random_uuid(), 'project:x', 'model', 'ro', false, 'ready') RETURNING id`, h.proj)
 	extra := h.scan(`SELECT gen_random_uuid()`)
 	h.exec(`UPDATE deployment_revisions SET runtime_variant_id = $2, model_vfolder_id = $3, startup_command = 'not run',
-		environ = '{"KEEP":"1","OVERRIDDEN":"revision","BACKEND_MODEL_PATH":"/elsewhere"}',
+		environ = '{"KEEP":"1","OVERRIDDEN":"revision","BACKEND_MODEL_PATH":"/elsewhere","이름":"not set"}',
 		model_definition = '{"models":[{"name":"m","model_path":"/models/my_model","service":{"port":8000,"start_command":"serve {model_path}",
 			"health_check":{"enable":true,"path":"/health","max_retries":0}}}]}'
 		WHERE id = $1`, d.current, variant, folder)
@@ -114,6 +114,9 @@ func TestAMigratedModelRevisionIsServedAsANewOneIs(t *testing.T) {
 	}
 	if wantMounts := []string{folder.String() + " /models", extra.String() + " /data"}; !slices.Equal(mounts, wantMounts) {
 		t.Errorf("mounts = %v, want %v", mounts, wantMounts)
+	}
+	if n := h.count(`SELECT count(*) FROM deployment_revisions WHERE id = $1 AND environ::jsonb ? '이름'`, d.current); n != 1 {
+		t.Errorf("revisions that keep the name no kernel takes = %d, want 1", n)
 	}
 	if n := h.count(`SELECT health_check_max_retries FROM deployment_revisions WHERE id = $1`, d.current); n != 1 {
 		t.Errorf("max retries = %d, want 1", n)

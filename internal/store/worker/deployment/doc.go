@@ -22,6 +22,11 @@
 //     has not filled, gets no new replica; the replicas it has stay. While the target revision is
 //     one, the replicas of the current revision are not stopped down to less than the replica count.
 //     Metrics and Routes are optional: an Action that needs one is served only when it is set.
+//   - A replica of the current revision that is lost while the group deploys is not made again.
+//     The next rolling step counts it as gone and goes on from the live replicas.
+//   - The session of a replica takes the environment variables of its revision without the names
+//     no kernel takes (resourceopts.SplitEnviron), which only a revision main made has. The
+//     revision keeps them; a warning names them without their values.
 //   - A route holds for each replica the port of its own revision (RevisionPorts.RoutePort):
 //     none for a model revision whose ports are not known yet. A replica of a revision with no
 //     port is left out, and one of a revision without the chosen port takes the first port. route_changed_at later than the

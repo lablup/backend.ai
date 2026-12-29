@@ -217,3 +217,9 @@ After `0112` the worker fills the ports and the command of each model revision m
 - A definition a new revision cannot hold gets its ports and health check only, with no start command and no preset value, and the worker logs why.
   Such a definition has, for example, a `write_tempfile` action, or preset values of the args target and no start command.
   The deployment needs a new revision after the upgrade.
+- A revision whose definition names no port gets no replica. The deployment needs a new revision with a port after the upgrade.
+  - A deployment that was rolling out such a revision rolls back after its deploying timeout, counted from the upgrade.
+  - When the revision it served before has no port either, or there was none, it ends `ready` with no replica.
+- A replica leaves out an environment variable of a revision whose name does not match `[-._a-zA-Z][-._a-zA-Z0-9]*`,
+  is `.`, starts with `..`, is longer than 253 characters or is `bootstrap.sh`. Kubernetes does not take it, and main set it
+  in a Docker container. The revision keeps it, and the worker logs the names without their values.
