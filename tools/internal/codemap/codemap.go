@@ -5,6 +5,8 @@ package codemap
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +17,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 )
+
+// Dir holds the data files, relative to the module root.
+const Dir = "docs/architecture/code"
 
 // Text is one text in both languages.
 type Text struct {
@@ -109,6 +114,28 @@ func Load(dir string) (*Map, error) {
 		}
 	}
 	return m, m.check()
+}
+
+// Checksum returns a hash of the names and contents of the data files of dir.
+func Checksum(dir string) (string, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	if err != nil {
+		return "", err
+	}
+	if len(paths) == 0 {
+		return "", fmt.Errorf("no data file in %s", dir)
+	}
+	sum := sha256.New()
+	for _, p := range paths {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return "", err
+		}
+		// The length keeps the bytes of one file apart from the name of the next.
+		sum.Write(fmt.Appendf(nil, "%s %d\n", filepath.Base(p), len(raw)))
+		sum.Write(raw)
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
 // Box returns the box of the id.

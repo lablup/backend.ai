@@ -203,7 +203,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 |---|---|---|---|
 | 엔티티나 관계 | 묶음의 원칙과 관계 표 | [domain](../../internal/domain/AGENTS.md), [migrations](../../migrations/AGENTS.md) | `tools/figure`, `siblingimport` |
 | 컴포넌트와 연결 | [BEP-1084](../../proposals/BEP-1084-v2-architecture.ko.md), [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) | [internal](../../internal/AGENTS.md) | `depguard` |
-| 코드 계층과 import | [BEP-1107](../../proposals/BEP-1107-v2-code-layers.ko.md), `code/*.yaml` 의 구조도 | [internal](../../internal/AGENTS.md) 의 "Layers" | `depguard`, `siblingimport` |
+| 코드 계층과 import | [BEP-1107](../../proposals/BEP-1107-v2-code-layers.ko.md), `code/*.yaml` 의 구조도 | [internal](../../internal/AGENTS.md) 의 "Layers" | `depguard`, `layerimport`, `siblingimport` |
 | API | [BEP-1086](../../proposals/BEP-1086-v2-api.ko.md) | [api](../../api/AGENTS.md), [graphql](../../api/graphql/AGENTS.md) | `tools/apischema` |
 | 권한 | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | 권한 타입의 테스트(`internal/domain/permission`). 누가 무엇을 할 수 있는지는 리뷰에서 확인 |
 | 상태 전이와 worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.ko.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.ko.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |

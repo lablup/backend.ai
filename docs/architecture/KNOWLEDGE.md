@@ -21,7 +21,7 @@ generated:
   at: 2026-12-27
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-28
+  at: 2026-12-29
 status: draft
 ---
 
@@ -230,7 +230,7 @@ Go through the row of the part you change from the left: whether it differs from
 |---|---|---|---|
 | Entity or relation | The questions of the groups and the table of the relations | [domain](../../internal/domain/AGENTS.md), [migrations](../../migrations/AGENTS.md) | `tools/figure`, `siblingimport` |
 | Component and connection | [BEP-1084](../../proposals/BEP-1084-v2-architecture.md), [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) | [internal](../../internal/AGENTS.md) | `depguard` |
-| Code layer and import | [BEP-1107](../../proposals/BEP-1107-v2-code-layers.md), the figures of `code/*.yaml` | "Layers" of [internal](../../internal/AGENTS.md) | `depguard`, `siblingimport` |
+| Code layer and import | [BEP-1107](../../proposals/BEP-1107-v2-code-layers.md), the figures of `code/*.yaml` | "Layers" of [internal](../../internal/AGENTS.md) | `depguard`, `layerimport`, `siblingimport` |
 | API | [BEP-1086](../../proposals/BEP-1086-v2-api.md) | [api](../../api/AGENTS.md), [graphql](../../api/graphql/AGENTS.md) | `tools/apischema` |
 | Permission | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | The test of the permission types (`internal/domain/permission`). Who may do what is checked in review |
 | State transition and worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |

@@ -11,13 +11,17 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 
 	"github.com/golangci/golangci-lint/v2/pkg/commands"
 	"github.com/golangci/plugin-module-register/register"
 
+	"github.com/lablup/backend.ai/tools/internal/codemap"
 	"github.com/lablup/backend.ai/tools/lint/bai"
 )
 
@@ -25,14 +29,24 @@ const golangciModule = "github.com/golangci/golangci-lint/v2"
 
 func main() {
 	register.Plugin("bai", bai.New)
-	if err := commands.Execute(buildInfo()); err != nil {
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(3)
 	}
 }
 
-// buildInfo reports the golangci-lint version the module pins.
-func buildInfo() commands.BuildInfo {
+func run() error {
+	info, err := buildInfo()
+	if err != nil {
+		return err
+	}
+	return commands.Execute(info)
+}
+
+// buildInfo reports the golangci-lint version the module pins, followed by a hash of the code
+// structure data. golangci-lint salts its cache with the version and does not see the data, so a
+// change of the data has to change the version.
+func buildInfo() (commands.BuildInfo, error) {
 	info := commands.BuildInfo{}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, dep := range bi.Deps {
@@ -41,5 +55,35 @@ func buildInfo() commands.BuildInfo {
 			}
 		}
 	}
-	return info
+	root, err := moduleRoot()
+	if err != nil {
+		return info, err
+	}
+	sum, err := codemap.Checksum(filepath.Join(root, filepath.FromSlash(codemap.Dir)))
+	if err != nil {
+		return info, fmt.Errorf("read the code structure data: %w", err)
+	}
+	info.Version += "+code." + sum
+	return info, nil
+}
+
+// moduleRoot returns the nearest directory with a go.mod, from the working directory up.
+func moduleRoot() (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	for {
+		_, err := os.Stat(filepath.Join(dir, "go.mod"))
+		if err == nil {
+			return dir, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		if dir == filepath.Dir(dir) {
+			return "", errors.New("no go.mod in the working directory or above it")
+		}
+		dir = filepath.Dir(dir)
+	}
 }
