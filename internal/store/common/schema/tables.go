@@ -1919,7 +1919,7 @@ const (
 	UsersTotpLastStep                                                  Col[int64]                               = "users.totp_last_step"
 	UsersUpdatedAt                                                     Col[time.Time]                           = "users.updated_at"
 	UsersUsername                                                      Col[string]                              = "users.username"
-	V1AccessTokenHashesDeploymentID                                    Col[uuid.UUID]                           = "v1_access_token_hashes.deployment_id"
+	V1AccessTokenHashesDeploymentID                                    Col[entity.DeploymentID]                 = "v1_access_token_hashes.deployment_id"
 	V1AccessTokenHashesExpiresAt                                       Col[time.Time]                           = "v1_access_token_hashes.expires_at"
 	V1AccessTokenHashesTokenHash                                       Col[[]byte]                              = "v1_access_token_hashes.token_hash"
 	VfolderAutoMountsCreatedAt                                         Col[time.Time]                           = "vfolder_auto_mounts.created_at"
