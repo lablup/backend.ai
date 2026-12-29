@@ -81,7 +81,7 @@ update_user_by_id and bulk_update_users split `status` by the same rule (`adapte
 
 - DELETED is deprecated. The input description says it is handled as delete and restore. It is removed in the next LTS.
 - Delete and restore receive the permission of each action (user SOFT_DELETE) separately. A user who received only UPDATE and gives DELETED gets `NotEnoughPermission`.
-- `UserUpdater` holds two guards that block a deleted status and a user being purged (`models/user/updaters.py:75-87`). The repository loads the guards on the update call and raises the exception of the first blocking guard (`db_source.py:360-371`).
+- `UserUpdater` holds two guards that block a deleted status and a user being purged (`models/user/updaters.py:75-87`). The repository loads the guards on the update call and raises the exception of the first blocking guard (`repositories/ops/v2/user/write.py:181-192`).
 
 ### The login session adapter (`api/adapters/login_session/adapter.py`)
 
@@ -223,7 +223,7 @@ The default is a whole-node comparison. The items below either cannot state a va
 |---|---|
 | `id` | ignored. The database creates it |
 | `basic_info.*`, `status.status`, `status.need_password_change`, `organization.role`, `organization.resource_policy`, `security.allowed_client_ip`, `security.totp_activated`, `security.sudo_session_enabled`, `container.*` | same as the request value or the default written in the values section and the open questions |
-| `status.status_info` | None right after creation, `"admin-requested"` after a status change (`db_source.py:317-319,347-363`) |
+| `status.status_info` | None right after creation, `"admin-requested"` after a status change (`repositories/ops/v2/user/write.py:158-160`) |
 | `organization.domain_name` | same as the domain name the earlier step created |
 | `organization.main_access_key` | same as the default key of that user. None when the default key is inactive (`models/keypair/queriers.py:28-29`) |
 | `security.totp_activated_at` | None |
@@ -264,7 +264,7 @@ The default is a whole-node comparison. The items below either cannot state a va
 4. **An empty value in the membership project item does nothing.** The request description says "empty empties it" (`common/dto/manager/v2/user/request.py:149`), but the adapter ignores it (`adapter.py:615-619`). The scenario table fixes the current behavior as a row. Settle which of the description and the behavior to change.
 5. **Purge does not require the deleted state first.** There is no status check (`services/user/service.py:185-259`). Whether this is intended could not be verified.
 6. **The exception when superadmin reads or updates a missing user.** The read is `UserNotFound` per the docstring (`service.py:179-180`), but the repository was not followed. The scenario table has no row.
-7. **The membership sync and the default key switch of a user update run in a transaction different from the update.** A failed default key switch keeps the earlier update (`adapter.py:621-623`, `db_source.py:697-711`). Settle whether to record this partial failure as a row.
+7. **The default key switch of a user update runs in a transaction different from the update.** A failed default key switch keeps the earlier update (`adapter.py:634-635`). Settle whether to record this partial failure as a row.
 8. **The method that gets a domain id from a domain name is not a user scenario.** `resolve_domain_id` (`adapter.py:217-220`) only reads a domain, so the scenario table has no row for it and it remains in the report's list of uncalled calls. Inside the adapter, create and the domain search use it, and outside it is called by the bulk create resolver (`api/gql/user/resolver/mutation.py:122`). If that call moves elsewhere, it can become private.
 9. **A scenario does not look at the history a login session revocation writes.** Revocation deletes the session row and writes one history row of the user revocation or the admin revocation result (`repositories/auth/db_source/db_source.py:744-786`). One scenario row receives one adapter only and cannot read afterwards through the history adapter.
 10. **The documents of the login session adapter and the login history adapter.** The two packages have no `KNOWLEDGE.md`, and this document covers them. Settle whether to add a document that refers to this one and how to align the report being split into the two packages.

@@ -68,7 +68,7 @@ update_user_by_id 와 bulk_update_users 는 같은 기준으로 `status` 를 나
 
 - DELETED 는 deprecated 다. 입력 설명에는 삭제와 복원으로 처리된다고 적었다. 다음 LTS 에서 제외한다.
 - 삭제와 복원은 각 Action 의 권한(사용자 SOFT_DELETE)을 따로 받는다. UPDATE 만 받은 사용자가 DELETED 를 주면 `NotEnoughPermission` 이다.
-- `UserUpdater` 는 삭제 상태와 영구 삭제 중인 사용자를 차단하는 guard 둘을 가진다(`models/user/updaters.py:75-87`). 저장소가 수정 호출에 guard 를 싣고, 차단되면 첫 실패 guard 의 예외를 낸다(`db_source.py:360-371`).
+- `UserUpdater` 는 삭제 상태와 영구 삭제 중인 사용자를 차단하는 guard 둘을 가진다(`models/user/updaters.py:75-87`). 저장소가 수정 호출에 guard 를 싣고, 차단되면 첫 실패 guard 의 예외를 낸다(`repositories/ops/v2/user/write.py:181-192`).
 
 ### 로그인 세션 adapter (`api/adapters/login_session/adapter.py`)
 
@@ -210,7 +210,7 @@ adapter 경로는 앞뒤에 둘을 추가한다. 같은 쓰기 트랜잭션 안�
 |---|---|
 | `id` | 무시. 데이터베이스가 생성한다 |
 | `basic_info.*`, `status.status`, `status.need_password_change`, `organization.role`, `organization.resource_policy`, `security.allowed_client_ip`, `security.totp_activated`, `security.sudo_session_enabled`, `container.*` | 요청 값 또는 요청에 없는데 필요한 값 절과 열린 질문이 적은 기본값과 같다 |
-| `status.status_info` | 생성 직후 None, 상태를 변경하면 `"admin-requested"`(`db_source.py:317-319,347-363`) |
+| `status.status_info` | 생성 직후 None, 상태를 변경하면 `"admin-requested"`(`repositories/ops/v2/user/write.py:158-160`) |
 | `organization.domain_name` | 앞 단계가 생성한 도메인 이름과 같다 |
 | `organization.main_access_key` | 그 사용자의 기본 키와 같다. 기본 키가 비활성이면 None(`models/keypair/queriers.py:28-29`) |
 | `security.totp_activated_at` | None |
@@ -251,7 +251,7 @@ adapter 경로는 앞뒤에 둘을 추가한다. 같은 쓰기 트랜잭션 안�
 4. **소속 프로젝트 항목에 빈 값을 주면 아무 일도 없다.** 요청 설명은 "빈 값이면 비운다"(`common/dto/manager/v2/user/request.py:149`)인데 adapter 는 무시한다(`adapter.py:615-619`). 시나리오 표는 지금 동작을 row 로 고정했다. 설명과 동작 중 어느 쪽을 수정해야 하는지에 대한 결정이 필요하다.
 5. **영구 삭제는 먼저 삭제된 상태를 요구하지 않는다.** 상태 검사가 없다(`services/user/service.py:185-259`). 의도인지 확인하지 못했다.
 6. **superadmin 이 없는 사용자를 읽거나 수정할 때의 예외.** 읽기는 docstring 상 `UserNotFound`(`service.py:179-180`)지만 repository 까지 따라가지 않았다. 시나리오 표에 row 를 두지 않았다.
-7. **사용자 수정의 소속 동기화와 기본 키 전환은 수정과 다른 트랜잭션이다.** 기본 키 전환이 실패해도 앞의 수정은 남는다(`adapter.py:621-623`, `db_source.py:697-711`). 이 부분 실패를 row 로 고정하는 방안에 대한 결정이 필요하다.
+7. **사용자 수정의 기본 키 전환은 수정과 다른 트랜잭션이다.** 기본 키 전환이 실패해도 앞의 수정은 남는다(`adapter.py:634-635`). 이 부분 실패를 row 로 고정하는 방안에 대한 결정이 필요하다.
 8. **도메인 이름으로 도메인 id 를 얻는 메서드는 사용자 시나리오가 아니다.** `resolve_domain_id`(`adapter.py:217-220`)는 도메인만 조회하므로 시나리오 표에 row 를 두지 않았고, report 의 호출되지 않은 호출에 남는다. adapter 안에서는 생성과 도메인 검색이 사용하고, 밖에서는 일괄 생성 resolver 가 호출한다(`api/gql/user/resolver/mutation.py:122`). 그 호출을 다른 경로로 옮기면 private 으로 변경할 수 있다.
 9. **로그인 세션 해지가 남기는 이력은 시나리오가 보지 않는다.** 해지는 세션 row 를 삭제하면서 사용자 해지 또는 관리자 해지 결과의 이력 한 row 를 작성한다(`repositories/auth/db_source/db_source.py:744-786`). 시나리오 한 row 가 adapter 하나만 받아 이력 adapter 로 뒤이어 조회할 수 없다.
 10. **로그인 세션 adapter 와 로그인 이력 adapter 의 문서.** 두 패키지에는 `KNOWLEDGE.md` 가 없고 이 문서가 두 패키지를 다룬다. 이 문서를 참조하는 문서를 추가하는 방안과 report 가 두 패키지로 나뉘는 것을 맞추는 방안에 대한 결정이 필요하다.
