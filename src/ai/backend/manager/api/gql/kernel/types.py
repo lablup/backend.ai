@@ -615,6 +615,7 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
                 pydantic_filter = ResourceAllocationFilterDTO(
                     slot_name=pydantic_filter.slot_name,
                     kernel_id=UUIDFilterDTO(equals=_uuid.UUID(kernel_id)),
+                    field_id=pydantic_filter.field_id,
                     AND=pydantic_filter.AND,
                     OR=pydantic_filter.OR,
                     NOT=pydantic_filter.NOT,
