@@ -232,7 +232,13 @@ CREATE TRIGGER deadlock_once BEFORE INSERT ON ingress_groups FOR EACH ROW EXECUT
 		t.Fatal(err)
 	}
 	const move = `DO $$ BEGIN
-	WHILE NOT (SELECT is_called FROM runs) LOOP PERFORM pg_sleep(0.01); END LOOP;
+	FOR i IN 1..1000 LOOP
+		EXIT WHEN (SELECT is_called FROM runs);
+		PERFORM pg_sleep(0.01);
+	END LOOP;
+	IF NOT (SELECT is_called FROM runs) THEN
+		RAISE EXCEPTION 'the create did not reach the insert';
+	END IF;
 	PERFORM pg_advisory_xact_lock(hashtextextended('ingress_group_default:authenticated', 0));
 	UPDATE ingress_groups SET is_default = false WHERE name = 'old';
 	UPDATE ingress_groups SET is_default = true WHERE name = 'other';

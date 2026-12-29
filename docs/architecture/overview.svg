@@ -60,7 +60,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <text class="s" x="609" y="722">Depends on: External</text>
 <g id="resource_group"><rect class="box exists" x="607" y="732" width="342" height="91" rx="7"/><text class="t" x="617" y="753">Resource group</text><text class="s" x="617" y="770">Nodes of one cluster</text><text class="s" x="617" y="787">Refers to: Cluster and agent</text><rect class="exists" x="617" y="794" width="80" height="20" rx="0"/><text x="625" y="808">Fair share</text><rect class="exists" x="703" y="794" width="98" height="20" rx="0"/><rect class="bar" x="703" y="794" width="4" height="20"/><text x="711" y="808">Usage bucket</text></g>
 <g id="storage_group"><rect class="box exists" x="607" y="839" width="342" height="50" rx="7"/><text class="t" x="617" y="860">Storage group</text><text class="s" x="617" y="877">Volumes</text></g>
-<g id="ingress_group"><rect class="box planned" x="607" y="905" width="342" height="50" rx="7"/><text class="t" x="617" y="926">Ingress group (planned)</text><text class="s" x="617" y="943">Ingresses of one purpose, at most one per cluster</text></g>
+<g id="ingress_group"><rect class="box exists" x="607" y="905" width="342" height="50" rx="7"/><text class="t" x="617" y="926">Ingress group</text><text class="s" x="617" y="943">Ingresses of one purpose, at most one per cluster</text></g>
 <rect class="zone" x="599" y="989" width="370" height="317" rx="8"/>
 <text class="t" x="609" y="1008">External</text>
 <text class="s" x="609" y="1025">Exists outside and is registered</text>

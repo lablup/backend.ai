@@ -35,9 +35,6 @@ type Auth struct {
 	Path string
 	// Token is the component token, of at least 16 characters of A-Z, a-z, 0-9 and `._~+/=-`.
 	Token Token
-	// AllowedOrigins are the origins of the WebUI whose CORS preflights the Gateway answers,
-	// each `scheme://host[:port]`. Empty sets no CORS.
-	AllowedOrigins []string
 }
 
 // Status is what the cluster says about the settings of a Gateway.

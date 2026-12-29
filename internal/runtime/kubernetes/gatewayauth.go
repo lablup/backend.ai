@@ -30,9 +30,9 @@ const (
 )
 
 // ErrNoDynamicClient is the error of a gateway request of a runtime with no dynamic client.
-var ErrNoDynamicClient = errors.New("kubernetes runtime: no dynamic client for the Envoy Gateway objects")
+var ErrNoDynamicClient = errors.New("kubernetes runtime: no dynamic client for the gateway objects")
 
-// ApplyGatewayAuth writes the SecurityPolicy (ext_authz and CORS) and the ClientTrafficPolicy
+// ApplyGatewayAuth writes the SecurityPolicy (ext_authz) and the ClientTrafficPolicy
 // (the component token) of the Gateway, or replaces them when the settings changed. The
 // SecurityPolicy is written first, so that a new token setting has a check to go to; the order
 // of the writes does not order what Envoy applies.
@@ -80,7 +80,7 @@ func withoutToken(err error, token string) error {
 	return errors.New(strings.ReplaceAll(err.Error(), token, "[redacted]"))
 }
 
-func (r *Runtime) writePolicy(ctx context.Context, objects policyObjects, policy metav1.Object) error {
+func (r *Runtime) writePolicy(ctx context.Context, objects dynamicObjects, policy metav1.Object) error {
 	fields, err := k8sruntime.DefaultUnstructuredConverter.ToUnstructured(policy)
 	if err != nil {
 		return fmt.Errorf("encode the policy: %w", err)
@@ -142,7 +142,7 @@ type policyState struct {
 
 // readPolicy reads the metadata and the status of a policy. The spec is not decoded, so the
 // token of a ClientTrafficPolicy does not leave this function. found is false when it is absent.
-func (r *Runtime) readPolicy(ctx context.Context, objects policyObjects, name string) (policyState, bool, error) {
+func (r *Runtime) readPolicy(ctx context.Context, objects dynamicObjects, name string) (policyState, bool, error) {
 	var state policyState
 	obj, found, err := find(ctx, r.limit, objects, name)
 	if err != nil || !found {
@@ -239,24 +239,9 @@ func (r *Runtime) securityPolicy(auth gatewayauth.Auth) *egv1a1.SecurityPolicy {
 			// A check that gets no answer rejects the request.
 			FailOpen: new(false),
 		},
-		CORS: gatewayCORS(auth.AllowedOrigins),
 	}}
 	policy.TypeMeta, policy.ObjectMeta = r.policyMeta(kindSecurityPolicy, auth.Gateway)
 	return policy
-}
-
-// gatewayCORS is the CORS setting of the origins of the WebUI: the Gateway answers their
-// preflights without a check. It answers the preflight of another origin too, with no
-// Access-Control-Allow-Origin, and sends it to no one.
-func gatewayCORS(origins []string) *egv1a1.CORS {
-	if len(origins) == 0 {
-		return nil
-	}
-	cors := &egv1a1.CORS{AllowMethods: []string{"*"}, AllowHeaders: []string{"*"}, AllowCredentials: new(true)}
-	for _, origin := range origins {
-		cors.AllowOrigins = append(cors.AllowOrigins, egv1a1.Origin(origin))
-	}
-	return cors
 }
 
 func (r *Runtime) clientTrafficPolicy(auth gatewayauth.Auth) *egv1a1.ClientTrafficPolicy {
@@ -270,34 +255,34 @@ func (r *Runtime) clientTrafficPolicy(auth gatewayauth.Auth) *egv1a1.ClientTraff
 	return policy
 }
 
-// policyObjects adapts the objects of a resource of the dynamic client to the helpers of the
+// dynamicObjects adapts the objects of a resource of the dynamic client to the helpers of the
 // typed clients.
-type policyObjects struct{ r dynamic.ResourceInterface }
+type dynamicObjects struct{ r dynamic.ResourceInterface }
 
-func (p policyObjects) Create(ctx context.Context, obj *unstructured.Unstructured, opts metav1.CreateOptions) (*unstructured.Unstructured, error) {
+func (p dynamicObjects) Create(ctx context.Context, obj *unstructured.Unstructured, opts metav1.CreateOptions) (*unstructured.Unstructured, error) {
 	return p.r.Create(ctx, obj, opts)
 }
 
-func (p policyObjects) Get(ctx context.Context, name string, opts metav1.GetOptions) (*unstructured.Unstructured, error) {
+func (p dynamicObjects) Get(ctx context.Context, name string, opts metav1.GetOptions) (*unstructured.Unstructured, error) {
 	return p.r.Get(ctx, name, opts)
 }
 
-func (p policyObjects) Update(ctx context.Context, obj *unstructured.Unstructured, opts metav1.UpdateOptions) (*unstructured.Unstructured, error) {
+func (p dynamicObjects) Update(ctx context.Context, obj *unstructured.Unstructured, opts metav1.UpdateOptions) (*unstructured.Unstructured, error) {
 	return p.r.Update(ctx, obj, opts)
 }
 
-func (p policyObjects) Delete(ctx context.Context, name string, opts metav1.DeleteOptions) error {
+func (p dynamicObjects) Delete(ctx context.Context, name string, opts metav1.DeleteOptions) error {
 	return p.r.Delete(ctx, name, opts)
 }
 
-func (r *Runtime) securityPolicies() policyObjects {
+func (r *Runtime) securityPolicies() dynamicObjects {
 	return r.policies("securitypolicies")
 }
 
-func (r *Runtime) clientTrafficPolicies() policyObjects {
+func (r *Runtime) clientTrafficPolicies() dynamicObjects {
 	return r.policies("clienttrafficpolicies")
 }
 
-func (r *Runtime) policies(resource string) policyObjects {
-	return policyObjects{r: r.opts.DynamicClient.Resource(egv1a1.GroupVersion.WithResource(resource)).Namespace(r.opts.Namespace)}
+func (r *Runtime) policies(resource string) dynamicObjects {
+	return dynamicObjects{r: r.opts.DynamicClient.Resource(egv1a1.GroupVersion.WithResource(resource)).Namespace(r.opts.Namespace)}
 }

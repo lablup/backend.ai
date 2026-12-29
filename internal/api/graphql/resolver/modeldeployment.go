@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -25,8 +24,8 @@ const (
 	modelRevisionTypeName   = "ModelRevision"
 )
 
-func modelDeploymentID(id uuid.UUID) modeldeployment.ModelDeploymentID {
-	return entity.NewID[modeldeployment.Kind](id)
+func modelDeploymentID(id uuid.UUID) entity.DeploymentID {
+	return entity.NewID[entity.DeploymentKind](id)
 }
 
 func modelRevisionID(id uuid.UUID) deployment.ModelRevisionID {
@@ -84,7 +83,7 @@ func modelRevisionNode(v deployment.ModelRevision) *gen.ModelRevision {
 // modelRecipeRequest is the error of recipe inputs that cannot be read in a request of a model
 // deployment.
 func modelRecipeRequest(op errcode.Operation) recipeapi.Request {
-	return recipeapi.Request{Type: modeldeployment.Kind{}.Type(), Op: op}
+	return recipeapi.Request{Type: entity.DeploymentKind{}.Type(), Op: op}
 }
 
 // modelCreateInput converts the input of a create. The fields other than initialRevision are
@@ -119,7 +118,7 @@ func modelCreateInput(in gen.CreateModelDeploymentInput, written writtenValue) (
 
 func (r *Resolver) modelDeploymentNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
 	return loadRows(ctx, keys, modelDeploymentID, r.Deployments.BulkGetModel,
-		func(m deployment.ModelDeployment) modeldeployment.ModelDeploymentID { return m.ID },
+		func(m deployment.ModelDeployment) entity.DeploymentID { return m.ID },
 		func(m deployment.ModelDeployment) gen.Node { return modelDeploymentNode(m) })
 }
 
@@ -192,7 +191,7 @@ func modelUpdateInput(in gen.UpdateModelDeploymentInput) (deployment.ModelUpdate
 	}, nil
 }
 
-func modelDeploymentPayload(res query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment]) *gen.PartialBulkModelDeploymentPayload {
+func modelDeploymentPayload(res query.Partial[entity.DeploymentID, deployment.ModelDeployment]) *gen.PartialBulkModelDeploymentPayload {
 	out := &gen.PartialBulkModelDeploymentPayload{
 		Successes: make([]*gen.ModelDeployment, 0, len(res.Successes)),
 		Failed:    make([]*gen.PartialBulkFailure, 0, len(res.Failed)),

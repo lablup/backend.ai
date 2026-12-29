@@ -12,7 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -44,9 +43,9 @@ type Models interface {
 	GlobalAggregateModels(ctx context.Context, in deployment.ModelAggregateInput) (query.AggregateResult, error)
 	ScopedAggregateModels(ctx context.Context, scopes []deployment.Scope, in deployment.ModelAggregateInput) ([]deployment.ScopedAggregate, error)
 	CreateModel(ctx context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error)
-	GetModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error)
-	BulkGetModel(ctx context.Context, ids []modeldeployment.ModelDeploymentID) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error)
-	SearchModelRevisions(ctx context.Context, id modeldeployment.ModelDeploymentID, page query.Page, skip query.Skip) (query.Result[deployment.ModelRevision], error)
+	GetModel(ctx context.Context, id entity.DeploymentID) (deployment.ModelDeployment, error)
+	BulkGetModel(ctx context.Context, ids []entity.DeploymentID) (query.Partial[entity.DeploymentID, deployment.ModelDeployment], error)
+	SearchModelRevisions(ctx context.Context, id entity.DeploymentID, page query.Page, skip query.Skip) (query.Result[deployment.ModelRevision], error)
 	BulkGetModelRevision(ctx context.Context, ids []deployment.ModelRevisionID) (query.Partial[deployment.ModelRevisionID, deployment.ModelRevision], error)
 	ModelChanges
 }
@@ -55,11 +54,11 @@ type Models interface {
 type ModelChanges interface {
 	AddModelRevision(ctx context.Context, in deployment.AddModelRevisionInput) (deployment.ModelRevision, error)
 	ActivateModelRevision(ctx context.Context, in deployment.ActivateModelInput) (deployment.ModelDeployment, error)
-	UpdateModel(ctx context.Context, id modeldeployment.ModelDeploymentID, in deployment.ModelUpdateInput) (deployment.ModelDeployment, error)
-	PartialBulkUpdateModel(ctx context.Context, items []deployment.ModelUpdateItem) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error)
-	TerminateModel(ctx context.Context, id modeldeployment.ModelDeploymentID, in deployment.TerminateInput) (deployment.ModelDeployment, error)
-	PartialBulkTerminateModel(ctx context.Context, in deployment.BulkTerminateModelInput) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error)
-	PurgeModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error)
+	UpdateModel(ctx context.Context, id entity.DeploymentID, in deployment.ModelUpdateInput) (deployment.ModelDeployment, error)
+	PartialBulkUpdateModel(ctx context.Context, items []deployment.ModelUpdateItem) (query.Partial[entity.DeploymentID, deployment.ModelDeployment], error)
+	TerminateModel(ctx context.Context, id entity.DeploymentID, in deployment.TerminateInput) (deployment.ModelDeployment, error)
+	PartialBulkTerminateModel(ctx context.Context, in deployment.BulkTerminateModelInput) (query.Partial[entity.DeploymentID, deployment.ModelDeployment], error)
+	PurgeModel(ctx context.Context, id entity.DeploymentID) (deployment.ModelDeployment, error)
 }
 
 // Creator creates a deployment and changes its target revision.

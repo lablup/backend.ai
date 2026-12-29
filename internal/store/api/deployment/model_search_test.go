@@ -14,7 +14,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -184,7 +183,7 @@ func TestSearchModelsPermissions(t *testing.T) {
 		WHERE sc.entity_type = 'user' AND sc.entity_id = $1 AND m.entity_type = 'deployment' AND m.entity_id = $2
 		RETURNING id`, userID, ids[0].UUID())
 	e.exec(t, `INSERT INTO entity_membership_caps (membership_id, permission, all_fields) VALUES ($1, $2, true)`, membership, int16(rbac.PermissionRead))
-	if _, err := e.store.GetModel(user, entity.NewID[modeldeployment.Kind](ids[0].UUID())); err != nil {
+	if _, err := e.store.GetModel(user, entity.NewID[entity.DeploymentKind](ids[0].UUID())); err != nil {
 		t.Fatal(err)
 	}
 	// As in the deployment search, a user scope is what the user owns: a share does not list

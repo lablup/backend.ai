@@ -165,7 +165,8 @@ panels:
         label: {en: "Storage group", ko: "스토리지 그룹"}
         note: {en: "Volumes", ko: "볼륨을 묶음"}
       - id: ingress_group
-        state: planned
+        type: IngressGroup
+        state: exists
         label: {en: Ingress group, ko: ingress group}
         note: {en: "Ingresses of one purpose, at most one per cluster", ko: "같은 용도의 ingress 를 묶음. 클러스터마다 하나까지"}
   - id: outside

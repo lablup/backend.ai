@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -166,7 +165,7 @@ func (h *Handler) TerminateModelDeployment(ctx context.Context, req gen.Terminat
 
 // PartialBulkTerminateModelDeployment requests the termination of several model deployments.
 func (h *Handler) PartialBulkTerminateModelDeployment(ctx context.Context, req gen.PartialBulkTerminateModelDeploymentRequestObject) (gen.PartialBulkTerminateModelDeploymentResponseObject, error) {
-	in := deployment.BulkTerminateModelInput{IDs: make([]modeldeployment.ModelDeploymentID, len(req.Body.Ids))}
+	in := deployment.BulkTerminateModelInput{IDs: make([]entity.DeploymentID, len(req.Body.Ids))}
 	for i, id := range req.Body.Ids {
 		in.IDs[i] = modelDeploymentID(id)
 	}
@@ -187,6 +186,6 @@ func (h *Handler) PurgeModelDeployment(ctx context.Context, req gen.PurgeModelDe
 	return gen.PurgeModelDeployment200JSONResponse(response(m)), nil
 }
 
-func modelDeploymentID(id openapi_types.UUID) modeldeployment.ModelDeploymentID {
-	return entity.NewID[modeldeployment.Kind](id)
+func modelDeploymentID(id openapi_types.UUID) entity.DeploymentID {
+	return entity.NewID[entity.DeploymentKind](id)
 }

@@ -1,0 +1,77 @@
+package ingressfrontendstore
+
+import (
+	"errors"
+
+	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/ingressfrontend/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+)
+
+// Deps are the objects the app builds once and shares with the other stores.
+type Deps struct {
+	Pools     *db.Pools
+	Gate      *rbacstore.Gate
+	Audit     audit.Recorder
+	Positions *writepos.Recorder
+}
+
+// Store reads the ingress frontends. Build it with New.
+type Store struct {
+	env      pipeline.Env
+	q        *sqlgen.Queries
+	spec     *search.Spec
+	searcher *search.Searcher[ingressfrontendid.FrontendID]
+	orders   search.OrderMap[ingressfrontend.OrderField]
+	filters  search.FilterSpec[ingressfrontend.Filter]
+}
+
+// New returns the Store. It builds the sqlc queries and the searcher of the table.
+func New(d Deps) (*Store, error) {
+	switch {
+	case d.Pools == nil:
+		return nil, errors.New("ingress frontend store: Pools is required")
+	case d.Gate == nil:
+		return nil, errors.New("ingress frontend store: Gate is required")
+	case d.Audit == nil:
+		return nil, errors.New("ingress frontend store: Audit is required")
+	case d.Positions == nil:
+		return nil, errors.New("ingress frontend store: Positions is required")
+	}
+	spec, err := search.NewSpec(search.SpecOptions{
+		Table: schema.IngressFrontends, Entity: ingressfrontendid.Kind{}.FieldType(),
+		ID: schema.IngressFrontendsID, CreatedAt: schema.IngressFrontendsCreatedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &Store{
+		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
+		q:        sqlgen.New(),
+		spec:     spec,
+		searcher: search.New(spec, idScanner{}),
+		orders: search.OrderMap[ingressfrontend.OrderField]{
+			ingressfrontend.OrderCreatedAt: search.Col(schema.IngressFrontendsCreatedAt),
+			ingressfrontend.OrderSubdomain: search.Col(schema.IngressFrontendsSubdomain),
+			ingressfrontend.OrderPort:      search.Col(schema.IngressFrontendsPort),
+			ingressfrontend.OrderState:     search.Col(schema.IngressFrontendsState),
+		},
+		filters: filterSpec(),
+	}, nil
+}
+
+// idScanner reads the id of a frontend. The rows are read by id afterwards.
+type idScanner struct{}
+
+func (idScanner) Scan(r search.Row) (ingressfrontendid.FrontendID, error) {
+	var id ingressfrontendid.FrontendID
+	err := r.Scan(&id)
+	return id, err
+}

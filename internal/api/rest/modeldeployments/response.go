@@ -11,7 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/modeldeployments/gen"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -86,7 +85,7 @@ func revisionResponse(v deployment.ModelRevision) gen.ModelRevision {
 	return out
 }
 
-func bulkResponse(res query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment]) gen.PartialBulkModelDeploymentPayload {
+func bulkResponse(res query.Partial[entity.DeploymentID, deployment.ModelDeployment]) gen.PartialBulkModelDeploymentPayload {
 	out := gen.PartialBulkModelDeploymentPayload{
 		Successes: make([]gen.ModelDeployment, 0, len(res.Successes)),
 		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
