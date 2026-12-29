@@ -11,7 +11,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -241,9 +240,9 @@ func (*componentDeployment) Preconditions() []row.Precondition { return nil }
 // has no node: the permission on the deployment decides it.
 type componentModel struct{ w *componentDeployment }
 
-func (m componentModel) Insert(ctx context.Context, tx pgx.Tx) (modeldeployment.ModelDeploymentID, error) {
+func (m componentModel) Insert(ctx context.Context, tx pgx.Tx) (entity.DeploymentID, error) {
 	q, r := m.w.c.q, *m.w.spec.ModelRevision
-	id := entity.NewID[modeldeployment.Kind](m.w.id.UUID())
+	id := m.w.id
 	if err := q.InsertComponentModelDeployment(ctx, tx, id); err != nil {
 		return id, fmt.Errorf("write the model deployment: %w", err)
 	}

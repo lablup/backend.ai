@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
@@ -876,7 +875,7 @@ WHERE m.id = ANY($1::uuid[])
 `
 
 type GetModelDeploymentsRow struct {
-	ID                modeldeployment.ModelDeploymentID
+	ID                entity.DeploymentID
 	CreatedAt         pgtype.Timestamptz
 	DesiredState      string
 	CurrentRevisionID uuid.NullUUID
@@ -947,7 +946,7 @@ WHERE v.id = $1 AND v.model_deployment_id = $2
 
 type GetModelRevisionTargetParams struct {
 	ID                uuid.UUID
-	ModelDeploymentID modeldeployment.ModelDeploymentID
+	ModelDeploymentID entity.DeploymentID
 }
 
 func (q *Queries) GetModelRevisionTarget(ctx context.Context, db DBTX, arg GetModelRevisionTargetParams) (uuid.NullUUID, error) {
@@ -1378,7 +1377,7 @@ const insertModelDeployment = `-- name: InsertModelDeployment :one
 INSERT INTO model_deployments (id) VALUES ($1) RETURNING id, created_at
 `
 
-func (q *Queries) InsertModelDeployment(ctx context.Context, db DBTX, id modeldeployment.ModelDeploymentID) (ModelDeployment, error) {
+func (q *Queries) InsertModelDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (ModelDeployment, error) {
 	row := db.QueryRow(ctx, insertModelDeployment, id)
 	var i ModelDeployment
 	err := row.Scan(&i.ID, &i.CreatedAt)
@@ -1399,7 +1398,7 @@ RETURNING id
 `
 
 type InsertModelRevisionParams struct {
-	ModelDeploymentID       modeldeployment.ModelDeploymentID
+	ModelDeploymentID       entity.DeploymentID
 	RevisionNumber          int32
 	DeploymentRevisionID    uuid.NullUUID
 	ImageID                 *entity.ImageID
@@ -2615,7 +2614,7 @@ FOR UPDATE OF d
 `
 
 // The deployment row of the model deployment is held until the end of the transaction.
-func (q *Queries) LockModelDeployment(ctx context.Context, db DBTX, id modeldeployment.ModelDeploymentID) (string, error) {
+func (q *Queries) LockModelDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (string, error) {
 	row := db.QueryRow(ctx, lockModelDeployment, id)
 	var state string
 	err := row.Scan(&state)
@@ -2709,7 +2708,7 @@ SELECT id, model_deployment_id FROM model_revisions WHERE id = ANY($1::uuid[])
 
 type ModelRevisionOwnersRow struct {
 	ID                uuid.UUID
-	ModelDeploymentID modeldeployment.ModelDeploymentID
+	ModelDeploymentID entity.DeploymentID
 }
 
 func (q *Queries) ModelRevisionOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ModelRevisionOwnersRow, error) {
@@ -2739,7 +2738,7 @@ WHERE v.model_deployment_id = $1
 `
 
 // The caller holds the lock of the deployment of the model deployment.
-func (q *Queries) NextModelRevisionNumber(ctx context.Context, db DBTX, modelDeploymentID modeldeployment.ModelDeploymentID) (int32, error) {
+func (q *Queries) NextModelRevisionNumber(ctx context.Context, db DBTX, modelDeploymentID entity.DeploymentID) (int32, error) {
 	row := db.QueryRow(ctx, nextModelRevisionNumber, modelDeploymentID)
 	var revision_number int32
 	err := row.Scan(&revision_number)

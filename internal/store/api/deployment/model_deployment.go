@@ -9,7 +9,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -35,7 +34,7 @@ func (s *Store) CreateModel(ctx context.Context, in deployment.CreateInput, file
 	}
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok {
-		return deployment.ModelDeployment{}, errcode.NewEntity(modeldeployment.Kind{}.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
+		return deployment.ModelDeployment{}, errcode.NewEntity(deployment.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
 	images, err := s.presetImages(ctx, errcode.Create, in.Revision)
 	if err != nil {
@@ -88,13 +87,12 @@ func (w createModelWrite) create(ctx context.Context, tx pgx.Tx) (createdModel, 
 	if err != nil {
 		return none, err
 	}
-	id := entity.NewID[modeldeployment.Kind](d.ID.UUID())
-	m, err := modelSpec{s: s, in: in, id: id, owned: owned}.Insert(ctx, tx)
+	m, err := modelSpec{s: s, in: in, id: d.ID, owned: owned}.Insert(ctx, tx)
 	return createdModel{deployment: d, model: m}, err
 }
 
 func (createModelWrite) AuditTargets(m deployment.ModelDeployment) []entity.RuntimeID {
-	return []entity.RuntimeID{deploymentOf(m.ID).Runtime()}
+	return []entity.RuntimeID{m.ID.Runtime()}
 }
 
 // ownedRevision is what the model revision keeps of the deployment its model deployment owns:
@@ -112,12 +110,12 @@ type ownedRevision struct {
 type modelSpec struct {
 	s     *Store
 	in    deployment.CreateInput
-	id    modeldeployment.ModelDeploymentID
+	id    entity.DeploymentID
 	owned *ownedRevision
 }
 
 func (c modelSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.ModelDeployment, error) {
-	typ, op := modeldeployment.Kind{}.Type(), errcode.Create
+	typ, op := deployment.Type(), errcode.Create
 	got, err := c.s.q.InsertModelDeployment(ctx, tx, c.id)
 	if err != nil {
 		return deployment.ModelDeployment{}, db.TranslateError(err, typ, op)
@@ -133,7 +131,7 @@ func (c modelSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.ModelDeplo
 // modelRevisionRow is a model revision to write.
 type modelRevisionRow struct {
 	op                 errcode.Operation
-	id                 modeldeployment.ModelDeploymentID
+	id                 entity.DeploymentID
 	number             int32
 	deploymentRevision uuid.UUID
 	in                 deployment.RevisionInput
@@ -144,7 +142,7 @@ type modelRevisionRow struct {
 
 // modelRevisionParams is the row of a model revision.
 func modelRevisionParams(r modelRevisionRow) (sqlgen.InsertModelRevisionParams, error) {
-	typ, op := modeldeployment.Kind{}.Type(), r.op
+	typ, op := deployment.Type(), r.op
 	v, mount := r.values, r.in.ModelMount
 	params := sqlgen.InsertModelRevisionParams{
 		ModelDeploymentID: r.id, RevisionNumber: r.number, DeploymentRevisionID: uuid.NullUUID{UUID: r.deploymentRevision, Valid: true},
@@ -174,7 +172,7 @@ func modelRevisionParams(r modelRevisionRow) (sqlgen.InsertModelRevisionParams, 
 // definition of the runtime variant is not in it. The startup command and the bootstrap script
 // of the preset are not stored: model_revisions has no column for them.
 func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, r modelRevisionRow) (uuid.UUID, error) {
-	typ, op := modeldeployment.Kind{}.Type(), r.op
+	typ, op := deployment.Type(), r.op
 	in, v := r.in, r.values
 	params, err := modelRevisionParams(r)
 	if err != nil {
@@ -270,7 +268,7 @@ type modelRows struct {
 	woke *bool
 }
 
-func (modelRows) Type() entity.Type { return modeldeployment.Kind{}.Type() }
+func (modelRows) Type() entity.Type { return deployment.Type() }
 
 func (modelRows) Ops() standard.Ops {
 	return standard.Ops{
@@ -281,7 +279,7 @@ func (modelRows) Ops() standard.Ops {
 }
 
 func (modelRows) ValidateIDs(op errcode.Operation, ids []entity.DeploymentID) error {
-	return deployment.ValidateModelBulkIDs(op, modelIDs(ids))
+	return deployment.ValidateModelBulkIDs(op, ids)
 }
 
 func (r modelRows) Read(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, op errcode.Operation) (deployment.ModelDeployment, error) {
@@ -308,7 +306,7 @@ func (r modelRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []entity.Deploym
 	out := make(map[entity.DeploymentID]deployment.ModelDeployment, len(rows))
 	for _, row := range rows {
 		m := toModelDeployment(row)
-		out[deploymentOf(m.ID)] = m
+		out[m.ID] = m
 	}
 	return out, nil
 }
@@ -324,13 +322,12 @@ func toModelDeployment(r sqlgen.GetModelDeploymentsRow) deployment.ModelDeployme
 
 // GetModel returns a model deployment with the READ of it, read from the primary. A read
 // records no audit entry.
-func (s *Store) GetModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error) {
-	return standard.Get(ctx, s.std, modelRows{s: s}, deploymentOf(id))
+func (s *Store) GetModel(ctx context.Context, id entity.DeploymentID) (deployment.ModelDeployment, error) {
+	return standard.Get(ctx, s.std, modelRows{s: s}, id)
 }
 
 // BulkGetModel reads each model deployment of ids. One the acting user cannot read or that does
 // not exist is in Failed.
-func (s *Store) BulkGetModel(ctx context.Context, ids []modeldeployment.ModelDeploymentID) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error) {
-	res, err := standard.BulkGet(ctx, s.std, modelRows{s: s}, deploymentsOf(ids))
-	return modelPartial(res), err
+func (s *Store) BulkGetModel(ctx context.Context, ids []entity.DeploymentID) (query.Partial[entity.DeploymentID, deployment.ModelDeployment], error) {
+	return standard.BulkGet(ctx, s.std, modelRows{s: s}, ids)
 }

@@ -7,7 +7,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -28,7 +27,7 @@ type ModelRevisionID = entity.FieldID[ModelRevisionKind]
 // deployment it owns. CurrentRevisionID is the model revision of the current revision of that
 // deployment, nil until the worker has deployed one.
 type ModelDeployment struct {
-	ID                modeldeployment.ModelDeploymentID
+	ID                entity.DeploymentID
 	CurrentRevisionID *ModelRevisionID
 	CreatedAt         time.Time
 	// DesiredState is the one of the deployment it owns; the API does not show it.
@@ -39,7 +38,7 @@ type ModelDeployment struct {
 // after the revision history limit removed the deployment revision made from it.
 type ModelRevision struct {
 	ID                   ModelRevisionID
-	ModelDeploymentID    modeldeployment.ModelDeploymentID
+	ModelDeploymentID    entity.DeploymentID
 	RevisionNumber       int32
 	DeploymentRevisionID *RevisionID
 	ImageID              *entity.ImageID
@@ -82,9 +81,9 @@ func (in CreateInput) ValidateModel() error {
 
 // ValidateModelBulkIDs checks the ids of a partial bulk get of model deployments: at least one
 // and at most MaxBulkItems.
-func ValidateModelBulkIDs(op errcode.Operation, ids []modeldeployment.ModelDeploymentID) error {
+func ValidateModelBulkIDs(op errcode.Operation, ids []entity.DeploymentID) error {
 	if len(ids) == 0 || len(ids) > MaxBulkItems {
-		return errcode.NewEntity(modeldeployment.Kind{}.Type(), op, errcode.InvalidInput).
+		return errcode.NewEntity(Type(), op, errcode.InvalidInput).
 			WithMsg(fmt.Sprintf("1 to %d model deployments are named", MaxBulkItems))
 	}
 	return nil
@@ -122,12 +121,12 @@ func BulkGetModelRevisionOperation() rbac.BulkOp {
 
 // ModelNotFound is a model deployment or a model revision that does not exist.
 func ModelNotFound(op errcode.Operation) error {
-	return errcode.NewEntity(modeldeployment.Kind{}.Type(), op, errcode.NotFound)
+	return errcode.NewEntity(Type(), op, errcode.NotFound)
 }
 
 // AddModelRevisionInput is the input of a new model revision.
 type AddModelRevisionInput struct {
-	ModelDeploymentID modeldeployment.ModelDeploymentID
+	ModelDeploymentID entity.DeploymentID
 	Revision          RevisionInput
 	// Recipe, RecipeDeviceModelID and Started are as those of CreateInput.
 	Recipe              *recipeentity.Request
@@ -163,7 +162,7 @@ func (in RevisionInput) ValidateModelRevision(op errcode.Operation) error {
 
 // ActivateModelInput is the input of the activation of a model revision.
 type ActivateModelInput struct {
-	ModelDeploymentID modeldeployment.ModelDeploymentID
+	ModelDeploymentID entity.DeploymentID
 	RevisionID        ModelRevisionID
 }
 
@@ -192,19 +191,19 @@ func (in ModelUpdateInput) IsEmpty() bool { return in.Deployment().IsEmpty() }
 
 // ModelUpdateItem is one model deployment of a partial bulk update.
 type ModelUpdateItem struct {
-	ID    modeldeployment.ModelDeploymentID
+	ID    entity.DeploymentID
 	Input ModelUpdateInput
 }
 
 // ItemID returns ID.
-func (it ModelUpdateItem) ItemID() modeldeployment.ModelDeploymentID { return it.ID }
+func (it ModelUpdateItem) ItemID() entity.DeploymentID { return it.ID }
 
 // ItemInput returns Input.
 func (it ModelUpdateItem) ItemInput() ModelUpdateInput { return it.Input }
 
 // BulkTerminateModelInput is the input of a partial bulk termination of model deployments.
 type BulkTerminateModelInput struct {
-	IDs   []modeldeployment.ModelDeploymentID
+	IDs   []entity.DeploymentID
 	Force bool
 }
 
@@ -222,7 +221,7 @@ func CheckOwnedUpdate(in UpdateInput) error {
 // terminated.
 func CheckPurgeableModel(state State) error {
 	if state != StateTerminated {
-		return errcode.NewEntity(modeldeployment.Kind{}.Type(), errcode.Purge, errcode.Conflict).WithMsg("the deployment is not terminated")
+		return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).WithMsg("the deployment is not terminated")
 	}
 	return nil
 }
