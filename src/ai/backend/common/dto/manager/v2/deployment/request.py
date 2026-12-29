@@ -211,7 +211,7 @@ class ClusterConfigInput(BaseRequestModel):
     """Cluster configuration input for a revision."""
 
     mode: ClusterMode = Field(description="Cluster mode")
-    size: int = Field(description="Cluster size (number of nodes)")
+    size: int = Field(ge=1, description="Cluster size (number of nodes)")
 
 
 class ResourceGroupInput(BaseRequestModel):
