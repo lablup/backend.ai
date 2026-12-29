@@ -2824,6 +2824,7 @@ class ScheduleDBSource:
                 .values(
                     status=KernelStatus.CANCELLED,
                     status_info=f"Image pull failed: {error_msg}",
+                    terminated_at=now,
                     status_history=sql_json_merge(
                         KernelRow.__table__.c.status_history,
                         (),
@@ -2880,6 +2881,7 @@ class ScheduleDBSource:
                     .values(
                         status=SessionStatus.CANCELLED,
                         status_info="All kernels cancelled",
+                        terminated_at=now,
                         status_history=sql_json_merge(
                             SessionRow.__table__.c.status_history,
                             (),
