@@ -17,7 +17,6 @@ class TestObjectStorageNamespaces:
         return ObjectStorage.from_pydantic(
             ObjectStorageNode(
                 id=storage_id,
-                entity_id=storage_id,
                 name="storage",
                 host="host",
                 access_key="access",
@@ -35,7 +34,6 @@ class TestObjectStorageNamespaces:
             return_value=[
                 StorageNamespaceNode(
                     id=namespace_id,
-                    entity_id=namespace_id,
                     storage_id=uuid.UUID(storage.id),
                     namespace="bucket",
                 )
