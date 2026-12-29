@@ -5,7 +5,7 @@
 // INTEGRATION_ENDPOINT; a test that starts the manager and the worker itself on a test
 // database skips without TEST_DATABASE_URL.
 //
-// Run: INTEGRATION_ENDPOINT=http://127.0.0.1:8091 INTEGRATION_TOKEN=<token> TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -v ./tests/integration/...
+// Run: INTEGRATION_ENDPOINT=http://127.0.0.1:8091 INTEGRATION_TOKEN=<token> TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -timeout 4h -v ./tests/integration/...
 //
 // The Kubernetes session tests (kubernetes_session_test.go) run the manager and the worker in
 // the test process on a local kind cluster (BEP-1099). They register the cluster as an execution
@@ -20,7 +20,7 @@
 //	BAI_K8S_IMAGE=bai-it/sleeper:1 \
 //	BAI_K8S_KUBECONFIG=${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/bai-it/kubeconfig \
 //	TEST_DATABASE_URL=<postgres URL> \
-//	go test -tags integration -count=1 -v -run Kubernetes ./tests/integration/
+//	go test -tags integration -count=1 -timeout 4h -v -run Kubernetes ./tests/integration/
 //	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh down
 //
 // The vfolder tests (vfolder_test.go) also run a Storage Proxy (BEP-1100) on the volume directory
@@ -29,7 +29,7 @@
 //
 //	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh proxy-up
 //	eval "$(BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh proxy-env | sed 's/^/export /')"
-//	TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -v -run VFolder ./tests/integration/
+//	TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -timeout 4h -v -run VFolder ./tests/integration/
 //	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh proxy-down   # `down` stops it too
 //
 // The test of a session that writes to a vfolder needs the cluster, its image and the Storage
