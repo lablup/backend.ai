@@ -8,7 +8,6 @@ import (
 	appconfigallowlistitemsrest "github.com/lablup/backend.ai/internal/api/rest/appconfigallowlistitems"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	appconfigstore "github.com/lablup/backend.ai/internal/store/api/appconfig"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
@@ -23,7 +22,7 @@ func (s *appConfigAllowListItemSlot) build(d storeDeps) error {
 	store, err := appconfigstore.NewAllowList(appconfigstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,

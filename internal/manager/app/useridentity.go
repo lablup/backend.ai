@@ -4,7 +4,6 @@ import (
 	"errors"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	useridentitystore "github.com/lablup/backend.ai/internal/store/api/useridentity"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -30,7 +29,7 @@ func (s *userIdentitySlot) build(d storeDeps) error {
 	}
 	st, err := useridentitystore.New(useridentitystore.Deps{
 		Pools:        d.pools,
-		Audit:        audit.New(),
+		Audit:        d.audit,
 		Positions:    d.positions,
 		Graph:        graph.New(),
 		Users:        users.store,

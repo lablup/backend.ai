@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	recipesrest "github.com/lablup/backend.ai/internal/api/rest/recipes"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -25,7 +24,7 @@ func (s *recipeSlot) build(d storeDeps) error {
 	st, err := recipestore.New(recipestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,

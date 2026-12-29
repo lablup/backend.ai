@@ -19,7 +19,6 @@ import (
 	authclassify "github.com/lablup/backend.ai/internal/authplugin/classify"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	authproviderservice "github.com/lablup/backend.ai/internal/service/authprovider"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	authproviderstore "github.com/lablup/backend.ai/internal/store/api/authprovider"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -52,7 +51,7 @@ func (s *authProviderSlot) build(d storeDeps) error {
 	st, err := authproviderstore.New(authproviderstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 		Kinds:     reg,

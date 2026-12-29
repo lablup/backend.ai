@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	storagebackendsrest "github.com/lablup/backend.ai/internal/api/rest/storagebackends"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	storagebackendstore "github.com/lablup/backend.ai/internal/store/api/storagebackend"
 )
 
@@ -22,7 +21,7 @@ func (s *storageBackendSlot) build(d storeDeps) error {
 	st, err := storagebackendstore.New(storagebackendstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Positions: d.positions,
 	})
 	if err != nil {

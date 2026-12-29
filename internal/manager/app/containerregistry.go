@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	registriesrest "github.com/lablup/backend.ai/internal/api/rest/containerregistries"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	registrystore "github.com/lablup/backend.ai/internal/store/api/containerregistry"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -23,7 +22,7 @@ func (s *containerRegistrySlot) build(d storeDeps) error {
 	store, err := registrystore.New(registrystore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,

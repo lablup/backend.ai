@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/notificationchannel"
 	notificationservice "github.com/lablup/backend.ai/internal/service/notification"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	notificationchannelstore "github.com/lablup/backend.ai/internal/store/api/notificationchannel"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -33,7 +32,7 @@ func (s *notificationChannelSlot) build(d storeDeps) error {
 	st, err := notificationchannelstore.New(notificationchannelstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 		Registry:  reg,

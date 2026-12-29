@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	errorlogsrest "github.com/lablup/backend.ai/internal/api/rest/errorlogs"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	errorlogstore "github.com/lablup/backend.ai/internal/store/api/errorlog"
 )
 
@@ -18,7 +17,7 @@ type errorLogSlot struct {
 }
 
 func (s *errorLogSlot) build(d storeDeps) error {
-	store, err := errorlogstore.New(errorlogstore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions})
+	store, err := errorlogstore.New(errorlogstore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
 	if err != nil {
 		return err
 	}

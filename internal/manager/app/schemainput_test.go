@@ -30,6 +30,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -109,6 +110,7 @@ func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 		pools:             db.NewPools(closed, nil, nil, ""),
 		gate:              rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
 		positions:         writepos.New(),
+		audit:             audit.New(),
 		wake:              wk,
 		entityExtNotifier: ext,
 		registries:        regs.switchables(),

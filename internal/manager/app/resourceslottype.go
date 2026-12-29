@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	resourceslottypesrest "github.com/lablup/backend.ai/internal/api/rest/resourceslottypes"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	resourceslottypestore "github.com/lablup/backend.ai/internal/store/api/resourceslottype"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -23,7 +22,7 @@ func (s *resourceSlotTypeSlot) build(d storeDeps) error {
 	store, err := resourceslottypestore.New(resourceslottypestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	})

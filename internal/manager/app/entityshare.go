@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	entitysharesrest "github.com/lablup/backend.ai/internal/api/rest/entityshares"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	entitysharestore "github.com/lablup/backend.ai/internal/store/api/entityshare"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -22,7 +21,7 @@ func (s *entityShareSlot) build(d storeDeps) error {
 	store, err := entitysharestore.New(entitysharestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	})

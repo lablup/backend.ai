@@ -8,7 +8,6 @@ import (
 	loginsessionsrest "github.com/lablup/backend.ai/internal/api/rest/loginsessions"
 	usersrest "github.com/lablup/backend.ai/internal/api/rest/users"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	loginsessionstore "github.com/lablup/backend.ai/internal/store/api/loginsession"
 )
 
@@ -21,7 +20,7 @@ type loginSessionSlot struct {
 }
 
 func (s *loginSessionSlot) build(d storeDeps) error {
-	store, err := loginsessionstore.New(loginsessionstore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions})
+	store, err := loginsessionstore.New(loginsessionstore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
 	if err != nil {
 		return err
 	}

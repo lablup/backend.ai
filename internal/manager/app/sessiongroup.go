@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	sessiongroupsrest "github.com/lablup/backend.ai/internal/api/rest/sessiongroups"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sessiongroupstore "github.com/lablup/backend.ai/internal/store/api/sessiongroup"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -21,7 +20,7 @@ type sessionGroupSlot struct {
 
 func (s *sessionGroupSlot) build(d storeDeps) error {
 	store, err := sessiongroupstore.New(sessiongroupstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: audit.New(), Graph: graph.New(), Positions: d.positions,
+		Pools: d.pools, Gate: d.gate, Audit: d.audit, Graph: graph.New(), Positions: d.positions,
 	})
 	if err != nil {
 		return err

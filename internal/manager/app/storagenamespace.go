@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	storagenamespacesrest "github.com/lablup/backend.ai/internal/api/rest/storagenamespaces"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	storagenamespacestore "github.com/lablup/backend.ai/internal/store/api/storagenamespace"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -28,7 +27,7 @@ func (s *storageNamespaceSlot) build(d storeDeps) error {
 	st, err := storagenamespacestore.New(storagenamespacestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 		Registry:  storages.registry,

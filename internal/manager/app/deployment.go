@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	modeldefinitionservice "github.com/lablup/backend.ai/internal/service/modeldefinition"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -61,7 +60,7 @@ func (s *deploymentSlot) build(d storeDeps) error {
 	store, err := deploymentstore.New(deploymentstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		History:   history.New(),
 		Positions: d.positions,
 		Wakeup:    d.wake,

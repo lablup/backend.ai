@@ -8,7 +8,6 @@ import (
 	namespacesrest "github.com/lablup/backend.ai/internal/api/rest/containerregistrynamespaces"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	namespaceservice "github.com/lablup/backend.ai/internal/service/containerregistrynamespace"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	namespacestore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespace"
 	scanstore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespacescan"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -30,7 +29,7 @@ func (s *containerRegistryNamespaceSlot) build(d storeDeps) error {
 	store, err := namespacestore.New(namespacestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,
