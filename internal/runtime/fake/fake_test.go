@@ -144,3 +144,28 @@ func TestAnImageIsDeletedOnceAndARejectedOneStays(t *testing.T) {
 		t.Fatalf("busy:1 requests = %d, want 1: a failed call is not counted", r.Purges("busy:1"))
 	}
 }
+
+func TestTheHealthOfAKernelWithAHealthCheck(t *testing.T) {
+	k := fake.NewKernels()
+	for _, r := range []session.KernelRequest{{Name: "plain"}, {Name: "app", HealthCheck: &session.HealthCheck{Port: 8000}}} {
+		if _, err := k.CreateKernel(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	health := func() session.KernelHealth {
+		got, err := k.ObserveHealth(t.Context(), []string{"plain", "app", "other"})
+		if err != nil || len(got) != 1 || got[0].Name != "app" {
+			t.Fatalf("ObserveHealth = %+v, %v, want the report of app", got, err)
+		}
+		return got[0].Health
+	}
+	if got := health(); got != session.KernelUnhealthy || k.State("app") != session.ObservedRunning {
+		t.Fatalf("state %s health %s, want running and unhealthy", k.State("app"), got)
+	}
+	if err := k.SetHealth("app", session.KernelHealthy); err != nil {
+		t.Fatal(err)
+	}
+	if got := health(); got != session.KernelHealthy {
+		t.Fatalf("health = %s, want healthy", got)
+	}
+}

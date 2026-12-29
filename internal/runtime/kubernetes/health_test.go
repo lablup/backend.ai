@@ -1,0 +1,101 @@
+package kubernetes_test
+
+import (
+	"reflect"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
+)
+
+func withHealthCheck(r *session.KernelRequest) {
+	r.HealthCheck = &session.HealthCheck{
+		Port: 8000, Path: "/health", Interval: 10, MaxRetries: 3, InitialDelay: 60, MaxWaitTime: 1.5, ExpectedStatusCode: 200,
+	}
+}
+
+func createdPod(t *testing.T, e *env, req session.KernelRequest) *corev1.Pod {
+	t.Helper()
+	prepareAndCreate(t, e, req)
+	pod, err := e.client.CoreV1().Pods(testNamespace).Get(t.Context(), req.Name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pod
+}
+
+func TestOnlyAKernelWithAHealthCheckHasTheProbeOfItsApplication(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.EntrypointImage = "cr.example/entrypoint:1" })
+	e.start(t)
+	agent := e.dir.add("node-a")
+	plain := createdPod(t, e, newKernel(agent)).Spec.Containers[0]
+	checked := createdPod(t, e, newKernel(agent, withHealthCheck)).Spec.Containers[0]
+
+	tcp := &corev1.Probe{ProbeHandler: corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(2000)}}}
+	if !reflect.DeepEqual(plain.ReadinessProbe, tcp) || plain.StartupProbe != nil {
+		t.Errorf("without a health check readiness %+v startup %+v, want the TCP readiness probe alone", plain.ReadinessProbe, plain.StartupProbe)
+	}
+	want := &corev1.Probe{
+		ProbeHandler:        corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Port: intstr.FromInt32(8000), Path: "/health"}},
+		InitialDelaySeconds: 60, PeriodSeconds: 10, TimeoutSeconds: 2, FailureThreshold: 3,
+	}
+	if !reflect.DeepEqual(checked.ReadinessProbe, want) {
+		t.Errorf("readiness = %+v, want %+v", checked.ReadinessProbe, want)
+	}
+	if checked.StartupProbe == nil || !reflect.DeepEqual(checked.StartupProbe.ProbeHandler, tcp.ProbeHandler) {
+		t.Errorf("startup = %+v, want the TCP probe of the entrypoint", checked.StartupProbe)
+	}
+}
+
+func TestTheHealthOfAKernelIsNotItsState(t *testing.T) {
+	yes, no := true, false
+	tests := map[string]struct {
+		started *bool
+		ready   corev1.ConditionStatus
+		state   session.ObservedState
+		health  session.KernelHealth
+	}{
+		"not started":            {&no, corev1.ConditionFalse, session.ObservedPrepared, session.KernelUnhealthy},
+		"the application is not": {&yes, corev1.ConditionFalse, session.ObservedRunning, session.KernelUnhealthy},
+		"the application is up":  {&yes, corev1.ConditionTrue, session.ObservedRunning, session.KernelHealthy},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			req := newKernel(newID[entity.AgentKind](), withHealthCheck)
+			status := corev1.PodStatus{
+				Phase:             corev1.PodRunning,
+				Conditions:        []corev1.PodCondition{{Type: corev1.PodReady, Status: tc.ready}},
+				ContainerStatuses: containerStatus(corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}),
+			}
+			status.ContainerStatuses[0].Started = tc.started
+			pod := kernelPod(req, "", status)
+			pod.Spec.Containers = []corev1.Container{{Name: "kernel", ReadinessProbe: &corev1.Probe{
+				ProbeHandler: corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Port: intstr.FromInt32(8000)}},
+			}}}
+			e := newEnv(t, nil, pod)
+			e.start(t)
+			if got := observeOne(t, e, req.Name); got.State != tc.state {
+				t.Errorf("state = %s, want %s", got.State, tc.state)
+			}
+			got, err := e.rt.Kernels().ObserveHealth(t.Context(), []string{req.Name})
+			if err != nil || len(got) != 1 || got[0].Health != tc.health {
+				t.Errorf("health = %+v, %v, want %s", got, err, tc.health)
+			}
+		})
+	}
+}
+
+func TestAKernelWithoutAHealthCheckHasNoHealth(t *testing.T) {
+	req := newKernel(newID[entity.AgentKind]())
+	e := newEnv(t, nil, kernelPod(req, "", corev1.PodStatus{Phase: corev1.PodRunning}))
+	e.start(t)
+	got, err := e.rt.Kernels().ObserveHealth(t.Context(), []string{req.Name, "unknown"})
+	if err != nil || len(got) != 0 {
+		t.Errorf("health = %+v, %v, want none", got, err)
+	}
+}

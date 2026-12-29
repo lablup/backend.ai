@@ -164,3 +164,37 @@ func TestKernelRequestsCarryTheSettledDevice(t *testing.T) {
 		}
 	}
 }
+
+// KernelRequests carry the health check of the revision of a replica session only.
+func TestKernelRequestsCarryTheHealthCheckOfTheRevision(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	plain, plainKernel := e.AddSession(e.GroupA, "plain")
+	replica, replicaKernel := e.AddSession(e.GroupA, "replica")
+	waiting(t, e, stay{session: plain, kernel: plainKernel, state: "creating", age: time.Second})
+	waiting(t, e, stay{session: replica, kernel: replicaKernel, state: "creating", age: time.Second})
+	revision, replicaID := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `SET LOCAL session_replication_role = replica`, pgx.NamedArgs{})
+		e.Exec(tx, `INSERT INTO deployment_revisions (id, deployment_id, revision_number, termination_grace_period, health_check_port,
+				health_check_path, health_check_interval, health_check_max_retries, health_check_initial_delay,
+				health_check_max_wait_time, health_check_expected_status_code)
+			VALUES (@revision, gen_random_uuid(), 1, 0, 8000, '/ready', 5, 3, 30, 15, 204)`, pgx.NamedArgs{"revision": revision})
+		e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at)
+			VALUES (@replica, gen_random_uuid(), gen_random_uuid(), @revision, 'running', now())`,
+			pgx.NamedArgs{"replica": replicaID, "revision": revision})
+		e.Exec(tx, `UPDATE sessions SET replica_id = @replica WHERE id = @session`, pgx.NamedArgs{"replica": replicaID, "session": replica})
+	})
+	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(plain), sid(replica)})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("requests = %+v, %v, want two", got, err)
+	}
+	want := session.HealthCheck{Port: 8000, Path: "/ready", Interval: 5, MaxRetries: 3, InitialDelay: 30, MaxWaitTime: 15, ExpectedStatusCode: 204}
+	for _, r := range got {
+		switch {
+		case r.SessionID.UUID() == plain && r.HealthCheck != nil:
+			t.Errorf("the plain session has the health check %+v", r.HealthCheck)
+		case r.SessionID.UUID() == replica && (r.HealthCheck == nil || *r.HealthCheck != want):
+			t.Errorf("the replica session has the health check %+v, want %+v", r.HealthCheck, want)
+		}
+	}
+}
