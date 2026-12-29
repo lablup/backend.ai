@@ -10,55 +10,54 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 @media (prefers-color-scheme: dark){.deprecated{fill:#3f1515;stroke:#f87171}}
 </style>
 <rect class="bg" width="980" height="673"/>
-<rect class="band" x="8" y="8" width="852" height="67" rx="8"/><text class="t" x="18" y="25">Assembly layer</text>
-<g id="app-worker"><rect class="box exists" x="18" y="34" width="202" height="33" rx="7"/><text class="t" x="28" y="55">Worker assembly</text></g>
-<rect class="band" x="8" y="87" width="852" height="67" rx="8"/><text class="t" x="18" y="104">Entry layer</text>
-<g id="reconcile"><rect class="box exists" x="18" y="113" width="202" height="33" rx="7"/><text class="t" x="28" y="134">reconcile</text></g>
-<rect class="band" x="8" y="166" width="852" height="84" rx="8"/><text class="t" x="18" y="183">Operation layer</text>
-<g id="machines"><rect class="box exists" x="18" y="192" width="202" height="50" rx="7"/><text class="t" x="28" y="213">Machines</text></g>
-<g id="periodic"><rect class="box planned" x="228" y="192" width="202" height="50" rx="7"/><text class="t" x="238" y="213">Periodic jobs (planned)</text></g>
-<g id="old-periodic"><rect class="box deprecated" x="438" y="192" width="202" height="50" rx="7"/><text class="t" x="448" y="213">Periodic jobs to move</text><text class="t" x="448" y="230">(deprecated)</text></g>
-<g id="historyimport"><rect class="box deprecated" x="648" y="192" width="202" height="50" rx="7"/><text class="t" x="658" y="213">History import</text><text class="t" x="658" y="230">(deprecated)</text></g>
-<rect class="band" x="8" y="262" width="852" height="217" rx="8"/><text class="t" x="18" y="279">Implementation layer</text>
-<g id="store-worker"><rect class="box exists" x="18" y="288" width="202" height="50" rx="7"/><text class="t" x="28" y="309">Worker stores</text></g>
-<g id="store-worker-shared"><rect class="box exists" x="228" y="288" width="202" height="50" rx="7"/><text class="t" x="238" y="309">Shared stores of the</text><text class="t" x="238" y="326">worker</text></g>
-<g id="store-common"><rect class="box exists" x="438" y="288" width="202" height="50" rx="7"/><text class="t" x="448" y="309">Store code of both</text><text class="t" x="448" y="326">servers</text></g>
-<g id="clients"><rect class="box planned" x="648" y="288" width="202" height="50" rx="7"/><text class="t" x="658" y="309">Clients of outside systems</text><text class="t" x="658" y="326">(planned)</text></g>
-<g id="clients-kubernetes"><rect class="box planned" x="18" y="346" width="202" height="67" rx="7"/><text class="t" x="28" y="367">Kubernetes client</text><text class="t" x="28" y="384">(planned)</text></g>
-<g id="providers"><rect class="box planned" x="228" y="346" width="202" height="67" rx="7"/><text class="t" x="238" y="367">Implementations by kind</text><text class="t" x="238" y="384">(planned)</text></g>
-<g id="providers-runtime"><rect class="box planned" x="438" y="346" width="202" height="67" rx="7"/><text class="t" x="448" y="367">Runtime implementations</text><text class="t" x="448" y="384">(planned)</text></g>
-<g id="old-auth"><rect class="box deprecated" x="648" y="346" width="202" height="67" rx="7"/><text class="t" x="658" y="367">Login plugin</text><text class="t" x="658" y="384">implementations</text><text class="t" x="658" y="401">(deprecated)</text></g>
-<g id="old-providers"><rect class="box deprecated" x="18" y="421" width="202" height="50" rx="7"/><text class="t" x="28" y="442">Implementations by kind to</text><text class="t" x="28" y="459">move (deprecated)</text></g>
-<g id="old-clients"><rect class="box deprecated" x="228" y="421" width="202" height="50" rx="7"/><text class="t" x="238" y="442">Outside clients to move</text><text class="t" x="238" y="459">(deprecated)</text></g>
-<g id="old-runtime"><rect class="box deprecated" x="438" y="421" width="202" height="50" rx="7"/><text class="t" x="448" y="442">Runtime implementations to</text><text class="t" x="448" y="459">move (deprecated)</text></g>
-<rect class="band" x="8" y="491" width="852" height="142" rx="8"/><text class="t" x="18" y="508">Shared layer</text>
-<g id="domain"><rect class="box exists" x="18" y="517" width="202" height="50" rx="7"/><text class="t" x="28" y="538">Entity domain</text></g>
-<g id="domain-common"><rect class="box exists" x="228" y="517" width="202" height="50" rx="7"/><text class="t" x="238" y="538">Shared domain</text></g>
-<g id="routine"><rect class="box exists" x="438" y="517" width="202" height="50" rx="7"/><text class="t" x="448" y="538">routine</text></g>
-<g id="contracts"><rect class="box planned" x="648" y="517" width="202" height="50" rx="7"/><text class="t" x="658" y="538">Provider contracts</text><text class="t" x="658" y="555">(planned)</text></g>
-<g id="old-contracts"><rect class="box deprecated" x="18" y="575" width="202" height="50" rx="7"/><text class="t" x="28" y="596">Plugin contracts to move</text><text class="t" x="28" y="613">(deprecated)</text></g>
-<g id="specbuilder"><rect class="box planned" x="228" y="575" width="202" height="50" rx="7"/><text class="t" x="238" y="596">Data build (planned)</text></g>
-<g id="old-modeldefinition"><rect class="box deprecated" x="438" y="575" width="202" height="50" rx="7"/><text class="t" x="448" y="596">Model definition to move</text><text class="t" x="448" y="613">(deprecated)</text></g>
-<path class="ln" d="M874 96H866"/><path class="ah" d="M860 96l6 -4v8z"/>
-<path class="ln" d="M874 175H866"/><path class="ah" d="M860 175l6 -4v8z"/>
-<path class="ln" d="M874 271H866"/><path class="ah" d="M860 271l6 -4v8z"/>
-<path class="ln" d="M874 500H866"/><path class="ah" d="M860 500l6 -4v8z"/>
-<path class="ln" d="M860 17H874M874 17V500"/><circle class="ah" cx="860" cy="17" r="3.5"/>
-<path class="ln" d="M888 509H866"/><path class="ah" d="M860 509l6 -4v8z"/>
-<path class="ln" d="M860 105H888M888 105V509"/><circle class="ah" cx="860" cy="105" r="3.5"/>
-<path class="ln go" d="M902 280H866"/><path class="ah" d="M860 280l6 -4v8z"/>
-<path class="ln go" d="M860 114H902M902 114V280"/><circle class="ah" cx="860" cy="114" r="3.5"/>
-<path class="ln" d="M916 123H866"/><path class="ah" d="M860 123l6 -4v8z"/>
-<path class="ln" d="M916 289H866"/><path class="ah" d="M860 289l6 -4v8z"/>
-<path class="ln" d="M916 518H866"/><path class="ah" d="M860 518l6 -4v8z"/>
-<path class="ln" d="M860 184H916M916 123V518"/><circle class="ah" cx="860" cy="184" r="3.5"/>
-<path class="ln go" d="M930 298H866"/><path class="ah" d="M860 298l6 -4v8z"/>
-<path class="ln go" d="M860 193H930M930 193V298"/><circle class="ah" cx="860" cy="193" r="3.5"/>
-<path class="ln" d="M944 527H866"/><path class="ah" d="M860 527l6 -4v8z"/>
-<path class="ln" d="M944 132H866"/><path class="ah" d="M860 132l6 -4v8z"/>
-<path class="ln" d="M860 307H944M944 132V527"/><circle class="ah" cx="860" cy="307" r="3.5"/>
-<path class="ln" d="M958 316H866"/><path class="ah" d="M860 316l6 -4v8z"/>
-<path class="ln" d="M860 536H958M958 316V536"/><circle class="ah" cx="860" cy="536" r="3.5"/>
+<rect class="band" x="8" y="8" width="866" height="67" rx="8"/><text class="t" x="18" y="25">Assembly layer</text>
+<g id="app-worker"><rect class="box exists" x="18" y="34" width="205" height="33" rx="7"/><text class="t" x="28" y="55">Worker assembly</text></g>
+<rect class="band" x="8" y="87" width="866" height="67" rx="8"/><text class="t" x="18" y="104">Entry layer</text>
+<g id="reconcile"><rect class="box exists" x="18" y="113" width="205" height="33" rx="7"/><text class="t" x="28" y="134">reconcile</text></g>
+<rect class="band" x="8" y="166" width="866" height="84" rx="8"/><text class="t" x="18" y="183">Operation layer</text>
+<g id="machines"><rect class="box exists" x="18" y="192" width="205" height="50" rx="7"/><text class="t" x="28" y="213">Machines</text></g>
+<g id="periodic"><rect class="box planned" x="231" y="192" width="205" height="50" rx="7"/><text class="t" x="241" y="213">Periodic jobs (planned)</text></g>
+<g id="old-periodic"><rect class="box deprecated" x="444" y="192" width="205" height="50" rx="7"/><text class="t" x="454" y="213">Periodic jobs to move</text><text class="t" x="454" y="230">(deprecated)</text></g>
+<g id="historyimport"><rect class="box deprecated" x="657" y="192" width="205" height="50" rx="7"/><text class="t" x="667" y="213">History import</text><text class="t" x="667" y="230">(deprecated)</text></g>
+<rect class="band" x="8" y="262" width="866" height="217" rx="8"/><text class="t" x="18" y="279">Implementation layer</text>
+<g id="store-worker"><rect class="box exists" x="18" y="288" width="205" height="50" rx="7"/><text class="t" x="28" y="309">Worker stores</text></g>
+<g id="store-worker-shared"><rect class="box exists" x="231" y="288" width="205" height="50" rx="7"/><text class="t" x="241" y="309">Shared stores of the</text><text class="t" x="241" y="326">worker</text></g>
+<g id="store-common"><rect class="box exists" x="444" y="288" width="205" height="50" rx="7"/><text class="t" x="454" y="309">Store code of both</text><text class="t" x="454" y="326">servers</text></g>
+<g id="old-historystore"><rect class="box deprecated" x="657" y="288" width="205" height="50" rx="7"/><text class="t" x="667" y="309">History import store</text><text class="t" x="667" y="326">(deprecated)</text></g>
+<g id="clients"><rect class="box planned" x="18" y="346" width="205" height="50" rx="7"/><text class="t" x="28" y="367">Clients of outside systems</text><text class="t" x="28" y="384">(planned)</text></g>
+<g id="clients-kubernetes"><rect class="box planned" x="231" y="346" width="205" height="50" rx="7"/><text class="t" x="241" y="367">Kubernetes client</text><text class="t" x="241" y="384">(planned)</text></g>
+<g id="providers"><rect class="box planned" x="444" y="346" width="205" height="50" rx="7"/><text class="t" x="454" y="367">Implementations by kind</text><text class="t" x="454" y="384">(planned)</text></g>
+<g id="providers-runtime"><rect class="box planned" x="657" y="346" width="205" height="50" rx="7"/><text class="t" x="667" y="367">Runtime implementations</text><text class="t" x="667" y="384">(planned)</text></g>
+<g id="old-auth"><rect class="box deprecated" x="18" y="404" width="205" height="67" rx="7"/><text class="t" x="28" y="425">Login plugin</text><text class="t" x="28" y="442">implementations</text><text class="t" x="28" y="459">(deprecated)</text></g>
+<g id="old-providers"><rect class="box deprecated" x="231" y="404" width="205" height="67" rx="7"/><text class="t" x="241" y="425">Implementations by kind to</text><text class="t" x="241" y="442">move (deprecated)</text></g>
+<g id="old-clients"><rect class="box deprecated" x="444" y="404" width="205" height="67" rx="7"/><text class="t" x="454" y="425">Outside clients to move</text><text class="t" x="454" y="442">(deprecated)</text></g>
+<g id="old-runtime"><rect class="box deprecated" x="657" y="404" width="205" height="67" rx="7"/><text class="t" x="667" y="425">Runtime implementations to</text><text class="t" x="667" y="442">move (deprecated)</text></g>
+<rect class="band" x="8" y="491" width="866" height="142" rx="8"/><text class="t" x="18" y="508">Shared layer</text>
+<g id="domain"><rect class="box exists" x="18" y="517" width="205" height="50" rx="7"/><text class="t" x="28" y="538">Entity domain</text></g>
+<g id="domain-common"><rect class="box exists" x="231" y="517" width="205" height="50" rx="7"/><text class="t" x="241" y="538">Shared domain</text></g>
+<g id="routine"><rect class="box exists" x="444" y="517" width="205" height="50" rx="7"/><text class="t" x="454" y="538">routine</text></g>
+<g id="contracts"><rect class="box planned" x="657" y="517" width="205" height="50" rx="7"/><text class="t" x="667" y="538">Provider contracts</text><text class="t" x="667" y="555">(planned)</text></g>
+<g id="old-contracts"><rect class="box deprecated" x="18" y="575" width="205" height="50" rx="7"/><text class="t" x="28" y="596">Plugin contracts to move</text><text class="t" x="28" y="613">(deprecated)</text></g>
+<g id="specbuilder"><rect class="box planned" x="231" y="575" width="205" height="50" rx="7"/><text class="t" x="241" y="596">Data build (planned)</text></g>
+<g id="old-modeldefinition"><rect class="box deprecated" x="444" y="575" width="205" height="50" rx="7"/><text class="t" x="454" y="596">Model definition to move</text><text class="t" x="454" y="613">(deprecated)</text></g>
+<path class="ln" d="M888 96H880"/><path class="ah" d="M874 96l6 -4v8z"/>
+<path class="ln" d="M888 175H880"/><path class="ah" d="M874 175l6 -4v8z"/>
+<path class="ln" d="M888 271H880"/><path class="ah" d="M874 271l6 -4v8z"/>
+<path class="ln" d="M888 500H880"/><path class="ah" d="M874 500l6 -4v8z"/>
+<path class="ln" d="M874 17H888M888 17V500"/><circle class="ah" cx="874" cy="17" r="3.5"/>
+<path class="ln" d="M902 509H880"/><path class="ah" d="M874 509l6 -4v8z"/>
+<path class="ln" d="M874 105H902M902 105V509"/><circle class="ah" cx="874" cy="105" r="3.5"/>
+<path class="ln go" d="M916 280H880"/><path class="ah" d="M874 280l6 -4v8z"/>
+<path class="ln go" d="M874 114H916M916 114V280"/><circle class="ah" cx="874" cy="114" r="3.5"/>
+<path class="ln" d="M930 123H880"/><path class="ah" d="M874 123l6 -4v8z"/>
+<path class="ln" d="M930 518H880"/><path class="ah" d="M874 518l6 -4v8z"/>
+<path class="ln" d="M930 289H880"/><path class="ah" d="M874 289l6 -4v8z"/>
+<path class="ln" d="M874 184H930M930 123V518"/><circle class="ah" cx="874" cy="184" r="3.5"/>
+<path class="ln go" d="M944 298H880"/><path class="ah" d="M874 298l6 -4v8z"/>
+<path class="ln go" d="M874 193H944M944 193V298"/><circle class="ah" cx="874" cy="193" r="3.5"/>
+<path class="ln" d="M958 527H880"/><path class="ah" d="M874 527l6 -4v8z"/>
+<path class="ln" d="M958 132H880"/><path class="ah" d="M874 132l6 -4v8z"/>
+<path class="ln" d="M874 307H958M958 132V527"/><circle class="ah" cx="874" cy="307" r="3.5"/>
 <rect class="box exists" x="18" y="649" width="22" height="14" rx="3"/><text x="48" y="660">Exists</text>
 <rect class="box planned" x="138" y="649" width="22" height="14" rx="3"/><text x="168" y="660">Planned</text>
 <rect class="box deprecated" x="258" y="649" width="22" height="14" rx="3"/><text x="288" y="660">Deprecated</text>

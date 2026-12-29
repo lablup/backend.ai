@@ -30,7 +30,7 @@ boxes:
     packages: [authplugin, authplugin/classify, datasourceplugin]
     servers: [api, worker]
     state: deprecated
-    imports: [old-providers, domain, domain-common]
+    imports: [domain, domain-common]
   - id: specbuilder
     label: {en: "Data build", ko: "데이터 build"}
     packages: ["specbuilder/**"]

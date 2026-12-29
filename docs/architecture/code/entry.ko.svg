@@ -17,7 +17,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="rest-to-0"><rect class="box exists" x="440" y="87" width="532" height="50" rx="7"/><text class="t" x="450" y="108">import</text><text class="s" x="450" y="125">엔티티의 동작, 엔티티 domain, 공용 domain, API 도구</text></g>
 <path class="ln" d="M388 112H414V112H434"/><path class="ah" d="M440 112l-6 -4v8z"/>
 <g id="graphql"><rect class="box exists" x="8" y="166" width="380" height="84" rx="7"/><text class="t" x="18" y="187">GraphQL resolver</text><text class="s" x="18" y="204">api/graphql, api/graphql/gen/**,</text><text class="s" x="18" y="221">api/graphql/resolver/**</text><text class="s" x="18" y="238">서버: api</text></g>
-<g id="graphql-to-0"><rect class="box exists" x="440" y="166" width="532" height="50" rx="7"/><text class="t" x="450" y="187">import</text><text class="s" x="450" y="204">REST handler, 엔티티의 동작, 엔티티 domain, 공용 domain, API 도구</text></g>
+<g id="graphql-to-0"><rect class="box exists" x="440" y="166" width="532" height="50" rx="7"/><text class="t" x="450" y="187">import</text><text class="s" x="450" y="204">엔티티의 동작, 엔티티 domain, 공용 domain, API 도구</text></g>
 <path class="ln" d="M388 191H414V191H434"/><path class="ah" d="M440 191l-6 -4v8z"/>
 <g id="reconcile"><rect class="box exists" x="8" y="262" width="380" height="108" rx="7"/><text class="t" x="18" y="283">reconcile</text><text class="s" x="18" y="300">reconcile</text><text class="s" x="18" y="317">서버: worker</text></g>
 <g id="reconcile-to-0"><rect class="box exists" x="440" y="262" width="532" height="50" rx="7"/><text class="t" x="450" y="283">import</text><text class="s" x="450" y="300">공용 domain, routine</text></g>

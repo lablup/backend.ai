@@ -36,6 +36,9 @@ func Layers() []string {
 	return []string{"assembly", "entry", "operation", "implementation", "shared", "storageproxy", TestTool}
 }
 
+// servers returns the names of the servers.
+func servers() []string { return []string{"api", "worker", "storageproxy"} }
+
 // Box is a set of packages of one layer.
 type Box struct {
 	ID    string `yaml:"id"`
@@ -51,6 +54,8 @@ type Box struct {
 	// Calls are the boxes the packages call through a port, without an import.
 	Calls []string `yaml:"calls"`
 	Layer string   `yaml:"-"`
+	// File is the name of the data file of the box.
+	File string `yaml:"-"`
 }
 
 // File is one data file: the figure of a server (1 depth) or of a layer (2 depth).
@@ -98,7 +103,7 @@ func Load(dir string) (*Map, error) {
 				continue
 			}
 			for _, b := range f.Boxes {
-				b.Layer = layer
+				b.Layer, b.File = layer, f.Name
 				m.Boxes = append(m.Boxes, b)
 			}
 		}
@@ -125,6 +130,9 @@ func (m *Map) check() error {
 		if (f.Server == "") == (f.Layer == "") {
 			add(f.Name, "has either a server or a layer")
 		}
+		if f.Server != "" && !slices.Contains(servers(), f.Server) {
+			add(f.Name, "unknown server %q", f.Server)
+		}
 		if f.Layer != "" && !slices.Contains(Layers(), f.Layer) {
 			add(f.Name, "unknown layer %q", f.Layer)
 		}
@@ -142,6 +150,11 @@ func (m *Map) check() error {
 		}
 		if b.State != "" && b.State != Planned && b.State != Deprecated {
 			add(b.ID, "unknown state %q", b.State)
+		}
+		for _, s := range b.Servers {
+			if !slices.Contains(servers(), s) {
+				add(b.File, "box %s: unknown server %q", b.ID, s)
+			}
 		}
 		for _, p := range b.Packages {
 			if _, err := path.Match(p, ""); err != nil {

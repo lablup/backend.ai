@@ -9,6 +9,9 @@ import (
 	"testing"
 )
 
+// docPackage is internal itself. It only documents the tree, so it is in no box.
+const docPackage = "."
+
 // packages are the directories under dir that have a Go file.
 func packages(t *testing.T, dir string) []string {
 	t.Helper()
@@ -20,7 +23,7 @@ func packages(t *testing.T, dir string) []string {
 		if d.IsDir() && d.Name() == "testdata" {
 			return filepath.SkipDir
 		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || filepath.Dir(path) == dir {
+		if d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return nil
 		}
 		rel, err := filepath.Rel(dir, filepath.Dir(path))
@@ -44,8 +47,20 @@ func TestEveryPackageIsInOneBox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	files, err := filepath.Glob(filepath.Join(root, "internal", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if filepath.Base(f) != "doc.go" {
+			t.Errorf("internal/%s: package internal is in no box and holds doc.go only", filepath.Base(f))
+		}
+	}
 	used := make(map[string]bool)
 	for _, pkg := range packages(t, filepath.Join(root, "internal")) {
+		if pkg == docPackage {
+			continue
+		}
 		boxes := m.Of(pkg)
 		if len(boxes) != 1 {
 			t.Errorf("internal/%s is in %d boxes %v, want 1", pkg, len(boxes), boxes)
@@ -107,6 +122,8 @@ func TestLoadReportsWrongData(t *testing.T) {
 		{"unknown target", layer + box + ", imports: [b]}\n", `points to "b"`},
 		{"one id twice", layer + box + "}\n" + box + "}\n", "used twice"},
 		{"label in one language", layer + "  - {id: a, label: {en: a}}\n", "lacks a language"},
+		{"unknown server of a box", layer + strings.Replace(box, "[api]", "[apis]", 1) + "}\n", `a: box a: unknown server "apis"`},
+		{"unknown server of a file", "title: {en: a, ko: b}\nserver: workr\n", `a: unknown server "workr"`},
 		{"neither server nor layer", "title: {en: a, ko: b}\n", "either a server or a layer"},
 	}
 	for _, tt := range tests {

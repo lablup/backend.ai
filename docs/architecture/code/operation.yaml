@@ -13,13 +13,13 @@ boxes:
     packages: [service/authprovider, service/containerregistrynamespace, service/credential, service/login]
     servers: [api]
     state: deprecated
-    imports: [old-auth, domain, domain-common, old-contracts]
+    imports: [domain, domain-common]
     calls: [store-api, old-auth]
   - id: machines
     label: {en: "Machines", ko: "Machine"}
     packages: ["worker/machines/**"]
     servers: [worker]
-    imports: [reconcile, old-clients, old-runtime, domain, domain-common]
+    imports: [reconcile, domain, domain-common]
     calls: [store-worker, old-runtime, old-clients, clients, providers-runtime]
   - id: periodic
     label: {en: "Periodic jobs", ko: "주기 실행"}
@@ -32,11 +32,11 @@ boxes:
     packages: [worker/identityrecheck, worker/modelmigration, worker/notification, worker/retention, worker/revisionports, worker/volumeusage, "worker/routines/**"]
     servers: [worker]
     state: deprecated
-    imports: [reconcile, old-runtime, domain, domain-common, old-contracts, old-modeldefinition]
+    imports: [reconcile, domain, domain-common, old-contracts, old-modeldefinition]
     calls: [store-worker]
   - id: historyimport
     label: {en: "History import", ko: "history 이관"}
     packages: [worker/historyimport]
     servers: [worker]
     state: deprecated
-    imports: [domain, domain-common]
+    imports: [old-historystore, domain]
