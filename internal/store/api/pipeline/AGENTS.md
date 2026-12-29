@@ -21,6 +21,9 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 | A top-level search of the entities the acting user may read, with no parent scope (the registries a user may read) | `ReadReadable` with `ReadableReader[T]` |
 | A read of rows before the login | `ReadPublicSearch` with `PublicSearch[T]` |
 | A read before the login that is not a search of rows | `ReadPublic` with `PublicReader[T]` |
+| A read of the server with no acting user (the check of a login block, the credential of a user token, the entity extension states) | `ReadPublic` with `PublicReader[T]` |
+| A read before the operation that names its requirement or references, and the check of a manager command before its seed | `ReadPublic` with `PublicReader[T]` |
+| A write of the login path before the requester is known (the count of failed logins, the last use of a user token) | `WriteAsWorker` with `WorkerWriter[T]` |
 | A read of a catalog with no permission, for every signed-in user (metric presets, the names of data sources) | `ReadSignedIn` with `SignedInReader[T]`, `ReadSignedInBulk` with `SignedInBulkReader[K, T]`. A standard operation uses `standard.SignedInGet`, `SignedInBulkGet` or `SignedInSearch` |
 | A write of a caller with no acting user that proves itself in the body (the secret of a webhook) | `WriteAsWorker` with `WorkerWriter[T]` |
 | A manager command whose proof is the access to the database (`manager seed apply`, `manager token issue`) | `WriteAsWorker` with `WorkerWriter[T]` |
@@ -86,7 +89,10 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 ## Public and signed-in reads
 
 - `PublicSearch{Searcher, Op, Target, Query}` runs `Searcher.Scoped` with `Public.Scope` as the only scope. The caller sets `Query.Where`, order and page and cannot reach another scope.
-- An entity store implements `PublicReader` itself only for a read that is not a search of rows. Such a reader returns the rows of `Public.Scope` only: no condition comes from the request.
+- An entity store implements `PublicReader` itself only for a read that is not a search of rows.
+- A reader that answers the request returns the rows of `Public.Scope` only: no condition comes from the request.
+- A reader of the server (the table above) reads by the keys it is given; its rows are not the answer of the request.
+- A read of those rows declares `ReadPrimary`.
 - `ReadPublic` needs no actor, makes no gate decision and records nothing. Its operation is a READ. It runs in a `REPEATABLE READ READ ONLY` transaction on the pool picked without write positions.
 - List a `ReadPublic` route in the `openPaths()` of the slot of the entity, `"<METHOD> /api/..."`: `newHandler` serves it without authentication.
 - Only a route with a method and no path variable (`{`) can be open. The method and the whole path match: `HEAD`, a trailing slash and a percent-encoded path are authenticated.
@@ -99,6 +105,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - It needs no actor and runs the body in a read-write transaction with the worker as the actor of the context.
 - It makes no gate decision and records no audit entry, so read the proof first with `ReadPublic` and call `WriteAsWorker` only on a match. The history rows it writes name the worker and are the trace.
 - Route it as an open path in the `openPaths()` of the slot, like `ReadPublic`.
+- The count of failed logins (`loginfailure`) commits in its own `WriteAsWorker`, so the refusal of the login keeps it.
 - A manager command (`Store.Seed` of `manager seed apply`, `Store.Issue` of `manager token issue`) calls it with no HTTP route.
 - `Store.Seed` checks the request (the fields, the permission matrix) in the body; `Store.Issue` checks the fields before `WriteAsWorker` and the user in the body.
 - The role preset and the user token have no history row, so these commands leave no history or audit trace.

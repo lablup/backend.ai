@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
@@ -72,7 +73,7 @@ func (s *Store) presetImages(ctx context.Context, op errcode.Operation, revision
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := s.q.ListRevisionPresetImages(ctx, s.std.Pipeline.Pools.Primary(), ids)
+	rows, err := pipeline.ReadPublic(ctx, s.std.Pipeline, presetImagesRead{q: s.q, ids: ids})
 	if err != nil {
 		return nil, db.TranslateError(err, deployment.Type(), op)
 	}
@@ -81,6 +82,21 @@ func (s *Store) presetImages(ctx context.Context, op errcode.Operation, revision
 		out[r.ID] = r.ImageID
 	}
 	return out, nil
+}
+
+// presetImagesRead reads the images of revision presets before the operation, to name the
+// references the gate decides.
+type presetImagesRead struct {
+	q   *sqlgen.Queries
+	ids []uuid.UUID
+}
+
+func (presetImagesRead) Operation() rbac.Operation { return deployment.GetOperation().Operation }
+
+func (presetImagesRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r presetImagesRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]sqlgen.ListRevisionPresetImagesRow, error) {
+	return r.q.ListRevisionPresetImages(ctx, tx, r.ids)
 }
 
 // revisionReferences are the READ of the image and of each folder a revision request names,

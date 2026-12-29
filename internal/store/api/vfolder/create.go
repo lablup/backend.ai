@@ -72,14 +72,36 @@ func (s *Store) projectOfCreate(ctx context.Context, given *entity.ProjectID) (e
 }
 
 func (s *Store) personalProjectOf(ctx context.Context, user entity.UserID, op errcode.Operation) (entity.ProjectID, error) {
-	id, found, err := db.Optional(s.q.PersonalProjectOfUser(ctx, s.std.Pipeline.Pools.Primary(), &user))
+	got, err := pipeline.ReadPublic(ctx, s.std.Pipeline, personalProjectRead{q: s.q, user: user})
 	switch {
 	case err != nil:
 		return entity.ProjectID{}, db.TranslateError(err, vfolder.Type(), op)
-	case !found:
+	case !got.found:
 		return entity.ProjectID{}, errcode.NewEntity(vfolder.Type(), op, errcode.NotFound).WithMsg("the user has no personal project")
 	}
-	return id, nil
+	return got.id, nil
+}
+
+// personalProjectRead reads the personal project of a user before the operation, to name the
+// scope the gate decides.
+type personalProjectRead struct {
+	q    *sqlgen.Queries
+	user entity.UserID
+}
+
+// personalProject is the answer of a personalProjectRead.
+type personalProject struct {
+	id    entity.ProjectID
+	found bool
+}
+
+func (personalProjectRead) Operation() rbac.Operation { return vfolder.SearchOperation().Operation }
+
+func (personalProjectRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r personalProjectRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (personalProject, error) {
+	id, found, err := db.Optional(r.q.PersonalProjectOfUser(ctx, tx, &r.user))
+	return personalProject{id: id, found: found}, err
 }
 
 // PartialBulkCreate runs Create for each item, each in its own transaction, so each item is

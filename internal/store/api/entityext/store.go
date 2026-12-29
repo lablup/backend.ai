@@ -36,7 +36,6 @@ type Deps struct {
 
 // Store reads the enabled states of the entity extensions and changes them. Build it with New.
 type Store struct {
-	pools    *db.Pools
 	env      pipeline.Env
 	gate     *rbacstore.Gate
 	q        *sqlgen.Queries
@@ -66,7 +65,6 @@ func New(d Deps) (*Store, error) {
 		regs[r.Kind()] = r
 	}
 	return &Store{
-		pools:    d.Pools,
 		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
 		gate:     d.Gate,
 		q:        sqlgen.New(),
@@ -79,7 +77,7 @@ func New(d Deps) (*Store, error) {
 // with no request actor, which the app runs at startup and after a notification. A state of
 // a kind with no registry is ignored.
 func (s *Store) Reload(ctx context.Context) error {
-	rows, err := s.q.ListEntityExtensionStates(ctx, s.pools.Primary())
+	rows, err := pipeline.ReadPublic(ctx, s.env, statesRead{q: s.q})
 	if err != nil {
 		return fmt.Errorf("read the entity extension states: %w", err)
 	}
@@ -92,6 +90,17 @@ func (s *Store) Reload(ctx context.Context) error {
 		reg.Apply(byKind[kind])
 	}
 	return nil
+}
+
+// statesRead reads the states of every kind, with no request actor.
+type statesRead struct{ q *sqlgen.Queries }
+
+func (statesRead) Operation() rbac.Operation { return entityext.ListAllOperation().Operation }
+
+func (statesRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r statesRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]sqlgen.ListEntityExtensionStatesRow, error) {
+	return r.q.ListEntityExtensionStates(ctx, tx)
 }
 
 // ListsAll reports whether the list of the acting user shows the disabled entity extensions

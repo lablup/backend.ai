@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
@@ -27,6 +28,7 @@ func newStore(t *testing.T) (*loginfailurestore.Store, *pgxpool.Pool) {
 	pool := dbtest.New(t)
 	s, err := loginfailurestore.New(loginfailurestore.Deps{
 		Pools:  db.NewPools(pool, nil, nil, ""),
+		Gate:   rbacstore.NewGate(nil, rbacstore.Singletons{}),
 		Policy: loginfailure.Policy{BlockDuration: time.Hour, AllowedFailCount: allowed},
 	})
 	if err != nil {

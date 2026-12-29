@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/runtimevariant"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/runtimevariant/internal/sqlgen"
@@ -30,7 +31,7 @@ func (s *VariantStore) MissingVariants(ctx context.Context, ids []entity.Runtime
 	for i, id := range ids {
 		raw[i] = id.UUID()
 	}
-	found, err := s.q.ListExistingRuntimeVariantIDs(ctx, s.std.Pipeline.Pools.Primary(), raw)
+	found, err := pipeline.ReadPublic(ctx, s.std.Pipeline, existingVariantsRead{q: s.q, ids: raw})
 	if err != nil {
 		return nil, db.TranslateError(err, runtimevariant.VariantType(), errcode.Read)
 	}
@@ -45,6 +46,22 @@ func (s *VariantStore) MissingVariants(ctx context.Context, ids []entity.Runtime
 		}
 	}
 	return out, nil
+}
+
+// existingVariantsRead reads which variant ids exist, for the check before a seed.
+type existingVariantsRead struct {
+	q   *sqlgen.Queries
+	ids []uuid.UUID
+}
+
+func (existingVariantsRead) Operation() rbac.Operation {
+	return runtimevariant.VariantGetOperation().Operation
+}
+
+func (existingVariantsRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r existingVariantsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]entity.RuntimeVariantID, error) {
+	return r.q.ListExistingRuntimeVariantIDs(ctx, tx, r.ids)
 }
 
 type variantSeed struct {

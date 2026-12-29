@@ -357,7 +357,7 @@ func (s *Store) Revoke(ctx context.Context, id entity.EntityShareID) (entityshar
 // email address, is not found, and so is a share of another recipient: the answer does not
 // tell whether the share exists.
 func (s *Store) respond(ctx context.Context, id entity.EntityShareID, t transition) (entityshare.EntityShare, error) {
-	row, err := s.q.GetEntityShare(ctx, s.env.Pools.Primary(), id)
+	row, err := pipeline.ReadPublic(ctx, s.env, recipientRead{q: s.q, id: id})
 	if err != nil {
 		return entityshare.EntityShare{}, db.TranslateError(err, entityshare.Type(), t.code)
 	}
@@ -370,6 +370,20 @@ func (s *Store) respond(ctx context.Context, id entity.EntityShareID, t transiti
 		return entityshare.EntityShare{}, s.notFound(t.code)
 	}
 	return v, err
+}
+
+// recipientRead reads a share before its write, to name the scope the gate decides.
+type recipientRead struct {
+	q  *sqlgen.Queries
+	id entity.EntityShareID
+}
+
+func (recipientRead) Operation() rbac.Operation { return entityshare.GetOperation().Operation }
+
+func (recipientRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r recipientRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (sqlgen.EntityShare, error) {
+	return r.q.GetEntityShare(ctx, tx, r.id)
 }
 
 // refused reports whether err is the refusal the gate returns as it is.
