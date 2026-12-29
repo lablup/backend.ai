@@ -68,7 +68,7 @@
 <text x="60" y="2100" font-size="14" fill="#7c2d12">worker 만</text>
 <rect x="552" y="2050" width="480" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
 <text x="564" y="2078" font-size="16" fill="#7c2d12" font-weight="700">clients/storageproxy</text>
-<text x="564" y="2100" font-size="14" fill="#7c2d12">vfolder 동작, 사용량</text>
+<text x="564" y="2100" font-size="14" fill="#7c2d12">vfolder 동작, 사용량, 파일 읽기</text>
 <rect x="1080" y="2050" width="456" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
 <text x="1092" y="2078" font-size="16" fill="#7c2d12" font-weight="700">clients/prometheus</text>
 <text x="1092" y="2100" font-size="14" fill="#7c2d12">HTTP</text>

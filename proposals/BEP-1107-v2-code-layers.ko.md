@@ -31,9 +31,9 @@ v2 Go 코드를 조립, 진입, 동작, 구현, 공용의 다섯 층과 포트�
 
 | 층과 하는 일 | API 서버 | worker | import 할 수 있는 곳 |
 |---|---|---|---|
-| 조립: 구현을 만들어 포트에 넣고 서버를 시작, 종료(listener, `http.Server`, 진입 층의 handler 연결) | `apiserver/app`(지금 `manager/app`), `manager/roleseed`. 실행 파일 `cmd/manager-api` | `worker/app`. 실행 파일 `cmd/manager-worker` | 모든 층. store 는 자기 서버의 것과 `store/common` |
+| 조립: 구현을 만들어 포트에 넣고 서버를 시작, 종료(listener, `http.Server`, 진입 층의 handler 연결) | `apiserver/app`(지금 `manager/app`), `manager/roleseed`. 실행 파일 `cmd/manager-api`(지금 `cmd/manager`) | `worker/app`. 실행 파일 `cmd/manager-worker`(지금 `cmd/worker`) | 모든 층. store 는 자기 서버의 것과 `store/common` |
 | 진입: 요청, lease, wake-up 을 받아 동작을 호출 | `api/middleware`, `api/rest/<tag>`(`gen` 포함), `api/graphql`(`resolver`, `gen` 포함) | `reconcile.Worker` | 진입, 동작, 공용. `reconcile` 은 공용 |
-| 동작: 동작 하나를 정하고 포트를 정의 | `api/<entity>api` | `worker/machines/<entity>`: wake-up 을 받은 엔티티 하나의 다음 Step. `worker/periodic/<이름>`: 주기마다 lease 를 가진 worker 하나가 실행하고 엔티티별 상태가 없음 | 공용. Machine 과 periodic 은 `reconcile` 의 계약도 |
+| 동작: 동작 하나를 정하고 포트를 정의 | `api/<entity>api` | `worker/machines/<entity>`: wake-up 을 받은 엔티티 하나의 다음 Step. `worker/periodic/<이름>`: 주기마다 lease 를 가진 worker 하나가 실행하고 엔티티별 상태가 없으며 `RegisterPeriodic`(지금 `RegisterRoutine`)으로 등록 | 공용. Machine 과 periodic 은 `reconcile` 의 계약도 |
 | 구현: 포트를 구현 | `store/api`, `store/common`, `clients`, `providers/<능력>/<구현>` | `store/worker`, `store/common`, `clients`, `providers/<능력>/<구현>` | `store`: 공용, `store/common`, 자기 서버의 공유 store(API 서버는 `pipeline`, `search`, `standard`, `rbac`, `audit`, `writepos`, worker 는 `lease`, `listen`, `history`). `clients`: `domain`, `routine`, 호출 라이브러리. `providers`: 공용, 같은 능력의 패키지, `clients`(값은 조립이 넣음). `providers/runtime` 은 `reconcile`(Clock, LeasedSet)도. `clients`, `providers` 는 store 를 import 하지 않음 |
 | 공용: 여러 층이 사용하는 타입, 계약, 도구 | `domain`, `specbuilder`, `routine`, `providers/<능력>` 의 계약(`providers/auth/classify` 포함), `api/rest/problem`, `api/restfilter`, `api/validate`, `api/graphql/scalar`, `api/pageinput`, `api/httpctx`, `api/compat` | `domain`, `specbuilder`, `routine`, `providers/<능력>` 의 계약 | `domain`: `domain`. `routine`: 없음. `specbuilder`: `domain`, 형식 라이브러리. 계약: `domain`, `routine`, 같은 능력의 계약. `api` 도구: `domain`, `api` 도구 |
 | 테스트 도구: 테스트가 사용하는 helper | `dbtest`, `api/frametest`, `*plugintest`, `*apitest`, `*storetest` 처럼 이름이 `test` 로 끝나는 패키지, `example` | 같음 | 제한 없음. 테스트 파일이 이 패키지를 import |
@@ -49,14 +49,14 @@ v2 Go 코드를 조립, 진입, 동작, 구현, 공용의 다섯 층과 포트�
 | 합성과 권한 | service 레이어는 없음. store 판단의 트랜잭션이 끝난 후 외부를 호출하는 합성과 login 흐름은 `<entity>api` 의 decorator. 권한은 store 가 판단하고 decorator 는 다른 엔티티의 Ops 를 import 하지 않음 |
 | 데이터 build | `specbuilder` 는 입력을 domain 값으로 만들고 DB 와 외부를 직접 호출하지 않음. `specbuilder/modeldefinition` 은 파싱과 파일 읽기를 맡고 파일은 자기 `Files` 포트로 읽음 |
 
-구조 가이드의 엔티티 묶음과 연결은 변경되지 않습니다. 가이드의 "코드 계층과 import" row 는 이 BEP 와 구조도를 참조하게 됩니다.
+manager 는 서버가 아니라 제품의 이름으로 사용합니다. 구조 가이드의 엔티티 묶음과 연결은 변경되지 않습니다. 가이드의 "코드 계층과 import" row 는 이 BEP 와 구조도를 참조하게 됩니다.
 
 ### 외부 호출과 구현 선택
 
 | client(새 패키지) | 하는 일 | 사용하는 서버 | 지금 코드 |
 |---|---|---|---|
 | `clients/kubernetes` | kube API 로 kernel, network 실행과 감시, HTTPRoute 기록 | worker | `runtime/kubernetes` |
-| `clients/storageproxy` | 파일 토큰 서명: API 서버가 Storage Proxy 별 키로 서명해 client 에 주고 client 가 요청(형식과 키는 BEP-1093, BEP-1100 그대로). 파일 하나 읽기: API 서버가 그 경로만 허용하는 짧은 파일 토큰을 `Authorization` 헤더에 넣어 사용자용 listener 의 `GET /v1/files/content` 로 받음. vfolder 동작, 사용량, 파일 읽기: worker 가 BEP-1100 의 인증으로 요청 | API 서버, worker | `worker/storageproxyclient`, `service/vfolder` |
+| `clients/storageproxy` | 파일 토큰 서명: API 서버가 Storage Proxy 별 키로 서명해 사용자의 client(SDK, CLI, 브라우저)에 주고 그 client 가 요청(형식과 키는 BEP-1093, BEP-1100 그대로). 파일 하나 읽기: API 서버가 그 경로만 허용하는 짧은 파일 토큰을 `Authorization` 헤더에 넣어 사용자용 listener 의 `GET /v1/files/content` 로 받음. vfolder 동작, 사용량, 파일 읽기: worker 가 BEP-1100 의 인증으로 요청 | API 서버, worker | `worker/storageproxyclient`, `service/vfolder` |
 | `clients/containerregistry` | HTTP, SigV4 서명 | API 서버, worker | `service/containerregistry` |
 | `clients/prometheus` | Prometheus HTTP | API 서버, worker | `datasourceplugin/prometheus` |
 | `clients/ldap` | LDAP 요청 | API 서버, worker | `service/ldapclient` |
