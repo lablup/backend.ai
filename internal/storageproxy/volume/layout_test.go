@@ -148,6 +148,42 @@ func TestPurgeRefusesAPathThatIsNotOfTheVFolder(t *testing.T) {
 // Every directory of a path, and the vfolder itself, in turn is a link to where it was moved.
 func TestAPathThroughALinkIsRefused(t *testing.T) {
 	for _, path := range []string{mainRel(mainVF), rel(mainVF)} {
+		t.Run(path+".users", func(t *testing.T) {
+			v, root := newVFS(t, nil)
+			write(t, filepath.Join(root, path, "f"), "data")
+			write(t, filepath.Join(root, "kept", "f"), "kept")
+			kept := filepath.Join(root, "kept")
+			if err := os.Chmod(kept, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			users := filepath.Join(root, path+".users")
+			target, err := filepath.Rel(filepath.Dir(users), kept)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, users); err != nil {
+				t.Fatal(err)
+			}
+			before := files(t, root)
+			err = userDir(v, path+".users/"+id(userOfDir).String())
+			if code(err) != storageproxy.CodeInvalidPath {
+				t.Errorf("user directory = %v, want %s", err, storageproxy.CodeInvalidPath)
+			}
+			info, err := os.Lstat(kept)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != 0o700 {
+				t.Errorf("mode of the target = %v, want 0700", info.Mode().Perm())
+			}
+			entries, err := os.ReadDir(kept)
+			if err != nil || len(entries) != 1 {
+				t.Errorf("the target holds %v (%v), want f alone", entries, err)
+			}
+			if after := files(t, root); !slices.Equal(before, after) {
+				t.Errorf("the files changed: %v, want %v", after, before)
+			}
+		})
 		parts := strings.Split(path, "/")
 		for i := range parts {
 			linked := strings.Join(parts[:i+1], "/")

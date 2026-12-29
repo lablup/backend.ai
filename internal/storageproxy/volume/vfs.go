@@ -651,8 +651,11 @@ func (v *VFS) CreateUserDirectory(ctx context.Context, in UserDirectory) error {
 		return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q is not <vfolder path>%s/<user id> of the vfolder and the quota scope", in.Path, usersSuffix), nil)
 	}
 	return v.locks.do(ctx, folder, func() error {
-		if err := v.checkNoLink(folder); err != nil {
-			return err
+		// The user directories are next to the vfolder, not below it, so each path is checked.
+		for _, p := range []string{folder, parent} {
+			if err := v.checkNoLink(p); err != nil {
+				return err
+			}
 		}
 		info, err := v.root.Lstat(folder)
 		if err != nil || !info.IsDir() {
