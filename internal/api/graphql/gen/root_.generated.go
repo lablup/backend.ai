@@ -50137,7 +50137,7 @@ type ModelDeployment implements Node {
   """
   createdAt: DateTime!
   """
-  The deployment of the same UUID. The read permission of the model deployment reads it.
+  The deployment of the same UUID. The ` + "`" + `deployment` + "`" + ` read permission on that UUID reads it.
   """
   deployment: Deployment
   """
@@ -50905,7 +50905,7 @@ extend type Query {
   """
   adminModelDeployments(filter: AdminModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
   """
-  Added in 27.01.0. Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. Search the model deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   scopedModelDeployments(scope: ModelDeploymentScope!, filter: ScopedModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
   """
@@ -50924,15 +50924,15 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create model deployments in the project, to read the image, each folder and each linked agent, and with ` + "`" + `recipe` + "`" + ` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict.
+  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create deployments in the project, to read the image, each folder and each linked agent, and with ` + "`" + `recipe` + "`" + ` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict.
   """
   createModelDeployment(input: CreateModelDeploymentInput!): ModelDeployment!
   """
-  Added in 27.01.0. Add a model revision and the deployment revision made from it. The caller needs the update permission of the model deployment and the read permission of the image and of each folder, and with ` + "`" + `recipe` + "`" + ` that of the recipe. With ` + "`" + `activate` + "`" + ` the deployment revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Deployment revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and those in use. The model definition file of the model folder is read as in ` + "`" + `createModelDeployment` + "`" + `, with the same errors.
+  Added in 27.01.0. Add a model revision and the deployment revision made from it. The caller needs the update permission of the deployment of the same UUID and the read permission of the image and of each folder, and with ` + "`" + `recipe` + "`" + ` that of the recipe. With ` + "`" + `activate` + "`" + ` the deployment revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Deployment revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and those in use. The model definition file of the model folder is read as in ` + "`" + `createModelDeployment` + "`" + `, with the same errors.
   """
   addModelRevision(modelDeploymentId: UUID!, input: AddModelRevisionInput!): ModelRevision!
   """
-  Added in 27.01.0. Activate the deployment revision of a model revision; the worker deploys it. An earlier model revision can be activated again. A model revision of another model deployment is not found. A model revision whose deployment revision was removed, the current one with no deployment under way and a deployment whose termination is requested answer a conflict. The caller needs the update permission of the model deployment.
+  Added in 27.01.0. Activate the deployment revision of a model revision; the worker deploys it. An earlier model revision can be activated again. A model revision of another model deployment is not found. A model revision whose deployment revision was removed, the current one with no deployment under way and a deployment whose termination is requested answer a conflict. The caller needs the update permission of the deployment of the same UUID.
   """
   activateModelRevision(modelDeploymentId: UUID!, input: ActivateModelRevisionInput!): ModelDeployment!
   """
@@ -50952,7 +50952,7 @@ extend type Mutation {
   """
   partialBulkTerminateModelDeployment(input: PartialBulkTerminateModelDeploymentInput!): PartialBulkModelDeploymentPayload!
   """
-  Added in 27.01.0. Delete a model deployment and the deployment it owns at once. The deployment has to be terminated, else it is a conflict. The caller needs the permission to purge the model deployment.
+  Added in 27.01.0. Delete a model deployment and the deployment it owns at once. The deployment has to be terminated, else it is a conflict. The caller needs the permission to purge the deployment of the same UUID.
   """
   purgeModelDeployment(id: UUID!): ModelDeployment!
 }
