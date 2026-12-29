@@ -119,7 +119,7 @@ func TestDeploymentsDeletedByTheUpgrade(t *testing.T) {
 	checkQuery(t, pool, "17", "SELECT count(*)::text FROM public.endpoints")
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := migrate.UpFS(t.Context(), sqlDB, after0001(t)); err != nil {
+	if err := migrate.UpFS(t.Context(), sqlDB, mustAfter0001(t)); err != nil {
 		t.Fatal(err)
 	}
 	checkQuery(t, pool, "0", "SELECT count(*)::text FROM public.deployment_access_tokens")

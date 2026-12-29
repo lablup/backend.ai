@@ -42,7 +42,7 @@ func TestTheNoticesOfThePresetUpgrade(t *testing.T) {
 	}
 	sqlDB := stdlib.OpenDB(*cfg)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := migrate.UpFS(t.Context(), sqlDB, after0001(t)); err != nil {
+	if err := migrate.UpFS(t.Context(), sqlDB, mustAfter0001(t)); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()

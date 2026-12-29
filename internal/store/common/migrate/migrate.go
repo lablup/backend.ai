@@ -40,6 +40,25 @@ func UpFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	return up(ctx, db, fsys)
 }
 
+// UpResults is UpFS that returns the result of each file it applied, in the order it applied them,
+// for a tool that times them. When a file fails, the error holds a *goose.PartialError with the
+// files applied before it and the failed file.
+func UpResults(ctx context.Context, db *sql.DB, fsys fs.FS) ([]*goose.MigrationResult, error) {
+	waited, err := takeover(ctx, db, 0)
+	if err != nil {
+		return nil, err
+	}
+	p, err := newProvider(db, fsys, remainingWait(0, waited))
+	if err != nil {
+		return nil, err
+	}
+	results, err := p.Up(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("apply migrations: %w", err)
+	}
+	return results, nil
+}
+
 // UpApplied is Up that returns the file names it applied, in the order it applied them. It holds a
 // session advisory lock of the database while it applies, so two runs at once apply in turn and
 // the second applies what the first left. The takeover and the apply each take the lock and share
@@ -66,18 +85,8 @@ func UpApplied(ctx context.Context, db *sql.DB, lockWait time.Duration) ([]strin
 }
 
 func up(ctx context.Context, db *sql.DB, fsys fs.FS) error {
-	waited, err := takeover(ctx, db, 0)
-	if err != nil {
-		return err
-	}
-	p, err := newProvider(db, fsys, remainingWait(0, waited))
-	if err != nil {
-		return err
-	}
-	if _, err := p.Up(ctx); err != nil {
-		return fmt.Errorf("apply migrations: %w", err)
-	}
-	return nil
+	_, err := UpResults(ctx, db, fsys)
+	return err
 }
 
 // Status lists every migration file with whether it is applied.

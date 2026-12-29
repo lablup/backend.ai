@@ -16,6 +16,40 @@ A database that has a table or a view is rejected and left as it is. Run it from
 `TEST_DATABASE_URL=... go test ./tools/v1db` applies the migrations after `0001` to both databases.
 It checks the rows against what they want, and the schema against the one of an empty database, without the order of the columns.
 
+## Time the migrations
+
+```bash
+go build -o "$BIN/v1db" ./tools/v1db
+"$BIN/v1db" -schema upgraded -database-url "$EMPTY_DATABASE_URL" -bulk -migrate -report times.txt
+```
+
+`-bulk` adds generated rows over the rows of the areas. The default size is an estimate of a large installation: no database was counted for it.
+
+| Flag | Rows | Default |
+|---|---|---|
+| `-bulk-users` | users, each with a personal project and a keypair | 1,000 |
+| `-bulk-sessions` | ended sessions | 100,000 |
+| `-bulk-kernels` | kernels, dealt to the sessions in turn, each with a cpu and a mem allocation | 100,000 |
+| `-bulk-session-histories` | session scheduling histories | 300,000 |
+| `-bulk-audit-logs` | audit logs | 1,000,000 |
+| `-bulk-vfolders` | vfolders of the users | 10,000 |
+
+`-migrate` applies the migrations after `0001`, prints the time of each file, longest first, and of the whole run, and keeps them in the file of `-report` (`tmp/v1db-times.txt`).
+
+| Flag | Limit | Default |
+|---|---|---|
+| `-max-total` | the whole run | `5m` |
+| `-max-file` | one file | `1m` |
+
+| Exit code | Meaning |
+|---|---|
+| 0 | every migration applied within the limits |
+| 1 | another error |
+| 2 | every migration applied and one is over a limit |
+| 3 | a migration failed; the report has the times of the files before it and the failed file |
+
+`go run` exits with 1 for every failure, so read the code from a built binary.
+
 ## Add an area
 
 1. Write `<area>.go` with a function that returns an `area`. Each `row` has a name, the v1 table and values, and the `want` of the v2 rows.

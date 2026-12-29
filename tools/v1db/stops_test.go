@@ -51,7 +51,7 @@ func checkStops(t *testing.T, cases map[string]stopCase) {
 					t.Fatal(err)
 				}
 			}
-			err = migrate.UpFS(t.Context(), sqlDB, after0001(t))
+			err = migrate.UpFS(t.Context(), sqlDB, mustAfter0001(t))
 			if err == nil {
 				t.Fatal("the migrations did not stop")
 			}
@@ -72,7 +72,7 @@ func checkStops(t *testing.T, cases map[string]stopCase) {
 // upToVersion is the migrations after 0001 up to version.
 func upToVersion(t *testing.T, version int) fs.FS {
 	t.Helper()
-	all := after0001(t)
+	all := mustAfter0001(t)
 	names, err := fs.Glob(all, "*.sql")
 	if err != nil {
 		t.Fatal(err)
