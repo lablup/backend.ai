@@ -30,7 +30,7 @@ func main() {
 
 func run(ctx context.Context, root string, args []string) (bool, error) {
 	if len(args) < 2 {
-		return false, errors.New("usage: docsonly <merge commit> <directory/>...")
+		return false, errors.New("usage: docsonly <merge commit> <directory/> [<directory/> ...]")
 	}
 	dirs := args[1:]
 	for _, dir := range dirs {
