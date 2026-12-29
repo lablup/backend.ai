@@ -28,40 +28,54 @@ Prerequisites
 Building Docker Images
 ----------------------
 
-Build the Docker images:
+Build the base image first, because the webserver, manager and app proxy worker images are based on it:
 
 .. code-block:: bash
 
    # Get the current version
    PKGVER=$(./py -c "import packaging.version,pathlib; print(str(packaging.version.Version(pathlib.Path('VERSION').read_text())))")
+   PYTHON_VERSION=$(sed -n 's/^interpreter_constraints = \["CPython==\([0-9.]*\)"\]$/\1/p' pants.toml)
+
+   docker build -f docker/backend.ai-base.dockerfile \
+     -t lablup/backend.ai-base:${PKGVER} \
+     --build-arg PYTHON_VERSION=${PYTHON_VERSION} \
+     --build-arg PKGVER=${PKGVER} \
+     .
+
+Then build the service images:
+
+.. code-block:: bash
 
    # Build webserver image
    docker build -f docker/backend.ai-webserver.dockerfile \
      -t backend.ai/webserver:${PKGVER} \
-     --build-arg PYTHON_VERSION=3.13 \
      --build-arg PKGVER=${PKGVER} \
      .
 
    # Build manager image
    docker build -f docker/backend.ai-manager.Dockerfile \
      -t backend.ai/manager:${PKGVER} \
-     --build-arg PYTHON_VERSION=3.13 \
      --build-arg PKGVER=${PKGVER} \
      .
 
    # Build appproxy coordinator image
    docker build -f docker/backend.ai-appproxy-coordinator.dockerfile \
      -t backend.ai/appproxy-coordinator:${PKGVER} \
-     --build-arg PYTHON_VERSION=3.13 \
+     --build-arg PYTHON_VERSION=${PYTHON_VERSION} \
      --build-arg PKGVER=${PKGVER} \
      .
 
    # Build appproxy worker image
    docker build -f docker/backend.ai-appproxy-worker.dockerfile \
      -t backend.ai/appproxy-worker:${PKGVER} \
-     --build-arg PYTHON_VERSION=3.13 \
      --build-arg PKGVER=${PKGVER} \
      .
+
+.. note::
+
+   Use a buildx builder with the ``docker`` driver, which is the default.
+   A builder with the ``docker-container`` driver does not find the local base image.
+   ``docker buildx ls`` shows the driver of each builder.
 
 Configuration Files
 -------------------
@@ -339,6 +353,7 @@ The easiest way to run the components is using docker-compose.
 
 The ``docker-compose.monorepo.yml`` file includes manager, appproxy (coordinator + worker), and webserver.
 Refer to the file in the repository for the latest configuration.
+Change the tags of the ``backend.ai/*`` images in the file to the version that you built.
 
 Start the services:
 
@@ -442,18 +457,6 @@ Ensure all halfstack services are running:
 .. code-block:: bash
 
    docker compose -f docker-compose.halfstack-ha.yml ps
-
-pycares version mismatch
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The Dockerfile has been updated to respect ``requirements.txt`` version constraints.
-If you encounter DNS resolution errors, verify the pycares version:
-
-.. code-block:: bash
-
-   docker run --rm backend.ai/webserver:${PKGVER} pip list | grep pycares
-
-It should show version 4.11.0.
 
 Stopping Services
 -----------------
