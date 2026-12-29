@@ -543,6 +543,29 @@ class TestCancelFreesResourceAllocations:
         assert session_id in affected
         await self._assert_all_freed(db_with_cleanup, kernel_id)
 
+    async def test_failed_image_cancellation_records_termination_time(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        pulling_session_on_agent: tuple[SessionId, KernelId, str],
+    ) -> None:
+        session_id, kernel_id, agent_id = pulling_session_on_agent
+        db_source = ScheduleDBSource(db_with_cleanup)
+
+        await db_source.cancel_kernels_for_failed_image(
+            AgentId(agent_id), "python:3.8", "image pull failed for test"
+        )
+        await db_source.check_and_cancel_session_if_needed(session_id)
+
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            kernel_terminated_at = await db_sess.scalar(
+                sa.select(KernelRow.terminated_at).where(KernelRow.id == kernel_id)
+            )
+            session_terminated_at = await db_sess.scalar(
+                sa.select(SessionRow.terminated_at).where(SessionRow.id == session_id)
+            )
+        assert kernel_terminated_at is not None
+        assert session_terminated_at is not None
+
     async def _seed_agent_reserved(
         self, db: ExtendedAsyncSAEngine, agent_id: str, *, cpu: Decimal, mem: Decimal
     ) -> None:
