@@ -1,0 +1,102 @@
+package resolver
+
+import (
+	"context"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/vikstrous/dataloadgen"
+
+	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/ingressgroupapi"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+)
+
+// ingressGroupTypeName is the GraphQL type name of an ingress group, the type name of its Relay id.
+const ingressGroupTypeName = "IngressGroup"
+
+// ingressGroupResolvers is the part of the Resolver the IngressGroup resolvers read: its Ops
+// field and, in addNodeLoaders, its node loader.
+type ingressGroupResolvers struct {
+	// IngressGroups runs the operations of the ingress group.
+	IngressGroups ingressgroupapi.Ops
+}
+
+func (*ingressGroupResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
+	nodes[ingressGroupTypeName] = dataloadgen.NewLoader(r.ingressGroupNodes, opts...)
+}
+
+// UseIngressGroups gives the resolver the Ops of the ingress groups.
+func (r *Resolver) UseIngressGroups(ops ingressgroupapi.Ops) { r.IngressGroups = ops }
+
+func ingressGroupID(id uuid.UUID) ingressgroupid.IngressGroupID {
+	return entity.NewID[ingressgroupid.Kind](id)
+}
+
+func ingressGroupNode(v ingressgroup.IngressGroup) *gen.IngressGroup {
+	out := &gen.IngressGroup{
+		ID:               compat.EncodeID(ingressGroupTypeName, v.ID),
+		EntityID:         v.ID.UUID(),
+		Name:             v.Name,
+		Purpose:          gen.IngressGroupPurpose(strings.ToUpper(string(v.Purpose))),
+		Network:          gen.IngressGroupNetwork(strings.ToUpper(string(v.Network))),
+		WildcardDomain:   v.WildcardDomain,
+		HTTPSPorts:       append([]int{}, v.Ports.HTTPS...),
+		TCPPorts:         append([]int{}, v.Ports.TCP...),
+		AllowedClientIps: make([]string, len(v.AllowedClientIPs)),
+		IsDefault:        v.IsDefault,
+		CreatedAt:        v.CreatedAt,
+		UpdatedAt:        v.UpdatedAt,
+	}
+	for i, p := range v.AllowedClientIPs {
+		out.AllowedClientIps[i] = p.String()
+	}
+	return out
+}
+
+func ingressGroupCreateInput(in gen.CreateIngressGroupInput) (ingressgroup.CreateInput, error) {
+	out := ingressgroup.CreateInput{
+		Name:           in.Name,
+		Purpose:        ingressgroup.Purpose(strings.ToLower(string(in.Purpose))),
+		Network:        ingressgroup.Network(strings.ToLower(string(in.Network))),
+		WildcardDomain: in.WildcardDomain,
+		Ports:          ingressgroup.PortPool{HTTPS: in.HTTPSPorts, TCP: in.TCPPorts},
+		IsDefault:      in.IsDefault,
+	}
+	var err error
+	out.AllowedClientIPs, err = ingressgroupapi.ClientNetworks(in.AllowedClientIps)
+	return out, err
+}
+
+// ingressGroupNodes is the batch function of the IngressGroup loader: it reads the ingress
+// groups of keys in one bulk get and answers one node per key, in the order of keys. One that
+// is missing or unreadable, and a key that is not of a row, is a nil node.
+func (r *Resolver) ingressGroupNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	var want []ingressgroupid.IngressGroupID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, ingressGroupID(k.First))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	res, err := r.IngressGroups.BulkGet(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.IngressGroup, len(res.Successes))
+	for _, v := range res.Successes {
+		found[v.ID.UUID()] = ingressGroupNode(v)
+	}
+	for i, k := range keys {
+		if v, ok := found[k.First]; ok && k.isRow() {
+			out[i] = v
+		}
+	}
+	return out, nil
+}

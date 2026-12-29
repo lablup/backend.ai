@@ -100,12 +100,14 @@ type target struct {
 	schema schemaKind
 	ddl    string
 	areas  []area
+	// bulk is the bulk size added after the areas, or nil.
+	bulk *bulkSize
 	// now is the time of the run that ago counts from.
 	now time.Time
 }
 
-// load makes the schema of t and adds the rows of its areas in one transaction, and returns the
-// number of rows. A database that has a table is left as it is and rejected.
+// load makes the schema of t and adds the rows of its areas and its bulk rows in one transaction,
+// and returns the number of rows of the areas. A database that has a table is left as it is and rejected.
 func load(ctx context.Context, conn *pgx.Conn, t target) (int, error) {
 	var n int
 	var later []added
@@ -135,6 +137,9 @@ func load(ctx context.Context, conn *pgx.Conn, t target) (int, error) {
 			if err := update(ctx, tx, l, t.now); err != nil {
 				return fmt.Errorf("set the late columns of the row %q of the area %s: %w", l.row.name, l.area, err)
 			}
+		}
+		if t.bulk != nil {
+			return insertBulk(ctx, tx, *t.bulk)
 		}
 		return nil
 	})

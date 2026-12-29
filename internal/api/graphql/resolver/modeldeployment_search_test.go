@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -34,7 +33,7 @@ func (f *searchedModels) ScopedAggregateModels(_ context.Context, scopes []deplo
 
 func TestSearchModelDeployments(t *testing.T) {
 	ops := &searchedModels{fakeModels: &fakeModels{fakeDeployments: newDeploymentFake()}}
-	ops.model = deployment.ModelDeployment{ID: entity.NewID[modeldeployment.Kind](ops.row.ID.UUID())}
+	ops.model = deployment.ModelDeployment{ID: entity.NewID[entity.DeploymentKind](ops.row.ID.UUID())}
 	res, err := resolver.New(domainapi.Stores{Domains: nilDomains{}, Registries: nilRegistries{}}, &historyapitest.Fake{})
 	if err != nil {
 		t.Fatal(err)

@@ -137,6 +137,7 @@ type QueryResolver interface {
 	AdminImageAggregate(ctx context.Context, filter *AdminImageFilter, groupBy *ImageGroupBy, orderBy []*ImageAggregateOrderBy, limit *int) (*ImageAggregate, error)
 	ScopedImages(ctx context.Context, scope ImageScope, filter *ScopedImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) (*ImagePage, error)
 	PublicImages(ctx context.Context, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) (*ImagePage, error)
+	IngressGroup(ctx context.Context, id uuid.UUID) (*IngressGroup, error)
 	Kernel(ctx context.Context, id uuid.UUID) (*Kernel, error)
 	AdminKernels(ctx context.Context, filter *AdminKernelFilter, orderBy []*KernelOrderBy, limit *int, offset *int) (*KernelPage, error)
 	LoginClientType(ctx context.Context, id uuid.UUID) (*LoginClientType, error)
@@ -5083,6 +5084,20 @@ func (ec *executionContext) field_Query_idleChecker_args(ctx context.Context, ra
 }
 
 func (ec *executionContext) field_Query_image_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (uuid.UUID, error) {
+			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_ingressGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
@@ -14876,6 +14891,50 @@ func (ec *executionContext) fieldContext_Query_publicImages(ctx context.Context,
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_ingressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_ingressGroup(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().IngressGroup(ctx, fc.Args["id"].(uuid.UUID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGroup) graphql.Marshaler {
+			return ec.marshalOIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroup(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_ingressGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressGroup(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_ingressGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_kernel(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -24621,6 +24680,13 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._Kernel(ctx, sel, obj)
+	case IngressGroup:
+		return ec._IngressGroup(ctx, sel, &obj)
+	case *IngressGroup:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._IngressGroup(ctx, sel, obj)
 	case ImageAlias:
 		return ec._ImageAlias(ctx, sel, &obj)
 	case *ImageAlias:
@@ -25931,6 +25997,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_publicImages(ctx, field)
+				})
+		case "ingressGroup":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_ingressGroup(ctx, field)
 				})
 		case "kernel":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

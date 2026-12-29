@@ -9391,6 +9391,48 @@ components:
         - target_session_types
         - initial_grace_period_seconds
       type: object
+    CreateIngressGroupInput:
+      description: 'Input for creating an ingress group. `https_ports` and `tcp_ports` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.'
+      properties:
+        allowed_client_ips:
+          description: 'The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. Left out, every address is admitted. The list is only saved here: it applies in port mode.'
+          items:
+            type: string
+          type: array
+        https_ports:
+          description: The ports of the pool whose listener takes HTTPS. Left out, none.
+          items:
+            type: integer
+          type: array
+        is_default:
+          default: false
+          description: Whether the group becomes the default of its purpose. The previous default of the purpose stops being one.
+          type: boolean
+        name:
+          description: Name, 1 to 64 characters, unique. A taken name answers a conflict.
+          maxLength: 64
+          minLength: 1
+          type: string
+        network:
+          $ref: '#/components/schemas/IngressGroupNetwork'
+          description: The network the addresses of the group are reached from.
+        purpose:
+          $ref: '#/components/schemas/IngressGroupPurpose'
+          description: How the requests of the apps of the group are admitted.
+        tcp_ports:
+          description: The ports of the pool whose listener takes TCP. Left out, none.
+          items:
+            type: integer
+          type: array
+        wildcard_domain:
+          description: 'The domain the addresses of the group are under, without `*.`: two or more DNS labels in lower case, at most 189 characters. The domain of another group answers a conflict.'
+          maxLength: 189
+          type: string
+      required:
+        - name
+        - network
+        - purpose
+      type: object
     CreateLoginClientTypeInput:
       description: Input for creating a login client type.
       properties:
@@ -15288,6 +15330,76 @@ components:
         - successes
         - failed
       type: object
+    IngressGroup:
+      description: The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
+      properties:
+        allowed_client_ips:
+          description: 'The client networks the group admits, in CIDR notation. Empty admits every address. The list is only saved here: it applies in port mode.'
+          items:
+            type: string
+          type: array
+        created_at:
+          description: Time the ingress group was created.
+          format: date-time
+          type: string
+        https_ports:
+          description: The ports of the pool whose listener takes HTTPS.
+          items:
+            type: integer
+          type: array
+        id:
+          description: UUID of the ingress group.
+          format: uuid
+          type: string
+        is_default:
+          description: Whether the group is the default of its purpose.
+          type: boolean
+        name:
+          description: Name, 1 to 64 characters, unique.
+          type: string
+        network:
+          $ref: '#/components/schemas/IngressGroupNetwork'
+          description: The network the addresses of the group are reached from.
+        purpose:
+          $ref: '#/components/schemas/IngressGroupPurpose'
+          description: How the requests of the apps of the group are admitted.
+        tcp_ports:
+          description: The ports of the pool whose listener takes TCP.
+          items:
+            type: integer
+          type: array
+        updated_at:
+          description: Time the ingress group was last updated.
+          format: date-time
+          type: string
+        wildcard_domain:
+          description: The domain the addresses of the group are under, without `*.`. null until it is set, and no address is made while it is.
+          nullable: true
+          type: string
+      required:
+        - allowed_client_ips
+        - created_at
+        - https_ports
+        - id
+        - is_default
+        - name
+        - network
+        - purpose
+        - tcp_ports
+        - updated_at
+      type: object
+    IngressGroupNetwork:
+      description: The network the addresses of an ingress group are reached from.
+      enum:
+        - external
+        - internal
+      type: string
+    IngressGroupPurpose:
+      description: How the requests of the apps of an ingress group are admitted. It does not change after the create.
+      enum:
+        - public
+        - authenticated
+      type: string
     InitialDeploymentRevisionInput:
       description: The first revision of a deployment, made with it. It is always activated.
       properties:
@@ -51156,6 +51268,75 @@ paths:
       summary: Search images (a superadmin or a monitor). With no limit the page has 10 images.
       tags:
         - images
+  /v2/ingress-groups:
+    post:
+      operationId: adminCreateIngressGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIngressGroupInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressGroup'
+          description: The new ingress group.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The name or the wildcard domain is taken.
+      summary: Create an ingress group (a superadmin, or a role with the global create permission).
+      tags:
+        - ingress-groups
+  /v2/ingress-groups/{ingress_group_id}:
+    get:
+      operationId: getIngressGroup
+      parameters:
+        - in: path
+          name: ingress_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressGroup'
+          description: The ingress group.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+      summary: Get an ingress group.
+      tags:
+        - ingress-groups
   /v2/kernel-groups/{kernel_group_id}/environ/search:
     post:
       operationId: searchKernelGroupEnvironsOfKernelGroup
@@ -53313,7 +53494,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the model deployment, the image, a folder or the recipe.
+          description: The caller lacks the permission on the deployment of the same id, the image, a folder or the recipe.
         "404":
           content:
             application/problem+json:
@@ -53576,7 +53757,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission in a scope named.
-      summary: Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments.
+      summary: Search the model deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 model deployments.
       tags:
         - model-deployments
   /v2/model-deployments/search:

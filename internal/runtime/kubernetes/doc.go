@@ -115,6 +115,19 @@
 // holds the component token in clear text, and a Gateway takes one policy of each kind, so the
 // Gateway is one that Backend.AI alone configures. DeleteGatewayAuth deletes both.
 //
+// App addresses (BEP-1092, package domain/appaddress): ApplyAppAddress writes one Service
+// `rg-<replica group id>` for each replica group, then one HTTPRoute `app-<frontend id>` for the
+// ingress frontend with the ratio of the groups. A Service has one port for each ingress backend
+// of the deployment, whose number comes from the id of the backend and stays when the port of the
+// backend changes, and selects the Pods LabelReplica labelled as receiving. Every rule of the
+// HTTPRoute has no request timeout and removes the header of the component token, and the CORS of
+// the origins of the WebUI is
+// a rule of its own with an `Origin` header match. An object with the name that Backend.AI did not
+// make is a rejection and is not deleted. The spec of an object is compared with the wanted one, so
+// a change made in the cluster is reverted. ObserveAppAddress answers applied once Envoy Gateway
+// accepted the HTTPRoute and resolved its backends at its generation. DeleteAppRoute and
+// DeleteAppServices delete the objects.
+//
 // The container receives the fields of the kernel request that the kernel entrypoint reads as
 // the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID, BACKENDAI_CLUSTER_*,
 // BACKENDAI_UID, BACKENDAI_GID, BACKENDAI_DATA_GID, BACKENDAI_ADDITIONAL_GIDS,

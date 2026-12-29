@@ -20,7 +20,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -51,7 +50,7 @@ func (d deploymentReads) AdminSearchRevisions(ctx context.Context, in deployment
 	return d.store.AdminSearchRevisions(ctx, in)
 }
 
-func (d deploymentReads) SearchModelRevisions(ctx context.Context, id modeldeployment.ModelDeploymentID, page query.Page, skip query.Skip) (query.Result[deployment.ModelRevision], error) {
+func (d deploymentReads) SearchModelRevisions(ctx context.Context, id entity.DeploymentID, page query.Page, skip query.Skip) (query.Result[deployment.ModelRevision], error) {
 	return d.store.SearchModelRevisions(ctx, id, page, skip)
 }
 

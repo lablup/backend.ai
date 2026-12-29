@@ -25,7 +25,6 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -102,7 +101,7 @@ type workloadEnv struct {
 	// started from the recipe at the same index.
 	revisionIDs, modelRevisionIDs []uuid.UUID
 	deploymentID                  entity.DeploymentID
-	modelID                       modeldeployment.ModelDeploymentID
+	modelID                       entity.DeploymentID
 	recipeStore                   *recipestore.Store
 	sessionStore                  *sessionstore.Store
 	deploymentStore               *deploymentstore.Store
@@ -175,7 +174,7 @@ func newWorkloadEnv(t *testing.T) *workloadEnv {
 	e.bare = compat.EncodeID("Session", e.bareID)
 
 	// Revisions of one deployment of each kind, with no other row of the deployment.
-	e.deploymentID, e.modelID = entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7())), entity.NewID[modeldeployment.Kind](uuid.Must(uuid.NewV7()))
+	e.deploymentID, e.modelID = entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7())), entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
 	f.Provision(e.deploymentID.Runtime(), project.Runtime())
 	f.Provision(entity.NewID[entity.DeploymentKind](e.modelID.UUID()).Runtime(), project.Runtime())
 	require.NoError(t, pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {

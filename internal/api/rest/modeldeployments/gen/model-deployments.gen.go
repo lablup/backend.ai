@@ -1467,7 +1467,7 @@ type ServerInterface interface {
 	// ScopedAggregateModelDeployments Aggregate the model deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/model-deployments/scoped/aggregate)
 	ScopedAggregateModelDeployments(w http.ResponseWriter, r *http.Request)
-	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments.
+	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 model deployments.
 	// (POST /v2/model-deployments/scoped/search)
 	ScopedSearchModelDeployments(w http.ResponseWriter, r *http.Request)
 	// AdminSearchModelDeployments Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments.
@@ -2811,7 +2811,7 @@ type StrictServerInterface interface {
 	// ScopedAggregateModelDeployments Aggregate the model deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/model-deployments/scoped/aggregate)
 	ScopedAggregateModelDeployments(ctx context.Context, request ScopedAggregateModelDeploymentsRequestObject) (ScopedAggregateModelDeploymentsResponseObject, error)
-	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments.
+	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 model deployments.
 	// (POST /v2/model-deployments/scoped/search)
 	ScopedSearchModelDeployments(ctx context.Context, request ScopedSearchModelDeploymentsRequestObject) (ScopedSearchModelDeploymentsResponseObject, error)
 	// AdminSearchModelDeployments Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments.
