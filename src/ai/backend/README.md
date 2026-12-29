@@ -370,9 +370,9 @@ This script:
 ### Contribution Guidelines
 
 For contributing to Backend.AI:
-- [CONTRIBUTING.md](../.github/CONTRIBUTING.md) - Development workflow and code standards
-- [AGENTS.md](../AGENTS.md) - Guidelines for AI-assisted development
-- [MIGRATION.md](../MIGRATION.md) - Major version migration guide
+- [CONTRIBUTING.md](../../../.github/CONTRIBUTING.md) - Development workflow and code standards
+- [AGENTS.md](../../../AGENTS.md) - Guidelines for AI-assisted development
+- [MIGRATION.md](../../../MIGRATION.md) - Major version migration guide
 
 ## Core Components
 

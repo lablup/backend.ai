@@ -485,7 +485,7 @@ Do not catch exceptions to transform or log them. Exceptions propagate directly 
 Service logic is tested with mock repositories.
 
 ```python
-# tests/manager/services/test_session_service.py
+# tests/unit/manager/services/test_session_service.py
 async def test_create_session(
     mock_session_repository: Mock,
     mock_vfolder_repository: Mock,
@@ -649,7 +649,7 @@ When creating a new service:
 4. ✅ Define service protocol in `service.py`
 5. ✅ Implement service methods
 6. ✅ Create processor package in `processors.py`
-7. ✅ Write tests with mock repositories (see `/tdd-guide`)
+7. ✅ Write tests with mock repositories (see `/test-guide`)
 8. ✅ Integrate with API handlers (see `/api-guide`)
 
 ### Directory Structure
@@ -1000,7 +1000,7 @@ async def test_create_storage_namespace_success(
     mock_repository.create.assert_called_once()
 ```
 
-**See `/tdd-guide` for complete test-driven development workflow.**
+**See `/test-guide` for the test-writing workflow.**
 
 ## Service-Specific Documentation
 
