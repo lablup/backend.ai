@@ -303,7 +303,7 @@ class SessionExportCSVInput(BaseRequestModel):
         description=(
             "List of field keys to include in the export. "
             "Available fields: id, name, session_type, domain_name, access_key, status, "
-            "status_info, scaling_group_name, cluster_size, occupying_slots, created_at, "
+            "status_info, resource_group_name, cluster_size, occupying_slots, created_at, "
             "terminated_at. "
             "If not specified or empty, all available fields will be exported."
         ),

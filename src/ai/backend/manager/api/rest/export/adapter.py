@@ -25,6 +25,7 @@ from ai.backend.common.dto.manager.v2.export import (
     ProjectExportOrder,
     SessionExportFilter,
     SessionExportOrder,
+    SessionExportOrderField,
     SessionExportUserNestedFilter,
     UserExportFilter,
     UserExportOrder,
@@ -45,6 +46,10 @@ if TYPE_CHECKING:
     from sqlalchemy.sql import ColumnElement
 
 __all__ = ("ExportAdapter",)
+
+_SESSION_REPORT_KEYS_BY_ORDER_FIELD = {
+    SessionExportOrderField.SCALING_GROUP_NAME: "resource_group_name",
+}
 
 
 class ExportAdapter(BaseFilterAdapter):
@@ -439,7 +444,7 @@ class ExportAdapter(BaseFilterAdapter):
 
         # resource_group_name filter
         if filter.scaling_group_name is not None:
-            field = report.get_field("scaling_group_name")
+            field = report.get_field("resource_group_name")
             if field:
                 cond = self._build_string_condition(filter.scaling_group_name, field)
                 if cond:
@@ -525,7 +530,9 @@ class ExportAdapter(BaseFilterAdapter):
 
         result: list[QueryOrder] = []
         for order in orders:
-            field_def = report.get_field(order.field.value)
+            field_def = report.get_field(
+                _SESSION_REPORT_KEYS_BY_ORDER_FIELD.get(order.field, order.field.value)
+            )
             if field_def is None:
                 continue
             if order.direction == OrderDirection.ASC:
