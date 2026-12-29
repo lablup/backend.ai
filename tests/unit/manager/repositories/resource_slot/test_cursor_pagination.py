@@ -136,7 +136,7 @@ class TestSlotTypePagination:
             payload = await adapter.search_slot_types(
                 AdminSearchResourceSlotTypesInput(last=_PAGE_SIZE, before=cursor)
             )
-            return [item.entity_id for item in payload.items], payload.has_previous_page
+            return [item.entity_id for item in reversed(payload.items)], payload.has_previous_page
 
         assert await _walk(fetch) == list(reversed(ordered_ids))
 
@@ -246,7 +246,7 @@ class TestAgentResourcePagination:
             payload = await adapter.search_agent_resources(
                 AdminSearchAgentResourcesInput(last=_PAGE_SIZE, before=cursor)
             )
-            return [item.field_id for item in payload.items], payload.has_previous_page
+            return [item.field_id for item in reversed(payload.items)], payload.has_previous_page
 
         assert await _walk(fetch) == list(reversed(ordered_ids))
 
@@ -436,7 +436,7 @@ class TestResourceAllocationPagination:
             payload = await adapter.search_allocations(
                 AdminSearchResourceAllocationsInput(last=_PAGE_SIZE, before=cursor)
             )
-            return [item.field_id for item in payload.items], payload.has_previous_page
+            return [item.field_id for item in reversed(payload.items)], payload.has_previous_page
 
         assert await _walk(fetch) == list(reversed(ordered_ids))
 

@@ -256,7 +256,7 @@ class TestAdminSearchPagination:
             payload = await adapter.admin_search(
                 AdminSearchArtifactsInput(last=_PAGE_SIZE, before=cursor)
             )
-            return [item.entity_id for item in payload.items], payload.has_previous_page
+            return [item.entity_id for item in reversed(payload.items)], payload.has_previous_page
 
         assert await _walk(fetch) == list(reversed(artifact_ids))
 
@@ -292,7 +292,7 @@ class TestGQLSearchPagination:
             payload = await adapter.admin_search_gql(
                 AdminSearchArtifactsGQLInput(last=_PAGE_SIZE, before=cursor)
             )
-            return [item.entity_id for item in payload.items], payload.has_previous_page
+            return [item.entity_id for item in reversed(payload.items)], payload.has_previous_page
 
         assert await _walk(fetch) == list(reversed(artifact_ids))
 
@@ -328,7 +328,7 @@ class TestRevisionSearchPagination:
             payload = await adapter.search_revisions_gql(
                 AdminSearchArtifactRevisionsInput(last=_PAGE_SIZE, before=cursor)
             )
-            return [item.field_id for item in payload.items], payload.has_previous_page
+            return [item.field_id for item in reversed(payload.items)], payload.has_previous_page
 
         assert await _walk(fetch) == list(reversed(revision_ids))
 

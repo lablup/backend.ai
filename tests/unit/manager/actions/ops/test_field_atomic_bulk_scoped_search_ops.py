@@ -65,9 +65,6 @@ from ai.backend.testutils.ops_contract import (
 EMPTY_OWNERS_REFUSED = pytest.mark.xfail(
     strict=True, reason="the scoped read refuses an empty scope list (EmptyOperationScopeError)"
 )
-BACKWARD_PAGE_REVERSED = pytest.mark.xfail(
-    strict=True, reason="a backward cursor page comes back in reverse display order"
-)
 
 PAGE_SIZE = 3
 _ENTITY_TYPES: tuple[EntityType, ...] = (
@@ -368,7 +365,6 @@ class TestPage:
         assert page.has_next_page is False
         assert page.has_previous_page is True
 
-    @BACKWARD_PAGE_REVERSED
     async def test_first_backward_page_order(
         self, harness: OpsHarness, actors: Actors, roles: _Roles
     ) -> None:
@@ -403,7 +399,6 @@ class TestPage:
         assert [following for _, following in flags] == [False] + [True] * (len(flags) - 1)
         assert [previous for previous, _ in flags] == [True] * (len(flags) - 1) + [False]
 
-    @BACKWARD_PAGE_REVERSED
     async def test_backward_to_the_start_order(
         self, harness: OpsHarness, actors: Actors, roles: _Roles
     ) -> None:

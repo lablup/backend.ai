@@ -208,10 +208,10 @@ class TestCursorBackwardPagination:
     @pytest.mark.parametrize(
         "last, cursor_id, expected_ids, has_prev, has_next",
         [
-            pytest.param(10, None, list(range(100, 90, -1)), True, False, id="last_page_no_cursor"),
-            pytest.param(10, 91, list(range(90, 80, -1)), True, True, id="previous_page"),
-            pytest.param(10, 11, list(range(10, 0, -1)), False, True, id="first_page"),
-            pytest.param(10, 6, list(range(5, 0, -1)), False, True, id="partial_first"),
+            pytest.param(10, None, list(range(91, 101)), True, False, id="last_page_no_cursor"),
+            pytest.param(10, 91, list(range(81, 91)), True, True, id="previous_page"),
+            pytest.param(10, 11, list(range(1, 11)), False, True, id="first_page"),
+            pytest.param(10, 6, list(range(1, 6)), False, True, id="partial_first"),
         ],
     )
     async def test_cursor_backward_pagination(

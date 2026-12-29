@@ -60,10 +60,6 @@ from ai.backend.testutils.ops_contract import (
     grant,
 )
 
-_BACKWARD_PAGE_REVERSED = pytest.mark.xfail(
-    strict=True, reason="a backward cursor page comes back in reverse display order"
-)
-
 _PAGINATION_SPEC = PaginationSpec(
     forward_order=KeyPairSearchableFields.own.created_at.order.apply(ascending=False),
     cursor_column=KeyPairRow.id,
@@ -311,7 +307,6 @@ class TestPage:
 
         assert (page.has_previous_page, page.has_next_page) == (True, False)
 
-    @_BACKWARD_PAGE_REVERSED
     async def test_the_first_backward_page_is_the_last_rows_in_display_order(
         self,
         ops_db: ExtendedAsyncSAEngine,
@@ -325,7 +320,6 @@ class TestPage:
 
         assert [item.id for item in page.items] == (await _display_order(ops_db))[-_PAGE_SIZE:]
 
-    @_BACKWARD_PAGE_REVERSED
     async def test_backward_pages_run_to_the_start(
         self,
         ops_db: ExtendedAsyncSAEngine,
@@ -355,7 +349,6 @@ class TestPage:
         seen = [item.access_key for page in pages for item in page.items]
         assert sorted(seen) == sorted(tied)
 
-    @_BACKWARD_PAGE_REVERSED
     async def test_backward_pages_over_tied_rows(
         self, ops_db: ExtendedAsyncSAEngine, harness: OpsHarness, actors: Actors
     ) -> None:

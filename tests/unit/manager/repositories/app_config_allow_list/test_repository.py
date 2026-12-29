@@ -608,8 +608,8 @@ class TestCursorPaginationWithEqualCreatedAt:
                     orders=[pagination_spec.backward_tiebreaker_order],
                 )
             )
-            visited.extend(item.id for item in result.items)
+            visited.extend(item.id for item in reversed(result.items))
             if not result.has_previous_page:
                 break
-            cursor = str(result.items[-1].id)
+            cursor = str(result.items[0].id)
         assert visited == list(reversed(tied_entry_ids))

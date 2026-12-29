@@ -63,10 +63,6 @@ from ai.backend.testutils.ops_contract import (
     provision,
 )
 
-_BACKWARD_PAGE_REVERSED = pytest.mark.xfail(
-    strict=True, reason="a backward cursor page comes back in reverse display order"
-)
-
 _PAGINATION_SPEC = PaginationSpec(
     forward_order=DomainUsageBucketSearchableFields.own.period_start.order.apply(ascending=False),
     cursor_column=DomainUsageBucketRow.id,
@@ -386,7 +382,6 @@ class TestPage:
         assert [page.has_previous_page for page in pages] == [False] + [True] * (len(pages) - 1)
         assert [page.has_next_page for page in pages] == [True] * (len(pages) - 1) + [False]
 
-    @_BACKWARD_PAGE_REVERSED
     async def test_the_first_backward_page(
         self, harness: OpsHarness, actors: Actors, world: _World
     ) -> None:
@@ -399,7 +394,6 @@ class TestPage:
         assert [item.id for item in result.items] == world.rows[world.granted][-_PAGE_SIZE:]
         assert (result.has_previous_page, result.has_next_page) == (True, False)
 
-    @_BACKWARD_PAGE_REVERSED
     async def test_backward_pages_read_every_row_once(
         self, harness: OpsHarness, actors: Actors, world: _World
     ) -> None:
@@ -417,7 +411,7 @@ class TestPage:
         "forward",
         [
             pytest.param(True, id="page-5-forward"),
-            pytest.param(False, id="page-5-backward", marks=_BACKWARD_PAGE_REVERSED),
+            pytest.param(False, id="page-5-backward"),
         ],
     )
     async def test_tied_order_values_neither_overlap_nor_skip(

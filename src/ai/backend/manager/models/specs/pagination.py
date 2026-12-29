@@ -279,7 +279,10 @@ class CursorBackwardPagination(CursorPagination):
     def compute_page_info(  # ty: ignore[lost-keyword-for-regular-parameter]
         self, rows: list[Row[Any]], _total_count: int
     ) -> PageInfoResult[Row[Any]]:
-        """Compute pagination info for cursor-based backward pagination."""
+        """Compute pagination info for cursor-based backward pagination.
+
+        ``rows`` come in ``cursor_order``; the page is returned in the forward order.
+        """
 
         # has_next_page is True only if cursor was provided (meaning there are items after this page)
         has_next_page = self.cursor_condition is not None
@@ -287,7 +290,7 @@ class CursorBackwardPagination(CursorPagination):
         if has_previous_page:
             rows = rows[: self.last]
         return PageInfoResult(
-            rows=rows,
+            rows=rows[::-1],
             has_next_page=has_next_page,
             has_previous_page=has_previous_page,
         )

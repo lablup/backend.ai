@@ -137,7 +137,7 @@ class TestServiceCatalogPagination:
             payload = await adapter.admin_search(
                 AdminSearchServiceCatalogsInput(last=_PAGE_SIZE, before=cursor)
             )
-            return [item.entity_id for item in payload.items], payload.has_previous_page
+            return [item.entity_id for item in reversed(payload.items)], payload.has_previous_page
 
         assert await _walk(fetch) == list(reversed(ordered_ids))
 

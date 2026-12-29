@@ -1240,15 +1240,15 @@ class TestNotificationCursorPagination:
         assert search_result.has_previous_page is True  # Has items before (cursor was provided)
         assert search_result.has_next_page is False  # No more items
 
-    async def test_backward_pagination_last_page_fetches_oldest_first(
+    async def test_backward_pagination_last_page_returns_oldest_items_in_forward_order(
         self,
         channel_ops: OpsRepository[NotificationChannelData],
         channels_for_cursor_pagination: list[uuid.UUID],
     ) -> None:
-        """Test backward pagination without cursor fetches from the end (oldest first in DB order).
+        """Test backward pagination without cursor returns the last page in forward order.
 
-        With 5 channels, last=3 without cursor should fetch the 3 newest items
-        but in ASC order for DB query, then results need to be reversed for display.
+        With 5 channels in created_at DESC order, last=3 without cursor should
+        return the 3 oldest items, newest of them first.
         """
         searcher = NotificationChannelSearcher(
             pagination=CursorBackwardPagination(
@@ -1261,12 +1261,12 @@ class TestNotificationCursorPagination:
         )
         result = await channel_ops.search_in_global(searcher)
 
-        # Backward pagination returns in ascending order (oldest first in this slice)
-        # These are the 3 oldest items: Channel-1, Channel-2, Channel-3
+        # The page is in forward order (created_at DESC)
+        # These are the 3 oldest items: Channel-3, Channel-2, Channel-1
         assert len(result.items) == 3
-        assert result.items[0].name == "Channel-1"
+        assert result.items[0].name == "Channel-3"
         assert result.items[1].name == "Channel-2"
-        assert result.items[2].name == "Channel-3"
+        assert result.items[2].name == "Channel-1"
         assert result.has_previous_page is True  # More items exist before
         assert result.has_next_page is False  # No cursor = last page
 
@@ -1280,7 +1280,7 @@ class TestNotificationCursorPagination:
         """Test backward pagination with cursor shows newer items (previous page).
 
         If we're at Channel-1, Channel-2, Channel-3 and go back (before Channel-3),
-        we should get Channel-4, Channel-5 (items newer than the current view).
+        we should get Channel-5, Channel-4 (items newer than the current view).
         """
         # Get the cursor value (Channel-3's ID)
         async with db_with_cleanup.begin_readonly_session() as db_sess:
@@ -1304,9 +1304,9 @@ class TestNotificationCursorPagination:
         )
         search_result = await channel_ops.search_in_global(searcher)
 
-        # Should return newer items (Channel-4, Channel-5) in ASC order
+        # Should return newer items (Channel-5, Channel-4) in forward order (created_at DESC)
         assert len(search_result.items) == 2
-        assert search_result.items[0].name == "Channel-4"
-        assert search_result.items[1].name == "Channel-5"
+        assert search_result.items[0].name == "Channel-5"
+        assert search_result.items[1].name == "Channel-4"
         assert search_result.has_previous_page is False  # No more newer items
         assert search_result.has_next_page is True  # Has items after (cursor was provided)

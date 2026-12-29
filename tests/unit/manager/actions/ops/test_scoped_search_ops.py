@@ -87,9 +87,6 @@ from ai.backend.testutils.virtual_entity import VirtualEntitySeeder
 _SCOPE_WITHOUT_NODE_READS_NOTHING = pytest.mark.xfail(
     strict=True, reason="scope conditions walk the graph, so a scope with no node reaches no row"
 )
-_BACKWARD_PAGE_IN_REVERSE = pytest.mark.xfail(
-    strict=True, reason="a backward cursor page comes back in reverse display order"
-)
 
 _PAGINATION_SPEC = PaginationSpec(
     forward_order=ProjectSearchableFields.own.created_at.order.apply(ascending=False),
@@ -565,7 +562,6 @@ class TestPage:
         assert [page.has_previous_page for page in pages] == [False] + [True] * (len(pages) - 1)
         assert [page.has_next_page for page in pages] == [True] * (len(pages) - 1) + [False]
 
-    @_BACKWARD_PAGE_IN_REVERSE
     async def test_the_first_backward_page(
         self, harness: OpsHarness, actors: Actors, rows: _Rows
     ) -> None:
@@ -577,7 +573,6 @@ class TestPage:
         assert not page.has_next_page
         assert page.has_previous_page
 
-    @_BACKWARD_PAGE_IN_REVERSE
     async def test_backward_pages_run_to_the_front(
         self, harness: OpsHarness, actors: Actors, rows: _Rows
     ) -> None:
