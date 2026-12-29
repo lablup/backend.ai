@@ -204,15 +204,16 @@ WHERE source IN ('session_scheduling_history', 'kernel_scheduling_history') AND 
 				}
 			}
 			// The times are compared with the ones of the old row, which the migrations keep.
-			const rows = `SELECT string_agg(concat_ws(' ', right(h.id::text, 1), h.from_state, h.to_state, h.result,
+			const rows = `SELECT string_agg(concat_ws(' ', right(h.id::text, 1), COALESCE(h.from_state, 'NULL'), h.to_state, h.result,
     h.phase, h.message, h.attempts, h.created_at = o.created_at, h.updated_at = o.updated_at), ', ' ORDER BY h.created_at, h.id)
 FROM public.transition_history h JOIN public.`
 			const on = ` o ON o.id = h.id WHERE h.target_type = `
-			checkQuery(t, pool, "1 pending preparing success enqueue 메시지 1 1 t t, "+
-				"2 preparing running success start-sessions 메시지 2 2 t t, "+
-				"3 running terminated failure terminate-sessions 메시지 3 3 t t", rows+"session_scheduling_history"+on+"'session'")
-			checkQuery(t, pool, "7 pending preparing success enqueue 메시지 7 7 t t, "+
-				"8 running terminated success terminate-sessions 메시지 8 8 t t", rows+"kernel_scheduling_history"+on+"'kernel'")
+			checkQuery(t, pool, "1 NULL pending success enqueue 메시지 1 1 t t, "+
+				"2 preparing creating success start-sessions 메시지 2 2 t t, "+
+				"3 terminating terminated failure terminate-sessions 메시지 3 3 t t, "+
+				"9 pending cancelled success cancel 메시지 9 9 t t", rows+"session_scheduling_history"+on+"'session'")
+			checkQuery(t, pool, "7 pending preparing success schedule-sessions 메시지 7 7 t t, "+
+				"8 terminating terminated failure terminate-sessions 메시지 8 8 t t", rows+"kernel_scheduling_history"+on+"'kernel'")
 			checkQuery(t, pool, "kernel_scheduling_history:0, session_scheduling_history:2",
 				`SELECT string_agg(source || ':' || skipped, ', ' ORDER BY source) FROM public.transition_history_imports`)
 		})

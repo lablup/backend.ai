@@ -290,36 +290,53 @@ func allocationRow(k testKernel, kernelID string) row {
 		values: values{"requested": 2, "used": used, "used_at": usedAt, "freed_at": freed}})
 }
 
-// historyRows is the histories of the first session and its kernel. A row older than the period of
-// the copy is not read, so it is neither copied nor counted as left out.
+// historyRows is histories of the first session, its kernel and the cancelled session. The phases and
+// status pairs of a session are the ones of db_source.py (enqueue, cancel) and of
+// sokovan/scheduler/handlers/lifecycle with the coordinator; 26.10.3 writes no kernel history, so the
+// kernel rows use the kernel statuses of the same handlers. A row older than the period of the copy is
+// not read, so it is neither copied nor counted as left out.
 func historyRows() []row {
 	rows := []row{}
-	session, kernel := sessionTestID(1), kernelTestID(1)
-	add := func(n int, table, phase, from, to, result string, age time.Duration) {
-		v := values{
-			"id": historyTestID(n), "session_id": session, "phase": phase, "from_status": from, "to_status": to,
-			"result": result, "message": fmt.Sprintf("메시지 %d", n), "attempts": n, "created_at": ago(age), "updated_at": ago(age - time.Minute),
+	add := func(h history) {
+		var from any
+		if h.from != "" {
+			from = h.from
 		}
-		if table == "kernel_scheduling_history" {
-			v["kernel_id"] = kernel
+		v := values{
+			"id": historyTestID(h.n), "session_id": sessionTestID(h.session), "phase": h.phase, "from_status": from, "to_status": h.to,
+			"result": h.result, "message": fmt.Sprintf("메시지 %d", h.n), "attempts": h.n,
+			"created_at": ago(h.age), "updated_at": ago(h.age - time.Minute),
+		}
+		table := "session_scheduling_history"
+		if h.kernel != 0 {
+			table, v["kernel_id"] = "kernel_scheduling_history", kernelTestID(h.kernel)
 		}
 		// The migrations keep the old table.
-		rows = append(rows, plainRow(fmt.Sprintf("history %d", n), table, v, want{table: table, key: values{"id": historyTestID(n)},
+		rows = append(rows, plainRow(fmt.Sprintf("history %d", h.n), table, v, want{table: table, key: values{"id": historyTestID(h.n)},
 			values: values{
-				"phase": phase, "from_status": from, "to_status": to, "result": result, "message": v["message"], "attempts": n,
-				"created_at": v["created_at"], "updated_at": v["updated_at"],
+				"phase": h.phase, "from_status": from, "to_status": h.to, "result": h.result, "message": v["message"],
+				"attempts": h.n, "created_at": v["created_at"], "updated_at": v["updated_at"],
 			}}))
 	}
 	day := 24 * time.Hour
-	add(1, "session_scheduling_history", "enqueue", "PENDING", "SCHEDULED", "SUCCESS", 3*day)
-	add(2, "session_scheduling_history", "start-sessions", "PREPARED", "RUNNING", "SUCCESS", 2*day)
-	add(3, "session_scheduling_history", "terminate-sessions", "RUNNING", "TERMINATED", "FAILURE", day)
+	add(history{n: 1, session: 1, phase: "enqueue", to: "PENDING", result: "SUCCESS", age: 3 * day})
+	add(history{n: 2, session: 1, phase: "start-sessions", from: "PREPARED", to: "CREATING", result: "SUCCESS", age: 2 * day})
+	add(history{n: 3, session: 1, phase: "terminate-sessions", from: "TERMINATING", to: "TERMINATED", result: "EXPIRED", age: day})
 	// Left out: a skipped pass and a success that changes nothing.
-	add(4, "session_scheduling_history", "schedule-sessions", "PENDING", "PENDING", "SKIPPED", day)
-	add(5, "session_scheduling_history", "cancel", "RUNNING", "RUNNING", "SUCCESS", day)
+	add(history{n: 4, session: 1, phase: "schedule-sessions", from: "PENDING", to: "PENDING", result: "SKIPPED", age: day})
+	add(history{n: 5, session: 1, phase: "check-precondition", from: "PREPARING", to: "PREPARING", result: "SUCCESS", age: day})
 	// Older than the period of the copy.
-	add(6, "session_scheduling_history", "enqueue", "PENDING", "SCHEDULED", "SUCCESS", 200*day)
-	add(7, "kernel_scheduling_history", "enqueue", "PENDING", "SCHEDULED", "SUCCESS", 2*day)
-	add(8, "kernel_scheduling_history", "terminate-sessions", "RUNNING", "TERMINATED", "SUCCESS", day)
+	add(history{n: 6, session: 1, phase: "enqueue", to: "PENDING", result: "SUCCESS", age: 200 * day})
+	add(history{n: 7, session: 1, kernel: 1, phase: "schedule-sessions", from: "PENDING", to: "SCHEDULED", result: "SUCCESS", age: 2 * day})
+	add(history{n: 8, session: 1, kernel: 1, phase: "terminate-sessions", from: "TERMINATING", to: "TERMINATED", result: "EXPIRED", age: day})
+	add(history{n: 9, session: 3, phase: "cancel", from: "PENDING", to: "CANCELLED", result: "SUCCESS", age: day / 2})
 	return rows
+}
+
+// history is one row of a scheduling history of v1. kernel is 0 for a session history, and an empty
+// from is NULL.
+type history struct {
+	n, session, kernel      int
+	phase, from, to, result string
+	age                     time.Duration
 }
