@@ -10,91 +10,53 @@ Currently Backend.AI is developed and tested under only \*NIX-compatible platfor
 The development setup uses a mono-repository for the backend stack and a side-by-side repository checkout of the frontend stack.
 In contrast, the production setup uses per-service independent virtual environments and relies on a separately provisioned app proxy pool.
 
-There are three ways to run both the backend and frontend stacks for development, as demonstrated in
-:numref:`dev-setup-standard`, :numref:`dev-setup-app`, and :numref:`dev-setup-staticwebui`.
-The installation guide in this page using ``scripts/install-dev.sh`` covers all three cases because the only difference
-is that how you launch the Web UI from the mono-repo.
+``scripts/install-dev.sh`` installs the following services.
+At the end it prints the commands with the options for your setup.
 
-.. _dev-setup-standard:
-.. figure:: dev-setup.svg
-   :align: center
+.. list-table::
+   :header-rows: 1
+   :widths: 25 35 40
 
-   A standard development setup of Backend.AI open source components
+   * - Service
+     - Source
+     - Command
+   * - Manager
+     - ``src/ai/backend/manager``
+     - ``./backend.ai mgr start-server``
+   * - Agent
+     - ``src/ai/backend/agent``
+     - ``./backend.ai ag start-server``
+   * - Storage proxy
+     - ``src/ai/backend/storage``
+     - ``./py -m ai.backend.storage.server``
+   * - Webserver
+     - ``src/ai/backend/web``
+     - ``./py -m ai.backend.web.server``
+   * - App proxy coordinator
+     - ``src/ai/backend/appproxy/coordinator``
+     - ``./backend.ai app-proxy-coordinator start-server``
+   * - App proxy worker
+     - ``src/ai/backend/appproxy/worker``
+     - ``./backend.ai app-proxy-worker start-server``
+   * - Halfstack (PostgreSQL, Valkey, etcd)
+     - ``docker-compose.halfstack.current.yml``
+     - ``docker compose -f docker-compose.halfstack.current.yml up -d``
 
-.. _dev-setup-app:
-.. figure:: dev-setup-app.svg
-   :align: center
+There are three ways to run the Web UI with these services.
 
-   A development setup of Backend.AI open source components for Electron-based desktop app
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
 
-.. _dev-setup-staticwebui:
-.. figure:: dev-setup-staticwebui.svg
-   :width: 77%
-   :align: center
-
-   A development setup of Backend.AI open source components with pre-built web UI from the ``backend.ai-app`` repository
-
-
-.. currently the layout of the mermaid C4 diagrams has too large space and too small fonts....
-
-   .. mermaid::
-
-       C4Component
-       title Component Diagram of Development Setup
-
-       Person(user, "User")
-       Boundary(backend, "Backend Stack from Mono-repo") {
-          Container(manager, "Manager", "Python", "Independent daemon")
-          Container(webserver, "Web server", "Python", "Independent daemon")
-          Container(agent, "Agent", "Python", "Independent daemon")
-          Container(storage_proxy, "Storage Proxy", "Python", "Independent daemon")
-          ContainerDb(halfstack, "Halfstack", "Docker", "Set of containers")
-       }
-       Boundary(frontend, "Frontend Stack") {
-          Container(wsproxy, "Embedded wsproxy", "NodeJS", "Running on a NodeJS server")
-          Container(webui, "Web UI", "NodeJS", "Running on a NodeJS server")
-       }
-       Rel(user, manager, "HTTP", "")
-       Rel(user, webui, "HTTP", "")
-       Rel(user, wsproxy, "HTTP", "")
-       Rel(user, storage_proxy, "HTTP", "")
-       Rel(webui, webserver, "HTTP", "")
-       Rel(wsproxy, agent, "Native protocols", "")
-       Rel(webserver, manager, "HTTP", "")
-       Rel(manager, agent, "Callosum", "")
-       Rel(manager, storage_proxy, "HTTP", "")
-       Rel(manager, halfstack, "Native protocols", "")
-       Rel(agent, halfstack, "Native protocols", "")
-
-
-   .. mermaid::
-
-       C4Component
-       title Component Diagram of Production Setup
-
-       Person(user, "User")
-       Boundary(backend, "Backend Services") {
-          Container(manager, "Manager", "Python", "Independent service")
-          Container(webserver, "Web server", "Python", "Independent service with embedded Web UI")
-          Container(agent, "Agent", "Python", "Independent service")
-          Container(storage_proxy, "Storage Proxy", "Python", "Independent service")
-       }
-       Boundary(frontend, "External App Proxy Pool") {
-          Container(wsproxy, "Scalable wsproxy", "NodeJS", "Independent service")
-       }
-       Boundary(database, "Databases") {
-          ContainerDb(halfstack, "Halfstack", "Docker", "Set of containers")
-       }
-       Rel(user, manager, "HTTP", "")
-       Rel(user, webserver, "HTTP", "")
-       Rel(user, wsproxy, "HTTP", "")
-       Rel(user, storage_proxy, "HTTP", "")
-       Rel(wsproxy, agent, "Native protocols", "")
-       Rel(webserver, manager, "HTTP", "")
-       Rel(manager, agent, "Callosum", "")
-       Rel(manager, storage_proxy, "HTTP", "")
-       Rel(manager, halfstack, "Native protocols", "")
-       Rel(agent, halfstack, "Native protocols", "")
+   * - Web UI
+     - How to run
+   * - Pre-built
+     - The webserver serves the files in ``src/ai/backend/web/static``.  Nothing else is needed.
+   * - From source
+     - Run ``scripts/install-dev.sh`` with ``--editable-webui``, which clones the Web UI into
+       ``src/ai/backend/webui``.  There, run ``pnpm run dev`` and ``pnpm run wsproxy``.
+   * - Desktop app
+     - In the same clone, run ``make dep`` and then ``pnpm run electron:d``.
 
 
 Installation from Source
@@ -119,11 +81,7 @@ Install the following according to your host operating system.
 
 * `Docker Compose <https://docs.docker.com/compose/install/>`_ (v2 required)
 
-* (For Linux aarch64/arm64 setups only) `Rust <https://rustup.rs/>`_ to build Pants from its source
-
-* `Pants <https://www.pantsbuild.org/2.18/docs/getting-started/installing-pants>`_
-
-  - For pants version 2.18 and later. The following versions are released from Github Releases instead of PyPI.
+* `Pants <https://www.pantsbuild.org/2.32/docs/getting-started/installing-pants>`_
 
 .. warning::
 
@@ -186,9 +144,8 @@ the CUDA mockup plugin together, etc.
 
 .. note::
 
-   By default, the script pulls the docker images for our standard Python kernel and
-   TensorFlow CPU-only kernel.  To try out other images, you have to pull them
-   manually afterwards.
+   By default, the script pulls only the docker image for our standard Python kernel.
+   To try out other images, you have to pull them manually afterwards.
 
 .. note::
 

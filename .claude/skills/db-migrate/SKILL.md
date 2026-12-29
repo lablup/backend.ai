@@ -25,7 +25,7 @@ Check the schema version and apply or roll back Alembic migrations for Backend.A
 
 ```bash
 # manager - shows current and head together
-./backend.ai mgr dbschema show
+./backend.ai mgr schema show
 
 # any component
 ./py -m alembic -c <config> current   # applied revision

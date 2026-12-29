@@ -252,4 +252,4 @@ Use the `--json` flag for machine-readable output:
 
 - `./backend.ai resource-usage domain list`: View resource usage history
 - `./backend.ai session list`: View current and past sessions
-- `./backend.ai scaling-group list`: List available resource groups
+- `./backend.ai admin scaling-group list`: List available resource groups

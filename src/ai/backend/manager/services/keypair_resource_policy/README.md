@@ -1,117 +1,63 @@
-# Keypair Resource Policy Service
+# Keypair Resource Policy
 
-## Service Overview
-The keypair resource policy service manages resource policies applied to API access keys (keypair) in Backend.AI. Each policy controls compute resource usage, session limits and storage allocation.
+## Overview
 
-## Key Features
-1. **Create Keypair Resource Policy**: Create a new keypair resource policy  
-   - Action: `CreateKeyPairResourcePolicyAction`  
-   - Result: `CreateKeyPairResourcePolicyActionResult`  
-2. **Modify Keypair Resource Policy**: Modify an existing policy  
-   - Action: `ModifyKeyPairResourcePolicyAction`  
-   - Result: `ModifyKeyPairResourcePolicyActionResult`  
-3. **Delete Keypair Resource Policy**: Delete a policy  
-   - Action: `PurgeKeyPairResourcePolicyAction`  
-   - Result: `PurgeKeyPairResourcePolicyActionResult`  
+A keypair resource policy limits the sessions that run with a keypair.
 
-## Operation Scenarios
+Every operation runs straight against ops (`repositories/ops/`), so this package has actions and
+processors and no `service.py`. `KeypairResourcePolicyProcessors` (`processors.py`) wires each action to an ops operation.
 
-### Creating a Keypair Resource Policy
+## Limits
 
-```python
-from ai.backend.manager.repositories.keypair_resource_policy.creators import (
-    KeyPairResourcePolicyCreatorSpec,
-)
-from ai.backend.manager.services.keypair_resource_policy.actions.create_keypair_resource_policy import (
-    CreateKeyPairResourcePolicyAction,
-)
+| Field | Meaning |
+|---|---|
+| `total_resource_slots` | Resource slots that all running sessions may use together |
+| `default_for_unspecified` | How a slot missing from `total_resource_slots` is treated: `LIMITED` or `UNLIMITED` |
+| `max_concurrent_sessions` | Concurrent sessions |
+| `max_concurrent_sftp_sessions` | Concurrent SFTP sessions |
+| `max_containers_per_session` | Containers in one session |
+| `max_session_lifetime` | Session lifetime |
+| `idle_timeout` | Idle time before a session is terminated |
+| `max_pending_session_count` | Pending sessions. No limit when `NULL` |
+| `max_pending_session_resource_slots` | Resource slots that all pending sessions may request together. No limit when `NULL` |
+| `max_priority` | Highest scheduling priority a session may declare. No limit when `NULL` |
+| `allowed_vfolder_hosts` | Vfolder hosts and the permissions on each |
 
-# Create a new keypair resource policy
-creator = KeyPairResourcePolicyCreatorSpec(
-    name="example-policy",
-    max_concurrent_sessions=5,
-    max_containers_per_session=2,
-    total_resource_slots={"cpu": 8, "mem": "16g"},
-    idle_timeout=3600,
-    max_session_lifetime=86400,
-    max_concurrent_sftp_sessions=3,
-    allowed_vfolder_hosts={"local": None},
-)
+## Operations
 
-action = CreateKeyPairResourcePolicyAction(creator=creator)
-result = await service.create_keypair_resource_policy(action)
-```
+A policy is named by its `uuid` column, typed `KeyPairResourcePolicyUUID`. `lookup` and `bulk_lookup_names` turn a policy
+name into that id.
 
-### Modifying a Keypair Resource Policy
+| Processor | Action | Input |
+|---|---|---|
+| `global_create` | `CreateKeyPairResourcePolicyAction` | `creator: KeyPairResourcePolicyCreator` |
+| `get` | `GetKeyPairResourcePolicyAction` | policy id |
+| `bulk_get_ids` | `BulkGetKeypairResourcePoliciesAction` | policy ids |
+| `lookup` | `LookupKeypairResourcePolicyAction` | policy name |
+| `bulk_lookup_names` | `BulkLookupKeypairResourcePoliciesAction` | policy names |
+| `search` | `SearchKeypairResourcePoliciesAction` | scopes and a searcher |
+| `global_search` | `GlobalSearchKeypairResourcePoliciesAction` | a searcher |
+| `update` | `UpdateKeyPairResourcePolicyAction` | `updater: KeyPairResourcePolicyUpdater`, which holds `policy_id` |
+| `partial_bulk_update` | `PartialBulkUpdateKeypairResourcePoliciesAction` | updaters |
+| `purge` | `PurgeKeyPairResourcePolicyAction` | `policy_id` |
+| `partial_bulk_purge` | `PartialBulkPurgeKeypairResourcePoliciesAction` | policy ids |
 
-```python
-from ai.backend.manager.services.keypair_resource_policy.actions.modify_keypair_resource_policy import (
-    ModifyKeyPairResourcePolicyAction,
-)
-
-# Modify an existing policy
-action = ModifyKeyPairResourcePolicyAction(
-    name="example-policy",
-    modifier=modifier_instance,  # Contains fields to update
-)
-result = await service.modify_keypair_resource_policy(action)
-```
-
-### Deleting a Keypair Resource Policy
+A `partial_bulk_*` operation handles each policy separately and returns the failures with the results.
 
 ```python
-from ai.backend.manager.services.keypair_resource_policy.actions.purge_keypair_resource_policy import (
-    PurgeKeyPairResourcePolicyAction,
+result = await processors.keypair_resource_policy.update.run(
+    UpdateKeyPairResourcePolicyAction(
+        updater=KeyPairResourcePolicyUpdater(
+            policy_id=policy_id,
+            max_concurrent_sessions=OptionalState.update(10),
+        ),
+    )
 )
-
-# Delete a policy
-action = PurgeKeyPairResourcePolicyAction(name="example-policy")
-result = await service.delete_keypair_resource_policy(action)
 ```
 
-## Integration Points
+## Related documents
 
-### Repository Layer
-
-The service integrates with `KeypairResourcePolicyRepository` (src/ai/backend/manager/repositories/keypair_resource_policy/repository.py:16), which provides:
-
-- **create(fields)** - Create a new policy from a field mapping
-- **get_by_name(name)** - Get a policy by name
-- **update(name, fields)** - Update existing policy fields  
-- **delete(name)** - Delete a policy by name
-
-The repository uses SQLAlchemy for database operations with transaction handling and error management.
-
-### Database Models
-
-Uses the `KeyPairResourcePolicyRow` model (src/ai/backend/manager/models/resource_policy.py) with the following key fields:
-
-- **name** - Unique policy identifier
-- **max_concurrent_sessions** - Maximum simultaneous sessions
-- **max_containers_per_session** - Container limit per session
-- **total_resource_slots** - Available compute resources (CPU, memory, GPU)
-- **idle_timeout** - Session idle timeout in seconds
-- **max_session_lifetime** - Maximum session duration
-- **max_concurrent_sftp_sessions** - SFTP session limit
-- **allowed_vfolder_hosts** - Permitted vfolder hosts
-- **max_pending_session_count** - Queued session limit
-- **max_pending_session_resource_slots** - Resource allocation for pending sessions
-
-### Action System
-
-Built on the Backend.AI action framework with three operations:
-
-1. **CreateKeyPairResourcePolicyAction** (src/ai/backend/manager/services/keypair_resource_policy/actions/create_keypair_resource_policy.py:13)
-   - Uses `KeyPairResourcePolicyCreatorSpec` for input validation
-   - Returns `CreateKeyPairResourcePolicyActionResult` with created policy
-
-2. **ModifyKeyPairResourcePolicyAction** (src/ai/backend/manager/services/keypair_resource_policy/actions/modify_keypair_resource_policy.py)
-   - Accepts policy name and modifier object
-   - Returns `ModifyKeyPairResourcePolicyActionResult` with updated policy
-
-3. **PurgeKeyPairResourcePolicyAction** (src/ai/backend/manager/services/keypair_resource_policy/actions/delete_keypair_resource_policy.py)
-   - Requires only the policy name for deletion
-   - Returns `PurgeKeyPairResourcePolicyActionResult` with the deleted policy data
-
-All actions inherit from the `KeypairResourcePolicyAction` base class and follow the standard action pattern with `entity_id()` and `operation_type()` methods.
-
+- Row and specs: `src/ai/backend/manager/models/resource_policy/` (`KeyPairResourcePolicyRow` in `row.py`,
+  then `creators.py`, `updaters.py`, `purgers.py`, `queriers.py`, `searchers.py`, `lookups.py`)
+- [Services layer](../README.md)
+- Tests: `tests/scenario/bai_scenario/manager/resource_policy/`, `tests/component/resource_policy/`

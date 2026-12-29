@@ -349,7 +349,7 @@ A vfolder provides persistent storage:
 
 ## Configuration
 
-See `configs/manager/halfstack.conf` for configuration file examples.
+See `configs/manager/halfstack.toml` for configuration file examples.
 
 ### Key Configuration Items
 

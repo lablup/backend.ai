@@ -1062,7 +1062,7 @@ async def get_widget(
 Each test class creates its DB fixtures as fixture methods, and uses them only in that file.
 
 ```python
-# tests/manager/repositories/test_session_repository.py
+# tests/unit/manager/repositories/test_session_repository.py
 class TestSessionRepository:
     """SessionRepository tests"""
 

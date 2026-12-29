@@ -1,6 +1,6 @@
 # Testing guidelines: Guardrails
 
-> For background and rationale, see `KNOWLEDGE.md` in this directory. For the TDD workflow, patterns, and code examples, see the `/tdd-guide` skill; for BUILD policies, see `BUILDING.md`.
+> For background and rationale, see `KNOWLEDGE.md` in this directory. For the workflow, patterns, and code examples, see the `/test-guide` skill; for BUILD policies, see `BUILDING.md`.
 
 ## Which directory to use
 
@@ -35,7 +35,7 @@ Test the observable contract: a good test is one that survives a refactor as lon
 - Express test conditions as fixtures, not inline setup.
 - Keep functions concise: Arrange (fixture) → Act → Assert.
 - Do not import from other test files: put shared utilities in `conftest.py` or `ai.backend.testutils`.
-- For patterns and examples, see the `/tdd-guide` skill.
+- For patterns and examples, see the `/test-guide` skill.
 
 ## `with_tables` core rules
 

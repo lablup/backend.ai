@@ -1,6 +1,6 @@
 # Unit tests: Guardrails
 
-> For the TDD workflow, see the `/tdd-guide` skill; for the `with_tables` patterns, see `tests/AGENTS.md`.
+> For the test-writing workflow, see the `/test-guide` skill; for the `with_tables` patterns, see `tests/AGENTS.md`.
 
 ## Directory layout
 

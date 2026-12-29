@@ -1,7 +1,7 @@
 Backend.AI Client SDK for Python
 ================================
 
-Python 3.8 or higher is required.
+Python 3.13 is required.
 
 You can download `its official installer from python.org
 <https://www.python.org/downloads/>`_, or use a 3rd-party package/version manager
