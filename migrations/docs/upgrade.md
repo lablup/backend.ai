@@ -152,6 +152,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0027` | The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry |
 | `0028` | A `delete-complete` vfolder is deleted with its auto mounts, mount policies, shares and roles (`NOTICE`) |
 | `0028` | `max_files`, `max_size`, `num_files`, `cur_size`, `last_used` and `status_history` of a vfolder are dropped, `status_changed` is kept only as `deleted_at`, and a `creator_id` of no user is emptied (`NOTICE`) |
+| `0028` | A vfolder whose create or clone did not end (`creating`) becomes `failed` (`NOTICE`) |
 | `0029` | READ permission rows on registries of the roles and presets of the public scope are deleted |
 | `0034` | `max_concurrent_sessions`, `max_concurrent_sftp_sessions`, `max_containers_per_session` and `max_pending_session_count` of 0 or less become no limit (NULL) |
 | `0034` | `max_network_count` below 0 becomes no limit (NULL) |

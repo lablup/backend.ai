@@ -1,6 +1,7 @@
 -- The vfolder is owned by a project (a personal vfolder by the personal project of its user), lives
 -- on a storage volume by its id, and has the lifecycle columns of BEP-1086. The auto mounts and the
--- user mount policies follow. A vfolder that is `delete-complete` is deleted with its auto mounts,
+-- user mount policies follow. A vfolder that is `creating` was left by a create or clone that did not
+-- end and becomes `failed`. A vfolder that is `delete-complete` is deleted with its auto mounts,
 -- its mount policies, its shares, the roles scoped to it and their graph rows. Apply it with the
 -- manager and the worker stopped.
 
@@ -20,6 +21,7 @@ DECLARE
     n_history bigint;
     n_changed bigint;
     n_creators bigint;
+    n_creating bigint;
 BEGIN
     SELECT string_agg(format('%s %s: %s', id, name, status), '; ' ORDER BY id)
     INTO bad
@@ -106,6 +108,11 @@ BEGIN
         RAISE NOTICE 'vfolders lose values that v2 does not keep: % max_files, % max_size, % num_files, % cur_size, % last_used, % status_history, % status_changed, % creator_id of no user',
             n_max_files, n_max_size, n_num_files, n_cur_size, n_last_used, n_history, n_changed, n_creators;
     END IF;
+
+    SELECT count(*) INTO n_creating FROM public.vfolders WHERE status = 'creating';
+    IF n_creating > 0 THEN
+        RAISE NOTICE '% vfolders that were creating are failed: their create or clone did not end', n_creating;
+    END IF;
 END
 $$;
 -- +goose StatementEnd
@@ -178,7 +185,7 @@ SET project_id = v."group",
         THEN COALESCE(v.status_changed, v.updated_at) END,
     desired_state = CASE WHEN v.status IN ('delete-ongoing', 'delete-error') THEN 'purged' END,
     status = CASE v.status
-        WHEN 'creating' THEN 'creating'
+        WHEN 'creating' THEN 'failed'
         WHEN 'error' THEN 'failed'
         WHEN 'delete-pending' THEN 'deleted'
         WHEN 'delete-ongoing' THEN 'purging'

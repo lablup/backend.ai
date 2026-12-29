@@ -91,7 +91,7 @@ func TestVFolderStatusBecomesStateAndDeletedAt(t *testing.T) {
 		"copying ready none none",
 		"failed-delete purging purged 2026-03-06 00:00:00+00",
 		"failed-delete ready none none",
-		"making creating none none",
+		"making failed none none",
 		"mine ready none none",
 		"ongoing purging purged 2026-03-05 00:00:00+00",
 		"pending deleted none 2026-03-02 00:00:00+00",
@@ -111,9 +111,13 @@ func TestTheValuesAVFolderLosesAreCountedInANotice(t *testing.T) {
 		status_changed = now() WHERE id = '`+vfUser+`'`)
 	upOK(t, db, "vfolders")
 
+	creating := "1 vfolders that were creating are failed"
 	want := "vfolders lose values that v2 does not keep: 1 max_files, 1 max_size, 1 num_files, 1 cur_size, 1 last_used, 1 status_history, 1 status_changed, 1 creator_id of no user"
 	if got := notices(); !slices.ContainsFunc(got, func(n string) bool { return strings.Contains(n, want) }) {
 		t.Errorf("notices = %q, want %q", got, want)
+	}
+	if got := notices(); !slices.ContainsFunc(got, func(n string) bool { return strings.Contains(n, creating) }) {
+		t.Errorf("notices = %q, want %q", got, creating)
 	}
 }
 

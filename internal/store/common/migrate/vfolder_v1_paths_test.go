@@ -95,7 +95,7 @@ func TestVFolderV1PathsAreFilled(t *testing.T) {
 
 	got := column(t, db, vpPaths)
 	want := []string{
-		"creating creating none none",
+		"creating failed 0192a1b2010070008000000000000023/01/92/a1b2060070008000000000000002 none",
 		"deleted deleted 0192a1b2010070008000000000000023/a0/ff/00bcdeadbeef0123456789abcdef none",
 		"failed failed 0192a1b2010070008000000000000023/01/92/a1b2060070008000000000000001 none",
 		"project ready 0192a1b2010070008000000000000023/01/92/a1b2050070008000000000000002 none",
@@ -117,7 +117,7 @@ func TestVFolderV1PathsAreFilled(t *testing.T) {
 func TestVFolderV1PathsIgnoreTheQuotaScopeOfRowsNotFilled(t *testing.T) {
 	t.Parallel()
 	db := vpDB(t)
-	exec(t, db, `UPDATE public.vfolders SET quota_scope_id = 'bad' WHERE id IN ('`+vpUnman+`', '`+vpV2Create+`', '`+vpCreating+`')`)
+	exec(t, db, `UPDATE public.vfolders SET quota_scope_id = 'bad' WHERE id IN ('`+vpUnman+`', '`+vpV2Create+`', '`+vpV2Clone+`')`)
 	upOK(t, db, "vfolder_v1_paths")
 
 	if n := count(t, db, `SELECT count(*) FROM public.vfolders WHERE quota_scope_id = 'bad' AND relative_path IS NULL`); n != 3 {

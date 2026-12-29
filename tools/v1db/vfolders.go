@@ -107,10 +107,9 @@ func v1Folders() []v1Folder {
 		{name: "data", owner: team, status: "performing", state: "ready", host: "nas:vf-vol2", mount: "ro", mountAfter: "ro", usage: "data", maxFiles: 0, maxSize: 0},
 		{name: "data", owner: member, status: "cloning", state: "ready", host: "local:vf-undeclared", mount: "none", mountAfter: "none", usage: "model"},
 		{name: ".local", owner: team, status: "mounted", state: "ready", mount: "wd", mountAfter: "rw"},
-		// A creating folder of v1 gets no path: v2 makes an empty folder at its own path, and files
-		// at the path of v1 are not found. A path set here would not move where v2 makes the folder.
-		// This is the current result, not the wanted one.
-		{name: "making", owner: team, status: "creating", state: "creating", mount: "rw_delete", mountAfter: "rw"},
+		// A creating folder of v1 is a create that did not end. It is failed and keeps its path, so
+		// v2 does not make it again and a purge removes what v1 made of it.
+		{name: "making", owner: team, status: "creating", state: "failed", mount: "rw_delete", mountAfter: "rw"},
 		{name: "broken", owner: team, status: "error", state: "failed", mount: "owner_perm", mountAfter: "rw"},
 		{name: "trashed", owner: owner, status: "delete-pending", state: "deleted", mount: "read_write", mountAfter: "rw"},
 		{name: "purging", owner: team, status: "delete-ongoing", state: "purging", mount: "read_only", mountAfter: "ro", unchanged: true},
@@ -166,9 +165,7 @@ func vfolderRow(f v1Folder) row {
 	} else if f.state != "" {
 		_, name, _ := strings.Cut(f.host, ":")
 		volume = ref{table: "storage_volumes", column: "id", key: values{"name": name}}
-		if f.state != "creating" {
-			path = v1RelativePath(f.owner, f.id())
-		}
+		path = v1RelativePath(f.owner, f.id())
 	}
 	if f.state == "purging" {
 		desired = "purged"
