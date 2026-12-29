@@ -239,6 +239,7 @@ type Writer[T any] interface {
 
 - 목록 statement 가 session 을 요청자의 READ 로 거를 때는 `search.ReadableSession` 조건(`rbacstore.ReadableSQL`)을 씁니다. 모든 session 을 읽는 사용자(`Gate.Unrestricted`)는 조건이 없습니다.
 - 권한 규칙은 `SelectGrantedBits` 와 `ReadableSQL`(`store/api/rbac/readable.go`) 두 곳에 있습니다. sqlc query 는 검색 틀의 조건에 넣을 수 없어서이며 둘은 함께 수정합니다. `TestReaderOwned` 가 모든 case 에서 두 결과를 대조합니다.
+- cap 이 없는 edge 와 superadmin 의 비트는 USE 를 포함합니다(63). USE 가 없는 타입은 role 에 그 비트의 권한이 없어 효과가 없고, cap 이 없는 share 의 cap row 는 대상 타입의 비트만 기록합니다(`store/api/entityshare`).
 
 ## 소유된 deployment 는 `deployment` 의 권한으로 판단한다
 

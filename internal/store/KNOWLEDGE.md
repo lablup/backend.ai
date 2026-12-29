@@ -239,6 +239,7 @@ type Writer[T any] interface {
 
 - A list statement that filters sessions by the READ of the caller takes `search.ReadableSession` (`rbacstore.ReadableSQL`). A caller that reads every session (`Gate.Unrestricted`) takes no condition.
 - The permission rule is in two places, `SelectGrantedBits` and `ReadableSQL` (`store/api/rbac/readable.go`), because an sqlc query cannot be a condition of the search frame. Change both together: `TestReaderOwned` compares them on every case.
+- An edge with no cap and the bits of a superadmin include USE (63). A type without USE has no role permission of the bit, so it has no effect there, and the cap rows of a share with no cap take the bits of the target type only (`store/api/entityshare`).
 
 ## An owned deployment is decided by the permission on `deployment`
 

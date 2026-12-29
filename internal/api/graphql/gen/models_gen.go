@@ -22821,6 +22821,8 @@ const (
 	PermissionBitCreate     PermissionBit = "CREATE"
 	PermissionBitSoftDelete PermissionBit = "SOFT_DELETE"
 	PermissionBitHardDelete PermissionBit = "HARD_DELETE"
+	// Added in 27.01.0. The use of the apps of a session or a deployment. Other entity types do not have it.
+	PermissionBitUse PermissionBit = "USE"
 )
 
 var AllPermissionBit = []PermissionBit{
@@ -22829,11 +22831,12 @@ var AllPermissionBit = []PermissionBit{
 	PermissionBitCreate,
 	PermissionBitSoftDelete,
 	PermissionBitHardDelete,
+	PermissionBitUse,
 }
 
 func (e PermissionBit) IsValid() bool {
 	switch e {
-	case PermissionBitRead, PermissionBitUpdate, PermissionBitCreate, PermissionBitSoftDelete, PermissionBitHardDelete:
+	case PermissionBitRead, PermissionBitUpdate, PermissionBitCreate, PermissionBitSoftDelete, PermissionBitHardDelete, PermissionBitUse:
 		return true
 	}
 	return false
