@@ -6,7 +6,7 @@ import asyncio
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 import click
@@ -24,7 +24,6 @@ from ai.backend.client.cli.v2.helpers import (
 
 if TYPE_CHECKING:
     from ai.backend.client.v2.v2_registry import V2ClientRegistry
-    from ai.backend.common.api_handlers import BaseRequestModel
 
 
 @click.group()
@@ -382,36 +381,6 @@ async def _resolve_role_id(
     return items[choice - 1].id
 
 
-def _read_permission_entries(json_str: str | None, file_path: Path | None) -> list[Any]:
-    if json_str is not None and file_path is not None:
-        raise click.UsageError("--json and --from-file are mutually exclusive.")
-    if json_str is None and file_path is None:
-        raise click.UsageError("Provide --json or --from-file.")
-
-    raw = file_path.read_text() if file_path is not None else json_str
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise click.ClickException(f"Failed to parse permission entries as JSON: {e}") from e
-    if not isinstance(payload, list):
-        raise click.UsageError("Payload must be a JSON array of permission entries.")
-    return payload
-
-
-def _validate_permission_entries[T: BaseRequestModel](
-    input_model: type[T], data: dict[str, Any]
-) -> T:
-    from ai.backend.common.exception import BackendAISchemaValidationFailed
-
-    try:
-        return input_model.model_validate(data)
-    except BackendAISchemaValidationFailed as e:
-        messages = [
-            f"{'.'.join(str(loc) for loc in error['loc'])}: {error['msg']}" for error in e.errors()
-        ]
-        raise click.ClickException("Invalid permission entries:\n  " + "\n  ".join(messages)) from e
-
-
 @role.command(name="add-permission")
 @click.argument("role_id", type=click.UUID, required=False)
 @click.option("--by-name", type=str, default=None, help="Resolve role by name.")
@@ -440,18 +409,38 @@ def add_permission(
 ) -> None:
     """Add the permission entries supplied via --json or --from-file to a role."""
     from ai.backend.common.dto.manager.v2.rbac.request import BulkAddRolePermissionsInput
+    from ai.backend.common.exception import BackendAISchemaValidationFailed
 
     _validate_role_selector(role_id, by_name)
-    entries = _read_permission_entries(json_str, file_path)
+    if json_str is not None and file_path is not None:
+        raise click.UsageError("--json and --from-file are mutually exclusive.")
+    if json_str is None and file_path is None:
+        raise click.UsageError("Provide --json or --from-file.")
+
+    raw = file_path.read_text() if file_path is not None else json_str
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise click.ClickException(f"Failed to parse permission entries as JSON: {e}") from e
+    if not isinstance(payload, list):
+        raise click.UsageError("Payload must be a JSON array of permission entries.")
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
         try:
             resolved = await _resolve_role_id(registry, role_id, by_name)
-            add_input = _validate_permission_entries(
-                BulkAddRolePermissionsInput,
-                {"permissions": [{**entry, "role_id": resolved} for entry in entries]},
-            )
+            try:
+                add_input = BulkAddRolePermissionsInput.model_validate({
+                    "permissions": [{**entry, "role_id": resolved} for entry in payload],
+                })
+            except BackendAISchemaValidationFailed as e:
+                messages = [
+                    f"{'.'.join(str(loc) for loc in error['loc'])}: {error['msg']}"
+                    for error in e.errors()
+                ]
+                raise click.ClickException(
+                    "Invalid permission entries:\n  " + "\n  ".join(messages)
+                ) from e
             result = await registry.rbac.bulk_add_role_permissions(add_input)
             print_result(result)
         finally:
@@ -504,21 +493,39 @@ def replace_permission(
 ) -> None:
     """Replace the role's entire permission set with the entries supplied via --json or --from-file."""
     from ai.backend.common.dto.manager.v2.rbac.request import ReplaceRolePermissionsInput
+    from ai.backend.common.exception import BackendAISchemaValidationFailed
 
     _validate_role_selector(role_id, by_name)
-    entries = _read_permission_entries(json_str, file_path)
+    if json_str is not None and file_path is not None:
+        raise click.UsageError("--json and --from-file are mutually exclusive.")
+    if json_str is None and file_path is None:
+        raise click.UsageError("Provide --json or --from-file.")
+
+    raw = file_path.read_text() if file_path is not None else json_str
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise click.ClickException(f"Failed to parse permission entries as JSON: {e}") from e
+    if not isinstance(payload, list):
+        raise click.UsageError("Payload must be a JSON array of permission entries.")
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
         try:
             resolved = await _resolve_role_id(registry, role_id, by_name)
-            replace_input = _validate_permission_entries(
-                ReplaceRolePermissionsInput,
-                {
+            try:
+                replace_input = ReplaceRolePermissionsInput.model_validate({
                     "role_id": resolved,
-                    "permissions": [{**entry, "role_id": resolved} for entry in entries],
-                },
-            )
+                    "permissions": [{**entry, "role_id": resolved} for entry in payload],
+                })
+            except BackendAISchemaValidationFailed as e:
+                messages = [
+                    f"{'.'.join(str(loc) for loc in error['loc'])}: {error['msg']}"
+                    for error in e.errors()
+                ]
+                raise click.ClickException(
+                    "Invalid permission entries:\n  " + "\n  ".join(messages)
+                ) from e
             result = await registry.rbac.replace_role_permissions(replace_input)
             print_result(result)
         finally:
