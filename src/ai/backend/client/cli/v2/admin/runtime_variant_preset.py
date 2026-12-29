@@ -182,7 +182,7 @@ def create(body: str) -> None:
 def update(preset_id: uuid.UUID, body: str) -> None:
     """Update a runtime variant preset (superadmin only).
 
-    BODY is a JSON string with fields to update. Omitted fields keep their values.
+    BODY is a JSON string with fields to update.
     """
     from ai.backend.common.dto.manager.v2.runtime_variant_preset.request import (
         UpdateRuntimeVariantPresetInput,
