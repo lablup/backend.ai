@@ -46,7 +46,7 @@ func settingsOptions() groupOptions {
 			"environ": values{"LANG": "C"}, "startup_command": "python main.py", "bootstrap_script": "echo 부트",
 			"batch_timeout_sec": 60, "starts_at": nil,
 			"mounts": []any{values{
-				"vfolder_id": seedFolderID, "mount_destination": "/home/work/data", "subpath": "sub", "mount_perm": "ro",
+				"vfolder_id": mountedFolderID(), "mount_destination": "/home/work/data", "subpath": "sub", "mount_perm": "ro",
 			}},
 		},
 	}
@@ -92,7 +92,7 @@ func settingsWants() []want {
 		}},
 		{table: "session_profile_kernel_slots", key: values{"session_profile_id": session, "resource_slot_type_id": slotType("cpu")},
 			values: values{"quantity": 2}},
-		{table: "session_profile_mounts", key: values{"session_profile_id": session, "vfolder_id": seedFolderID},
+		{table: "session_profile_mounts", key: values{"session_profile_id": session, "vfolder_id": mountedFolderID()},
 			values: values{"mount_destination": "/home/work/data", "subpath": "sub", "mount_permission": "ro"}},
 	}
 }

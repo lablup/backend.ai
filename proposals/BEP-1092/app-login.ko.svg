@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 520" width="680" height="520" role="img" aria-label="로그인한 사용자가 앱을 여는 흐름"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="520" rx="12"/>
+<path class="ln" stroke-dasharray="3 4" d="M95 52 L95 480"/>
+<rect class="ext" x="30.0" y="16" width="130" height="36" rx="10"/>
+<text class="t" x="95" y="39" text-anchor="middle">브라우저</text>
+<path class="ln" stroke-dasharray="3 4" d="M280 52 L280 480"/>
+<rect class="acc" x="215.0" y="16" width="130" height="36" rx="10"/>
+<text class="t" x="280" y="39" text-anchor="middle">ingress(Envoy)</text>
+<path class="ln" stroke-dasharray="3 4" d="M465 52 L465 480"/>
+<rect class="acc" x="400.0" y="16" width="130" height="36" rx="10"/>
+<text class="t" x="465" y="39" text-anchor="middle">Manager api</text>
+<path class="ln" stroke-dasharray="3 4" d="M605 52 L605 480"/>
+<rect class="box" x="560.0" y="16" width="90" height="36" rx="10"/>
+<text class="t" x="605" y="39" text-anchor="middle">앱</text>
+<path class="ac" d="M95 86 L280 86"/>
+<polygon class="ah" points="273,80 273,92 280,86"/>
+<rect class="bg" x="138" y="67" width="98" height="16"/>
+<text class="s" x="187.5" y="79" text-anchor="middle">1. 앱 주소 열기</text>
+<path class="ac" d="M280 110 L465 110"/>
+<polygon class="ah" points="458,104 458,116 465,110"/>
+<rect class="bg" x="347" y="91" width="51" height="16"/>
+<text class="s" x="372.5" y="103" text-anchor="middle">2. 판정</text>
+<path class="ln" stroke-dasharray="5 4" d="M465 138 L95 138"/>
+<polygon class="al" points="102,132 102,144 95,138"/>
+<rect class="bg" x="156" y="119" width="248" height="16"/>
+<text class="s" x="280.0" y="131" text-anchor="middle">state 쿠키, 로그인 확인 주소로 redirect</text>
+<path class="ac" d="M95 184 L465 184"/>
+<polygon class="ah" points="458,178 458,190 465,184"/>
+<rect class="bg" x="195" y="165" width="169" height="16"/>
+<text class="s" x="280.0" y="177" text-anchor="middle">3. 로그인 확인(로그인 쿠키)</text>
+<path class="ln" stroke-dasharray="5 4" d="M465 212 L95 212"/>
+<polygon class="al" points="102,206 102,218 95,212"/>
+<rect class="bg" x="184" y="193" width="192" height="16"/>
+<text class="s" x="280.0" y="205" text-anchor="middle">1회용 코드, 앱 주소로 redirect</text>
+<path class="ac" d="M95 258 L280 258"/>
+<polygon class="ah" points="273,252 273,264 280,258"/>
+<rect class="bg" x="122" y="239" width="132" height="16"/>
+<text class="s" x="187.5" y="251" text-anchor="middle">4. 코드와 state 쿠키</text>
+<path class="ac" d="M280 282 L465 282"/>
+<polygon class="ah" points="458,276 458,288 465,282"/>
+<rect class="bg" x="332" y="263" width="80" height="16"/>
+<text class="s" x="372.5" y="275" text-anchor="middle">5. 코드 확인</text>
+<path class="ln" stroke-dasharray="5 4" d="M465 310 L95 310"/>
+<polygon class="al" points="102,304 102,316 95,310"/>
+<rect class="bg" x="167" y="291" width="227" height="16"/>
+<text class="s" x="280.0" y="303" text-anchor="middle">앱 쿠키, 처음 요청한 경로로 redirect</text>
+<path class="ac" d="M95 356 L280 356"/>
+<polygon class="ah" points="273,350 273,362 280,356"/>
+<rect class="bg" x="126" y="337" width="123" height="16"/>
+<text class="s" x="187.5" y="349" text-anchor="middle">6. 앱 요청(앱 쿠키)</text>
+<path class="ac" d="M280 380 L465 380"/>
+<polygon class="ah" points="458,374 458,386 465,380"/>
+<rect class="bg" x="310" y="361" width="125" height="16"/>
+<text class="s" x="372.5" y="373" text-anchor="middle">7. 로그인 세션, USE</text>
+<path class="ln" stroke-dasharray="5 4" d="M465 408 L280 408"/>
+<polygon class="al" points="287,402 287,414 280,408"/>
+<rect class="bg" x="357" y="389" width="31" height="16"/>
+<text class="s" x="372.5" y="401" text-anchor="middle">허용</text>
+<path class="ac" d="M280 436 L605 436"/>
+<polygon class="ah" points="598,430 598,442 605,436"/>
+<rect class="bg" x="361" y="417" width="163" height="16"/>
+<text class="s" x="442.5" y="429" text-anchor="middle">8. 앱 쿠키를 제거하고 전달</text>
+<text class="s" x="30" y="505" text-anchor="start">유효한 앱 쿠키가 있으면 6 부터 시작. 접근 토큰을 쓰는 프로그램은 6 에서 앱 쿠키 대신 토큰을 보냄</text>
+</svg>

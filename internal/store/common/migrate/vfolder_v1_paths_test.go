@@ -23,6 +23,8 @@ const (
 	// The vfolders whose operation ids are the ones v2 first recorded.
 	vpV2OldCreate = "0192a1b2-0600-7000-8000-000000000007"
 	vpV2OldClone  = "0192a1b2-0600-7000-8000-000000000008"
+	// A vfolder v2 is creating, with no runtime object yet.
+	vpV2Creating = "0192a1b2-0600-7000-8000-000000000009"
 )
 
 type vpFolder struct {
@@ -80,6 +82,8 @@ func vpDB(t *testing.T) *sql.DB {
 	} {
 		exec(t, db, `INSERT INTO public.runtime_objects (external_kind, external_id, target_type, target_id) VALUES ('storage_operation', $1, 'vfolder', $2)`, op, op[len(op)-36:])
 	}
+	exec(t, db, `INSERT INTO public.vfolders (id, project_id, name, quota_scope_id, storage_volume_id, state, usage_mode, default_mount_permission, cloneable)
+		SELECT $1, project_id, 'v2-creating', quota_scope_id, storage_volume_id, 'creating', 'general', 'rw', false FROM public.vfolders WHERE id = $2`, vpV2Creating, vpProject)
 	exec(t, db, `UPDATE public.vfolders SET relative_path = 'project/kept' WHERE id = $1`, vpV2Path)
 	return db
 }
@@ -95,7 +99,7 @@ func TestVFolderV1PathsAreFilled(t *testing.T) {
 
 	got := column(t, db, vpPaths)
 	want := []string{
-		"creating creating none none",
+		"creating failed 0192a1b2010070008000000000000023/01/92/a1b2060070008000000000000002 none",
 		"deleted deleted 0192a1b2010070008000000000000023/a0/ff/00bcdeadbeef0123456789abcdef none",
 		"failed failed 0192a1b2010070008000000000000023/01/92/a1b2060070008000000000000001 none",
 		"project ready 0192a1b2010070008000000000000023/01/92/a1b2050070008000000000000002 none",
@@ -104,6 +108,7 @@ func TestVFolderV1PathsAreFilled(t *testing.T) {
 		"user ready 0192a1b2010070008000000000000011/7f/3a/9c1e4b2d4f6a8e0b1c2d3e4f5a6b none",
 		"v2-clone ready none none",
 		"v2-create ready none none",
+		"v2-creating creating none none",
 		"v2-old-clone ready none none",
 		"v2-old-create ready none none",
 		"v2-path ready project/kept none",
@@ -117,11 +122,11 @@ func TestVFolderV1PathsAreFilled(t *testing.T) {
 func TestVFolderV1PathsIgnoreTheQuotaScopeOfRowsNotFilled(t *testing.T) {
 	t.Parallel()
 	db := vpDB(t)
-	exec(t, db, `UPDATE public.vfolders SET quota_scope_id = 'bad' WHERE id IN ('`+vpUnman+`', '`+vpV2Create+`', '`+vpCreating+`')`)
+	exec(t, db, `UPDATE public.vfolders SET quota_scope_id = 'bad' WHERE id IN ('`+vpUnman+`', '`+vpV2Create+`', '`+vpV2Clone+`', '`+vpV2Creating+`')`)
 	upOK(t, db, "vfolder_v1_paths")
 
-	if n := count(t, db, `SELECT count(*) FROM public.vfolders WHERE quota_scope_id = 'bad' AND relative_path IS NULL`); n != 3 {
-		t.Errorf("rows left with no path = %d, want 3", n)
+	if n := count(t, db, `SELECT count(*) FROM public.vfolders WHERE quota_scope_id = 'bad' AND relative_path IS NULL`); n != 4 {
+		t.Errorf("rows left with no path = %d, want 4", n)
 	}
 }
 

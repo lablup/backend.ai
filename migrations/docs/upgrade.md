@@ -64,9 +64,10 @@ The list is not complete. A migration that stops names what it found.
 |---|---|---|
 | `0015` | A session or a kernel that is not `TERMINATED`, `ERROR` or `CANCELLED` (the count and up to 20 ids) | End every session with the previous version |
 | `0018` | A shared memory size of a kernel that is not a number of bytes, a batch timeout below 0 or over 2147483647 | Correct the value and run it again |
-| `0024` | A host that does not hold `proxy:volume`, one volume name on two proxies, a JSON value or a status with no counterpart | |
+| `0024` | A host that does not hold `proxy:volume`, a volume name that is empty or over 64 characters, one volume name on two proxies, a JSON value or a status with no counterpart | |
 | `0027` | A Reservoir revision that main stored with the id of the remote artifact | Delete the revision and scan the registry again |
 | `0028` | A vfolder of a user whose `group` is empty or not the personal project, a mount permission or a status with no counterpart | |
+| `0028` | A vfolder of a group whose project is empty or missing, an auto mount whose scope is not an existing project or user, a model card of a `delete-complete` vfolder | |
 | `0029` | An `extra` key or a login with no place in v2, or a login over the size of the credential settings | |
 | `0029` | Rows of one `registry_name` that differ in `url`, `type`, `ssl_verify` or server settings, a repeated `(registry_name, namespace)`, a `type` that main does not have | |
 | `0029` | A row that points at a registry node by a foreign key that cannot be deferred | Remove the rows |
@@ -75,7 +76,8 @@ The list is not complete. A migration that stops names what it found.
 | `0034` | A quantity that is not a number or is `10^18` or more, a user without a keypair when no keypair policy is the default | |
 | `0034`, `0035` | A policy name made from more than one policy of main, or over 256 characters | |
 | `0036` | A scheduler or an agent selector that is not registered | |
-| `0036`, `0039` | A fair share weight of 0 or less, or one that is not a number | |
+| `0036`, `0039` | A fair share weight of 0 or less | |
+| `0036` | A fair share weight that is not a number | |
 | `0038` | A preset slot of null | |
 | `0042` | A project that has `dotfiles` and no `auto_generated_files` row | Create its auto generated files, or clear its `dotfiles` |
 | `0042` to `0046` | A value the conversion cannot map | |
@@ -152,6 +154,9 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 |---|---|
 | `0025` | `object_storage` and `vfs_storage` become `artifact_storage` in the graph, the permissions and the presets. The audit log keeps the old names |
 | `0027` | The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry |
+| `0028` | A `delete-complete` vfolder is deleted with its auto mounts, mount policies, shares and roles (`NOTICE`) |
+| `0028` | `max_files`, `max_size`, `num_files`, `cur_size`, `last_used` and `status_history` of a vfolder are dropped, `status_changed` is kept only as `deleted_at`, a `creator_id` of no user is emptied, and the `creator` email of a vfolder left with no `creator_id` is dropped (`NOTICE`) |
+| `0028` | A vfolder whose create or clone did not end (`creating`) becomes `failed` (`NOTICE`) |
 | `0029` | READ permission rows on registries of the roles and presets of the public scope are deleted |
 | `0029` | The webhook secret of a registry of a type other than `harbor2` is dropped, and a `NOTICE` gives the number of them |
 | `0034` | `max_concurrent_sessions`, `max_concurrent_sftp_sessions`, `max_containers_per_session` and `max_pending_session_count` of 0 or less become no limit (NULL) |

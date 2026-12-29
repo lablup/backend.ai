@@ -51,17 +51,17 @@ func (s testSession) displayName() string {
 // mountJSON is a mount as VFolderMount.to_json writes it.
 func mountJSON(vfid string, m testMount) values {
 	return values{
-		"name": "s-folder", "vfid": vfid, "vfsubpath": m.subpath, "host_path": "/mnt/vfroot/s-folder",
+		"name": "data", "vfid": vfid, "vfsubpath": m.subpath, "host_path": "/mnt/vfroot/data",
 		"kernel_path": m.destination, "mount_perm": m.perm, "usage_mode": "general",
 	}
 }
 
 func testSessions() []testSession {
 	long := strings.Repeat("v", 4000)
-	folder := strings.ReplaceAll(seedFolderID, "-", "")
-	scoped := "project:" + seedProjectID + "/" + folder
-	home := testMount{"/home/work/s-folder", ".", "rw"}
-	twice := testMount{"/home/work/s-folder", "other", "rw"}
+	folder := strings.ReplaceAll(mountedFolderID(), "-", "")
+	scoped := "project:" + vfOwnerProject + "/" + folder
+	home := testMount{"/home/work/data", ".", "rw"}
+	twice := testMount{"/home/work/data", "other", "rw"}
 	missing := testMount{"/home/work/s-missing", ".", "rw"}
 	deep := testMount{"/home/work/자료/" + strings.Repeat("긴", 200), "하위 폴더/" + strings.Repeat("d", 200), "ro"}
 	return []testSession{
@@ -71,7 +71,7 @@ func testSessions() []testSession {
 			droppedEnviron: []string{"my.var"},
 			mounts: []any{
 				mountJSON(scoped, home), mountJSON(scoped, twice),
-				mountJSON("project:"+seedProjectID+"/"+strings.Repeat("f", 32), missing),
+				mountJSON("project:"+vfOwnerProject+"/"+strings.Repeat("f", 32), missing),
 			},
 			kept: []testMount{home}, dropped: []testMount{twice, missing}},
 		{n: 2, name: "s-batch", kind: "batch", status: "ERROR", result: "FAILURE", batchTimeout: 3600, requestedStartsAt: ago(20 * time.Hour)},
@@ -257,7 +257,7 @@ func groupContentWants(s testSession, group ref) []want {
 	}
 	for _, m := range s.kept {
 		wants = append(wants, want{table: "kernel_group_vfolder_mounts", key: values{"kernel_group_id": group, "mount_destination": m.destination},
-			values: values{"vfolder_id": seedFolderID, "subpath": m.subpath, "mount_perm": m.perm}})
+			values: values{"vfolder_id": mountedFolderID(), "subpath": m.subpath, "mount_perm": m.perm}})
 	}
 	for _, m := range s.dropped {
 		wants = append(wants, want{table: "kernel_group_vfolder_mounts",

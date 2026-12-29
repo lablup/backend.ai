@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The resource groups, agents and resource presets of v1 and the users, project and folder the
+// The resource groups, agents and resource presets of v1 and the users and project the
 // sessions use. The values are from 26.10.3: src/ai/backend/manager/models/resource_group/row.py
 // (scaling_groups), data/resource_group/types.py (SchedulerType), common/types.py
 // (AgentSelectionStrategy), models/agent/row.py and models/resource_preset/row.py. v1 creates a
@@ -20,7 +20,6 @@ const (
 	seedAdminID   = "33500000-0000-7000-8003-000000000001"
 	seedUserID    = "33500000-0000-7000-8003-000000000002"
 	seedGoneID    = "33500000-0000-7000-8003-000000000003"
-	seedFolderID  = "33500000-0000-7000-8004-000000000001"
 	seedKey       = "AKIA3350000000000001"
 
 	seedDomain  = "s-domain"
@@ -35,6 +34,10 @@ func presetTestID(n int) string { return fmt.Sprintf("33500000-0000-7000-8012-%0
 func plainRow(name, table string, v values, w want) row {
 	return row{name: name, table: table, values: v, want: []want{w}}
 }
+
+// mountedFolderID is the folder that the sessions and the default kernel of s-lifo mount: the first
+// folder of the vfolder area, so that this data adds no folder to the search of vfolders.
+func mountedFolderID() string { return vfID(vfFolderKind, 1) }
 
 func sessionOwnerArea() area {
 	rows := []row{domainRow(seedDomain, values{"id": seedDomainID}, values{"state": "ready"})}
@@ -68,12 +71,6 @@ func sessionOwnerArea() area {
 	}, want{table: "keypairs", key: values{"access_key": seedKey}, values: values{"user": seedUserID}})
 	keypair.secrets = []string{"secret_key"}
 	rows = append(rows, keypair)
-	rows = append(rows, plainRow("s-folder", "vfolders", values{
-		"id": seedFolderID, "host": "local:volume1", "domain_name": seedDomain, "name": "s-folder",
-		"quota_scope_id": "project:" + seedProjectID, "usage_mode": "general", "default_mount_permission": "rw",
-		"ownership_type": "group", "group": seedProjectID, "cloneable": false, "status": "ready",
-	}, want{table: "vfolders", key: values{"id": seedFolderID}, values: values{"name": "s-folder"}}))
-	rows = append(rows, entityRows("s-folder", "vfolder", seedFolderID, seedProjectID)...)
 	return area{name: "sessions_owners", rows: rows}
 }
 
