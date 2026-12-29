@@ -111,8 +111,7 @@ func adminRevisionFilterOf(f *gen.DeploymentRevisionFilter) *gen.AdminDeployment
 	}
 	return &gen.AdminDeploymentRevisionFilter{
 		ClusterMode: f.ClusterMode, ClusterSize: f.ClusterSize, CreatedAt: f.CreatedAt, DeploymentId: f.DeploymentId, Id: f.Id,
-		ImageId: f.ImageId, ModelVfolderId: f.ModelVfolderId, ResourceGroupId: f.ResourceGroupId, RevisionNumber: f.RevisionNumber,
-		RevisionPresetId: f.RevisionPresetId, RuntimeVariantId: f.RuntimeVariantId,
+		ImageId: f.ImageId, ResourceGroupId: f.ResourceGroupId, RevisionNumber: f.RevisionNumber,
 	}
 }
 
@@ -231,29 +230,14 @@ func jsonAny(raw json.RawMessage) gen.JSON {
 func revisionResponse(v deployment.Revision) gen.DeploymentRevision {
 	out := gen.DeploymentRevision{
 		Id: v.ID.UUID(), DeploymentId: v.DeploymentID.UUID(), RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(deployment.ClusterModeName(v.ClusterMode)),
-		ClusterSize: int(v.ClusterSize), CudaDevices: int(v.CudaDevices), ResourceOpts: jsonAny(v.ResourceOpts), Environ: jsonAny(v.Environ), RuntimeVariantId: idPtr(v.RuntimeVariantID),
+		ClusterSize: int(v.ClusterSize), CudaDevices: int(v.CudaDevices), ResourceOpts: jsonAny(v.ResourceOpts), Environ: jsonAny(v.Environ),
 		StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, CallbackUrl: v.CallbackURL,
 		TerminationGracePeriod: float32(v.TerminationGracePeriod), CreatedAt: v.CreatedAt, RecipeChangedFields: recipeapi.ChangedFields(v.Recipe),
 		ResourceSlots: make([]gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]gen.DeploymentRevisionMount, 0, len(v.Mounts)),
-		PresetValues: make([]gen.DeploymentRevisionPresetValue, 0, len(v.PresetValues)),
-	}
-	if len(v.ModelDefinition) > 0 {
-		var m gen.JSON = v.ModelDefinition
-		out.ModelDefinition = &m
 	}
 	out.ImageId, out.ResourceGroupId = idPtr(v.ImageID), idPtr(v.ResourceGroupID)
-	if m := v.ModelMount; m != nil {
-		out.ModelMountConfig = &gen.ModelMountConfig{
-			MountDestination: m.Destination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
-			Permission: gen.VFolderMountPermission(deployment.MountPermissionName(m.Permission)), VfolderId: idPtr(m.VFolderID),
-		}
-	}
 	setRevisionServing(&out, v)
 	out.DeviceModelId = idPtr(v.DeviceModelID)
-	if v.RevisionPresetID != nil {
-		id := v.RevisionPresetID.UUID()
-		out.RevisionPresetId = &id
-	}
 	for _, s := range v.Slots {
 		out.ResourceSlots = append(out.ResourceSlots, gen.ResourceSlotQuantity{SlotName: s.SlotName, Quantity: s.Quantity})
 	}
@@ -262,14 +246,6 @@ func revisionResponse(v deployment.Revision) gen.DeploymentRevision {
 			MountDestination: m.Destination, MountPermission: gen.VFolderMountPermission(deployment.MountPermissionName(m.Permission)),
 			Subpath: m.Subpath, VfolderId: idPtr(m.VFolderID),
 		})
-	}
-	for _, p := range v.PresetValues {
-		pv := gen.DeploymentRevisionPresetValue{Key: p.Key, PresetTarget: gen.PresetTarget(p.PresetTarget), Value: p.Value, ValueType: gen.PresetValueType(p.ValueType)}
-		if p.RuntimeVariantPresetID != nil {
-			id := p.RuntimeVariantPresetID.UUID()
-			pv.RuntimeVariantPresetId = &id
-		}
-		out.PresetValues = append(out.PresetValues, pv)
 	}
 	return out
 }
@@ -305,8 +281,7 @@ func idPtr[K entity.Kind](id *entity.ID[K]) *openapi_types.UUID {
 func revisionFilter(f gen.AdminDeploymentRevisionFilter) (deployment.RevisionFilter, error) {
 	out := deployment.RevisionFilter{
 		ID: uuidIn(f.Id), DeploymentID: uuidIn(f.DeploymentId), RevisionNumber: restfilter.Int((*restfilter.IntInput)(f.RevisionNumber)),
-		ImageID: uuidIn(f.ImageId), ModelVFolderID: uuidIn(f.ModelVfolderId), ResourceGroupID: uuidIn(f.ResourceGroupId),
-		RuntimeVariantID: uuidIn(f.RuntimeVariantId), RevisionPresetID: uuidIn(f.RevisionPresetId),
+		ImageID: uuidIn(f.ImageId), ResourceGroupID: uuidIn(f.ResourceGroupId),
 		ClusterSize: restfilter.Int((*restfilter.IntInput)(f.ClusterSize)), CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
 	}
 	var err error

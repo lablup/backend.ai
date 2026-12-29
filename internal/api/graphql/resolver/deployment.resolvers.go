@@ -67,8 +67,8 @@ func (r *deploymentResolver) Revisions(ctx context.Context, obj *gen.Deployment,
 	if filter != nil {
 		f = &gen.AdminDeploymentRevisionFilter{
 			FieldID: filter.FieldID, DeploymentID: filter.DeploymentID, RevisionNumber: filter.RevisionNumber, ImageID: filter.ImageID,
-			ModelVfolderID: filter.ModelVfolderID, ResourceGroupID: filter.ResourceGroupID, RuntimeVariantID: filter.RuntimeVariantID,
-			RevisionPresetID: filter.RevisionPresetID, ClusterMode: filter.ClusterMode, ClusterSize: filter.ClusterSize, CreatedAt: filter.CreatedAt,
+			ResourceGroupID: filter.ResourceGroupID,
+			ClusterMode:     filter.ClusterMode, ClusterSize: filter.ClusterSize, CreatedAt: filter.CreatedAt,
 		}
 	}
 	in, err := revisionSearch(ctx, f, orderBy, limit, offset)

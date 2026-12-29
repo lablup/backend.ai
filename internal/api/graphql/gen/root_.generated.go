@@ -1108,11 +1108,8 @@ type ComplexityRoot struct {
 		Image                  func(childComplexity int) int
 		ImageID                func(childComplexity int) int
 		MetricsEndpoint        func(childComplexity int) int
-		ModelDefinition        func(childComplexity int) int
-		ModelMountConfig       func(childComplexity int) int
 		Mounts                 func(childComplexity int) int
 		Ports                  func(childComplexity int) int
-		PresetValues           func(childComplexity int) int
 		Recipe                 func(childComplexity int) int
 		RecipeChangedFields    func(childComplexity int) int
 		RecipeConfiguration    func(childComplexity int) int
@@ -1122,10 +1119,6 @@ type ComplexityRoot struct {
 		ResourceOpts           func(childComplexity int) int
 		ResourceSlots          func(childComplexity int) int
 		RevisionNumber         func(childComplexity int) int
-		RevisionPreset         func(childComplexity int) int
-		RevisionPresetID       func(childComplexity int) int
-		RuntimeVariant         func(childComplexity int) int
-		RuntimeVariantID       func(childComplexity int) int
 		StartupCommand         func(childComplexity int) int
 		TerminationGracePeriod func(childComplexity int) int
 	}
@@ -9403,18 +9396,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevision.MetricsEndpoint(childComplexity), true
-	case "DeploymentRevision.modelDefinition":
-		if e.ComplexityRoot.DeploymentRevision.ModelDefinition == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentRevision.ModelDefinition(childComplexity), true
-	case "DeploymentRevision.modelMountConfig":
-		if e.ComplexityRoot.DeploymentRevision.ModelMountConfig == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentRevision.ModelMountConfig(childComplexity), true
 	case "DeploymentRevision.mounts":
 		if e.ComplexityRoot.DeploymentRevision.Mounts == nil {
 			break
@@ -9427,12 +9408,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevision.Ports(childComplexity), true
-	case "DeploymentRevision.presetValues":
-		if e.ComplexityRoot.DeploymentRevision.PresetValues == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentRevision.PresetValues(childComplexity), true
 	case "DeploymentRevision.recipe":
 		if e.ComplexityRoot.DeploymentRevision.Recipe == nil {
 			break
@@ -9487,30 +9462,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevision.RevisionNumber(childComplexity), true
-	case "DeploymentRevision.revisionPreset":
-		if e.ComplexityRoot.DeploymentRevision.RevisionPreset == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentRevision.RevisionPreset(childComplexity), true
-	case "DeploymentRevision.revisionPresetId":
-		if e.ComplexityRoot.DeploymentRevision.RevisionPresetID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentRevision.RevisionPresetID(childComplexity), true
-	case "DeploymentRevision.runtimeVariant":
-		if e.ComplexityRoot.DeploymentRevision.RuntimeVariant == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentRevision.RuntimeVariant(childComplexity), true
-	case "DeploymentRevision.runtimeVariantId":
-		if e.ComplexityRoot.DeploymentRevision.RuntimeVariantID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentRevision.RuntimeVariantID(childComplexity), true
 	case "DeploymentRevision.startupCommand":
 		if e.ComplexityRoot.DeploymentRevision.StartupCommand == nil {
 			break
@@ -41623,25 +41574,9 @@ type DeploymentRevision implements Node {
   """
   cudaDevices: Int!
   """
-  UUID of the runtime variant. ` + "`" + `null` + "`" + ` for a revision that names no model.
-  """
-  runtimeVariantId: UUID @deprecated(reason: "Use the ModelRevision of the model deployment.")
-  """
   Environment variables, names and text values.
   """
   environ: JSON!
-  """
-  The values of the runtime variant presets.
-  """
-  presetValues: [DeploymentRevisionPresetValue!]! @deprecated(reason: "Use the ModelRevision of the model deployment.")
-  """
-  The model folder. ` + "`" + `null` + "`" + ` for a revision that names no model. In a revision written from a model revision, ` + "`" + `mountDestination` + "`" + ` is the requested one: the ` + "`" + `model_path` + "`" + ` of the model definition replaces it, and ` + "`" + `mounts` + "`" + ` holds the folder where it is mounted. A revision written before its deployment was moved to a model deployment, and one of a deployment not moved yet, mounts the folder at ` + "`" + `mountDestination` + "`" + `, and its ` + "`" + `mounts` + "`" + ` does not hold it.
-  """
-  modelMountConfig: ModelMountConfig @deprecated(reason: "Use the ModelRevision of the model deployment.")
-  """
-  The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision written before its deployment was moved to a model deployment answers the value moved at the migration, which may be the definition merged with the files of the model folder. A revision of a deployment not migrated yet answers the value it holds. ` + "`" + `null` + "`" + ` without one.
-  """
-  modelDefinition: JSON @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   The extra folders.
   """
@@ -41662,10 +41597,6 @@ type DeploymentRevision implements Node {
   Seconds to wait before a replica is killed.
   """
   terminationGracePeriod: Float!
-  """
-  UUID of the deployment revision preset the revision started from.
-  """
-  revisionPresetId: UUID @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   The ports the containers take.
   """
@@ -41694,14 +41625,6 @@ type DeploymentRevision implements Node {
   The resource group.
   """
   resourceGroup: ResourceGroup
-  """
-  The runtime variant.
-  """
-  runtimeVariant: RuntimeVariant @deprecated(reason: "Use the ModelRevision of the model deployment.")
-  """
-  The preset the revision started from.
-  """
-  revisionPreset: DeploymentRevisionPreset @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   Added in 27.01.0. The recipe the revision started from. ` + "`" + `null` + "`" + ` with no recipe, after the purge of the recipe, and without the READ of the recipe.
   """
@@ -41758,13 +41681,7 @@ input DeploymentRevisionFilter {
   deploymentId: UUIDFilter = null
   revisionNumber: IntFilter = null
   imageId: UUIDFilter = null
-  """
-  UUID of the model folder.
-  """
-  modelVfolderId: UUIDFilter = null @deprecated(reason: "Use the model deployment API.")
   resourceGroupId: UUIDFilter = null
-  runtimeVariantId: UUIDFilter = null @deprecated(reason: "Use the model deployment API.")
-  revisionPresetId: UUIDFilter = null @deprecated(reason: "Use the model deployment API.")
   clusterMode: ClusterModeEnumFilter = null
   clusterSize: IntFilter = null
   createdAt: DateTimeFilter = null
@@ -41778,13 +41695,7 @@ input AdminDeploymentRevisionFilter {
   deploymentId: UUIDFilter = null
   revisionNumber: IntFilter = null
   imageId: UUIDFilter = null
-  """
-  UUID of the model folder.
-  """
-  modelVfolderId: UUIDFilter = null @deprecated(reason: "Use the model deployment API.")
   resourceGroupId: UUIDFilter = null
-  runtimeVariantId: UUIDFilter = null @deprecated(reason: "Use the model deployment API.")
-  revisionPresetId: UUIDFilter = null @deprecated(reason: "Use the model deployment API.")
   clusterMode: ClusterModeEnumFilter = null
   clusterSize: IntFilter = null
   createdAt: DateTimeFilter = null
@@ -71678,16 +71589,8 @@ func (ec *executionContext) childFields_DeploymentRevision(ctx context.Context, 
 		return ec.fieldContext_DeploymentRevision_resourceSlots(ctx, field)
 	case "cudaDevices":
 		return ec.fieldContext_DeploymentRevision_cudaDevices(ctx, field)
-	case "runtimeVariantId":
-		return ec.fieldContext_DeploymentRevision_runtimeVariantId(ctx, field)
 	case "environ":
 		return ec.fieldContext_DeploymentRevision_environ(ctx, field)
-	case "presetValues":
-		return ec.fieldContext_DeploymentRevision_presetValues(ctx, field)
-	case "modelMountConfig":
-		return ec.fieldContext_DeploymentRevision_modelMountConfig(ctx, field)
-	case "modelDefinition":
-		return ec.fieldContext_DeploymentRevision_modelDefinition(ctx, field)
 	case "mounts":
 		return ec.fieldContext_DeploymentRevision_mounts(ctx, field)
 	case "startupCommand":
@@ -71698,8 +71601,6 @@ func (ec *executionContext) childFields_DeploymentRevision(ctx context.Context, 
 		return ec.fieldContext_DeploymentRevision_callbackUrl(ctx, field)
 	case "terminationGracePeriod":
 		return ec.fieldContext_DeploymentRevision_terminationGracePeriod(ctx, field)
-	case "revisionPresetId":
-		return ec.fieldContext_DeploymentRevision_revisionPresetId(ctx, field)
 	case "ports":
 		return ec.fieldContext_DeploymentRevision_ports(ctx, field)
 	case "healthCheck":
@@ -71714,10 +71615,6 @@ func (ec *executionContext) childFields_DeploymentRevision(ctx context.Context, 
 		return ec.fieldContext_DeploymentRevision_image(ctx, field)
 	case "resourceGroup":
 		return ec.fieldContext_DeploymentRevision_resourceGroup(ctx, field)
-	case "runtimeVariant":
-		return ec.fieldContext_DeploymentRevision_runtimeVariant(ctx, field)
-	case "revisionPreset":
-		return ec.fieldContext_DeploymentRevision_revisionPreset(ctx, field)
 	case "recipe":
 		return ec.fieldContext_DeploymentRevision_recipe(ctx, field)
 	case "recipeRevision":

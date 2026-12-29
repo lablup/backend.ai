@@ -43,22 +43,6 @@ func (r *deploymentRevisionResolver) ResourceGroup(ctx context.Context, obj *gen
 	return linkedNode[*gen.ResourceGroup](ctx, r.Resolver, resourceGroupTypeName, *obj.ResourceGroupID)
 }
 
-// RuntimeVariant is the resolver for the runtimeVariant field.
-func (r *deploymentRevisionResolver) RuntimeVariant(ctx context.Context, obj *gen.DeploymentRevision) (*gen.RuntimeVariant, error) {
-	if obj.RuntimeVariantID == nil {
-		return nil, nil
-	}
-	return linkedNode[*gen.RuntimeVariant](ctx, r.Resolver, runtimeVariantTypeName, *obj.RuntimeVariantID)
-}
-
-// RevisionPreset is the resolver for the revisionPreset field.
-func (r *deploymentRevisionResolver) RevisionPreset(ctx context.Context, obj *gen.DeploymentRevision) (*gen.DeploymentRevisionPreset, error) {
-	if obj.RevisionPresetID == nil {
-		return nil, nil
-	}
-	return linkedNode[*gen.DeploymentRevisionPreset](ctx, r.Resolver, deploymentRevisionPresetTypeName, *obj.RevisionPresetID)
-}
-
 // Recipe is the resolver for the recipe field.
 func (r *deploymentRevisionResolver) Recipe(ctx context.Context, obj *gen.DeploymentRevision) (*gen.Recipe, error) {
 	return r.recipeOfWorkload(ctx, obj.RecipeSource)

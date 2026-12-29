@@ -557,18 +557,14 @@ type AdminDeploymentFilter struct {
 
 // Added in 27.01.0. Filter for the top-level search of a deployment revision: the fields of `DeploymentRevisionFilter`, `AND`, `OR`, `NOT`.
 type AdminDeploymentRevisionFilter struct {
-	FieldID        *UUIDFilter `json:"fieldId,omitempty"`
-	DeploymentID   *UUIDFilter `json:"deploymentId,omitempty"`
-	RevisionNumber *IntFilter  `json:"revisionNumber,omitempty"`
-	ImageID        *UUIDFilter `json:"imageId,omitempty"`
-	// UUID of the model folder.
-	ModelVfolderID   *UUIDFilter            `json:"modelVfolderId,omitempty"`
-	ResourceGroupID  *UUIDFilter            `json:"resourceGroupId,omitempty"`
-	RuntimeVariantID *UUIDFilter            `json:"runtimeVariantId,omitempty"`
-	RevisionPresetID *UUIDFilter            `json:"revisionPresetId,omitempty"`
-	ClusterMode      *ClusterModeEnumFilter `json:"clusterMode,omitempty"`
-	ClusterSize      *IntFilter             `json:"clusterSize,omitempty"`
-	CreatedAt        *DateTimeFilter        `json:"createdAt,omitempty"`
+	FieldID         *UUIDFilter            `json:"fieldId,omitempty"`
+	DeploymentID    *UUIDFilter            `json:"deploymentId,omitempty"`
+	RevisionNumber  *IntFilter             `json:"revisionNumber,omitempty"`
+	ImageID         *UUIDFilter            `json:"imageId,omitempty"`
+	ResourceGroupID *UUIDFilter            `json:"resourceGroupId,omitempty"`
+	ClusterMode     *ClusterModeEnumFilter `json:"clusterMode,omitempty"`
+	ClusterSize     *IntFilter             `json:"clusterSize,omitempty"`
+	CreatedAt       *DateTimeFilter        `json:"createdAt,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*AdminDeploymentRevisionFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
@@ -5881,16 +5877,8 @@ type DeploymentRevision struct {
 	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
 	// Added in 27.01.0. Number of whole GPU devices each kernel of the revision asks for. 0 is a request of the memory of the slot `cuda.mem`. 0 does not say that a revision takes no whole device: a `cuda.device` entry of `resourceSlots` stored before this field takes devices, and a `cuda.shares` entry stored before is a request of memory.
 	CudaDevices int `json:"cudaDevices"`
-	// UUID of the runtime variant. `null` for a revision that names no model.
-	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
 	// Environment variables, names and text values.
 	Environ any `json:"environ"`
-	// The values of the runtime variant presets.
-	PresetValues []*DeploymentRevisionPresetValue `json:"presetValues"`
-	// The model folder. `null` for a revision that names no model. In a revision written from a model revision, `mountDestination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted. A revision written before its deployment was moved to a model deployment, and one of a deployment not moved yet, mounts the folder at `mountDestination`, and its `mounts` does not hold it.
-	ModelMountConfig *ModelMountConfig `json:"modelMountConfig,omitempty"`
-	// The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision written before its deployment was moved to a model deployment answers the value moved at the migration, which may be the definition merged with the files of the model folder. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
-	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders.
 	Mounts []*DeploymentRevisionMount `json:"mounts"`
 	// Startup command.
@@ -5901,8 +5889,6 @@ type DeploymentRevision struct {
 	CallbackURL *string `json:"callbackUrl,omitempty"`
 	// Seconds to wait before a replica is killed.
 	TerminationGracePeriod float64 `json:"terminationGracePeriod"`
-	// UUID of the deployment revision preset the revision started from.
-	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
 	// The ports the containers take.
 	Ports []*DeploymentRevisionPort `json:"ports"`
 	// The health check. `null` checks that the process runs.
@@ -5917,10 +5903,6 @@ type DeploymentRevision struct {
 	Image *Image `json:"image,omitempty"`
 	// The resource group.
 	ResourceGroup *ResourceGroup `json:"resourceGroup,omitempty"`
-	// The runtime variant.
-	RuntimeVariant *RuntimeVariant `json:"runtimeVariant,omitempty"`
-	// The preset the revision started from.
-	RevisionPreset *DeploymentRevisionPreset `json:"revisionPreset,omitempty"`
 	// Added in 27.01.0. The recipe the revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
 	Recipe *Recipe `json:"recipe,omitempty"`
 	// Added in 27.01.0. The revision of the recipe the revision started from, which may no longer be the current one. `null` as `recipe` is.
@@ -5939,18 +5921,14 @@ func (this DeploymentRevision) GetID() string { return this.ID }
 
 // Added in 27.01.0. Filter on the fields of a deployment revision. The conditions that are set apply together.
 type DeploymentRevisionFilter struct {
-	FieldID        *UUIDFilter `json:"fieldId,omitempty"`
-	DeploymentID   *UUIDFilter `json:"deploymentId,omitempty"`
-	RevisionNumber *IntFilter  `json:"revisionNumber,omitempty"`
-	ImageID        *UUIDFilter `json:"imageId,omitempty"`
-	// UUID of the model folder.
-	ModelVfolderID   *UUIDFilter            `json:"modelVfolderId,omitempty"`
-	ResourceGroupID  *UUIDFilter            `json:"resourceGroupId,omitempty"`
-	RuntimeVariantID *UUIDFilter            `json:"runtimeVariantId,omitempty"`
-	RevisionPresetID *UUIDFilter            `json:"revisionPresetId,omitempty"`
-	ClusterMode      *ClusterModeEnumFilter `json:"clusterMode,omitempty"`
-	ClusterSize      *IntFilter             `json:"clusterSize,omitempty"`
-	CreatedAt        *DateTimeFilter        `json:"createdAt,omitempty"`
+	FieldID         *UUIDFilter            `json:"fieldId,omitempty"`
+	DeploymentID    *UUIDFilter            `json:"deploymentId,omitempty"`
+	RevisionNumber  *IntFilter             `json:"revisionNumber,omitempty"`
+	ImageID         *UUIDFilter            `json:"imageId,omitempty"`
+	ResourceGroupID *UUIDFilter            `json:"resourceGroupId,omitempty"`
+	ClusterMode     *ClusterModeEnumFilter `json:"clusterMode,omitempty"`
+	ClusterSize     *IntFilter             `json:"clusterSize,omitempty"`
+	CreatedAt       *DateTimeFilter        `json:"createdAt,omitempty"`
 }
 
 // Added in 27.01.0. An extra folder a revision mounts.

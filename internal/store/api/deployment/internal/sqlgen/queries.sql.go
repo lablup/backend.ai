@@ -1047,9 +1047,8 @@ func (q *Queries) GetResourceGroupCudaShareUnit(ctx context.Context, db DBTX, id
 
 const getRevision = `-- name: GetRevision :one
 SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id, v.cluster_mode, v.cluster_size,
-    v.resource_opts, v.runtime_variant_id, v.environ, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath,
-    v.model_mount_permission, v.model_definition_path, v.model_definition, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.termination_grace_period, v.revision_preset_id, v.health_check_port, v.health_check_path,
+    v.resource_opts, v.environ, v.startup_command, v.bootstrap_script,
+    v.callback_url, v.termination_grace_period, v.health_check_port, v.health_check_path,
     v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
     v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at,
     v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices
@@ -1066,19 +1065,11 @@ type GetRevisionRow struct {
 	ClusterMode                   string
 	ClusterSize                   int32
 	ResourceOpts                  []byte
-	RuntimeVariantID              *entity.RuntimeVariantID
 	Environ                       []byte
-	ModelVfolderID                *entity.VFolderID
-	ModelMountDestination         string
-	ModelMountSubpath             pgtype.Text
-	ModelMountPermission          string
-	ModelDefinitionPath           pgtype.Text
-	ModelDefinition               []byte
 	StartupCommand                pgtype.Text
 	BootstrapScript               pgtype.Text
 	CallbackUrl                   pgtype.Text
 	TerminationGracePeriod        float64
-	RevisionPresetID              *entity.DeploymentPresetID
 	HealthCheckPort               pgtype.Int4
 	HealthCheckPath               pgtype.Text
 	HealthCheckInterval           pgtype.Float8
@@ -1108,19 +1099,11 @@ func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRe
 		&i.ClusterMode,
 		&i.ClusterSize,
 		&i.ResourceOpts,
-		&i.RuntimeVariantID,
 		&i.Environ,
-		&i.ModelVfolderID,
-		&i.ModelMountDestination,
-		&i.ModelMountSubpath,
-		&i.ModelMountPermission,
-		&i.ModelDefinitionPath,
-		&i.ModelDefinition,
 		&i.StartupCommand,
 		&i.BootstrapScript,
 		&i.CallbackUrl,
 		&i.TerminationGracePeriod,
-		&i.RevisionPresetID,
 		&i.HealthCheckPort,
 		&i.HealthCheckPath,
 		&i.HealthCheckInterval,
@@ -2130,60 +2113,6 @@ func (q *Queries) ListResourceSlotTypesByName(ctx context.Context, db DBTX, name
 	return items, nil
 }
 
-const listRevisionModelValues = `-- name: ListRevisionModelValues :many
-SELECT m.id, m.deployment_revision_id::uuid AS deployment_revision_id, m.runtime_variant_id, m.model_vfolder_id,
-    m.model_mount_destination, m.model_mount_subpath, m.model_mount_permission, m.model_definition_path,
-    m.model_definition_override, m.revision_preset_id
-FROM model_revisions m
-WHERE m.deployment_revision_id = ANY($1::uuid[])
-`
-
-type ListRevisionModelValuesRow struct {
-	ID                      uuid.UUID
-	DeploymentRevisionID    uuid.UUID
-	RuntimeVariantID        *entity.RuntimeVariantID
-	ModelVfolderID          *entity.VFolderID
-	ModelMountDestination   string
-	ModelMountSubpath       pgtype.Text
-	ModelMountPermission    string
-	ModelDefinitionPath     pgtype.Text
-	ModelDefinitionOverride []byte
-	RevisionPresetID        *entity.DeploymentPresetID
-}
-
-// The model revision each deployment revision of a model deployment was made from, with the
-// values the deployment API answers for it.
-func (q *Queries) ListRevisionModelValues(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListRevisionModelValuesRow, error) {
-	rows, err := db.Query(ctx, listRevisionModelValues, revisionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListRevisionModelValuesRow{}
-	for rows.Next() {
-		var i ListRevisionModelValuesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DeploymentRevisionID,
-			&i.RuntimeVariantID,
-			&i.ModelVfolderID,
-			&i.ModelMountDestination,
-			&i.ModelMountSubpath,
-			&i.ModelMountPermission,
-			&i.ModelDefinitionPath,
-			&i.ModelDefinitionOverride,
-			&i.RevisionPresetID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listRevisionModels = `-- name: ListRevisionModels :many
 SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
 FROM deployment_revisions v
@@ -2378,49 +2307,6 @@ func (q *Queries) ListRevisionPresetValues(ctx context.Context, db DBTX, presetI
 	for rows.Next() {
 		var i ListRevisionPresetValuesRow
 		if err := rows.Scan(&i.RuntimeVariantPresetID, &i.Value); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listRevisionPresetValuesOf = `-- name: ListRevisionPresetValuesOf :many
-SELECT v.deployment_revision_id, v.runtime_variant_preset_id, v.preset_target, v.value_type, v.key, v.value
-FROM deployment_revision_runtime_variant_preset_values v
-WHERE v.deployment_revision_id = ANY($1::uuid[])
-ORDER BY v.deployment_revision_id, v.id
-`
-
-type ListRevisionPresetValuesOfRow struct {
-	DeploymentRevisionID   uuid.UUID
-	RuntimeVariantPresetID *entity.RuntimeVariantPresetID
-	PresetTarget           string
-	ValueType              string
-	Key                    string
-	Value                  string
-}
-
-func (q *Queries) ListRevisionPresetValuesOf(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListRevisionPresetValuesOfRow, error) {
-	rows, err := db.Query(ctx, listRevisionPresetValuesOf, revisionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListRevisionPresetValuesOfRow{}
-	for rows.Next() {
-		var i ListRevisionPresetValuesOfRow
-		if err := rows.Scan(
-			&i.DeploymentRevisionID,
-			&i.RuntimeVariantPresetID,
-			&i.PresetTarget,
-			&i.ValueType,
-			&i.Key,
-			&i.Value,
-		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -36,22 +36,14 @@ func revisionNode(v deployment.Revision) *gen.DeploymentRevision {
 	out := &gen.DeploymentRevision{
 		ID: compat.EncodeRelayID(deploymentRevisionTypeName, v.ID.UUID()), FieldID: v.ID.UUID(), DeploymentID: v.DeploymentID.UUID(),
 		RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(upper(deployment.ClusterModeName(v.ClusterMode))), ClusterSize: int(v.ClusterSize),
-		CudaDevices: int(v.CudaDevices), ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), RuntimeVariantID: uuidOf(v.RuntimeVariantID),
-		ModelDefinition: jsonValue(v.ModelDefinition), StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, CallbackURL: v.CallbackURL,
+		CudaDevices: int(v.CudaDevices), ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ),
+		StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, CallbackURL: v.CallbackURL,
 		TerminationGracePeriod: v.TerminationGracePeriod, CreatedAt: v.CreatedAt,
 		ResourceSlots: make([]*gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]*gen.DeploymentRevisionMount, 0, len(v.Mounts)),
-		PresetValues: make([]*gen.DeploymentRevisionPresetValue, 0, len(v.PresetValues)),
 		RecipeSource: v.Recipe, RecipeChangedFields: recipeapi.ChangedFields(v.Recipe),
 	}
 	out.ImageID, out.ResourceGroupID = uuidOf(v.ImageID), uuidOf(v.ResourceGroupID)
-	if m := v.ModelMount; m != nil {
-		out.ModelMountConfig = &gen.ModelMountConfig{
-			VfolderID: uuidOf(m.VFolderID), MountDestination: m.Destination, Subpath: m.Subpath,
-			Permission: gen.VFolderMountPermission(upper(deployment.MountPermissionName(m.Permission))), DefinitionPath: m.DefinitionPath,
-		}
-	}
 	setRevisionServing(out, v)
-	out.RevisionPresetID = uuidOf(v.RevisionPresetID)
 	out.DeviceModelID = uuidOf(v.DeviceModelID)
 	for _, s := range v.Slots {
 		out.ResourceSlots = append(out.ResourceSlots, &gen.ResourceSlotQuantity{SlotName: s.SlotName, Quantity: scalar.Decimal(s.Quantity)})
@@ -60,12 +52,6 @@ func revisionNode(v deployment.Revision) *gen.DeploymentRevision {
 		out.Mounts = append(out.Mounts, &gen.DeploymentRevisionMount{
 			VfolderID: uuidOf(m.VFolderID), MountDestination: m.Destination,
 			MountPermission: gen.VFolderMountPermission(upper(deployment.MountPermissionName(m.Permission))), Subpath: m.Subpath,
-		})
-	}
-	for _, p := range v.PresetValues {
-		out.PresetValues = append(out.PresetValues, &gen.DeploymentRevisionPresetValue{
-			RuntimeVariantPresetID: uuidOf(p.RuntimeVariantPresetID), PresetTarget: gen.PresetTarget(upper(p.PresetTarget)),
-			ValueType: gen.PresetValueType(upper(p.ValueType)), Key: p.Key, Value: p.Value,
 		})
 	}
 	return out
@@ -494,8 +480,7 @@ func ruleIDs(ids []uuid.UUID) []deployment.AutoScalingRuleID {
 func deploymentRevisionFilter(f gen.AdminDeploymentRevisionFilter) (deployment.RevisionFilter, error) {
 	out := deployment.RevisionFilter{
 		ID: uuidFilter(f.FieldID), DeploymentID: uuidFilter(f.DeploymentID), RevisionNumber: intFilter(f.RevisionNumber), ImageID: uuidFilter(f.ImageID),
-		ModelVFolderID: uuidFilter(f.ModelVfolderID), ResourceGroupID: uuidFilter(f.ResourceGroupID), RuntimeVariantID: uuidFilter(f.RuntimeVariantID),
-		RevisionPresetID: uuidFilter(f.RevisionPresetID), ClusterMode: clusterModeFilter(f.ClusterMode), ClusterSize: intFilter(f.ClusterSize),
+		ResourceGroupID: uuidFilter(f.ResourceGroupID), ClusterMode: clusterModeFilter(f.ClusterMode), ClusterSize: intFilter(f.ClusterSize),
 		CreatedAt: timeFilter(f.CreatedAt),
 	}
 	var err error

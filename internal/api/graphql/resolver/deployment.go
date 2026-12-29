@@ -197,9 +197,9 @@ func adminDeploymentFilter(f gen.AdminDeploymentFilter) (deployment.Filter, erro
 	if r := f.Revisions; r != nil {
 		if out.Revisions, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.DeploymentRevisionFilter) (deployment.RevisionFilter, error) {
 			return deploymentRevisionFilter(gen.AdminDeploymentRevisionFilter{
-				FieldID: v.FieldID, DeploymentID: v.DeploymentID, RevisionNumber: v.RevisionNumber, ImageID: v.ImageID, ModelVfolderID: v.ModelVfolderID,
-				ResourceGroupID: v.ResourceGroupID, RuntimeVariantID: v.RuntimeVariantID, RevisionPresetID: v.RevisionPresetID,
-				ClusterMode: v.ClusterMode, ClusterSize: v.ClusterSize, CreatedAt: v.CreatedAt,
+				FieldID: v.FieldID, DeploymentID: v.DeploymentID, RevisionNumber: v.RevisionNumber, ImageID: v.ImageID,
+				ResourceGroupID: v.ResourceGroupID,
+				ClusterMode:     v.ClusterMode, ClusterSize: v.ClusterSize, CreatedAt: v.CreatedAt,
 			})
 		}); err != nil {
 			return deployment.Filter{}, err
