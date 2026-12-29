@@ -9,7 +9,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -149,13 +148,15 @@ func TestModelDeploymentPermissions(t *testing.T) {
 		return e.grantedUser(t, grants)
 	}
 
-	_, err := e.store.CreateModel(with(deployment.Type(), rbac.PermissionCreate), in, noFile())
+	_, err := e.store.CreateModel(with(deployment.Type(), rbac.PermissionRead), in, noFile())
 	wantKind(t, err, errcode.Forbidden)
-	_, err = e.store.CreateModel(with(modeldeployment.Kind{}.Type(), rbac.PermissionRead), in, noFile())
-	wantKind(t, err, errcode.Forbidden)
-	got, err := e.store.CreateModel(with(modeldeployment.Kind{}.Type(), rbac.PermissionCreate), in, noFile())
+	got, err := e.store.CreateModel(with(deployment.Type(), rbac.PermissionCreate), in, noFile())
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	if n := e.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_type = 'model_deployment'`); n != 0 {
+		t.Fatalf("model_deployment nodes = %d", n)
 	}
 
 	id := entity.NewID[entity.DeploymentKind](got.ID.UUID())
@@ -165,7 +166,7 @@ func TestModelDeploymentPermissions(t *testing.T) {
 	}
 	revisions := []deployment.ModelRevisionID{page.Items[0].ID}
 
-	reader := e.grantedUser(t, map[entity.Type]rbac.Permission{modeldeployment.Kind{}.Type(): rbac.PermissionRead})
+	reader := e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionRead})
 	if _, err := e.store.GetModel(reader, got.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +177,7 @@ func TestModelDeploymentPermissions(t *testing.T) {
 		t.Fatalf("model revisions = %+v, %v", res, err)
 	}
 
-	other := e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionRead})
+	other := e.grantedUser(t, map[entity.Type]rbac.Permission{entity.SessionKind{}.Type(): rbac.PermissionRead})
 	_, err = e.store.GetModel(other, got.ID)
 	wantKind(t, err, errcode.Forbidden)
 	_, err = e.store.Get(other, id)

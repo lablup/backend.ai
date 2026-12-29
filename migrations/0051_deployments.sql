@@ -174,6 +174,11 @@ DECLARE
     uncreated bigint;
     row_ record;
 BEGIN
+    -- The delete cascades to the access tokens: count them first.
+    SELECT pg_catalog.count(*) INTO removed FROM public.endpoint_tokens t JOIN public.deployments d ON d.id = t.endpoint
+    WHERE d.lifecycle_stage = 'destroyed' AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = d.session_owner);
+    RAISE NOTICE 'left out % access tokens of the destroyed deployments whose session_owner is not a user', removed;
+
     DELETE FROM public.deployments d
     WHERE d.lifecycle_stage = 'destroyed' AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = d.session_owner);
     GET DIAGNOSTICS removed = ROW_COUNT;
@@ -658,18 +663,152 @@ CREATE INDEX ix_replicas_not_terminated ON public.replicas USING btree (id) WHER
 -- Access tokens, auto scaling rules and designated agents
 -- ---------------------------------------------------------------------------------------------
 
--- The tokens are JWTs signed with a key of the App Proxy and cannot take the new form. Users
--- issue them again.
+-- The tokens are JWTs signed with a key of the App Proxy. Their SHA-256 hash and exp are kept for a
+-- later migration to make access tokens of; the tokens themselves are not. A token that the App Proxy
+-- of main rejects, or one anyone can sign (an example jwt_secret), is left out and counted. No
+-- message holds a token.
+CREATE TABLE public.v1_access_token_hashes (
+    deployment_id uuid NOT NULL,
+    token_hash bytea NOT NULL,
+    expires_at timestamp with time zone,
+    CONSTRAINT pk_v1_access_token_hashes PRIMARY KEY (deployment_id, token_hash),
+    CONSTRAINT ck_v1_access_token_hashes_token_hash CHECK (pg_catalog.octet_length(token_hash) = 32),
+    CONSTRAINT fk_v1_access_token_hashes_deployment_id_deployments FOREIGN KEY (deployment_id)
+        REFERENCES public.deployments(id) ON DELETE CASCADE
+);
+
+-- HMAC-SHA256 (RFC 2104) without pgcrypto: hmac_pad makes the inner (54) and outer (92) block of a
+-- key once, so that a token costs two hashes.
 -- +goose StatementBegin
-DO $$
+CREATE FUNCTION pg_temp.hmac_pad(key bytea, fill integer) RETURNS bytea
+    LANGUAGE plpgsql IMMUTABLE STRICT
+    AS $$
 DECLARE
-    dropped bigint;
+    block bytea := key;
+    pad bytea;
 BEGIN
-    SELECT pg_catalog.count(*) INTO dropped FROM public.endpoint_tokens;
-    RAISE NOTICE 'dropped % access tokens, they have to be issued again', dropped;
+    IF pg_catalog.octet_length(block) > 64 THEN
+        block := pg_catalog.sha256(block);
+    END IF;
+    block := block || pg_catalog.decode(pg_catalog.repeat('00', 64 - pg_catalog.octet_length(block)), 'hex');
+    pad := block;
+    FOR i IN 0..63 LOOP
+        pad := pg_catalog.set_byte(pad, i, pg_catalog.get_byte(block, i) # fill);
+    END LOOP;
+    RETURN pad;
 END
 $$;
 -- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION pg_temp.hmac_sha256(inner_pad bytea, outer_pad bytea, message bytea) RETURNS bytea
+    LANGUAGE sql IMMUTABLE STRICT
+    AS $$ SELECT pg_catalog.sha256(outer_pad || pg_catalog.sha256(inner_pad || message)) $$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION pg_temp.base64url_decode(part text) RETURNS bytea
+    LANGUAGE plpgsql IMMUTABLE STRICT
+    AS $$
+DECLARE
+    bare text := pg_catalog.rtrim(part, '=');
+BEGIN
+    RETURN pg_catalog.decode(pg_catalog.translate(bare, '-_', '+/')
+        || pg_catalog.repeat('=', (4 - pg_catalog.length(bare) % 4) % 4), 'base64');
+END
+$$;
+-- +goose StatementEnd
+
+-- read_jwt gives the parts of a compact JWS, and NULL in every column for any other value. It
+-- catches every error: the message of one could hold a part of the token.
+-- +goose StatementBegin
+CREATE FUNCTION pg_temp.read_jwt(token text, OUT alg text, OUT signed bytea, OUT signature bytea, OUT expires_at timestamptz)
+    LANGUAGE plpgsql STABLE
+    AS $$
+DECLARE
+    parts text[];
+    header jsonb;
+    claims jsonb;
+BEGIN
+    IF token !~ '^[A-Za-z0-9_-]+={0,2}\.[A-Za-z0-9_-]+={0,2}\.[A-Za-z0-9_-]+={0,2}$' THEN
+        RETURN;
+    END IF;
+    parts := pg_catalog.string_to_array(token, '.');
+    header := pg_catalog.convert_from(pg_temp.base64url_decode(parts[1]), 'UTF8')::jsonb;
+    claims := pg_catalog.convert_from(pg_temp.base64url_decode(parts[2]), 'UTF8')::jsonb;
+    IF pg_catalog.jsonb_typeof(header) <> 'object' OR pg_catalog.jsonb_typeof(claims) <> 'object'
+        OR (claims ? 'exp' AND pg_catalog.jsonb_typeof(claims -> 'exp') <> 'number') THEN
+        RETURN;
+    END IF;
+    expires_at := pg_catalog.to_timestamp((claims ->> 'exp')::double precision);
+    signature := pg_temp.base64url_decode(parts[3]);
+    signed := pg_catalog.convert_to(parts[1] || '.' || parts[2], 'UTF8');
+    alg := COALESCE(header ->> 'alg', '');
+EXCEPTION WHEN OTHERS THEN
+    alg := NULL;
+    signed := NULL;
+    signature := NULL;
+    expires_at := NULL;
+END
+$$;
+-- +goose StatementEnd
+
+-- The example values of jwt_secret are the ones in the configuration samples of main.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    malformed bigint;
+    other_alg bigint;
+    example bigint;
+    expired bigint;
+    repeated bigint;
+    stored bigint;
+BEGIN
+    WITH pads AS MATERIALIZED (
+        SELECT pg_temp.hmac_pad(pg_catalog.convert_to(e.secret, 'UTF8'), 54) AS inner_pad,
+               pg_temp.hmac_pad(pg_catalog.convert_to(e.secret, 'UTF8'), 92) AS outer_pad
+        FROM (VALUES ('some_jwt_secret'), ('JWT_SECRET')) AS e(secret)
+    ), judged AS MATERIALIZED (
+        SELECT t.endpoint AS deployment_id,
+            pg_catalog.sha256(pg_catalog.convert_to(t.token, 'UTF8')) AS token_hash,
+            j.expires_at,
+            CASE
+                WHEN j.alg IS NULL THEN 'malformed'
+                WHEN j.alg <> 'HS256' THEN 'other_alg'
+                WHEN EXISTS (SELECT 1 FROM pads p
+                    WHERE pg_temp.hmac_sha256(p.inner_pad, p.outer_pad, j.signed) = j.signature) THEN 'example'
+                WHEN j.expires_at <= pg_catalog.now() THEN 'expired'
+                ELSE 'kept'
+            END AS verdict
+        FROM public.endpoint_tokens t CROSS JOIN LATERAL pg_temp.read_jwt(t.token) j
+    ), inserted AS (
+        -- One token has one exp, so the rows of a repeated token are the same.
+        INSERT INTO public.v1_access_token_hashes (deployment_id, token_hash, expires_at)
+        SELECT DISTINCT deployment_id, token_hash, expires_at FROM judged WHERE verdict = 'kept'
+        RETURNING 1
+    )
+    SELECT pg_catalog.count(*) FILTER (WHERE verdict = 'malformed'),
+        pg_catalog.count(*) FILTER (WHERE verdict = 'other_alg'),
+        pg_catalog.count(*) FILTER (WHERE verdict = 'example'),
+        pg_catalog.count(*) FILTER (WHERE verdict = 'expired'),
+        pg_catalog.count(*) FILTER (WHERE verdict = 'kept') - (SELECT pg_catalog.count(*) FROM inserted),
+        (SELECT pg_catalog.count(*) FROM inserted)
+    INTO malformed, other_alg, example, expired, repeated, stored
+    FROM judged;
+    RAISE NOTICE 'kept the hash and expiry of % access tokens', stored;
+    RAISE NOTICE 'left out % access tokens that are not a JWT', malformed;
+    RAISE NOTICE 'left out % access tokens that are not signed with HS256', other_alg;
+    RAISE NOTICE 'left out % access tokens signed with an example jwt_secret, anyone can make them', example;
+    RAISE NOTICE 'left out % expired access tokens', expired;
+    RAISE NOTICE 'left out % repeated access tokens', repeated;
+END
+$$;
+-- +goose StatementEnd
+
+DROP FUNCTION pg_temp.read_jwt(text);
+DROP FUNCTION pg_temp.base64url_decode(text);
+DROP FUNCTION pg_temp.hmac_sha256(bytea, bytea, bytea);
+DROP FUNCTION pg_temp.hmac_pad(bytea, integer);
 
 DROP TABLE public.endpoint_tokens;
 

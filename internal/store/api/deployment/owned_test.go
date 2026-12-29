@@ -7,7 +7,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -27,7 +26,6 @@ func (e *env) ownedSetup(t *testing.T) ownedSetup {
 	project := entity.NewID[entity.ProjectKind](e.project).Runtime()
 	e.provisionIn(t, s.generic.Runtime(), project)
 	e.provisionIn(t, s.owned.Runtime(), project)
-	e.provisionIn(t, entity.NewID[modeldeployment.Kind](s.owned.UUID()).Runtime(), project)
 	return s
 }
 
@@ -71,48 +69,27 @@ func (e *env) searchNames(t *testing.T, ctx context.Context) []string {
 	return names(res.Items)
 }
 
-func TestOwnedDeploymentIsDecidedByTheModelDeployment(t *testing.T) {
+// A deployment a model deployment owns is decided by the permission on deployment, as one
+// nothing owns: a list shows both, and the owner still refuses the changes of its own.
+func TestAnOwnedDeploymentIsDecidedAsADeployment(t *testing.T) {
 	e := newEnv(t)
 	s := e.ownedSetup(t)
-	rename := deployment.UpdateInput{Name: patch.Set("renamed")}
-
-	generic := e.projectUser(t, deployment.Type())
-	if _, err := e.store.Get(generic, s.generic); err != nil {
-		t.Fatal(err)
+	user := e.projectUser(t, deployment.Type())
+	for _, id := range []entity.DeploymentID{s.generic, s.owned} {
+		if _, err := e.store.Get(user, id); err != nil {
+			t.Fatal(err)
+		}
 	}
-	_, err := e.store.Get(generic, s.owned)
-	wantKind(t, err, errcode.Forbidden)
-	_, err = e.store.Update(generic, s.owned, rename)
-	wantKind(t, err, errcode.Forbidden)
-	_, err = e.store.Terminate(generic, s.owned, deployment.TerminateInput{})
-	wantKind(t, err, errcode.Forbidden)
-	_, err = e.store.SearchRevisions(generic, s.owned, deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]{})
-	wantKind(t, err, errcode.Forbidden)
-	if got := e.searchNames(t, generic); !slices.Equal(got, []string{"generic"}) {
+	if got := e.searchNames(t, user); !slices.Equal(got, []string{"generic", "owned"}) {
 		t.Fatalf("names = %v", got)
 	}
-
-	model := e.projectUser(t, modeldeployment.Kind{}.Type())
-	_, err = e.store.Get(model, s.generic)
-	wantKind(t, err, errcode.Forbidden)
-	if _, err := e.store.SearchRevisions(model, s.owned, deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.searchNames(t, model); !slices.Equal(got, []string{"owned"}) {
-		t.Fatalf("names = %v", got)
-	}
-	_, err = e.store.Update(model, s.owned, rename)
+	_, err := e.store.Update(user, s.owned, deployment.UpdateInput{Name: patch.Set("renamed")})
 	wantKind(t, err, errcode.Conflict)
-	if _, err := e.store.Update(model, s.owned, deployment.UpdateInput{ReplicaCount: patch.Set(int32(2))}); err != nil {
+	if _, err := e.store.Update(user, s.owned, deployment.UpdateInput{ReplicaCount: patch.Set(int32(2))}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Terminate(model, s.owned, deployment.TerminateInput{}); err != nil {
+	if _, err := e.store.Terminate(user, s.owned, deployment.TerminateInput{}); err != nil {
 		t.Fatal(err)
-	}
-
-	both := e.projectUser(t, deployment.Type(), modeldeployment.Kind{}.Type())
-	if got := e.searchNames(t, both); !slices.Equal(got, []string{"generic", "owned"}) {
-		t.Fatalf("names = %v", got)
 	}
 
 	_, err = e.store.ScopedSearch(e.projectUser(t), deployment.Scope{Projects: []entity.ProjectID{entity.NewID[entity.ProjectKind](e.project)}}, deployment.SearchInput{})

@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -53,20 +52,16 @@ func (f *fixture) provision(t *testing.T, project, id entity.RuntimeID) {
 }
 
 // ownedDeployment inserts a deployment that a model deployment owns, and gives the recipient
-// roles on both types.
-func (f *fixture) ownedDeployment(t *testing.T) (dep, model entity.RuntimeID) {
+// a role on deployments.
+func (f *fixture) ownedDeployment(t *testing.T) entity.RuntimeID {
 	t.Helper()
-	dep, project := f.insertDeployment(t, "ready")
+	dep, _ := f.insertDeployment(t, "ready")
 	exec(t, f.pool, `UPDATE deployments SET managed_by = 'model_deployment' WHERE id = $1`, dep.UUID)
 	exec(t, f.pool, `INSERT INTO model_deployments (id) VALUES ($1)`, dep.UUID)
-	model = entity.NewID[modeldeployment.Kind](dep.UUID).Runtime()
-	f.provision(t, project, model)
-	for _, typ := range []entity.Type{dep.Type, model.Type} {
-		for _, p := range []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate} {
-			grant(t, f.pool, f.recipient, role{f.personal, typ, p})
-		}
+	for _, p := range []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate} {
+		grant(t, f.pool, f.recipient, role{f.personal, dep.Type, p})
 	}
-	return dep, model
+	return dep
 }
 
 // holds decides the permission of the recipient on the entity at the permission graph.
@@ -91,9 +86,9 @@ func (f *fixture) offerCapped(target entity.RuntimeID, limit rbac.Permission) (e
 	})
 }
 
-// A deployment a model deployment owns is shared as the model deployment: an accepted share
-// gives its cap until it is taken back.
-func TestAnOwnedDeploymentIsSharedAsItsModelDeployment(t *testing.T) {
+// A deployment a model deployment owns is shared as a deployment: an accepted share gives its
+// cap until it is taken back.
+func TestAnOwnedDeploymentIsSharedAsADeployment(t *testing.T) {
 	ends := map[string]func(*fixture, entity.EntityShareID) (entityshare.EntityShare, error){
 		"revoke": func(f *fixture, id entity.EntityShareID) (entityshare.EntityShare, error) {
 			return f.store.Revoke(actorCtx(f.sharer, rbac.Superadmin), id)
@@ -105,28 +100,25 @@ func TestAnOwnedDeploymentIsSharedAsItsModelDeployment(t *testing.T) {
 	for name, end := range ends {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
-			dep, model := f.ownedDeployment(t)
-			if _, err := f.offerCapped(dep, rbac.PermissionRead); !errors.Is(err, errcode.InvalidInput) {
-				t.Fatalf("offer of an owned deployment = %v, want InvalidInput", err)
-			}
-			share, err := f.offerCapped(model, rbac.PermissionRead)
+			dep := f.ownedDeployment(t)
+			share, err := f.offerCapped(dep, rbac.PermissionRead)
 			if err != nil {
 				t.Fatalf("Create: %v", err)
 			}
-			if f.holds(t, model, rbac.PermissionRead) {
+			if f.holds(t, dep, rbac.PermissionRead) {
 				t.Fatal("a pending share gives a permission")
 			}
 			if _, err := f.store.Accept(actorCtx(f.recipient, rbac.User), share.ID); err != nil {
 				t.Fatal(err)
 			}
-			if !f.holds(t, model, rbac.PermissionRead) || f.holds(t, model, rbac.PermissionUpdate) {
+			if !f.holds(t, dep, rbac.PermissionRead) || f.holds(t, dep, rbac.PermissionUpdate) {
 				t.Fatal("the recipient does not hold the READ of the share")
 			}
 			got, err := end(f, share.ID)
-			if err != nil || got.Target != model {
+			if err != nil || got.Target != dep {
 				t.Fatalf("%s = %+v, %v", name, got, err)
 			}
-			if f.holds(t, model, rbac.PermissionRead) || f.holds(t, dep, rbac.PermissionRead) {
+			if f.holds(t, dep, rbac.PermissionRead) {
 				t.Fatal("access is left")
 			}
 		})

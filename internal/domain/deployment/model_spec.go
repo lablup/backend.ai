@@ -137,8 +137,11 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 		return zero, invalid(op, "environ is a JSON object")
 	}
 	// The runtime variant presets put their own names on the environment.
-	if err := CheckEnvironNames(op, preset.environ); err != nil {
-		return zero, err
+	// A revision main made keeps the names it has; its replicas leave out those no kernel takes.
+	if !src.Migrated {
+		if err := CheckEnvironNames(op, preset.environ); err != nil {
+			return zero, err
+		}
 	}
 	out.Environ = preset.environ
 	if out.Startup, err = model.command(op, src, commandParts{args: preset.args, destination: out.Destination}); err != nil {

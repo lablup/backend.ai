@@ -46,10 +46,7 @@ func TestTheWorkerFinishesTheRolloutsOfAnUpgradedDatabase(t *testing.T) {
 	// What each deployment ends with.
 	want := map[string]string{}
 	for _, d := range v1Deployments() {
-		// A rolling group whose current revision lost a replica stays deploying until the timeout:
-		// neither the scale Action nor the step Action of the replica group takes it, and the
-		// upgrade ends every session of v1. So dpRollingDeploying is not waited for here.
-		if !d.deploying() || d.n == dpRollingDeploying {
+		if !d.deploying() {
 			continue
 		}
 		revision := d.rollout()

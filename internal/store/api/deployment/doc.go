@@ -65,7 +65,7 @@
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
 //   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),
-//     the model deployment of the same id with its own graph node, the first model revision and
+//     the model deployment of the same id with no graph node of its own, the first model revision and
 //     the deployment revision made from it, in one transaction. It makes the deployment with
 //     the checks and the writes of Create. The model revision keeps the values after the
 //     revision preset filled them (the runtime variant, the preset values, the definition of the
@@ -90,12 +90,11 @@
 //     ActivateModelRevision is ActivateRevision of the deployment revision of the model revision;
 //     one whose deployment revision was removed is a conflict.
 //   - UpdateModel, PartialBulkUpdateModel, TerminateModel and PartialBulkTerminateModel change
-//     the deployment the model deployment owns, with the permissions of the model deployment.
+//     the deployment the model deployment owns, with the permissions of that deployment.
 //   - Purge deletes a terminated deployment of the deployment API as PurgeModel does, with the
-//     HARD_DELETE of the deployment, which the gate decides by the model deployment for an owned
-//     one. A deployment of a group that is not terminated is a conflict.
+//     HARD_DELETE of the deployment. A deployment of a group that is not terminated is a conflict.
 //   - PurgeModel deletes a terminated deployment with its model deployment, its session groups
-//     and both graph nodes. A deployment that is not terminated is a conflict. A terminated
+//     and their graph nodes. A deployment that is not terminated is a conflict. A terminated
 //     alert not sent yet at the purge goes out without the values of the deleted rows, such as
 //     the deployment name.
 //   - Through the deployment methods, a deployment a model deployment owns refuses an update of
@@ -103,17 +102,15 @@
 //     (deployment.CheckOwnedUpdate) and every new revision: AddModelRevision adds one. Its
 //     activation and termination are the same as those of the model deployment.
 //   - GetModel, BulkGetModel, SearchModelRevisions and BulkGetModelRevision are the READ of
-//     model deployments. The current model revision of a model deployment is the one the
+//     the deployment of the same id. The current model revision of a model deployment is the one the
 //     current deployment revision of the primary replica group was made from.
-//   - A search and an aggregate of model deployments are decided by the READ of model
-//     deployments. A model deployment is in the domain, project or user scope of the deployment
+//   - A search and an aggregate of model deployments are decided by the READ of deployments.
+//     A model deployment is in the domain, project or user scope of the deployment
 //     of the same id (a user scope is the deployments the user owns). Its filter, order and
 //     group fields are its own id and creation time, the columns of that deployment, and the
 //     current model revision. A deployment with no model_deployments row is not listed.
 //   - managed_by is written by CreateModel only and is read only. A scoped search
-//     and aggregate show a deployment with no model_deployments row for the READ of deployments
-//     and one with a row for the READ of model deployments in the scope. A global search and
-//     aggregate check the global READ of deployments only and return both.
+//     and aggregate show every deployment of a scope with the READ of deployments, owned or not.
 //   - An access token is "<row id>.<secret>"; the SHA-256 of the secret is the only value stored.
 //   - A deployment group holds components, each with the id its deployment will have and the
 //     settled values of its rows (deployment.DeploymentGroupSpec). CreateDeploymentGroup and

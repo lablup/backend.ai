@@ -23,15 +23,54 @@ func deploymentOf(id modeldeployment.ModelDeploymentID) entity.DeploymentID {
 	return entity.NewID[entity.DeploymentKind](id.UUID())
 }
 
+// deploymentsOf is deploymentOf of each id.
+func deploymentsOf(ids []modeldeployment.ModelDeploymentID) []entity.DeploymentID {
+	out := make([]entity.DeploymentID, len(ids))
+	for i, id := range ids {
+		out[i] = deploymentOf(id)
+	}
+	return out
+}
+
+// modelIDOf is the id of the model deployment that owns a deployment.
+func modelIDOf(id entity.DeploymentID) modeldeployment.ModelDeploymentID {
+	return entity.NewID[modeldeployment.Kind](id.UUID())
+}
+
+func modelIDs(ids []entity.DeploymentID) []modeldeployment.ModelDeploymentID {
+	out := make([]modeldeployment.ModelDeploymentID, len(ids))
+	for i, id := range ids {
+		out[i] = modelIDOf(id)
+	}
+	return out
+}
+
+// modelPartial names the failed items of a bulk request on the deployments of model deployments
+// by the model deployments.
+func modelPartial(in query.Partial[entity.DeploymentID, deployment.ModelDeployment]) query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment] {
+	out := query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment]{Successes: in.Successes}
+	for _, f := range in.Failed {
+		out.Failed = append(out.Failed, query.Failure[modeldeployment.ModelDeploymentID]{ID: modelIDOf(f.ID), Err: f.Err})
+	}
+	return out
+}
+
+// modelUpdateItem is a deployment.ModelUpdateItem named by the id of its deployment.
+type modelUpdateItem struct{ item deployment.ModelUpdateItem }
+
+func (it modelUpdateItem) ItemID() entity.DeploymentID { return deploymentOf(it.item.ID) }
+
+func (it modelUpdateItem) ItemInput() deployment.ModelUpdateInput { return it.item.ItemInput() }
+
 // checkModel answers NotFound for an id with no model deployment, which a superadmin passes
 // the gate with.
 func (s *Store) checkModel(ctx context.Context, tx pgx.Tx, id modeldeployment.ModelDeploymentID, op errcode.Operation) error {
-	_, err := modelRows{s: s}.Read(ctx, tx, id, op)
+	_, err := modelRows{s: s}.Read(ctx, tx, deploymentOf(id), op)
 	return err
 }
 
 // AddModelRevision adds a model revision and the deployment revision made from it, as
-// AddRevision adds one. The gate is the UPDATE of the model deployment with the READ of the
+// AddRevision adds one. The gate is the UPDATE of the deployment with the READ of the
 // image and the folders. file is what the read of ModelRevisionFileRequest gave.
 func (s *Store) AddModelRevision(ctx context.Context, in deployment.AddModelRevisionInput, file deployment.ModelFile) (deployment.ModelRevision, error) {
 	if err := in.Validate(); err != nil {
@@ -59,7 +98,7 @@ type addModelRevisionWrite struct {
 }
 
 func (w addModelRevisionWrite) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: deployment.AddModelRevisionOperation(), ID: w.in.ModelDeploymentID.Runtime()}
+	return rbac.SingleRequirement{Op: deployment.AddModelRevisionOperation(), ID: deploymentOf(w.in.ModelDeploymentID).Runtime()}
 }
 
 func (w addModelRevisionWrite) References() []rbac.Requirement {
@@ -92,7 +131,7 @@ func (w addModelRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.
 }
 
 // ActivateModelRevision makes the deployment revision of a model revision the target revision,
-// as ActivateRevision does, with the UPDATE of the model deployment. A model revision of
+// as ActivateRevision does, with the UPDATE of the deployment. A model revision of
 // another model deployment is not found, and one whose deployment revision was removed is a
 // conflict.
 func (s *Store) ActivateModelRevision(ctx context.Context, in deployment.ActivateModelInput) (deployment.ModelDeployment, error) {
@@ -117,7 +156,7 @@ type activateModelWrite struct {
 }
 
 func (w activateModelWrite) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: deployment.ActivateModelRevisionOperation(), ID: w.in.ModelDeploymentID.Runtime()}
+	return rbac.SingleRequirement{Op: deployment.ActivateModelRevisionOperation(), ID: deploymentOf(w.in.ModelDeploymentID).Runtime()}
 }
 
 func (w activateModelWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (activatedModel, error) {
@@ -143,7 +182,7 @@ func (w activateModelWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Gra
 	if err != nil {
 		return none, err
 	}
-	m, err := modelRows{s: s}.Read(ctx, tx, id, op)
+	m, err := modelRows{s: s}.Read(ctx, tx, deploymentOf(id), op)
 	if err != nil {
 		return none, err
 	}
@@ -155,8 +194,8 @@ func (modelRows) Updatable(cur deployment.ModelDeployment) error {
 	return deployment.CheckUpdatable(cur.DesiredState)
 }
 
-func (r modelRows) UpdateRow(id modeldeployment.ModelDeploymentID, in deployment.ModelUpdateInput) row.Updater[deployment.ModelDeployment] {
-	return modelUpdateSpec{rows: r, id: id, deployment: updateSpec{q: r.s.q, store: r.s, id: deploymentOf(id), in: in.Deployment(), woke: r.woke, model: true}}
+func (r modelRows) UpdateRow(id entity.DeploymentID, in deployment.ModelUpdateInput) row.Updater[deployment.ModelDeployment] {
+	return modelUpdateSpec{rows: r, id: modelIDOf(id), deployment: updateSpec{q: r.s.q, store: r.s, id: id, in: in.Deployment(), woke: r.woke, model: true}}
 }
 
 // modelUpdateSpec updates the deployment of a model deployment and reads the model deployment.
@@ -175,7 +214,7 @@ func (u modelUpdateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[dep
 	if err != nil || d.Change == row.Missing {
 		return none, err
 	}
-	m, err := u.rows.Read(ctx, tx, u.id, errcode.Update)
+	m, err := u.rows.Read(ctx, tx, deploymentOf(u.id), errcode.Update)
 	if err != nil {
 		return none, err
 	}
@@ -188,7 +227,7 @@ func (u modelUpdateSpec) Guards() []row.Guard { return u.deployment.Guards() }
 // the model deployment.
 func (s *Store) UpdateModel(ctx context.Context, id modeldeployment.ModelDeploymentID, in deployment.ModelUpdateInput) (deployment.ModelDeployment, error) {
 	var woke bool
-	m, err := standard.Update(ctx, s.std, modelRows{s: s, woke: &woke}, deployment.ModelUpdateItem{ID: id, Input: in})
+	m, err := standard.Update(ctx, s.std, modelRows{s: s, woke: &woke}, modelUpdateItem{item: deployment.ModelUpdateItem{ID: id, Input: in}})
 	if err != nil {
 		return m, err
 	}
@@ -201,7 +240,12 @@ func (s *Store) UpdateModel(ctx context.Context, id modeldeployment.ModelDeploym
 // PartialBulkUpdateModel updates each model deployment of items.
 func (s *Store) PartialBulkUpdateModel(ctx context.Context, items []deployment.ModelUpdateItem) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error) {
 	var woke bool
-	res, err := standard.PartialBulkUpdate(ctx, s.std, modelRows{s: s, woke: &woke}, items)
+	list := make([]modelUpdateItem, len(items))
+	for i, it := range items {
+		list[i] = modelUpdateItem{item: it}
+	}
+	partial, err := standard.PartialBulkUpdate(ctx, s.std, modelRows{s: s, woke: &woke}, list)
+	res := modelPartial(partial)
 	if err != nil {
 		return res, err
 	}
@@ -228,7 +272,7 @@ func (s *Store) terminateModel(ctx context.Context, tx pgx.Tx, id modeldeploymen
 	if err != nil {
 		return none, err
 	}
-	m, err := modelRows{s: s}.Read(ctx, tx, id, op)
+	m, err := modelRows{s: s}.Read(ctx, tx, deploymentOf(id), op)
 	if err != nil {
 		return none, err
 	}
@@ -236,7 +280,7 @@ func (s *Store) terminateModel(ctx context.Context, tx pgx.Tx, id modeldeploymen
 }
 
 // TerminateModel requests the termination of the deployment of a model deployment, as
-// Terminate does, with the SOFT_DELETE of the model deployment (HARD_DELETE for a forced one).
+// Terminate does, with the SOFT_DELETE of the deployment (HARD_DELETE for a forced one).
 func (s *Store) TerminateModel(ctx context.Context, id modeldeployment.ModelDeploymentID, in deployment.TerminateInput) (deployment.ModelDeployment, error) {
 	t, err := pipeline.Write(ctx, s.std.Pipeline, terminateModelWrite{s: s, id: id, force: in.Force})
 	if err != nil {
@@ -255,7 +299,7 @@ type terminateModelWrite struct {
 }
 
 func (w terminateModelWrite) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: deployment.TerminateModelOperation(w.force), ID: w.id.Runtime()}
+	return rbac.SingleRequirement{Op: deployment.TerminateModelOperation(w.force), ID: deploymentOf(w.id).Runtime()}
 }
 
 func (w terminateModelWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (terminatedModel, error) {
@@ -297,7 +341,7 @@ func (w bulkTerminateModelWrite) Requirement() rbac.BulkRequirement {
 func (w bulkTerminateModelWrite) Items() []modeldeployment.ModelDeploymentID { return w.ids }
 
 func (bulkTerminateModelWrite) Targets(id modeldeployment.ModelDeploymentID) []entity.RuntimeID {
-	return []entity.RuntimeID{id.Runtime()}
+	return []entity.RuntimeID{deploymentOf(id).Runtime()}
 }
 
 func (w bulkTerminateModelWrite) Write(ctx context.Context, tx pgx.Tx, id modeldeployment.ModelDeploymentID) (terminatedModel, error) {
@@ -305,14 +349,14 @@ func (w bulkTerminateModelWrite) Write(ctx context.Context, tx pgx.Tx, id modeld
 }
 
 // PurgeModel deletes a model deployment and the deployment it owns at once, with the
-// HARD_DELETE of the model deployment. A deployment that is not terminated is a conflict.
+// HARD_DELETE of the deployment. A deployment that is not terminated is a conflict.
 func (s *Store) PurgeModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error) {
-	return standard.PurgeNow(ctx, s.std, modelRows{s: s}, id)
+	return standard.PurgeNow(ctx, s.std, modelRows{s: s}, deploymentOf(id))
 }
 
 // Lock holds the deployment row of the model deployment and reads it.
-func (r modelRows) Lock(ctx context.Context, tx pgx.Tx, id modeldeployment.ModelDeploymentID, op errcode.Operation) (deployment.ModelDeployment, error) {
-	_, found, err := db.Optional(r.s.q.LockModelDeployment(ctx, tx, id))
+func (r modelRows) Lock(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, op errcode.Operation) (deployment.ModelDeployment, error) {
+	_, found, err := db.Optional(r.s.q.LockModelDeployment(ctx, tx, modelIDOf(id)))
 	switch {
 	case err != nil:
 		return deployment.ModelDeployment{}, db.TranslateError(err, r.Type(), op)
@@ -322,12 +366,12 @@ func (r modelRows) Lock(ctx context.Context, tx pgx.Tx, id modeldeployment.Model
 	return r.Read(ctx, tx, id, op)
 }
 
-func (r modelRows) PurgeRow(id modeldeployment.ModelDeploymentID) row.Purger {
-	return modelPurger{s: r.s, id: id}
+func (r modelRows) PurgeRow(id entity.DeploymentID) row.Purger {
+	return modelPurger{s: r.s, id: modelIDOf(id)}
 }
 
 // modelPurger deletes the deployment of a model deployment (Store.deleteDeployment).
-// row.Purge tears down the node of the model deployment.
+// row.Purge tears down the node of the deployment.
 type modelPurger struct {
 	s  *Store
 	id modeldeployment.ModelDeploymentID
@@ -342,9 +386,9 @@ func (p modelPurger) Conflicts() []row.Conflict {
 }
 
 func (p modelPurger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
-	return p.s.deleteDeployment(ctx, tx, deploymentOf(p.id), p.id.Runtime().Type)
+	return p.s.deleteDeployment(ctx, tx, deploymentOf(p.id), modeldeployment.Kind{}.Type())
 }
 
-func (p modelPurger) Target() entity.RuntimeID { return p.id.Runtime() }
+func (p modelPurger) Target() entity.RuntimeID { return deploymentOf(p.id).Runtime() }
 
 func (modelPurger) Guards() []row.Guard { return nil }

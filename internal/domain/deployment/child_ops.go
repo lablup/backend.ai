@@ -2,7 +2,6 @@ package deployment
 
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -21,13 +20,6 @@ func CreateOperation() rbac.ScopeOp {
 // ScopedSearchOperation is the search of the deployments of scopes.
 func ScopedSearchOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "search_deployments", errcode.Search)}
-}
-
-// OwnedOperation is op decided on the model deployments instead: a list of deployments holds
-// the ones a model deployment owns for the READ of model deployments (BEP-1104).
-func OwnedOperation(op rbac.ScopeOp) rbac.ScopeOp {
-	op.EntityType = modeldeployment.Kind{}.Type()
-	return op
 }
 
 // AggregateOperation is the aggregate of the whole table.

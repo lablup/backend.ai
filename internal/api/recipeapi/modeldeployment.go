@@ -107,7 +107,7 @@ func modelRevisionStart(in deployment.AddModelRevisionInput) (recipe.StartInput,
 	}
 	out.DeploymentID = new(entity.NewID[entity.DeploymentKind](in.ModelDeploymentID.UUID()))
 	// A refusal is the one of an add without a recipe.
-	out.Record = &rbac.SingleRequirement{Op: deployment.AddModelRevisionOperation(), ID: in.ModelDeploymentID.Runtime()}
+	out.Record = &rbac.SingleRequirement{Op: deployment.AddModelRevisionOperation(), ID: out.DeploymentID.Runtime()}
 	revision := WrittenModelRevision(in.Revision)
 	out.Written = &recipe.ModelDeploymentSettings{InitialRevision: &revision}
 	return out, nil

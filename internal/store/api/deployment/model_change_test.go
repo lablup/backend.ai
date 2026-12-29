@@ -217,8 +217,7 @@ func TestModelDeploymentChangesNeedTheModelDeploymentPermission(t *testing.T) {
 		},
 	}
 	users := []context.Context{
-		e.projectUser(t, deployment.Type()),
-		e.grantedUser(t, map[entity.Type]rbac.Permission{modeldeployment.Kind{}.Type(): rbac.PermissionRead}),
+		e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionRead}),
 	}
 	for name, change := range changes {
 		for _, user := range users {
@@ -298,7 +297,7 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 	if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: m.dep, RevisionID: first}); err != nil || e.targetRevision(t, m.dep) != first {
 		t.Fatalf("activate: %v", err)
 	}
-	if _, err := e.store.Terminate(e.projectUser(t, modeldeployment.Kind{}.Type()), m.dep, deployment.TerminateInput{}); err != nil {
+	if _, err := e.store.Terminate(e.projectUser(t, deployment.Type()), m.dep, deployment.TerminateInput{}); err != nil {
 		t.Fatalf("terminate: %v", err)
 	}
 }

@@ -237,17 +237,14 @@ type Writer[T any] interface {
 
 - A list statement that filters sessions by the READ of the caller takes `search.ReadableSession` (`rbacstore.ReadableSQL`). A caller that reads every session (`Gate.Unrestricted`) takes no condition.
 - The permission rule is in two places, `SelectGrantedBits` and `ReadableSQL` (`store/api/rbac/readable.go`), because an sqlc query cannot be a condition of the search frame. Change both together: `TestReaderOwned` compares them on every case.
-- `ReadableSQL` does not decide an owned deployment as its model deployment, so a deployment does not use it.
 
-## An owned deployment is decided as its model deployment
+## An owned deployment is decided by the permission on `deployment`
 
-- A `deployment` key with a `model_deployments` row is decided as `model_deployment` with the same id (BEP-1104): the node, the permission type and the share cap are those of the model deployment.
-- The rule is in `SelectGrantedBits` (`store/api/rbac/queries.sql`) and in no operation, so every path that decides a deployment or a field of it (single, bulk, field owner, relation) follows it without a change; it costs one primary key lookup in that query and no extra query. The checks that the stores of other entities follow it are in `store/api/rbac/owned_deployment_test.go`, because a store test does not import the store of another entity. The history search answers `InvalidInput` for a rejected target as for a missing one, and the check expects that.
+- A model deployment has no graph node and no permission type of its own (BEP-1104). The node, the permission type and the share cap are those of the `deployment` of the same id, so every path that decides a deployment or a field of it needs no rule for the owner.
+- A model operation names the `deployment` type and the id of the deployment. Its audit records, labels and shares are those of the deployment.
 - An offer of a `deployment` locks the deployment `FOR SHARE`. A purge of the deployment waits for the offer to commit and removes the share with its node.
-- A model revision stores the device count (`cuda_devices`) in its own column too, so the value stays when the history limit removes the deployment revision. `0090_model_deployment_permissions.sql` copies the bits of the roles and presets people made. The tests are `store/common/migrate/model_values_test.go` and `store/common/migrate/model_deployment_permissions_test.go`.
-- A list of deployments is decided on the scope, which names no row. It asks the READ of `deployment` and of `model_deployment` (`Also` of `ScopeRequirement` and `ScopeEachRequirement`), one query for each, and shows the rows of the bits each scope holds. A list tells an owned deployment by its `model_deployments` row, as a single read does, and not by `managed_by`.
-- Exception: a search or aggregate of the whole table (deployments, revisions, replicas) checks the global READ of `deployment` only and returns owned deployments too. It is an API for a superadmin and a monitor.
-- An entity share of a `deployment` that a model deployment owns is rejected.
+- A model revision stores the device count (`cuda_devices`) in its own column too, so the value stays when the history limit removes the deployment revision.
+- `0114_model_deployments_as_deployments.sql` moved the nodes, shares, labels, fields, audit records and permission bits of the type `model_deployment` to `deployment`. It takes the graph edges of the `model_deployment` node, which decided, and removes those only the `deployment` node held. The test is `store/common/migrate/model_deployments_as_deployments_test.go`.
 
 ## Rows of a deployment group
 
@@ -402,6 +399,7 @@ The purge of an entity with no `state` (the resource group) follows the `Immedia
 - The mark column that limits a default to one (`artifact_storages.is_default`) is guarded by a partial unique index. A create or an update that sets the mark first clears the former mark in the same transaction, and the index rejects the one that sets the mark at the same time in another transaction as a conflict.
 - A BulkWriter whose item learns an audit target in its body (a storage that lost the mark another item took) implements `pipeline.BulkAuditTargeter`. Its targets are added to the audit targets of the item, as `AuditTargeter` does for a single write, and `bulk_test.go` tests it.
 - The `settings` column of `auth_providers` is `entityext.Settings` through an override in `sqlc.yaml`, as for the notification channels, and `store/common/schema/tables.go` is generated from it.
+- `v1_access_token_hashes` has no store. Migration `0051` puts the SHA-256 hash and the expiry of the JWTs of main in it before it deletes them, and a later migration moves them to access tokens (BEP-1092).
 - `db.TranslateErrorMsg` is `db.TranslateError` that gives a foreign key violation of a write the message of its constraint, so a create or an update says which id names a row that does not exist (the login method instance uses it for a project, a domain and a resource policy). `errors_test.go` tests it without a database, with a `pgconn.PgError` built by hand.
 - The login store (`store/api/login`) has no gate: a credential, a challenge or the session cookie proves the request. A challenge is found by the hash of its text and the hash of the login-start cookie together and is deleted when used, so a wrong cookie leaves it. `errcode.TooManyRequests` (429) is the answer to a login key over the failure limit.
 - `errcode.Unavailable` (503) is a feature the installation has not set up (a metric query with no metric data source), or an outside service a request cannot be served without for now (the read of the model definition file from the Storage Proxy in the creation of a model deployment, BEP-1104); `errcode.BadGateway` (502) is another outside service that did not answer or failed.
