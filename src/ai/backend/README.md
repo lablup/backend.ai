@@ -273,19 +273,25 @@ See [Port Number Guide](#port-number-guide) for port numbers.
 
 ### Python Version Compatibility
 
-Backend.AI requires specific Python and Pants versions for each release:
+Backend.AI requires specific Python and Pants versions for each release.
+The Pants version is the one the latest patch release uses:
 
 | Backend.AI Version | Python Version | Pants Version |
 |:------------------|:--------------|:-------------------|
-| 25.06.x ~ (main)  | 3.13.x        | 2.27.x             |
-| 24.03.x ~ 25.05.x | 3.12.x        | 2.21.x             |
-| 23.03.x / 23.09.x | 3.11.x        | 2.19.x             |
+| 26.4.x ~ (main)   | 3.13.x        | 2.32.x             |
+| 25.18.x ~ 26.3.x  | 3.13.x        | 2.29.x             |
+| 25.13.x ~ 25.17.x | 3.13.x        | 2.27.x             |
+| 25.6.x ~ 25.12.x  | 3.13.x        | 2.23.x             |
+| 25.1.x ~ 25.5.x   | 3.12.x        | 2.23.x             |
+| 24.03.x ~ 24.12.x | 3.12.x        | 2.21.x             |
+| 23.09.x           | 3.11.x        | 2.19.x             |
+| 23.03.x           | 3.11.x        | 2.16.x             |
 | 22.03.x / 22.09.x | 3.10.x        | -                  |
 | 21.03.x / 21.09.x | 3.8.x         | -                  |
 
 **Current main branch**:
 - Python: CPython 3.13.18
-- Pants: 2.27.0
+- Pants: 2.32.0
 - Versions defined in `pants.toml`
 
 ### Build System
