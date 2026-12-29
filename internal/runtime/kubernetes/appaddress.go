@@ -3,7 +3,9 @@ package kubernetes
 import (
 	"cmp"
 	"context"
+	"encoding/binary"
 	"fmt"
+	"math"
 	"slices"
 
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
@@ -12,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -27,10 +30,6 @@ const (
 	appServicePrefix = "rg-"
 	appPortPrefix    = "b-"
 )
-
-// firstPortNumber is the number of the Service port of a backend with no port. It reaches the
-// Pods by ServicePortName, so the number is only what the route refers to.
-const firstPortNumber int32 = 65535
 
 // corsMaxAge is the seconds a browser keeps the answer of a preflight, the default of the API.
 const corsMaxAge int32 = 5
@@ -56,72 +55,72 @@ func (r *Runtime) applyAppAddress(ctx context.Context, address appaddress.Addres
 	if r.opts.DynamicClient == nil {
 		return ErrNoDynamicClient
 	}
-	backend, err := backendOf(address)
-	if err != nil {
-		return err
+	if address.Hostname == "" || len(address.Groups) == 0 {
+		return rejected(CodeInvalid, "the address has no hostname or no replica group")
+	}
+	port, ok := servicePorts(address.Backends)[address.Backend]
+	if !ok {
+		return rejected(CodeInvalid, "the backend of the frontend is not one of the deployment")
 	}
 	for _, group := range address.Groups {
 		if err := r.writeAppService(ctx, r.appService(group, address.Backends)); err != nil {
 			return err
 		}
 	}
-	return r.writeAppRoute(ctx, r.appRoute(address, servicePortNumber(backend)))
+	return r.writeAppRoute(ctx, r.appRoute(address, port))
 }
 
-// backendOf checks the address and returns the backend its frontend sends to.
-func backendOf(address appaddress.Address) (appaddress.Backend, error) {
-	var backend appaddress.Backend
-	if address.Hostname == "" || len(address.Groups) == 0 {
-		return backend, rejected(CodeInvalid, "the address has no hostname or no replica group")
-	}
-	found, numbers := false, map[int32]bool{}
-	for _, b := range address.Backends {
-		number := servicePortNumber(b)
-		if numbers[number] {
-			return backend, rejected(CodeInvalid, fmt.Sprintf("two backends have the Service port %d", number))
+// servicePorts gives each backend the number of its Service port, 1 to 65535. The number comes
+// from the id, not from the port of the backend, so that a change of that port, another backend
+// added or removed, or a Service made again leaves the number the HTTPRoutes refer to. Backends
+// whose ids give one number take the next free one in the order of the ids.
+func servicePorts(backends []appaddress.Backend) map[ingressfrontend.BackendID]int32 {
+	ports := make(map[ingressfrontend.BackendID]int32, len(backends))
+	used := map[int32]bool{}
+	for _, b := range sortedByID(backends) {
+		// The last bytes of a UUIDv7 are random.
+		id := b.ID.UUID()
+		number := int32(binary.BigEndian.Uint16(id[len(id)-2:]))%math.MaxUint16 + 1
+		for used[number] {
+			number = number%math.MaxUint16 + 1
 		}
-		numbers[number] = true
-		if b.ID == address.Backend {
-			backend, found = b, true
-		}
+		ports[b.ID], used[number] = number, true
 	}
-	if !found {
-		return backend, rejected(CodeInvalid, "the backend of the frontend is not one of the deployment")
-	}
-	return backend, nil
+	return ports
 }
 
-func servicePortNumber(b appaddress.Backend) int32 {
-	if b.Port == nil {
-		return firstPortNumber
-	}
-	return *b.Port
+func sortedByID(backends []appaddress.Backend) []appaddress.Backend {
+	return slices.SortedFunc(slices.Values(backends), func(a, b appaddress.Backend) int {
+		return cmp.Compare(a.ID.String(), b.ID.String())
+	})
 }
 
 // appService is the Service of a replica group. Its ports are in the order of the backend ids, so
 // that the same backends in another order make no write.
 func (r *Runtime) appService(group appaddress.Group, backends []appaddress.Backend) *corev1.Service {
 	id := group.ID.String()
-	ordered := slices.SortedFunc(slices.Values(backends), func(a, b appaddress.Backend) int {
-		return cmp.Compare(a.ID.String(), b.ID.String())
-	})
-	ports := make([]corev1.ServicePort, 0, len(ordered))
-	for _, b := range ordered {
+	numbers := servicePorts(backends)
+	ports := make([]corev1.ServicePort, 0, len(backends))
+	for _, b := range sortedByID(backends) {
 		target := intstr.FromString(ServicePortName)
 		if b.Port != nil {
 			target = intstr.FromInt32(*b.Port)
 		}
+		// A Service port name is a DNS label, up to 63 characters.
 		ports = append(ports, corev1.ServicePort{
-			Name: appPortPrefix + b.ID.String(), Protocol: corev1.ProtocolTCP, Port: servicePortNumber(b), TargetPort: target,
+			Name: appPortPrefix + b.ID.String(), Protocol: corev1.ProtocolTCP, Port: numbers[b.ID], TargetPort: target,
 		})
 	}
+	// Set as the API would fill it, so that the spec of the cluster compares with it.
+	internal := corev1.ServiceInternalTrafficPolicyCluster
 	return &corev1.Service{
 		ObjectMeta: metav1.ObjectMeta{Name: appServicePrefix + id, Namespace: r.opts.Namespace, Labels: map[string]string{
 			LabelManaged: "true", LabelKind: KindAppService, LabelReplicaGroup: id,
 		}},
 		Spec: corev1.ServiceSpec{
 			Type: corev1.ServiceTypeClusterIP, SessionAffinity: corev1.ServiceAffinityNone, Ports: ports,
-			Selector: map[string]string{LabelManaged: "true", LabelReplicaGroup: id, LabelReceiving: "true"},
+			InternalTrafficPolicy: &internal,
+			Selector:              map[string]string{LabelManaged: "true", LabelReplicaGroup: id, LabelReceiving: "true"},
 		},
 	}
 }
@@ -138,11 +137,11 @@ func (r *Runtime) writeAppService(ctx context.Context, want *corev1.Service) err
 	if !madeAs(cur, want) {
 		return foreignObject(want.Name)
 	}
-	// The other fields of the spec are the ones the cluster fills.
+	// Only the addresses the cluster gave are kept; a change of any other field is reverted.
 	next := cur.DeepCopy()
-	next.Spec.Type, next.Spec.SessionAffinity = want.Spec.Type, want.Spec.SessionAffinity
-	next.Spec.Selector, next.Spec.Ports = want.Spec.Selector, want.Spec.Ports
-	next.Spec.ExternalIPs, next.Spec.PublishNotReadyAddresses = nil, false
+	next.Spec = want.Spec
+	next.Spec.ClusterIP, next.Spec.ClusterIPs = cur.Spec.ClusterIP, cur.Spec.ClusterIPs
+	next.Spec.IPFamilies, next.Spec.IPFamilyPolicy = cur.Spec.IPFamilies, cur.Spec.IPFamilyPolicy
 	if equality.Semantic.DeepEqual(next.Spec, cur.Spec) {
 		return nil
 	}
@@ -183,6 +182,8 @@ func (r *Runtime) appRouteMeta(frontend ingressfrontend.FrontendID) metav1.Objec
 // appRule sends every request to the Services of the groups in their ratio.
 func appRule(groups []appaddress.Group, port int32) gwapiv1.HTTPRouteRule {
 	pathType, path := gwapiv1.PathMatchPathPrefix, "/"
+	// Zero turns off the 15 second timeout of Envoy, which cuts a long inference or an SSE answer.
+	noTimeout := gwapiv1.Duration("0s")
 	refs := make([]gwapiv1.HTTPBackendRef, 0, len(groups))
 	for _, g := range groups {
 		group, kind, weight, number := gwapiv1.Group(""), gwapiv1.Kind("Service"), g.Weight, gwapiv1.PortNumber(port)
@@ -200,6 +201,7 @@ func appRule(groups []appaddress.Group, port int32) gwapiv1.HTTPRouteRule {
 			RequestHeaderModifier: &gwapiv1.HTTPHeaderFilter{Remove: []string{gatewayauth.TokenHeader}},
 		}},
 		BackendRefs: refs,
+		Timeouts:    &gwapiv1.HTTPRouteTimeouts{Request: &noTimeout},
 	}
 }
 
@@ -261,7 +263,11 @@ func decodeRoute(obj *unstructured.Unstructured) (gwapiv1.HTTPRoute, error) {
 }
 
 func (r *Runtime) httpRoutes() dynamicObjects {
-	return dynamicObjects{r: r.opts.DynamicClient.Resource(gwapiv1.SchemeGroupVersion.WithResource("httproutes")).Namespace(r.opts.Namespace)}
+	return dynamicObjects{r: r.opts.DynamicClient.Resource(httpRouteResource()).Namespace(r.opts.Namespace)}
+}
+
+func httpRouteResource() schema.GroupVersionResource {
+	return schema.GroupVersionResource{Group: gwapiv1.GroupName, Version: gwapiv1.GroupVersion.Version, Resource: "httproutes"}
 }
 
 // DeleteAppRoute deletes the HTTPRoute of the frontend, which closes its address. An absent one

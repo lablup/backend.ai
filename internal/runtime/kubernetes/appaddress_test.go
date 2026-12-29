@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	clienttesting "k8s.io/client-go/testing"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -66,7 +67,7 @@ func (e addressEnv) apply(t *testing.T, address appaddress.Address) {
 }
 
 func routeResource() schema.GroupVersionResource {
-	return gwapiv1.SchemeGroupVersion.WithResource("httproutes")
+	return schema.GroupVersionResource{Group: gwapiv1.GroupName, Version: "v1", Resource: "httproutes"}
 }
 
 func (e addressEnv) route(t *testing.T, address appaddress.Address) gwapiv1.HTTPRoute {
@@ -134,7 +135,7 @@ func TestApplyAppAddressWritesTheServicesAndTheRoute(t *testing.T) {
 	for _, group := range address.Groups {
 		svc := e.service(t, group)
 		ports := svc.Spec.Ports
-		if len(ports) != 2 || ports[0].TargetPort.String() != kubernetes.ServicePortName || ports[1].TargetPort.IntValue() != 9000 || ports[1].Port != 9000 {
+		if len(ports) != 2 || ports[0].TargetPort.String() != kubernetes.ServicePortName || ports[1].TargetPort.IntValue() != 9000 || ports[0].Port == ports[1].Port {
 			t.Errorf("ports = %+v, want the fixed name and 9000", ports)
 		}
 		sel := svc.Spec.Selector
@@ -154,6 +155,9 @@ func TestApplyAppAddressWritesTheServicesAndTheRoute(t *testing.T) {
 	for i, rule := range route.Spec.Rules {
 		if f := rule.Filters[0].RequestHeaderModifier; f == nil || !slices.Contains(f.Remove, gatewayauth.TokenHeader) {
 			t.Errorf("rule %d does not remove the token header", i)
+		}
+		if rule.Timeouts == nil || rule.Timeouts.Request == nil || *rule.Timeouts.Request != "0s" {
+			t.Errorf("rule %d has a request timeout: %+v", i, rule.Timeouts)
 		}
 		if got := weights(route, i); !slices.Equal(got, []int32{80, 20}) {
 			t.Errorf("rule %d weights = %v", i, got)
@@ -203,7 +207,7 @@ func TestApplyAppAddressAgainWritesOnlyWhatChanged(t *testing.T) {
 		{"backend port", func(a *appaddress.Address) {
 			i := slices.IndexFunc(a.Backends, func(b appaddress.Backend) bool { return b.ID == a.Backend })
 			a.Backends[i].Port = new(int32(8000))
-		}, []string{"update services", "update services", "update httproutes"}},
+		}, []string{"update services", "update services"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.change(&address)
@@ -213,6 +217,89 @@ func TestApplyAppAddressAgainWritesOnlyWhatChanged(t *testing.T) {
 				t.Errorf("writes = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// routePort is the Service port the general rule of the HTTPRoute of the address refers to.
+func (e addressEnv) routePort(t *testing.T, address appaddress.Address) int32 {
+	t.Helper()
+	rules := e.route(t, address).Spec.Rules
+	return int32(*rules[len(rules)-1].BackendRefs[0].Port)
+}
+
+// servicePort is the number of the Service port of the backend.
+func (e addressEnv) servicePort(t *testing.T, group appaddress.Group, backend ingressfrontend.BackendID) int32 {
+	t.Helper()
+	for _, p := range e.service(t, group).Spec.Ports {
+		if p.Name == "b-"+backend.String() {
+			return p.Port
+		}
+	}
+	t.Fatalf("no port of the backend %s", backend)
+	return 0
+}
+
+// The routes of the other frontends of a deployment are not written again when its backends
+// change, so the number each refers to stays.
+func TestTheServicePortOfABackendStays(t *testing.T) {
+	e := newAddressEnv(t)
+	first := testAddress()
+	second := first
+	second.Frontend, second.Backend = newFieldID[ingressfrontend.Kind](), first.Backends[1].ID
+	second.Hostname = "other.apps.example.com"
+	e.apply(t, first)
+	e.apply(t, second)
+	group, number := first.Groups[0], e.routePort(t, second)
+	check := func(step string) {
+		t.Helper()
+		if got := e.servicePort(t, group, second.Backend); got != number {
+			t.Errorf("%s: the Service port is %d, the route refers to %d", step, got, number)
+		}
+	}
+
+	backends := slices.Clone(first.Backends)
+	backends[1].Port = new(int32(8000))
+	first.Backends = backends
+	e.apply(t, first)
+	check("a changed port")
+
+	// 65535 is a port like any other, next to a backend with an empty port.
+	first.Backends = append(slices.Clone(backends), appaddress.Backend{ID: newFieldID[ingressfrontend.BackendKind](), Port: new(int32(65535))})
+	e.apply(t, first)
+	check("an added backend")
+
+	// The frontend of the first backend is released before the backend is left out.
+	if err := e.rt.DeleteAppRoute(t.Context(), first.Frontend); err != nil {
+		t.Fatal(err)
+	}
+	second.Backends = slices.Clone(first.Backends[1:])
+	e.apply(t, second)
+	check("a removed backend")
+
+	if err := e.client.CoreV1().Services(testNamespace).Delete(t.Context(), "rg-"+group.ID.String(), metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	e.apply(t, second)
+	check("a Service made again")
+}
+
+// Backends whose ids give one number take numbers apart.
+func TestTwoBackendsOfOneNumberGetTwoPorts(t *testing.T) {
+	e := newAddressEnv(t)
+	address := testAddress()
+	for i := range address.Backends {
+		id := uuid.Must(uuid.NewV7())
+		id[14], id[15] = 0xff, 0xff
+		address.Backends[i].ID = entity.NewFieldID[ingressfrontend.BackendKind](id)
+	}
+	address.Backend = address.Backends[1].ID
+	e.apply(t, address)
+	ports := e.service(t, address.Groups[0]).Spec.Ports
+	if ports[0].Port == ports[1].Port || ports[0].Port < 1 || ports[1].Port < 1 {
+		t.Errorf("ports = %+v", ports)
+	}
+	if e.routePort(t, address) != e.servicePort(t, address.Groups[0], address.Backend) {
+		t.Error("the route does not refer to the port of its backend")
 	}
 }
 
@@ -234,6 +321,54 @@ func TestApplyAppAddressRevertsAChangedSpec(t *testing.T) {
 	}
 	if e.service(t, address.Groups[0]).Spec.Selector[kubernetes.LabelReceiving] != "true" {
 		t.Error("the selector did not come back")
+	}
+}
+
+func TestApplyAppAddressKeepsOnlyWhatTheClusterFills(t *testing.T) {
+	e := newAddressEnv(t)
+	address := testAddress()
+	e.apply(t, address)
+	group := address.Groups[0]
+	update := func(change func(*corev1.ServiceSpec)) {
+		t.Helper()
+		svc := e.service(t, group)
+		change(&svc.Spec)
+		if _, err := e.client.CoreV1().Services(testNamespace).Update(t.Context(), svc, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		e.clear()
+		e.apply(t, address)
+	}
+
+	policy := corev1.IPFamilyPolicySingleStack
+	update(func(s *corev1.ServiceSpec) {
+		s.ClusterIP, s.ClusterIPs = "10.0.0.1", []string{"10.0.0.1"}
+		s.IPFamilies, s.IPFamilyPolicy = []corev1.IPFamily{corev1.IPv4Protocol}, &policy
+	})
+	if got := e.writes(); len(got) != 0 {
+		t.Errorf("writes over the fields the cluster fills = %v", got)
+	}
+
+	local, distribution := corev1.ServiceInternalTrafficPolicyLocal, corev1.ServiceTrafficDistributionPreferSameZone
+	update(func(s *corev1.ServiceSpec) { s.InternalTrafficPolicy, s.TrafficDistribution = &local, &distribution })
+	spec := e.service(t, group).Spec
+	if *spec.InternalTrafficPolicy != corev1.ServiceInternalTrafficPolicyCluster || spec.TrafficDistribution != nil || spec.ClusterIP != "10.0.0.1" {
+		t.Errorf("spec = %+v, want the changes reverted and the address kept", spec)
+	}
+}
+
+func TestTheNamesOfTheServiceAndItsPortsAreValid(t *testing.T) {
+	e := newAddressEnv(t)
+	address := testAddress()
+	e.apply(t, address)
+	svc := e.service(t, address.Groups[0])
+	if errs := validation.IsDNS1035Label(svc.Name); len(errs) > 0 {
+		t.Errorf("the Service name %q: %v", svc.Name, errs)
+	}
+	for _, port := range svc.Spec.Ports {
+		if errs := validation.IsDNS1123Label(port.Name); len(errs) > 0 {
+			t.Errorf("the port name %q: %v", port.Name, errs)
+		}
 	}
 }
 
@@ -262,7 +397,6 @@ func TestApplyAppAddressRejects(t *testing.T) {
 		{"no group", kubernetes.CodeInvalid, func(_ addressEnv, a *appaddress.Address) { a.Groups = nil }},
 		{"no hostname", kubernetes.CodeInvalid, func(_ addressEnv, a *appaddress.Address) { a.Hostname = "" }},
 		{"unknown backend", kubernetes.CodeInvalid, func(_ addressEnv, a *appaddress.Address) { a.Backends = a.Backends[1:] }},
-		{"a port twice", kubernetes.CodeInvalid, func(_ addressEnv, a *appaddress.Address) { a.Backends[0].Port = new(int32(9000)) }},
 		{"no permission", kubernetes.CodeForbidden, func(e addressEnv, _ *appaddress.Address) {
 			e.client.PrependReactor("create", "services", failWith(forbidden))
 		}},
@@ -427,6 +561,27 @@ func TestLabelReplica(t *testing.T) {
 		if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || reply.Rejected {
 			t.Errorf("CreateKernel on the labelled Pod = %+v, %v", reply, err)
 		}
+	}
+}
+
+func TestLabelReplicaRewritesAChangedValue(t *testing.T) {
+	e := newAddressEnv(t)
+	req := newKernel(e.dir.add("node-a"))
+	prepareAndCreate(t, e.env, req)
+	replica := appaddress.Replica{Kernel: req.Name, Group: uuid.Must(uuid.NewV7()), Receiving: true}
+	e.label(t, replica)
+	pods := e.client.CoreV1().Pods(testNamespace)
+	pod, err := pods.Get(t.Context(), req.Name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pod.Labels[kubernetes.LabelReceiving] = "false"
+	if _, err := pods.Update(t.Context(), pod, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	e.label(t, replica)
+	if pod, err = pods.Get(t.Context(), req.Name, metav1.GetOptions{}); err != nil || pod.Labels[kubernetes.LabelReceiving] != "true" {
+		t.Errorf("labels = %v, %v, want true", pod.Labels, err)
 	}
 }
 

@@ -48,14 +48,18 @@ func (r *Runtime) labelReplica(ctx context.Context, replica appaddress.Replica) 
 		return rejected(CodeInvalid, "the Pod of the kernel "+replica.Kernel+" is not of a main kernel")
 	}
 	group := replica.Group.String()
-	_, receiving := pod.Labels[LabelReceiving]
-	if pod.Labels[LabelReplicaGroup] == group && receiving == replica.Receiving {
+	want := ""
+	if replica.Receiving {
+		want = "true"
+	}
+	value, labelled := pod.Labels[LabelReceiving]
+	if pod.Labels[LabelReplicaGroup] == group && labelled == replica.Receiving && value == want {
 		return nil
 	}
 	var body labelPatch
 	body.Metadata.Labels = map[string]*string{LabelReplicaGroup: &group, LabelReceiving: nil}
 	if replica.Receiving {
-		body.Metadata.Labels[LabelReceiving] = new("true")
+		body.Metadata.Labels[LabelReceiving] = &want
 	}
 	patch, err := json.Marshal(body)
 	if err != nil {
