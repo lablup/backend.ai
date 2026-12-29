@@ -99,7 +99,7 @@ Run every check inside the worktree.
    ```bash
    git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)' -- src tests
    ```
-2. Check that each fixture and constructor argument the new tests use exists on the release branch (`grep`). CI runs lint, type checking and tests (root `AGENTS.md` "Before committing").
+2. Check that each fixture and constructor argument the new tests use exists on the release branch (`grep`). CI runs the pants-based checks (root `AGENTS.md` "Before committing").
 3. Compare `git diff --stat "bp/base-${ver}"` with the change on `main`. A backport much larger than the original pulled in `main`-only code.
 
 ## Phase 5: Commit and push

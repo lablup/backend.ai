@@ -37,7 +37,7 @@ Automates the post-implementation submission pipeline: changelog, commit, push, 
 
 ### Phase 2: Checks
 
-No local checks run here. Checks follow the root `AGENTS.md` "Before committing": the git hooks run on commit and push, and lint, type checking and tests are confirmed from the CI results in Phase 6.
+No local checks run here. Checks follow the root `AGENTS.md` "Before committing": the git hooks run on commit and push, and the pants-based checks are confirmed from the CI results in Phase 6.
 
 ### Phase 3: Changelog Fragment
 
