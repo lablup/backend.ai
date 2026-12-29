@@ -40,7 +40,10 @@ def cli() -> None:
         path_type=pathlib.Path,
     ),
     default="./configs/agent/sample.toml",
-    help="Output path for the generated sample configuration file. (default: sample.toml)",
+    help=(
+        "Output path for the generated sample configuration file. "
+        "(default: ./configs/agent/sample.toml)"
+    ),
 )
 @click.option(
     "-e",

@@ -20,8 +20,8 @@ import click
     type=Path,
     default=None,
     help=(
-        "The config file path. (default: ./proxy-coordinator.toml and"
-        " /etc/backend.ai/proxy-coordinator.toml)"
+        "The config file path. (default: ./app-proxy-coordinator.toml and"
+        " /etc/backend.ai/app-proxy-coordinator.toml)"
     ),
 )
 @click.option(

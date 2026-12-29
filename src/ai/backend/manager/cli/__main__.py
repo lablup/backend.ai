@@ -37,7 +37,7 @@ def _get_logger() -> BraceStyleAdapter:
         path_type=pathlib.Path,
     ),
     default=None,
-    help="The config file path. (default: ./manager.conf and /etc/backend.ai/manager.conf)",
+    help="The config file path. (default: ./manager.toml and /etc/backend.ai/manager.toml)",
 )
 @click.option(
     "--debug",

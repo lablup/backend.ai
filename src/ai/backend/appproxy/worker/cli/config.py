@@ -40,7 +40,10 @@ def cli() -> None:
         path_type=pathlib.Path,
     ),
     default="./configs/app-proxy-worker/sample.toml",
-    help="Output path for the generated sample configuration file. (default: sample.toml)",
+    help=(
+        "Output path for the generated sample configuration file. "
+        "(default: ./configs/app-proxy-worker/sample.toml)"
+    ),
 )
 @click.option(
     "-e",
@@ -105,7 +108,7 @@ Generated using BackendAIConfigMeta annotations.
         )
         generator = TOMLGenerator(env=config_env, config=generator_config)
         generator.generate_to_file(ServerConfig, output, header=header_comment.strip())
-        log.info(f"Sample configuration file generated successfully: {output}")
+        log.info("Sample configuration file generated successfully: {}", output)
     except Exception as e:
         raise click.ClickException(f"Failed to generate sample configuration: {e}") from e
 
