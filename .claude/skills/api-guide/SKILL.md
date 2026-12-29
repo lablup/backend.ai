@@ -99,7 +99,7 @@ REST v1 Handler → Processor → Service → Repository
 **Key Files:**
 - `src/ai/backend/manager/api/rest/{domain}/handler.py` - Handlers
 - `src/ai/backend/manager/api/rest/{domain}/adapter.py` - Filters (per-domain)
-- `src/ai/backend/manager/repositories/base/filter_adapter.py` - Base adapter (`BaseFilterAdapter`)
+- `src/ai/backend/manager/api/rest/adapter.py` - Base adapter
 
 **See complete examples:**
 - `api/rest/fair_share/handler.py` - Handler calling processor
@@ -464,8 +464,8 @@ CLI Tests → Mock HTTP
 ## Examples
 
 **REST API:**
-- `src/ai/backend/manager/api/rest/v2/fair_share/handler.py`
-- `src/ai/backend/manager/api/rest/v2/rbac/handler.py`
+- `src/ai/backend/manager/api/fair_share/handler.py`
+- `src/ai/backend/manager/api/rbac/handler.py`
 
 **GraphQL:**
 - `src/ai/backend/manager/api/gql/fair_share/resolver/domain.py`

@@ -34,7 +34,7 @@ restart rather than reading console output.
 
 | Component | CLI prefix | Commands | Pre-flight (depends on) |
 |-----------|-----------|----------|--------------------------|
-| Manager | `./backend.ai mgr` | `health`, `start-server`, `schema show` | PostgreSQL, Valkey, etcd, migrations up-to-date (`/db-migrate`), config |
+| Manager | `./backend.ai mgr` | `health`, `start-server`, `dbschema show` | PostgreSQL, Valkey, etcd, migrations up-to-date (`/db-migrate`), config |
 | Agent | `./backend.ai ag` | `health`, `start-server`, `status` | Manager reachable, Docker daemon, GPU drivers (if GPU), config |
 | Storage Proxy | `./backend.ai storage` | `health`, `start-server`, `volume list` | Manager reachable, storage backend, config |
 | Web Server | `./backend.ai web` | `health`, `start-server` | Manager reachable, built assets, config |
