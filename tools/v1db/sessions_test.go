@@ -189,14 +189,15 @@ func TestHistoryCopyOfAnUpgradedDatabase(t *testing.T) {
 				t.Fatal(err)
 			}
 			const done = `SELECT count(*) FROM public.transition_history_imports
-WHERE source IN ('session_scheduling_history', 'kernel_scheduling_history') AND completed_at IS NOT NULL`
+WHERE source IN ('session_scheduling_history', 'kernel_scheduling_history', 'deployment_history', 'route_history')
+    AND completed_at IS NOT NULL`
 			deadline := time.After(time.Minute)
 			tick := time.NewTicker(100 * time.Millisecond)
 			defer tick.Stop()
-			for n := 0; n < 2; {
+			for n := 0; n < 4; {
 				select {
 				case <-deadline:
-					t.Fatalf("%d sources copied, want 2", n)
+					t.Fatalf("%d sources copied, want 4", n)
 				case <-tick.C:
 				}
 				if err := pool.QueryRow(t.Context(), done).Scan(&n); err != nil {
@@ -214,7 +215,14 @@ FROM public.transition_history h JOIN public.`
 				"9 pending cancelled success cancel 메시지 9 9 t t", rows+"session_scheduling_history"+on+"'session'")
 			checkQuery(t, pool, "7 pending preparing success schedule-sessions 메시지 7 7 t t, "+
 				"8 terminating terminated failure terminate-sessions 메시지 8 8 t t", rows+"kernel_scheduling_history"+on+"'kernel'")
-			checkQuery(t, pool, "kernel_scheduling_history:0, session_scheduling_history:2",
+			checkQuery(t, pool, "5 pending deploying success check-pending 메시지 21 1 t t, "+
+				"6 deploying ready success deploying 메시지 22 1 t t, "+
+				"7 terminating terminated success destroying 메시지 23 1 t t", rows+"deployment_history"+on+"'deployment'")
+			checkQuery(t, pool, "f creating running success provisioning 메시지 31 1 t t, "+
+				"0 creating terminated failure provisioning 메시지 32 1 t t, "+
+				"1 not_checked healthy success health-check 메시지 33 1 t t", rows+"route_history"+on+"'replica'")
+			checkQuery(t, pool, "failed_to_start", `SELECT string_agg(error_code, ',') FROM public.transition_history WHERE target_type = 'replica'`)
+			checkQuery(t, pool, "deployment_history:2, kernel_scheduling_history:0, route_history:2, session_scheduling_history:2",
 				`SELECT string_agg(source || ':' || skipped, ', ' ORDER BY source) FROM public.transition_history_imports`)
 		})
 	}

@@ -35,6 +35,14 @@ type testSession struct {
 	batchTimeout         any
 	requestedStartsAt    any
 	noName, noUser, null bool
+	// netType and netID are the network of the session; wantNet is the network it keeps.
+	netType, netID any
+	wantNet        any
+	hostNetwork    bool
+	// group is the session group of the session.
+	group any
+	// grouped says that v1 stored the kernel groups of the session.
+	grouped bool
 }
 
 // testMount is a mount of a kernel group, or one that 0018 leaves out.
@@ -59,7 +67,8 @@ func mountJSON(vfid string, m testMount) values {
 func testSessions() []testSession {
 	long := strings.Repeat("v", 4000)
 	folder := strings.ReplaceAll(mountedFolderID(), "-", "")
-	scoped := "project:" + vfOwnerProject + "/" + folder
+	// The folder is the personal one of vfOwner, in the quota scope of the user.
+	scoped := "user:" + vfOwner + "/" + folder
 	home := testMount{"/home/work/data", ".", "rw"}
 	twice := testMount{"/home/work/data", "other", "rw"}
 	missing := testMount{"/home/work/s-missing", ".", "rw"}
@@ -71,13 +80,13 @@ func testSessions() []testSession {
 			droppedEnviron: []string{"my.var"},
 			mounts: []any{
 				mountJSON(scoped, home), mountJSON(scoped, twice),
-				mountJSON("project:"+vfOwnerProject+"/"+strings.Repeat("f", 32), missing),
+				mountJSON("user:"+vfOwner+"/"+strings.Repeat("f", 32), missing),
 			},
 			kept: []testMount{home}, dropped: []testMount{twice, missing}},
 		{n: 2, name: "s-batch", kind: "batch", status: "ERROR", result: "FAILURE", batchTimeout: 3600, requestedStartsAt: ago(20 * time.Hour)},
-		{n: 3, name: "s-inference", kind: "inference", status: "CANCELLED", result: "UNDEFINED"},
-		{n: 4, name: "s-system", kind: "system", environ: []string{}},
-		{n: 5, name: "s-cluster", cluster: "MULTI_NODE", kernels: 3},
+		{n: 3, name: "s-inference", kind: "inference", status: "CANCELLED", result: "UNDEFINED", group: sessionGroupTestID(1)},
+		{n: 4, name: "s-system", kind: "system", environ: []string{}, hostNetwork: true, netType: "host"},
+		{n: 5, name: "s-cluster", cluster: "MULTI_NODE", kernels: 3, netType: "volatile", netID: "made-up-overlay"},
 		{n: 6, name: "s-no-kernel", status: "CANCELLED", result: "UNDEFINED", kernels: -1},
 		{n: 7, name: "s-of-deleted-user", user: seedGoneID},
 		// Two ended sessions of one user may have one name.
@@ -89,6 +98,12 @@ func testSessions() []testSession {
 		{n: 11, name: "s-of-purged-user", noUser: true},
 		// A vfid with no quota scope, as an earlier version wrote it.
 		{n: 12, name: "s-old-mount", mounts: []any{mountJSON(folder, deep)}, kept: []testMount{deep}},
+		{n: 13, name: "s-grouped", cluster: "MULTI_NODE", kernels: 3, grouped: true, options: values{"kernel_groups": []any{
+			values{"role": "main", "replica_count": 1}, values{"role": "sub", "replica_count": 2},
+		}}},
+		{n: 14, name: "s-persistent", netType: "persistent", netID: networkTestID(1), wantNet: networkTestID(1)},
+		// The network was removed: the session of v1 keeps its id.
+		{n: 15, name: "s-gone-network", netType: "persistent", netID: networkTestID(9)},
 	}
 }
 
@@ -151,15 +166,17 @@ func sessionArea() area {
 			"id": id, "name": name, "session_type": strings.ToUpper(s.kind), "priority": 10, "job_priority": 3,
 			"cluster_mode": s.cluster, "cluster_size": size, "options": s.options, "resource_group_id": group,
 			"scaling_group_name": "s-fifo", "domain_name": seedDomain, "domain_id": seedDomainID, "group_id": seedProjectID,
-			"user_uuid": user, "access_key": seedKey, "use_host_network": false, "status": s.status, "result": s.result,
+			"user_uuid": user, "access_key": seedKey, "use_host_network": s.hostNetwork, "status": s.status, "result": s.result,
 			"status_history": history, "created_at": t.created, "terminated_at": t.ended, "starts_at": started,
-			"batch_timeout": s.batchTimeout, "requested_starts_at": s.requestedStartsAt,
+			"batch_timeout": s.batchTimeout, "requested_starts_at": s.requestedStartsAt, "session_group_id": s.group,
+			"network_type": s.netType, "network_id": s.netID,
 		}, want{table: "sessions", key: values{"id": id}, values: values{
 			"name": s.displayName(), "session_type": s.kind, "state": state, "desired_state": "terminated", "result": result,
 			"cluster_mode": strings.ReplaceAll(strings.ToLower(s.cluster), "_", "-"), "cluster_size": size,
 			"tier": 10, "priority": 3, "project_id": seedProjectID, "user_id": user, "resource_group_id": group,
 			"agent_selection_policy": policy, "created_at": t.created, "terminated_at": t.ended, "state_changed_at": changed,
 			"started_at": started, "batch_timeout_sec": s.batchTimeout, "requested_starts_at": s.requestedStartsAt,
+			"session_group_id": s.group, "network_type": s.netType, "network_id": s.wantNet,
 		}})
 		rows = append(rows, r)
 		// The node of a deleted user is gone with its edges.
@@ -168,6 +185,9 @@ func sessionArea() area {
 			scopes = append(scopes, s.user)
 		}
 		rows = append(rows, entityRows(r.name, "session", id, scopes...)...)
+		if s.grouped {
+			rows = append(rows, storedGroupRows(s, t)...)
+		}
 		for i := range max(s.kernels, 0) {
 			kernel++
 			rows = append(rows, kernelRows(testKernel{
@@ -175,7 +195,7 @@ func sessionArea() area {
 			})...)
 		}
 	}
-	return area{name: "sessions", rows: append(rows, historyRows()...)}
+	return area{name: "sessions", rows: append(append(rows, historyRows()...), deploymentHistoryRows()...)}
 }
 
 // testTimes are the times of a session and its kernels. changed is the time of the last status.
@@ -231,7 +251,10 @@ func kernelRows(k testKernel) []row {
 		"cluster_idx": idx, "local_rank": i, "cluster_hostname": hostname, "exit_code": 1, "kernel_group_id": group,
 		"created_at": k.times.created, "started_at": k.started, "terminated_at": k.times.ended, "state_changed_at": changed,
 	}})
-	if i < 2 {
+	if s.grouped {
+		r.values["kernel_group_id"], r.values["bootstrap_script"] = storedGroupID(s.n, role), "echo "+role
+	}
+	if i < 2 && !s.grouped {
 		replicas := 1
 		if i == 1 {
 			replicas = s.kernels - 1
@@ -324,7 +347,7 @@ func historyRows() []row {
 	add(history{n: 3, session: 1, phase: "terminate-sessions", from: "TERMINATING", to: "TERMINATED", result: "EXPIRED", age: day})
 	// Left out: a skipped pass and a success that changes nothing.
 	add(history{n: 4, session: 1, phase: "schedule-sessions", from: "PENDING", to: "PENDING", result: "SKIPPED", age: day})
-	add(history{n: 5, session: 1, phase: "check-precondition", from: "PREPARING", to: "PREPARING", result: "SUCCESS", age: day})
+	add(history{n: 5, session: 1, phase: "check-precondition", from: "SCHEDULED", to: "PREPARING", result: "SUCCESS", age: day})
 	// Older than the period of the copy.
 	add(history{n: 6, session: 1, phase: "enqueue", to: "PENDING", result: "SUCCESS", age: 200 * day})
 	add(history{n: 7, session: 1, kernel: 1, phase: "schedule-sessions", from: "PENDING", to: "SCHEDULED", result: "SUCCESS", age: 2 * day})
