@@ -165,7 +165,8 @@ func TestKernelRequestsCarryTheSettledDevice(t *testing.T) {
 	}
 }
 
-// KernelRequests carry the health check of the revision of a replica session only.
+// KernelRequests carry the health check of the revision for the main kernel of a replica session
+// only.
 func TestKernelRequestsCarryTheHealthCheckOfTheRevision(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	plain, plainKernel := e.AddSession(e.GroupA, "plain")
@@ -183,18 +184,25 @@ func TestKernelRequestsCarryTheHealthCheckOfTheRevision(t *testing.T) {
 			VALUES (@replica, gen_random_uuid(), gen_random_uuid(), @revision, 'running', now())`,
 			pgx.NamedArgs{"replica": replicaID, "revision": revision})
 		e.Exec(tx, `UPDATE sessions SET replica_id = @replica WHERE id = @session`, pgx.NamedArgs{"replica": replicaID, "session": replica})
+		e.Exec(tx, `WITH g AS (INSERT INTO kernel_groups (session_id, role, replica_count, image_name, architecture)
+				VALUES (@session, 'sub', 2, 'img', 'x86_64') RETURNING id)
+			INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, agent_id, state, state_changed_at, updated_at)
+			SELECT @session, g.id, n + 2, n, 'sub' || (n + 1), @agent, 'creating', now(), now() FROM g, generate_series(0, 1) n`,
+			pgx.NamedArgs{"session": replica, "agent": agentA()})
 	})
 	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(plain), sid(replica)})
-	if err != nil || len(got) != 2 {
-		t.Fatalf("requests = %+v, %v, want two", got, err)
+	if err != nil || len(got) != 4 {
+		t.Fatalf("requests = %+v, %v, want four", got, err)
 	}
 	want := session.HealthCheck{Port: 8000, Path: "/ready", Interval: 5, MaxRetries: 3, InitialDelay: 30, MaxWaitTime: 15, ExpectedStatusCode: 204}
 	for _, r := range got {
 		switch {
 		case r.SessionID.UUID() == plain && r.HealthCheck != nil:
 			t.Errorf("the plain session has the health check %+v", r.HealthCheck)
-		case r.SessionID.UUID() == replica && (r.HealthCheck == nil || *r.HealthCheck != want):
-			t.Errorf("the replica session has the health check %+v, want %+v", r.HealthCheck, want)
+		case r.ClusterRole == "sub" && r.HealthCheck != nil:
+			t.Errorf("the kernel %s has the health check %+v", r.ClusterHostname, r.HealthCheck)
+		case r.SessionID.UUID() == replica && r.ClusterRole == "main" && (r.HealthCheck == nil || *r.HealthCheck != want):
+			t.Errorf("the main kernel of the replica has the health check %+v, want %+v", r.HealthCheck, want)
 		}
 	}
 }

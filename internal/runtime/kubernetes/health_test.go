@@ -99,3 +99,42 @@ func TestAKernelWithoutAHealthCheckHasNoHealth(t *testing.T) {
 		t.Errorf("health = %+v, %v, want none", got, err)
 	}
 }
+
+// A repeated CreateKernel of a kernel whose object was made without the health check keeps the
+// object: after an upgrade of the worker, or after the revision got its health check. Another
+// difference of the request is still a conflict.
+func TestAnObjectMadeWithoutTheHealthCheckIsNotAConflict(t *testing.T) {
+	type change struct {
+		entrypoint, pooled bool
+	}
+	for name, c := range map[string]change{
+		"the worker was upgraded":                 {entrypoint: true},
+		"the revision got a health check":         {},
+		"an object hashed with the node pool too": {entrypoint: true, pooled: true},
+	} {
+		for kindName, kind := range map[string]kernelOpt{"pod": func(*session.KernelRequest) {}, "job": batch} {
+			t.Run(name+" "+kindName, func(t *testing.T) {
+				e := newEnv(t, func(o *kubernetes.Options) {
+					if c.entrypoint {
+						o.EntrypointImage = "cr.example/entrypoint:1"
+					}
+				})
+				old := newKernel(e.dir.add("node-a"), kind)
+				prepareAndCreate(t, e, old)
+				again := old
+				if c.pooled {
+					// The object has the node pool in its hash: it was made without a node label key.
+					again.NodeLabelKey, again.NodeLabelValues = poolKey, []string{"a"}
+				}
+				withHealthCheck(&again)
+				if reply, err := e.rt.Kernels().CreateKernel(t.Context(), again); err != nil || reply.Rejected {
+					t.Fatalf("CreateKernel with a health check = %+v, %v, want accepted", reply, err)
+				}
+				again.Image += "-other"
+				if reply, err := e.rt.Kernels().CreateKernel(t.Context(), again); err != nil || !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
+					t.Errorf("CreateKernel with another image = %+v, %v, want a spec conflict", reply, err)
+				}
+			})
+		}
+	}
+}
