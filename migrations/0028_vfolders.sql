@@ -1,6 +1,7 @@
 -- The vfolder is owned by a project (a personal vfolder by the personal project of its user), lives
 -- on a storage volume by its id, and has the lifecycle columns of BEP-1086. The auto mounts and the
--- user mount policies follow. A vfolder that is `delete-complete` is deleted with its auto mounts,
+-- user mount policies follow. A vfolder that is `creating` was left by a create or clone that did not
+-- end and becomes `failed`. A vfolder that is `delete-complete` is deleted with its auto mounts,
 -- its mount policies, its shares, the roles scoped to it and their graph rows. Apply it with the
 -- manager and the worker stopped.
 
@@ -12,6 +13,16 @@ DECLARE
     bad text;
     n_mounts bigint;
     n_models bigint;
+    n_max_files bigint;
+    n_max_size bigint;
+    n_num_files bigint;
+    n_cur_size bigint;
+    n_last_used bigint;
+    n_history bigint;
+    n_changed bigint;
+    n_creators bigint;
+    n_emails bigint;
+    n_creating bigint;
 BEGIN
     SELECT string_agg(format('%s %s: %s', id, name, status), '; ' ORDER BY id)
     INTO bad
@@ -85,6 +96,25 @@ BEGIN
     IF n_mounts > 0 OR n_models > 0 THEN
         RAISE NOTICE 'a vfolder that is delete-complete goes with % kernel group mounts, and % deployment revisions lose their model', n_mounts, n_models;
     END IF;
+
+    -- The values of the vfolders that stay and have no place in v2. The time of the last status
+    -- change is kept as deleted_at of a vfolder whose delete was asked for.
+    SELECT count(max_files), count(max_size), count(num_files), count(cur_size), count(last_used), count(status_history),
+        count(status_changed) FILTER (WHERE status NOT IN ('delete-pending', 'delete-ongoing', 'delete-error')),
+        count(*) FILTER (WHERE creator_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = v.creator_id)),
+        count(*) FILTER (WHERE creator IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = v.creator_id))
+    INTO n_max_files, n_max_size, n_num_files, n_cur_size, n_last_used, n_history, n_changed, n_creators, n_emails
+    FROM public.vfolders v
+    WHERE status <> 'delete-complete';
+    IF n_max_files + n_max_size + n_num_files + n_cur_size + n_last_used + n_history + n_changed + n_creators + n_emails > 0 THEN
+        RAISE NOTICE 'vfolders lose values that v2 does not keep: % max_files, % max_size, % num_files, % cur_size, % last_used, % status_history, % status_changed, % creator_id of no user, % creator emails of vfolders left with no creator (a vfolder may count in both)',
+            n_max_files, n_max_size, n_num_files, n_cur_size, n_last_used, n_history, n_changed, n_creators, n_emails;
+    END IF;
+
+    SELECT count(*) INTO n_creating FROM public.vfolders WHERE status = 'creating';
+    IF n_creating > 0 THEN
+        RAISE NOTICE '% vfolders that were creating are failed: their create or clone did not end', n_creating;
+    END IF;
 END
 $$;
 -- +goose StatementEnd
@@ -157,7 +187,7 @@ SET project_id = v."group",
         THEN COALESCE(v.status_changed, v.updated_at) END,
     desired_state = CASE WHEN v.status IN ('delete-ongoing', 'delete-error') THEN 'purged' END,
     status = CASE v.status
-        WHEN 'creating' THEN 'creating'
+        WHEN 'creating' THEN 'failed'
         WHEN 'error' THEN 'failed'
         WHEN 'delete-pending' THEN 'deleted'
         WHEN 'delete-ongoing' THEN 'purging'

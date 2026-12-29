@@ -79,6 +79,8 @@ func areas() []area {
 		registryArea(),
 		imageArea(),
 		artifactArea(),
+		storageVolumeArea(),
+		vfolderArea(),
 	}
 }
 
