@@ -24,18 +24,58 @@ class TestStringConditionsMatch:
             (StringConditions.equals, True, False, "lower(items.name) = 'ab'"),
             (StringConditions.equals, False, True, "items.name != 'Ab'"),
             (StringConditions.equals, True, True, "lower(items.name) != 'ab'"),
-            (StringConditions.contains, False, False, "items.name LIKE '%%Ab%%'"),
-            (StringConditions.contains, True, False, "items.name ILIKE '%%Ab%%'"),
-            (StringConditions.contains, False, True, "items.name NOT LIKE '%%Ab%%'"),
-            (StringConditions.contains, True, True, "items.name NOT ILIKE '%%Ab%%'"),
-            (StringConditions.starts_with, False, False, "items.name LIKE 'Ab%%'"),
-            (StringConditions.starts_with, True, False, "items.name ILIKE 'Ab%%'"),
-            (StringConditions.starts_with, False, True, "items.name NOT LIKE 'Ab%%'"),
-            (StringConditions.starts_with, True, True, "items.name NOT ILIKE 'Ab%%'"),
-            (StringConditions.ends_with, False, False, "items.name LIKE '%%Ab'"),
-            (StringConditions.ends_with, True, False, "items.name ILIKE '%%Ab'"),
-            (StringConditions.ends_with, False, True, "items.name NOT LIKE '%%Ab'"),
-            (StringConditions.ends_with, True, True, "items.name NOT ILIKE '%%Ab'"),
+            (
+                StringConditions.contains,
+                False,
+                False,
+                "items.name LIKE '%%' || 'Ab' || '%%' ESCAPE '/'",
+            ),
+            (
+                StringConditions.contains,
+                True,
+                False,
+                "items.name ILIKE '%%' || 'Ab' || '%%' ESCAPE '/'",
+            ),
+            (
+                StringConditions.contains,
+                False,
+                True,
+                "items.name NOT LIKE '%%' || 'Ab' || '%%' ESCAPE '/'",
+            ),
+            (
+                StringConditions.contains,
+                True,
+                True,
+                "items.name NOT ILIKE '%%' || 'Ab' || '%%' ESCAPE '/'",
+            ),
+            (StringConditions.starts_with, False, False, "items.name LIKE 'Ab' || '%%' ESCAPE '/'"),
+            (StringConditions.starts_with, True, False, "items.name ILIKE 'Ab' || '%%' ESCAPE '/'"),
+            (
+                StringConditions.starts_with,
+                False,
+                True,
+                "items.name NOT LIKE 'Ab' || '%%' ESCAPE '/'",
+            ),
+            (
+                StringConditions.starts_with,
+                True,
+                True,
+                "items.name NOT ILIKE 'Ab' || '%%' ESCAPE '/'",
+            ),
+            (StringConditions.ends_with, False, False, "items.name LIKE '%%' || 'Ab' ESCAPE '/'"),
+            (StringConditions.ends_with, True, False, "items.name ILIKE '%%' || 'Ab' ESCAPE '/'"),
+            (
+                StringConditions.ends_with,
+                False,
+                True,
+                "items.name NOT LIKE '%%' || 'Ab' ESCAPE '/'",
+            ),
+            (
+                StringConditions.ends_with,
+                True,
+                True,
+                "items.name NOT ILIKE '%%' || 'Ab' ESCAPE '/'",
+            ),
         ],
     )
     def test_each_operation(
@@ -153,4 +193,4 @@ class TestDelimitedStringConditions:
             StringMatchSpec("Ab", case_insensitive=True, negated=False)
         )
 
-        assert render(condition()) == "items.name ILIKE '%%Ab%%'"
+        assert render(condition()) == "items.name ILIKE '%%' || 'Ab' || '%%' ESCAPE '/'"

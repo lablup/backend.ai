@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, cast
 
 import pytest
@@ -804,3 +805,74 @@ class TestBuildAuditLogQueryActedAsFilter:
         query_no_acted_as: StreamingExportQuery,
     ) -> None:
         assert query_no_acted_as.conditions == []
+
+
+@dataclass(frozen=True)
+class _WildcardFilterCase:
+    operation_filter: StringFilter
+    expected: str
+
+
+class TestBuildAuditLogQueryStringFilter:
+    @pytest.fixture
+    def adapter(self) -> ExportAdapter:
+        return ExportAdapter()
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _WildcardFilterCase(
+                operation_filter=StringFilter(contains="a_b%c"),
+                expected="audit_logs.operation LIKE '%%' || 'a/_b/%%c' || '%%' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(i_contains="a_b%c"),
+                expected="audit_logs.operation ILIKE '%%' || 'a/_b/%%c' || '%%' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(starts_with="a_b%c"),
+                expected="audit_logs.operation LIKE 'a/_b/%%c' || '%%' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(i_starts_with="a_b%c"),
+                expected="audit_logs.operation ILIKE 'a/_b/%%c' || '%%' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(ends_with="a_b%c"),
+                expected="audit_logs.operation LIKE '%%' || 'a/_b/%%c' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(i_ends_with="a_b%c"),
+                expected="audit_logs.operation ILIKE '%%' || 'a/_b/%%c' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(i_equals="a_b%c"),
+                expected="lower(audit_logs.operation) = 'a_b%%c'",
+            ),
+        ],
+        ids=[
+            "contains",
+            "i_contains",
+            "starts_with",
+            "i_starts_with",
+            "ends_with",
+            "i_ends_with",
+            "i_equals",
+        ],
+    )
+    def test_wildcard_characters_match_literally(
+        self, adapter: ExportAdapter, case: _WildcardFilterCase
+    ) -> None:
+        query = adapter.build_audit_log_query(
+            report=AUDIT_LOG_REPORT,
+            fields=None,
+            filter=AuditLogExportFilter(operation=case.operation_filter),
+            order=None,
+            max_rows=1000,
+            statement_timeout_sec=60,
+        )
+
+        assert [
+            str(condition().compile(dialect=_PG_DIALECT, compile_kwargs={"literal_binds": True}))
+            for condition in query.conditions
+        ] == [case.expected]

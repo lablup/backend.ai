@@ -119,7 +119,7 @@ class TestUserOwnFieldFilters:
         sql = str(condition().compile(compile_kwargs={"literal_binds": True}))
         assert "integration_id" in sql
         assert "LIKE" in sql.upper()
-        assert "%ext-abc%" in sql
+        assert "'%' || 'ext-abc' || '%'" in sql
 
     def test_integration_name_case_insensitive_lowers_both_sides(self) -> None:
         spec = StringMatchSpec(value="ext-abc", case_insensitive=True, negated=False)

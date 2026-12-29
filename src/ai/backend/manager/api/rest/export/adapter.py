@@ -768,14 +768,13 @@ class ExportAdapter(BaseFilterAdapter):
             col: InstrumentedAttribute[Any] | ColumnElement[Any],
         ) -> Callable[[StringMatchSpec], QueryCondition]:
             def factory(spec: StringMatchSpec) -> QueryCondition:
-                pattern = f"%{spec.value}%"
                 if spec.case_insensitive:
                     if spec.negated:
-                        return lambda: ~col.ilike(pattern)
-                    return lambda: col.ilike(pattern)
+                        return lambda: ~col.icontains(spec.value, autoescape=True)
+                    return lambda: col.icontains(spec.value, autoescape=True)
                 if spec.negated:
-                    return lambda: ~col.like(pattern)
-                return lambda: col.like(pattern)
+                    return lambda: ~col.contains(spec.value, autoescape=True)
+                return lambda: col.contains(spec.value, autoescape=True)
 
             return factory
 
@@ -785,8 +784,8 @@ class ExportAdapter(BaseFilterAdapter):
             def factory(spec: StringMatchSpec) -> QueryCondition:
                 if spec.case_insensitive:
                     if spec.negated:
-                        return lambda: ~col.ilike(spec.value)
-                    return lambda: col.ilike(spec.value)
+                        return lambda: sa.func.lower(col) != spec.value.lower()
+                    return lambda: sa.func.lower(col) == spec.value.lower()
                 if spec.negated:
                     return lambda: col != spec.value
                 return lambda: col == spec.value
@@ -797,14 +796,13 @@ class ExportAdapter(BaseFilterAdapter):
             col: InstrumentedAttribute[Any] | ColumnElement[Any],
         ) -> Callable[[StringMatchSpec], QueryCondition]:
             def factory(spec: StringMatchSpec) -> QueryCondition:
-                pattern = f"{spec.value}%"
                 if spec.case_insensitive:
                     if spec.negated:
-                        return lambda: ~col.ilike(pattern)
-                    return lambda: col.ilike(pattern)
+                        return lambda: ~col.istartswith(spec.value, autoescape=True)
+                    return lambda: col.istartswith(spec.value, autoescape=True)
                 if spec.negated:
-                    return lambda: ~col.like(pattern)
-                return lambda: col.like(pattern)
+                    return lambda: ~col.startswith(spec.value, autoescape=True)
+                return lambda: col.startswith(spec.value, autoescape=True)
 
             return factory
 
@@ -812,14 +810,13 @@ class ExportAdapter(BaseFilterAdapter):
             col: InstrumentedAttribute[Any] | ColumnElement[Any],
         ) -> Callable[[StringMatchSpec], QueryCondition]:
             def factory(spec: StringMatchSpec) -> QueryCondition:
-                pattern = f"%{spec.value}"
                 if spec.case_insensitive:
                     if spec.negated:
-                        return lambda: ~col.ilike(pattern)
-                    return lambda: col.ilike(pattern)
+                        return lambda: ~col.iendswith(spec.value, autoescape=True)
+                    return lambda: col.iendswith(spec.value, autoescape=True)
                 if spec.negated:
-                    return lambda: ~col.like(pattern)
-                return lambda: col.like(pattern)
+                    return lambda: ~col.endswith(spec.value, autoescape=True)
+                return lambda: col.endswith(spec.value, autoescape=True)
 
             return factory
 
