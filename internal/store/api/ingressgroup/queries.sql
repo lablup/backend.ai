@@ -22,3 +22,52 @@ SET is_default = false,
     updated_at = now()
 WHERE is_default AND purpose = @purpose
 RETURNING id;
+
+-- name: LockIngressGroup :one
+SELECT id, name, purpose, network, wildcard_domain, https_ports, tcp_ports, allowed_client_ips, is_default, created_at, updated_at
+FROM ingress_groups
+WHERE id = @id
+FOR UPDATE;
+
+-- name: UpdateIngressGroup :one
+UPDATE ingress_groups
+SET name = @name,
+    network = @network,
+    wildcard_domain = sqlc.narg(wildcard_domain),
+    https_ports = @https_ports::integer[],
+    tcp_ports = @tcp_ports::integer[],
+    allowed_client_ips = @allowed_client_ips::cidr[],
+    is_default = @is_default::boolean,
+    updated_at = now()
+WHERE id = @id
+RETURNING id, name, purpose, network, wildcard_domain, https_ports, tcp_ports, allowed_client_ips, is_default, created_at, updated_at;
+
+-- name: IngressGroupPortsInUse :one
+-- Whether a frontend holds one of the ports in the group, as its current or its previous port.
+SELECT EXISTS (
+    SELECT 1 FROM ingress_frontend_ports
+    WHERE ingress_group_id = @ingress_group_id AND port = ANY(@ports::integer[]));
+
+-- name: PendIngressGroupFrontends :exec
+-- The frontends with an address in the group, or with one of the ports when every_port is false,
+-- wait for the worker again. A releasing one stays.
+UPDATE ingress_frontends
+SET state = 'pending',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE state <> 'releasing'
+  AND ((ingress_group_id = @ingress_group_id AND (@every_port::boolean OR port = ANY(@ports::integer[])))
+    OR (previous_ingress_group_id = @ingress_group_id::uuid AND (@every_port::boolean OR previous_port = ANY(@ports::integer[]))));
+
+-- name: IngressGroupHasFrontends :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_frontends
+    WHERE ingress_group_id = @ingress_group_id OR previous_ingress_group_id = @ingress_group_id::uuid);
+
+-- name: IngressGroupHasIngresses :one
+SELECT EXISTS (SELECT 1 FROM ingresses WHERE ingress_group_id = @ingress_group_id);
+
+-- name: DeleteIngressGroup :execrows
+DELETE FROM ingress_groups
+WHERE id = @id;
