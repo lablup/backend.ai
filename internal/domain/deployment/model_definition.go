@@ -21,20 +21,21 @@ type PortlessRevision struct {
 	ReadsFiles bool
 	// Folder is where the model definition file is.
 	Folder ModelFolder
-	// ServedName, DeploymentName, VariantName, Metrics, Startup, Bootstrap, Environ, Destination
-	// and Values are what ServeModel takes beside the definitions (ModelSources).
+	// ServedName, DeploymentName, VariantName, Metrics, Bootstrap, Environ, Destination and
+	// Values are what ServeModel takes beside the definitions (ModelSources).
 	ServedName, DeploymentName, VariantName string
 	Metrics                                 *MetricsEndpoint
-	Startup, Bootstrap                      *string
+	Bootstrap                               *string
 	Environ                                 json.RawMessage
 	Destination                             string
 	Values                                  []PresetValue
 }
 
-// Serve returns what the revision serves from the layers of its definitions, computed as the
-// deployment revision of a new model revision is (ServeModel). A revision ServeModel refuses is
-// served with its ports and health check alone, and Refused says why. There is no port for
-// layers that name none.
+// Serve returns what the revision serves from the layers of its definitions, so that it runs as
+// main ran it: ServeModel without the stored startup command, which main did not run for a model
+// deployment, and BACKEND_MODEL_PATH set to the model path over any other value. A revision
+// ServeModel refuses is served with its ports and health check alone, and Refused says why.
+// There is no port for layers that name none.
 func (r PortlessRevision) Serve(layers []DefinitionLayer) (Serving, error) {
 	out, err := ServingOf(layers...)
 	if err != nil || len(out.Ports) == 0 {
@@ -46,11 +47,14 @@ func (r PortlessRevision) Serve(layers []DefinitionLayer) (Serving, error) {
 	}
 	model, err := ServeModel(errcode.Update, ModelSources{
 		ServedName: r.ServedName, DeploymentName: r.DeploymentName, VariantName: r.VariantName, Definitions: definitions,
-		Metrics: r.Metrics, Startup: r.Startup, Bootstrap: r.Bootstrap, Values: r.Values, Environ: r.Environ, Destination: &r.Destination,
+		Metrics: r.Metrics, Bootstrap: r.Bootstrap, Values: r.Values, Environ: r.Environ, Destination: &r.Destination, Migrated: true,
 	})
 	if err != nil {
 		out.Refused = err
 		return out, nil
+	}
+	if model.Environ, err = withVariable(model.Environ, modelPathVariable, model.Destination); err != nil {
+		return Serving{}, err
 	}
 	served := Serving{Ports: model.Ports, Model: &model}
 	if model.HealthCheck != nil {
@@ -90,12 +94,26 @@ type DefinitionLayer struct {
 	Resolved bool
 }
 
+// withVariable returns the environment with the variable set to value.
+func withVariable(environ json.RawMessage, name, value string) (json.RawMessage, error) {
+	env := map[string]json.RawMessage{}
+	if err := json.Unmarshal(environ, &env); err != nil {
+		return nil, fmt.Errorf("read the environment: %w", err)
+	}
+	b, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	env[name] = b
+	return json.Marshal(env)
+}
+
 // Serving is what a model definition says a replica serves. HealthCheck is nil for none.
 type Serving struct {
 	Ports       []Port
 	HealthCheck *HealthCheck
-	// Model holds the command, the bootstrap script, the environment, the metrics endpoint and
-	// the mount destination of the model folder; nil for none.
+	// Model holds the command, the bootstrap script, the environment and the metrics endpoint;
+	// nil for none.
 	Model *ModelServing
 	// Refused is why Model is nil for a revision PortlessRevision.Serve was asked for.
 	Refused error

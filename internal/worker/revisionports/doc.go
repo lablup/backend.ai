@@ -5,11 +5,12 @@
 //
 // One pass reads every model revision with no port, Options.Batch at a time in the order of
 // their ids, and fills each with PortlessRevision.Serve of its layers: the ports, the health
-// check and what deployment.ServeModel gives a new model revision (the startup command, the
-// bootstrap script, the environment with the preset values, the metrics endpoint and the mount
-// destination of the model folder). A revision is left as it is when its definition names no
-// port or is not valid. A revision ServeModel refuses gets its ports and health check alone, and
-// the pass logs why; a health check that does not meet the rules is then left out. A pass logs the number of definitions of the
+// check and what deployment.ServeModel gives a new model revision (the command of the definition,
+// the bootstrap script, the environment with the preset values and the metrics endpoint), so that
+// the revision runs as main ran it (PortlessRevision.Serve). A revision is left as it is when its
+// definition names no port or is not valid. A revision ServeModel refuses gets its ports and
+// health check alone, with no startup command, and the pass logs why; a health check that does
+// not meet the rules is then left out. A pass logs the number of definitions of the
 // database that are not valid once, and each at debug; a failed write is logged and the pass
 // goes on. Each pass reads the ones left again.
 //

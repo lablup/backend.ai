@@ -126,7 +126,9 @@ func planOf(f sqlgen.GroupScaleFactsRow) deployment.ScalePlan {
 	if f.CurrentUnfilled {
 		want.Current = min(want.Current, f.LiveCurrent)
 	}
+	// The replicas of the current revision also stay while the target one has none to replace them.
 	if f.TargetUnfilled {
+		want.Current = max(want.Current, min(f.LiveCurrent, f.Replicas))
 		want.Target = min(want.Target, f.LiveTarget)
 	}
 	return deployment.PlanScale(deployment.ScaleInput{

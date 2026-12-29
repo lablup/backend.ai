@@ -6,9 +6,9 @@
 //     with the model definitions and the other inputs of ServeModel the database holds for each and
 //     where its model definition file is (no volume for a vfolder that is not ready).
 //   - Fill writes the ports, the health check and, when given, the command, the bootstrap script,
-//     the environment, the metrics endpoint and the model folder mount destination of one revision
-//     in one transaction that locks its deployment and then the revision. A revision that has ports,
-//     or is gone, is left as it is, so two servers that fill one revision write it once; a health
-//     check it holds stays. It marks the deployment of the revision, so the worker puts its route
-//     again.
+//     the environment and the metrics endpoint of one revision in one transaction that locks its
+//     deployment and then the revision; a refused serving clears the startup command. A revision
+//     that has ports, or is gone, is left as it is, so two servers that fill one revision write it
+//     once; a health check it holds stays. It marks the deployment of the revision, so the worker
+//     puts its route again.
 package workerrevisionports

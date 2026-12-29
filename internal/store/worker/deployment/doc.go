@@ -19,7 +19,8 @@
 //     and the Machines of the networks and the user directories the creations report. A scale
 //     locks the owners of every group that creates a replica once, sorted, before it creates.
 //     A revision with a runtime variant and no port, which main made and the revision ports job
-//     has not filled, gets no new replica; the replicas it has stay.
+//     has not filled, gets no new replica; the replicas it has stay. While the target revision is
+//     one, the replicas of the current revision are not stopped down to less than the replica count.
 //     Metrics and Routes are optional: an Action that needs one is served only when it is set.
 //   - A route holds for each replica the port of its own revision (RevisionPorts.RoutePort):
 //     none for a model revision whose ports are not known yet. A replica of a revision with no

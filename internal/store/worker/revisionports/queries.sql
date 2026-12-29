@@ -8,7 +8,7 @@ SELECT v.id, COALESCE(CASE WHEN m.model_definition_resolved THEN m.model_definit
     COALESCE(f.quota_scope_id, '')::text AS quota_scope_id, COALESCE(f.relative_path, '')::text AS relative_path,
     COALESCE(sv.name, '')::text AS volume_name,
     d.id::text AS served_name, d.name::text AS deployment_name, r.name AS variant_name, r.metrics_port, r.metrics_path,
-    v.startup_command, v.bootstrap_script, v.environ, v.model_mount_destination
+    v.bootstrap_script, v.environ, v.model_mount_destination
 FROM deployment_revisions v
 JOIN deployments d ON d.id = v.deployment_id
 JOIN runtime_variants r ON r.id = v.runtime_variant_id
@@ -65,13 +65,9 @@ SET startup_command = sqlc.narg(startup_command), bootstrap_script = sqlc.narg(b
     metrics_port = sqlc.narg(metrics_port), metrics_path = sqlc.narg(metrics_path)
 WHERE id = @id;
 
--- name: SetModelMountDestination :exec
--- The mount of the model folder of a revision main made, moved to where the model definition reads it.
-UPDATE deployment_revision_mounts m
-SET mount_destination = @destination::varchar
-FROM deployment_revisions v
-WHERE v.id = @id AND m.deployment_revision_id = v.id AND m.vfolder_id = v.model_vfolder_id
-    AND m.mount_destination = v.model_mount_destination;
+-- name: ClearStartupCommand :exec
+-- A revision main made did not run its startup command for a model deployment.
+UPDATE deployment_revisions SET startup_command = NULL WHERE id = @id;
 
 -- name: MarkRouteChanged :exec
 -- The route of the deployment is put again with the ports just filled.

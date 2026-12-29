@@ -182,3 +182,11 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0096` | `execution_environments.resource_group_id` and `node_pool_label` are dropped |
 | `0103` | `agent_resources.device_count`, `device_memory` and `device_shareable` are dropped. `agent_devices` holds the devices |
 | `0111` | The entity shares of a model deployment move to `model_deployment` |
+
+After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
+
+- The stored `startup_command` is cleared, because main did not run it for a model deployment. A definition with no start command runs the command of the image.
+- A health check with `max_retries` 0 is read as 1.
+- A definition a new revision cannot hold gets its ports and health check only, with no start command and no preset value, and the worker logs why.
+  Such a definition has, for example, a `write_tempfile` action, or preset values of the args target and no start command.
+  The deployment needs a new revision after the upgrade.

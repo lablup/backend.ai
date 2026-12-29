@@ -59,9 +59,6 @@ func (s *Store) Portless(ctx context.Context, after deployment.RevisionID, limit
 			ServedName: r.ServedName, DeploymentName: r.DeploymentName, VariantName: r.VariantName,
 			Environ: r.Environ, Destination: r.ModelMountDestination, Values: valuesOf[r.ID],
 		}
-		if r.StartupCommand.Valid {
-			out[i].Startup = &r.StartupCommand.String
-		}
 		if r.BootstrapScript.Valid {
 			out[i].Bootstrap = &r.BootstrapScript.String
 		}
@@ -118,15 +115,19 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, id uuid.UUID, serving deplo
 			return false, err
 		}
 	}
-	if err := s.setCommand(ctx, tx, id, serving.Model); err != nil {
+	if err := s.setCommand(ctx, tx, id, serving); err != nil {
 		return false, err
 	}
 	return true, s.q.MarkRouteChanged(ctx, tx, owners[0])
 }
 
-// setCommand writes what the revision runs and moves the mount of its model folder to where the
-// definition reads it. A nil model writes nothing.
-func (s *Store) setCommand(ctx context.Context, tx pgx.Tx, id uuid.UUID, model *deployment.ModelServing) error {
+// setCommand writes what the revision runs. A refused revision gets no startup command, and a
+// serving with neither a model nor a refusal writes nothing.
+func (s *Store) setCommand(ctx context.Context, tx pgx.Tx, id uuid.UUID, serving deployment.Serving) error {
+	if serving.Refused != nil {
+		return s.q.ClearStartupCommand(ctx, tx, id)
+	}
+	model := serving.Model
 	if model == nil {
 		return nil
 	}
@@ -135,10 +136,7 @@ func (s *Store) setCommand(ctx context.Context, tx pgx.Tx, id uuid.UUID, model *
 		params.MetricsPort = pgtype.Int4{Int32: m.Port, Valid: true}
 		params.MetricsPath = pgtype.Text{String: m.Path, Valid: true}
 	}
-	if err := s.q.SetCommand(ctx, tx, params); err != nil {
-		return err
-	}
-	return s.q.SetModelMountDestination(ctx, tx, sqlgen.SetModelMountDestinationParams{ID: id, Destination: model.Destination})
+	return s.q.SetCommand(ctx, tx, params)
 }
 
 func text(p *string) pgtype.Text {

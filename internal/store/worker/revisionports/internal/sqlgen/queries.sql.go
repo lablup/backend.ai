@@ -13,6 +13,16 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const clearStartupCommand = `-- name: ClearStartupCommand :exec
+UPDATE deployment_revisions SET startup_command = NULL WHERE id = $1
+`
+
+// A revision main made did not run its startup command for a model deployment.
+func (q *Queries) ClearStartupCommand(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, clearStartupCommand, id)
+	return err
+}
+
 const insertPort = `-- name: InsertPort :exec
 INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
 VALUES ($1, $2, $3, $4)
@@ -42,7 +52,7 @@ SELECT v.id, COALESCE(CASE WHEN m.model_definition_resolved THEN m.model_definit
     COALESCE(f.quota_scope_id, '')::text AS quota_scope_id, COALESCE(f.relative_path, '')::text AS relative_path,
     COALESCE(sv.name, '')::text AS volume_name,
     d.id::text AS served_name, d.name::text AS deployment_name, r.name AS variant_name, r.metrics_port, r.metrics_path,
-    v.startup_command, v.bootstrap_script, v.environ, v.model_mount_destination
+    v.bootstrap_script, v.environ, v.model_mount_destination
 FROM deployment_revisions v
 JOIN deployments d ON d.id = v.deployment_id
 JOIN runtime_variants r ON r.id = v.runtime_variant_id
@@ -76,7 +86,6 @@ type ListPortlessRevisionsRow struct {
 	VariantName             string
 	MetricsPort             pgtype.Int4
 	MetricsPath             pgtype.Text
-	StartupCommand          pgtype.Text
 	BootstrapScript         pgtype.Text
 	Environ                 []byte
 	ModelMountDestination   string
@@ -110,7 +119,6 @@ func (q *Queries) ListPortlessRevisions(ctx context.Context, db DBTX, arg ListPo
 			&i.VariantName,
 			&i.MetricsPort,
 			&i.MetricsPath,
-			&i.StartupCommand,
 			&i.BootstrapScript,
 			&i.Environ,
 			&i.ModelMountDestination,
@@ -310,24 +318,5 @@ func (q *Queries) SetHealthCheck(ctx context.Context, db DBTX, arg SetHealthChec
 		arg.HealthCheckExpectedStatusCode,
 		arg.ID,
 	)
-	return err
-}
-
-const setModelMountDestination = `-- name: SetModelMountDestination :exec
-UPDATE deployment_revision_mounts m
-SET mount_destination = $1::varchar
-FROM deployment_revisions v
-WHERE v.id = $2 AND m.deployment_revision_id = v.id AND m.vfolder_id = v.model_vfolder_id
-    AND m.mount_destination = v.model_mount_destination
-`
-
-type SetModelMountDestinationParams struct {
-	Destination string
-	ID          uuid.UUID
-}
-
-// The mount of the model folder of a revision main made, moved to where the model definition reads it.
-func (q *Queries) SetModelMountDestination(ctx context.Context, db DBTX, arg SetModelMountDestinationParams) error {
-	_, err := db.Exec(ctx, setModelMountDestination, arg.Destination, arg.ID)
 	return err
 }
