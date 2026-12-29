@@ -68,11 +68,10 @@ func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error) {
 	return body.value, nil
 }
 
-// ReadPublic runs a read of the public scope as one transaction on the pool of its read target
-// for a caller that has no identity: guard, tx, body. It needs no actor, makes no gate
-// decision and records no audit entry. The pool is picked without write positions, so the
-// standby serves it whenever it is up to date. Only a READ is public; any other permission is
-// an error.
+// ReadPublic runs a read with no gate decision (PublicReader) as one transaction on the pool of
+// its read target: guard, tx, body. It needs no actor and records no audit entry. The pool is
+// picked without write positions, so the standby serves a ReadStandby read whenever it is up to
+// date. Only a READ is read this way; any other permission is an error.
 func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error) {
 	var zero T
 	op := r.Operation()

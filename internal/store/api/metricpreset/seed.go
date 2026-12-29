@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricpreset/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -29,7 +30,7 @@ func (s *Store) MissingCategories(ctx context.Context, ids []entity.MetricPreset
 	for i, id := range ids {
 		raw[i] = id.UUID()
 	}
-	found, err := s.q.ListExistingMetricPresetCategoryIDs(ctx, s.std.Pipeline.Pools.Primary(), raw)
+	found, err := pipeline.ReadPublic(ctx, s.std.Pipeline, existingCategoriesRead{q: s.q, ids: raw})
 	if err != nil {
 		return nil, db.TranslateError(err, metricpreset.Type(), errcode.Read)
 	}
@@ -44,6 +45,22 @@ func (s *Store) MissingCategories(ctx context.Context, ids []entity.MetricPreset
 		}
 	}
 	return out, nil
+}
+
+// existingCategoriesRead reads which category ids exist, for the check before a seed.
+type existingCategoriesRead struct {
+	q   *sqlgen.Queries
+	ids []uuid.UUID
+}
+
+func (existingCategoriesRead) Operation() rbac.Operation {
+	return metricpreset.GetOperation().Operation
+}
+
+func (existingCategoriesRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r existingCategoriesRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]entity.MetricPresetCategoryID, error) {
+	return r.q.ListExistingMetricPresetCategoryIDs(ctx, tx, r.ids)
 }
 
 type seedWrite struct {

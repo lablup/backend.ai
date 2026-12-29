@@ -130,6 +130,7 @@ A pair without a bit is left out. A type of a seed that is no permission type is
 
 The `permissions` of an operation in `operations` are what every request is checked for, as `<entity type>:<bit name>`. The bit names are `read`, `update`, `create`, `soft_delete` and `hard_delete`.
 They are read from the `Requirement()` of the store method that the resolver and the REST handler call. A `References()` that depends on the input is left out.
+A `ReadPublic` of a store method that also has a gated call reads what that call needs and is left out; a method with no gated call keeps it as "no permission bit is required".
 A call through a type that embeds a store, or through a service, is followed to the store methods called there; when their checks differ, or a `References()` cannot be read, the operation is `unknown`.
 A store read that also decides the permission of each row (`ReadNested`, `ReadNestedSessions`, `ReadReadable`) is not settled.
 A `candidate` is not confirmed by a request. When the permission cannot be settled, the operation is `unknown` with the reason.

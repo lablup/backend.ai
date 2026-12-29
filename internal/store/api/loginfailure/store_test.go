@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
@@ -27,6 +28,7 @@ func newStore(t *testing.T) (*loginfailurestore.Store, *pgxpool.Pool) {
 	pool := dbtest.New(t)
 	s, err := loginfailurestore.New(loginfailurestore.Deps{
 		Pools:  db.NewPools(pool, nil, nil, ""),
+		Gate:   rbacstore.NewGate(nil, rbacstore.Singletons{}),
 		Policy: loginfailure.Policy{BlockDuration: time.Hour, AllowedFailCount: allowed},
 	})
 	if err != nil {
@@ -184,12 +186,15 @@ func TestAnIncompleteKeyIsRejected(t *testing.T) {
 }
 
 func TestPolicyValidation(t *testing.T) {
+	deps := loginfailurestore.Deps{Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(nil, rbacstore.Singletons{})}
 	for name, p := range map[string]loginfailure.Policy{
 		"short block": {BlockDuration: time.Millisecond, AllowedFailCount: 1},
 		"no count":    {BlockDuration: time.Minute, AllowedFailCount: -1},
 	} {
-		if _, err := loginfailurestore.New(loginfailurestore.Deps{Pools: db.NewPools(nil, nil, nil, ""), Policy: p}); err == nil {
-			t.Errorf("%s: want an error", name)
+		deps.Policy = p
+		want := p.Validate()
+		if _, err := loginfailurestore.New(deps); err == nil || want == nil || err.Error() != want.Error() {
+			t.Errorf("%s: New = %v, want the error of the policy %v", name, err, want)
 		}
 	}
 }

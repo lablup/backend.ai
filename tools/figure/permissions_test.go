@@ -216,6 +216,25 @@ func checkPermissions(t *testing.T, s structure) {
 	}
 }
 
+func TestWithoutPreparation(t *testing.T) {
+	read := check{reqs: on(onTarget, "session:read")}
+	prepare := check{reason: reasonNoCheck, public: true}
+	for name, c := range map[string]struct {
+		in   []check
+		want []check
+	}{
+		"before a gated call":         {[]check{prepare, read}, []check{read}},
+		"before a call not read":      {[]check{prepare, unknownCheck(reasonStatic)}, []check{unknownCheck(reasonStatic)}},
+		"alone":                       {[]check{prepare}, []check{prepare}},
+		"with a call with no gate":    {[]check{prepare, unknownCheck(reasonNoCheck)}, []check{prepare, unknownCheck(reasonNoCheck)}},
+		"a call with no gate is kept": {[]check{unknownCheck(reasonNoCheck), read}, []check{unknownCheck(reasonNoCheck), read}},
+	} {
+		if got := withoutPreparation(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+}
+
 func TestCombine(t *testing.T) {
 	read := check{reqs: on(onGlobal, "session:read")}
 	both := check{reqs: on(onGlobal, "domain:read", "session:read")}

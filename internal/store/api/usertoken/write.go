@@ -138,7 +138,7 @@ func (w issueWrite) Write(ctx context.Context, tx pgx.Tx) (usertoken.Issued, err
 // Lookup reads the credential of the token row id and of its user on the primary. The bool is
 // false when no such row exists.
 func (s *Store) Lookup(ctx context.Context, id entity.UserTokenID) (usertoken.Credential, bool, error) {
-	rows, err := s.q.LookupUserTokenCredential(ctx, s.env.Pools.Primary(), id.UUID())
+	rows, err := pipeline.ReadPublic(ctx, s.env, credentialRead{q: s.q, id: id})
 	if err != nil {
 		return usertoken.Credential{}, false, db.TranslateError(err, usertoken.Type(), errcode.Read)
 	}
@@ -151,6 +151,20 @@ func (s *Store) Lookup(ctx context.Context, id entity.UserTokenID) (usertoken.Cr
 		ExpiresAt: r.ExpiresAt.Time, LastUsedAt: timePtr(r.LastUsedAt), RevokedAt: timePtr(r.RevokedAt),
 		UserRole: r.Role, DomainID: r.DomainID, Active: r.UserActive.Bool,
 	}, true, nil
+}
+
+// credentialRead reads the credential of a token before the requester is known.
+type credentialRead struct {
+	q  *sqlgen.Queries
+	id entity.UserTokenID
+}
+
+func (credentialRead) Operation() rbac.Operation { return usertoken.SearchOperation().Operation }
+
+func (credentialRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r credentialRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]sqlgen.LookupUserTokenCredentialRow, error) {
+	return r.q.LookupUserTokenCredential(ctx, tx, r.id.UUID())
 }
 
 // SystemRole maps UserRole of a credential, the value of users.role. What a user may do comes
@@ -169,8 +183,20 @@ func (s *Store) SystemRole(userRole string) (rbac.SystemRole, error) {
 
 // Touch records the last use of the token id unless it was recorded in the last minInterval.
 func (s *Store) Touch(ctx context.Context, id entity.UserTokenID, minInterval time.Duration) error {
-	_, err := s.q.TouchUserToken(ctx, s.env.Pools.Primary(), sqlgen.TouchUserTokenParams{
-		ID: id.UUID(), MinInterval: pgtype.Interval{Microseconds: minInterval.Microseconds(), Valid: true},
-	})
+	_, err := pipeline.WriteAsWorker(ctx, s.env, touchWrite{q: s.q, id: id, minInterval: minInterval})
 	return db.TranslateError(err, usertoken.Type(), errcode.Update)
+}
+
+// touchWrite records the last use of a token that authenticates the request.
+type touchWrite struct {
+	q           *sqlgen.Queries
+	id          entity.UserTokenID
+	minInterval time.Duration
+}
+
+func (w touchWrite) Write(ctx context.Context, tx pgx.Tx) (struct{}, error) {
+	_, err := w.q.TouchUserToken(ctx, tx, sqlgen.TouchUserTokenParams{
+		ID: w.id.UUID(), MinInterval: pgtype.Interval{Microseconds: w.minInterval.Microseconds(), Valid: true},
+	})
+	return struct{}{}, err
 }

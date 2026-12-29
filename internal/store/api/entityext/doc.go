@@ -14,8 +14,8 @@
 //     store/common/wakeup. Listener keeps a LISTEN connection, reloads every state after it
 //     listens and after each notification, and connects again when the connection fails.
 //   - Reload reads every row and applies the states to the registries. It is a system read
-//     with no request actor, which runs sqlc queries on the primary pool as
-//     rbacstore.LoadSingletons does: the app calls it at startup before the server accepts
+//     with no request actor, which runs as pipeline.ReadPublic on the primary: the app calls it
+//     at startup before the server accepts
 //     requests, and the Listener calls it after a notification. A row whose name or kind is
 //     not registered is ignored.
 //   - ListsAll tells an entity API whether the list of the acting user shows the disabled

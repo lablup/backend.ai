@@ -11,5 +11,8 @@
 //     not extend it. An expired count starts again at 1.
 //   - Clear forgets the count of a key after a login that succeeded.
 //
+// Check runs as pipeline.ReadPublic on the primary. RecordFailure and Clear run as
+// pipeline.WriteAsWorker, each in its own transaction.
+//
 // The admin clearing of a user is `userstore.Store.UnblockLogin`.
 package loginfailurestore

@@ -15,7 +15,7 @@ No row means enabled, and the store never writes `enabled = true` for a name tha
 | `Listener` | `Run(ctx)` is one loop on a direct connection (`db.OpenListener`). It reloads after `LISTEN` (so again after each reconnect), on each notification and every `ListenerOptions.ReloadInterval` (default 30s; `manager/app` `Options.EntityExtensionReloadInterval`) |
 | `Listener` delay | The notification is a hint and the periodic reload is the guarantee: a lost or unsent notification, a `Run` that stopped with marks pending and a failed reload delay a change by `ReloadInterval` at most |
 | `Listener` failures | A failed reload is logged once until the next success and never stops the loop. A lost connection is a warning and a new connection after `RetryInterval` (default 1s) |
-| `Reload` | A system read with no request actor: one sqlc query on the primary pool. It stays outside `pipeline`, which runs only the operations of an acting user (the same exception as `rbacstore.LoadSingletons`) |
+| `Reload` | A system read with no request actor: one sqlc query on the primary pool, as a `pipeline.ReadPublic` |
 | `Reload` callers | `app.Server.Start` before the server accepts requests, and the `Listener` on its loop. A row of an unregistered name or kind is ignored. A failed load at startup fails `Start` |
 | `ListsAll` | `Gate.Unrestricted` of `entityext.ListAllOperation`: true for a superadmin and a monitor. An entity API passes it to `Registry.List` |
 

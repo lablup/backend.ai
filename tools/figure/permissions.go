@@ -94,6 +94,9 @@ type check struct {
 	reason string
 	// filter is a read that leaves out what is refused and refuses no request.
 	filter bool
+	// public is a ReadPublic, which a store function also runs to read what its gated call
+	// needs (withoutPreparation).
+	public bool
 	// helper is a call a function of the api package makes for the operation.
 	helper bool
 }
@@ -414,7 +417,7 @@ func (l *linker) storeCheck(recv types.Type, fn *types.Func) (check, bool) {
 			// A method of a wrapper is read as the api layer is: for the store calls it makes.
 			ofStore := strings.HasPrefix(m.fn.Pkg().Path(), storeDir)
 			if ofStore {
-				checks = l.pipelineChecks(f, seen)
+				checks = withoutPreparation(l.pipelineChecks(f, seen))
 			} else {
 				checks = l.apiChecks(f, false, seen)
 			}
@@ -426,6 +429,16 @@ func (l *linker) storeCheck(recv types.Type, fn *types.Func) (check, bool) {
 	}
 	l.cache[key] = c
 	return c, true
+}
+
+// withoutPreparation drops the public reads of a store function that also has a call a
+// permission is decided for: they read what that call needs, such as the scope of its
+// requirement. A function of calls with no permission only keeps them.
+func withoutPreparation(checks []check) []check {
+	if !slices.ContainsFunc(checks, func(c check) bool { return c.reason != reasonNoCheck }) {
+		return checks
+	}
+	return slices.DeleteFunc(checks, func(c check) bool { return c.public })
 }
 
 // pipelineChecks are the checks of the pipeline calls of a store function and of the store
@@ -477,7 +490,10 @@ func (l *linker) entryCheck(f *frame, name string, args []*value) (check, bool) 
 		c.filter = true
 	case "Join", "Leave":
 		c = l.opCheck(l.invoke(f, args[2], "Membership"), nil)
-	case "ReadPublic", "ReadPublicSearch", "ReadSignedIn", "ReadSignedInBulk", "WriteAsLogin", "WriteAsWorker":
+	case "ReadPublic":
+		c = unknownCheck(reasonNoCheck)
+		c.public = true
+	case "ReadPublicSearch", "ReadSignedIn", "ReadSignedInBulk", "WriteAsLogin", "WriteAsWorker":
 		c = unknownCheck(reasonNoCheck)
 	default:
 		return check{}, false
