@@ -21,7 +21,7 @@
 | 마이너 업그레이드 | minor upgrade | major version 을 유지하면서 올리는 cluster 업그레이드입니다. |   |   |
 | 모노 레포 | monorepo | backend 스택을 한 저장소에 담는 개발 저장소 구성입니다. | mono-repo, mono-repository, semi-mono repository |   |
 | 선점 | preemption | 자원이 부족할 때 낮은 우선순위의 실행 중 session 을 밀어내 다른 session 을 배치하는 기능입니다. |   |   |
-| 릴리스 브랜치 | release branch | major release 마다 6개월 주기로 만드는 x.y 형태의 branch 이름입니다. |   |   |
+| 릴리스 브랜치 | release branch | x.y.0rc1 을 release 할 때 main 에서 만드는 x.y 형태의 branch 이름입니다. |   |   |
 | 릴리스 태그 | release tag | patch release 마다 만드는 x.y.z 형태의 tag 이름입니다. |   |   |
 | 보존 정책 | retention policy | retention 기간이 지난 기록을 purge 하는 규칙으로 카테고리마다 하나입니다. |   |   |
 | 리비전 병합 체인 | revision merge chain | 요청이 비워 둔 model definition 필드를 낮은 우선순위부터 model_mount_destination 기본값, runtime variant baseline, revision preset, deployment-config.yaml, model-definition.yaml, override 순으로 채우는 병합 체인입니다. | merge chain |   |

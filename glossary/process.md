@@ -21,7 +21,7 @@ The style rules are in the [glossary](../GLOSSARY.md). Korean: [process.ko.md](p
 | minor upgrade | A cluster upgrade that raises the version while keeping the major version. |   |   |
 | monorepo | A development repository layout that keeps the backend stack in a single repository. | mono-repo, mono-repository, semi-mono repository |   |
 | preemption | A feature that displaces a running session of lower priority to place other sessions when resources are insufficient. |   |   |
-| release branch | A branch name in the x.y form created every 6 months for each major release. |   |   |
+| release branch | A branch name in the x.y form. The x.y.0rc1 release creates the branch from main. |   |   |
 | release tag | A tag name in the x.y.z format created for each patch release. |   |   |
 | retention policy | A rule that purges records past the retention period, one per category. |   |   |
 | revision merge chain | A merge chain that fills model definition fields left empty by the request in order from the lowest priority: the model_mount_destination default, the runtime variant baseline, the revision preset, deployment-config.yaml, model-definition.yaml, and override. | merge chain |   |
