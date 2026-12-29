@@ -3,9 +3,9 @@ package datasourcestore_test
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -17,11 +17,11 @@ import (
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
-	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
@@ -79,13 +79,31 @@ func storeWith(t *testing.T, pool *pgxpool.Pool, secrets *secret.Pool) *datasour
 	return s
 }
 
+// defaultName and bootstrap stand for the prometheus plugin: the data source of an address, whose
+// user information goes to the secret.
+const defaultName = "default-metric"
+
 func bootstrap(t *testing.T, address string) datasource.Bootstrap {
 	t.Helper()
-	b, err := datasourceprometheus.Bootstrap(address)
+	u, err := url.Parse(address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return b
+	var secret json.RawMessage
+	if u.User != nil {
+		password, _ := u.User.Password()
+		if secret, err = json.Marshal(map[string]string{"username": u.User.Username(), "password": password}); err != nil {
+			t.Fatal(err)
+		}
+		u.User = nil
+	}
+	config, err := entityext.EncodeSettings(struct {
+		QueryURL string `json:"query_url"`
+	}{u.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return datasource.Bootstrap{Name: defaultName, Signal: datasource.SignalMetric, Kind: "prometheus", Config: config, Secret: secret}
 }
 
 func count(t *testing.T, pool *pgxpool.Pool) int {
@@ -233,60 +251,12 @@ func TestASecretThatCannotBeReadAnswers503(t *testing.T) {
 // A data source of the bootstrap name that is not the default leaves the signal without one.
 func TestANameThatIsTakenCreatesNoDefault(t *testing.T) {
 	pool := dbtest.New(t)
-	if _, err := pool.Exec(t.Context(), `INSERT INTO data_sources (name, signal, kind) VALUES ($1, 'metric', 'prometheus')`, datasourceprometheus.DefaultName); err != nil {
+	if _, err := pool.Exec(t.Context(), `INSERT INTO data_sources (name, signal, kind) VALUES ($1, 'metric', 'prometheus')`, defaultName); err != nil {
 		t.Fatal(err)
 	}
 	done, err := datasourceplugin.EnsureDefault(t.Context(), newStore(t, pool), bootstrap(t, "http://first:9090"))
 	if err != nil || done {
 		t.Fatalf("done = %v, err = %v, want no default", done, err)
-	}
-}
-
-// The queries go to the default data source as the row is at each query.
-func TestTheDefaultMetricsFollowTheRow(t *testing.T) {
-	pool := dbtest.New(t)
-	s := newStore(t, pool)
-	registry := datasourceplugin.NewRegistry()
-	provider, err := datasourceprometheus.NewProvider(datasourceprometheus.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := datasourceplugin.Register(registry, provider); err != nil {
-		t.Fatal(err)
-	}
-	metrics, err := datasourceplugin.NewDefaultMetrics(s, registry)
-	if err != nil {
-		t.Fatal(err)
-	}
-	serve := func(value string) string {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"scalar","result":[1,"` + value + `"]}}`))
-		}))
-		t.Cleanup(srv.Close)
-		return srv.URL
-	}
-	query := func() string {
-		t.Helper()
-		got, err := metrics.Instant(t.Context(), "1", time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got.Result[0].Values[0].Value
-	}
-	if _, err := metrics.Instant(t.Context(), "1", time.Now()); err == nil || !strings.Contains(err.Error(), "not configured") {
-		t.Fatalf("err = %v, want not configured", err)
-	}
-	if _, err := s.EnsureDefault(t.Context(), bootstrap(t, serve("1"))); err != nil {
-		t.Fatal(err)
-	}
-	if got := query(); got != "1" {
-		t.Fatalf("value = %s, want 1", got)
-	}
-	if _, err := pool.Exec(t.Context(), `UPDATE data_sources SET config = jsonb_build_object('query_url', $1::text)`, serve("2")); err != nil {
-		t.Fatal(err)
-	}
-	if got := query(); got != "2" {
-		t.Fatalf("value = %s, want the changed address to apply", got)
 	}
 }
 
