@@ -29,7 +29,8 @@ func (e *env) createOfPorts(t *testing.T, c portsOf) (deployment.Deployment, err
 	return e.store.Create(e.admin, deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
 		Name: c.name, OpenToPublic: &c.open, RoutePort: c.port, Revision: revisionOfPorts(e.image(t), c.ports...),
-	}, deployment.ModelFile{})
+	})
+
 }
 
 func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
@@ -65,7 +66,7 @@ func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
 	}
 
 	add := func(ports ...int32) deployment.RevisionID {
-		rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t), ports...)}, noFile())
+		rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t), ports...)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +80,7 @@ func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
 	wantKind(t, activate(add()), errcode.Conflict)
 	in := revisionOfPorts(e.image(t), 8000)
 	in.Activate = true
-	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}, noFile())
+	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in})
 	wantKind(t, err, errcode.Conflict)
 	if err := activate(add(8001)); err != nil {
 		t.Fatalf("a revision with the chosen port: %v", err)

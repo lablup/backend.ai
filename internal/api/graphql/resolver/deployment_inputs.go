@@ -77,11 +77,9 @@ func mountPermissionPtr(op errcode.Operation, p *gen.VFolderMountPermission) (*s
 // deploymentRevisionInput converts the revision of a request. The two inputs hold the same fields.
 func deploymentRevisionInput(op errcode.Operation, in gen.InitialDeploymentRevisionInput) (deployment.RevisionInput, error) {
 	out := deployment.RevisionInput{
-		PresetID:         idPtr[entity.DeploymentPresetKind](in.RevisionPresetID),
-		RuntimeVariantID: idPtr[entity.RuntimeVariantKind](in.RuntimeVariantID),
-		ImageID:          idPtr[entity.ImageKind](in.ImageID),
-		DeviceModelID:    idPtr[devicemodelentity.Kind](in.DeviceModelID),
-		StartupCommand:   in.StartupCommand, BootstrapScript: in.BootstrapScript, CallbackURL: in.CallbackURL,
+		ImageID:        idPtr[entity.ImageKind](in.ImageID),
+		DeviceModelID:  idPtr[devicemodelentity.Kind](in.DeviceModelID),
+		StartupCommand: in.StartupCommand, BootstrapScript: in.BootstrapScript, CallbackURL: in.CallbackURL,
 	}
 	var err error
 	if in.ClusterMode != nil {
@@ -102,33 +100,17 @@ func deploymentRevisionInput(op errcode.Operation, in gen.InitialDeploymentRevis
 	if in.ResourceSlots != nil {
 		out.Slots = make([]deployment.SlotInput, 0, len(in.ResourceSlots))
 	}
-	if in.PresetValues != nil {
-		out.PresetValues = make([]deployment.PresetValueInput, 0, len(in.PresetValues))
-	}
 	if in.Ports != nil {
 		out.Ports = make([]deployment.Port, 0, len(in.Ports))
 	}
 	for _, s := range in.ResourceSlots {
 		out.Slots = append(out.Slots, deployment.SlotInput{SlotName: s.SlotName, Quantity: string(s.Quantity)})
 	}
-	for _, v := range in.PresetValues {
-		out.PresetValues = append(out.PresetValues, deployment.PresetValueInput{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](v.RuntimeVariantPresetID), Value: v.Value})
-	}
 	if out.ResourceOpts, err = jsonRaw(op, "resourceOpts", in.ResourceOpts); err != nil {
 		return out, err
 	}
 	if out.Environ, err = jsonRaw(op, "environ", in.Environ); err != nil {
 		return out, err
-	}
-	if out.ModelDefinition, err = jsonRaw(op, "modelDefinition", in.ModelDefinition); err != nil {
-		return out, err
-	}
-	if m := in.ModelMountConfig; m != nil {
-		mount := deployment.ModelMountInput{VFolderID: entity.NewID[entity.VFolderKind](m.VfolderID), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath}
-		if mount.Permission, err = mountPermissionPtr(op, m.Permission); err != nil {
-			return out, err
-		}
-		out.ModelMount = &mount
 	}
 	if err = setDeploymentServing(op, in, &out); err != nil {
 		return out, err
@@ -233,6 +215,30 @@ func setDeploymentServing(op errcode.Operation, in gen.InitialDeploymentRevision
 // deploymentCreateInput converts the input of createDeployment. written is the input as the
 // request wrote it, of the one recipe inputs that cannot be read are told of.
 func deploymentCreateInput(in gen.CreateDeploymentInput, written writtenValue, of recipeapi.Request) (deployment.CreateInput, error) {
+	out, err := deploymentFields(in, written, of)
+	if err != nil {
+		return out, err
+	}
+	switch {
+	case in.InitialRevision != nil:
+		if out.Revision, err = deploymentRevisionInput(errcode.Create, *in.InitialRevision); err != nil {
+			return out, err
+		}
+		if in.Recipe != nil {
+			if err = writtenHealthCheck(out.Revision.HealthCheck, written, "initialRevision", "healthCheck"); err != nil {
+				return out, err
+			}
+		}
+	case in.Recipe == nil:
+		return out, deploymentapi.InvalidInput(errcode.Create, "initialRevision is needed without recipe")
+	}
+	out.Revision.Activate = true
+	return out, nil
+}
+
+// deploymentFields converts the fields of createDeployment other than initialRevision, which
+// createModelDeployment has too.
+func deploymentFields(in gen.CreateDeploymentInput, written writtenValue, of recipeapi.Request) (deployment.CreateInput, error) {
 	out := deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](in.ProjectID),
 		Name:      in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic, Strategy: in.Strategy,
@@ -267,20 +273,6 @@ func deploymentCreateInput(in gen.CreateDeploymentInput, written writtenValue, o
 	for _, id := range in.AgentIds {
 		out.AgentIDs = append(out.AgentIDs, entity.NewID[entity.AgentKind](id))
 	}
-	switch {
-	case in.InitialRevision != nil:
-		if out.Revision, err = deploymentRevisionInput(errcode.Create, *in.InitialRevision); err != nil {
-			return out, err
-		}
-		if in.Recipe != nil {
-			if err = writtenHealthCheck(out.Revision.HealthCheck, written, "initialRevision", "healthCheck"); err != nil {
-				return out, err
-			}
-		}
-	case in.Recipe == nil:
-		return out, deploymentapi.InvalidInput(errcode.Create, "initialRevision is needed without recipe")
-	}
-	out.Revision.Activate = true
 	return out, nil
 }
 

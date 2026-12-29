@@ -85,9 +85,9 @@ func (r *modelMountConfigResolver) Vfolder(ctx context.Context, obj *gen.ModelMo
 // AddDeploymentRevision is the resolver for the addDeploymentRevision field.
 func (r *mutationResolver) AddDeploymentRevision(ctx context.Context, deploymentID uuid.UUID, input gen.AddDeploymentRevisionInput) (*gen.DeploymentRevision, error) {
 	rev, err := deploymentRevisionInput(errcode.Update, gen.InitialDeploymentRevisionInput{
-		RevisionPresetID: input.RevisionPresetID, RuntimeVariantID: input.RuntimeVariantID, ImageID: input.ImageID, ClusterMode: input.ClusterMode,
+		ImageID: input.ImageID, ClusterMode: input.ClusterMode,
 		ClusterSize: input.ClusterSize, DeviceModelID: input.DeviceModelID, ResourceSlots: input.ResourceSlots, ResourceOpts: input.ResourceOpts, Environ: input.Environ,
-		PresetValues: input.PresetValues, ModelMountConfig: input.ModelMountConfig, ModelDefinition: input.ModelDefinition, Mounts: input.Mounts,
+		Mounts:         input.Mounts,
 		StartupCommand: input.StartupCommand, BootstrapScript: input.BootstrapScript, CallbackURL: input.CallbackURL,
 		TerminationGracePeriod: input.TerminationGracePeriod,
 		Ports:                  input.Ports, HealthCheck: input.HealthCheck, MetricsEndpoint: input.MetricsEndpoint,

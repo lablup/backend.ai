@@ -28,7 +28,7 @@ func inputRules() map[string]inputRule {
 		outward  = "it opens the workload to the outside"
 		template = "a recipe does not refer to another template"
 		folder   = "a folder is named only as the default of a recipe input"
-		old      = "it is deprecated; write a model deployment recipe"
+		old      = "a deployment takes no model; write a model deployment recipe"
 		device   = "the device condition of an execution configuration chooses the device model"
 	)
 	deployment := map[string]string{

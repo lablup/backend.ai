@@ -87,22 +87,34 @@ func modelRecipeRequest(op errcode.Operation) recipeapi.Request {
 	return recipeapi.Request{Type: modeldeployment.Kind{}.Type(), Op: op}
 }
 
-// modelCreateInput converts the input of a create through the input of a deployment: the
-// fields they share mean the same.
+// modelCreateInput converts the input of a create. The fields other than initialRevision are
+// converted as those of createDeployment: they mean the same.
 func modelCreateInput(in gen.CreateModelDeploymentInput, written writtenValue) (deployment.CreateInput, error) {
 	out := gen.CreateDeploymentInput{
 		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, Name: in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic,
 		RoutePort: in.RoutePort, ReplicaCount: in.ReplicaCount, Strategy: in.Strategy, StrategySettings: in.StrategySettings,
 		RevisionHistoryLimit: in.RevisionHistoryLimit, AgentIds: in.AgentIds, Recipe: in.Recipe,
 	}
-	if r := in.InitialRevision; r != nil {
-		out.InitialRevision = &gen.InitialDeploymentRevisionInput{
+	got, err := deploymentFields(out, written, modelRecipeRequest(errcode.Create))
+	if err != nil {
+		return got, err
+	}
+	switch {
+	case in.InitialRevision != nil:
+		r := in.InitialRevision
+		got.Revision, err = modelRevisionInput(errcode.Create, gen.AddModelRevisionInput{
 			RevisionPresetID: r.RevisionPresetID, RuntimeVariantID: r.RuntimeVariantID, ImageID: r.ImageID, ClusterMode: r.ClusterMode,
 			ClusterSize: r.ClusterSize, DeviceModelID: r.DeviceModelID, ResourceSlots: r.ResourceSlots, ResourceOpts: r.ResourceOpts, Environ: r.Environ,
 			PresetValues: r.PresetValues, ModelMountConfig: r.ModelMountConfig, ModelDefinition: r.ModelDefinition, Mounts: r.Mounts,
+		})
+		if err != nil {
+			return got, err
 		}
+	case in.Recipe == nil:
+		return got, deploymentapi.InvalidInput(errcode.Create, "initialRevision is needed without recipe")
 	}
-	return deploymentCreateInput(out, written, modelRecipeRequest(errcode.Create))
+	got.Revision.Activate = true
+	return got, nil
 }
 
 func (r *Resolver) modelDeploymentNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
@@ -117,15 +129,42 @@ func (r *Resolver) modelRevisionNodes(ctx context.Context, keys []nodeKey) ([]ge
 		func(v deployment.ModelRevision) gen.Node { return modelRevisionNode(v) })
 }
 
-// addModelRevisionInput converts the input of a new model revision through the input of a
-// deployment revision: the fields they share mean the same.
+// modelRevisionInput converts the values of a model revision. The fields a deployment revision
+// has too are converted as that one: they mean the same.
+func modelRevisionInput(op errcode.Operation, in gen.AddModelRevisionInput) (deployment.RevisionInput, error) {
+	out, err := deploymentRevisionInput(op, gen.InitialDeploymentRevisionInput{
+		ImageID: in.ImageID, ClusterMode: in.ClusterMode, ClusterSize: in.ClusterSize, DeviceModelID: in.DeviceModelID,
+		ResourceSlots: in.ResourceSlots, ResourceOpts: in.ResourceOpts, Environ: in.Environ, Mounts: in.Mounts,
+	})
+	if err != nil {
+		return out, err
+	}
+	out.PresetID = idPtr[entity.DeploymentPresetKind](in.RevisionPresetID)
+	out.RuntimeVariantID = idPtr[entity.RuntimeVariantKind](in.RuntimeVariantID)
+	// An empty list is kept apart from one left out: it replaces that of a recipe.
+	if in.PresetValues != nil {
+		out.PresetValues = make([]deployment.PresetValueInput, 0, len(in.PresetValues))
+	}
+	for _, v := range in.PresetValues {
+		out.PresetValues = append(out.PresetValues, deployment.PresetValueInput{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](v.RuntimeVariantPresetID), Value: v.Value})
+	}
+	if out.ModelDefinition, err = jsonRaw(op, "modelDefinition", in.ModelDefinition); err != nil {
+		return out, err
+	}
+	if m := in.ModelMountConfig; m != nil {
+		mount := deployment.ModelMountInput{VFolderID: entity.NewID[entity.VFolderKind](m.VfolderID), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath}
+		if mount.Permission, err = mountPermissionPtr(op, m.Permission); err != nil {
+			return out, err
+		}
+		out.ModelMount = &mount
+	}
+	return out, nil
+}
+
+// addModelRevisionInput converts the input of a new model revision.
 func addModelRevisionInput(id uuid.UUID, in gen.AddModelRevisionInput, written writtenValue) (deployment.AddModelRevisionInput, error) {
 	out := deployment.AddModelRevisionInput{ModelDeploymentID: modelDeploymentID(id)}
-	rev, err := deploymentRevisionInput(errcode.Update, gen.InitialDeploymentRevisionInput{
-		RevisionPresetID: in.RevisionPresetID, RuntimeVariantID: in.RuntimeVariantID, ImageID: in.ImageID, ClusterMode: in.ClusterMode,
-		ClusterSize: in.ClusterSize, DeviceModelID: in.DeviceModelID, ResourceSlots: in.ResourceSlots, ResourceOpts: in.ResourceOpts, Environ: in.Environ,
-		PresetValues: in.PresetValues, ModelMountConfig: in.ModelMountConfig, ModelDefinition: in.ModelDefinition, Mounts: in.Mounts,
-	})
+	rev, err := modelRevisionInput(errcode.Update, in)
 	if err != nil {
 		return out, err
 	}

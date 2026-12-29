@@ -326,7 +326,7 @@ type ActivateDeploymentRevisionInput struct {
 	RevisionId openapi_types.UUID `json:"revision_id" validate:"required"`
 }
 
-// AddDeploymentRevisionInput Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant's default model definition, the preset, the model folder's `model-definition.yaml` (when the runtime variant reads it), and the request.
+// AddDeploymentRevisionInput Input for adding a revision to a deployment. It names no model: a revision of a model deployment is added with the model deployment API.
 type AddDeploymentRevisionInput struct {
 	// Activate Whether the revision becomes the target revision of the deployment in the same transaction. Default `false`.
 	Activate *bool `json:"activate,omitempty"`
@@ -343,7 +343,7 @@ type AddDeploymentRevisionInput struct {
 	// ClusterSize Number of nodes, 1 or more.
 	ClusterSize *int `json:"cluster_size,omitempty" validate:"omitnil,min=1"`
 
-	// DeviceModelId UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	// DeviceModelId UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
 	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
 
 	// Environ Any JSON value.
@@ -358,23 +358,11 @@ type AddDeploymentRevisionInput struct {
 	// MetricsEndpoint Where the metrics of a replica are read.
 	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metrics_endpoint,omitempty"`
 
-	// ModelDefinition The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	ModelDefinition *JSON `json:"model_definition,omitempty"`
-
-	// ModelMountConfig The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mount_destination`.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config,omitempty"`
-
 	// Mounts The extra folders to mount.
 	Mounts *[]DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
 
 	// Ports The ports the containers take.
 	Ports *[]DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
-
-	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
 
 	// Recipe The recipe a create starts from. The values of the recipe fill the values the create leaves out, and a value the create writes wins. A value left out here, and the resource group of the create, are those of the first suggestion that has the values given; the server takes no other combination than a given one. An empty list of resources, ports or preset values replaces that of the recipe; environment variables merge per name and mounts per destination. The GPU request of the final values has to fit the device condition of the configuration, and the kernel groups name one device model at most.
 	Recipe *RecipeStartInput `json:"recipe,omitempty"`
@@ -382,16 +370,8 @@ type AddDeploymentRevisionInput struct {
 	// ResourceOpts Any JSON value.
 	ResourceOpts *JSON `json:"resource_opts,omitempty"`
 
-	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
+	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0.
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
-
-	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
-
-	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 
 	// StartupCommand Startup command.
 	StartupCommand *string `json:"startup_command,omitempty"`
@@ -742,7 +722,7 @@ type CreateDeploymentAutoScalingRuleInput struct {
 	StepSize int `json:"step_size" validate:"min=1"`
 }
 
-// CreateDeploymentInput Input for creating a deployment. A value left out comes from the revision preset, then from the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
+// CreateDeploymentInput Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 type CreateDeploymentInput struct {
 	// AgentIds UUIDs of the agents to link. They have to be in the resource group.
 	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty" validate:"omitnil,unique"`
@@ -1719,7 +1699,7 @@ type InitialDeploymentRevisionInput struct {
 	// ClusterSize Number of nodes, 1 or more.
 	ClusterSize *int `json:"cluster_size,omitempty" validate:"omitnil,min=1"`
 
-	// DeviceModelId UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	// DeviceModelId UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
 	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
 
 	// Environ Any JSON value.
@@ -1734,37 +1714,17 @@ type InitialDeploymentRevisionInput struct {
 	// MetricsEndpoint Where the metrics of a replica are read.
 	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metrics_endpoint,omitempty"`
 
-	// ModelDefinition The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	ModelDefinition *JSON `json:"model_definition,omitempty"`
-
-	// ModelMountConfig The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mount_destination`.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config,omitempty"`
-
 	// Mounts The extra folders to mount.
 	Mounts *[]DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
 
 	// Ports The ports the containers take.
 	Ports *[]DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
 
-	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
-
 	// ResourceOpts Any JSON value.
 	ResourceOpts *JSON `json:"resource_opts,omitempty"`
 
-	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
+	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0.
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
-
-	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
-
-	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
-	// Deprecated: Use createModelDeployment or addModelRevision.
-	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 
 	// StartupCommand Startup command.
 	StartupCommand *string `json:"startup_command,omitempty"`
@@ -1819,24 +1779,6 @@ type ModelMountConfig struct {
 
 	// VfolderId UUID of the folder. `null` after the folder is purged.
 	VfolderId *openapi_types.UUID `json:"vfolder_id"`
-}
-
-// ModelMountConfigInput The model folder of a revision and where it is mounted.
-type ModelMountConfigInput struct {
-	// DefinitionPath Path of the model definition file in the folder, at most 128 characters. A file of an unmanaged folder, of one that is not ready or of one on a deleted volume is not read.
-	DefinitionPath *string `json:"definition_path,omitempty" validate:"omitnil,max=128"`
-
-	// MountDestination Path the folder is mounted at, at most 1024 characters. Default `/models`.
-	MountDestination *string `json:"mount_destination,omitempty" validate:"omitnil,max=1024"`
-
-	// Permission How a vfolder is mounted: none (not at all), read_only or read_write.
-	Permission *VFolderMountPermission `json:"permission,omitempty" validate:"omitnil,oneof=read_only read_write"`
-
-	// Subpath Path inside the folder, at most 1024 characters. Leave it out for the root.
-	Subpath *string `json:"subpath,omitempty" validate:"omitnil,max=1024"`
-
-	// VfolderId UUID of the model folder. The caller needs the read permission of the folder.
-	VfolderId openapi_types.UUID `json:"vfolder_id" validate:"required"`
 }
 
 // MySearchDeploymentsInput The filter, the order and the page of the search of the deployments of the caller. The page arguments are those of PageInput.
@@ -2298,15 +2240,6 @@ type ResourceSlotQuantityInput struct {
 
 	// SlotName Name of the resource slot. 1 to 64 characters, the name of a registered resource slot type.
 	SlotName string `json:"slot_name" validate:"min=1,max=64"`
-}
-
-// RuntimeVariantPresetValueInput A value of a runtime variant preset.
-type RuntimeVariantPresetValueInput struct {
-	// RuntimeVariantPresetId UUID of the runtime variant preset. It has to belong to the runtime variant of the preset.
-	RuntimeVariantPresetId openapi_types.UUID `json:"runtime_variant_preset_id" validate:"required"`
-
-	// Value The value, as text. It has to match the `valueType` of the runtime variant preset.
-	Value string `json:"value"`
 }
 
 // ScopedAggregateDeploymentsInput The filter, the group fields, the order and the group limit of the deployment aggregate.
@@ -4407,20 +4340,6 @@ func (response CreateDeployment409ApplicationProblemPlusJSONResponse) VisitCreat
 	return err
 }
 
-type CreateDeployment503ApplicationProblemPlusJSONResponse Problem
-
-func (response CreateDeployment503ApplicationProblemPlusJSONResponse) VisitCreateDeploymentResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type PartialBulkLinkDeploymentAgentRequestObject struct {
 	Body *PartialBulkLinkDeploymentAgentJSONRequestBody
 }
@@ -5740,20 +5659,6 @@ func (response AddDeploymentRevision409ApplicationProblemPlusJSONResponse) Visit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AddDeploymentRevision503ApplicationProblemPlusJSONResponse Problem
-
-func (response AddDeploymentRevision503ApplicationProblemPlusJSONResponse) VisitAddDeploymentRevisionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

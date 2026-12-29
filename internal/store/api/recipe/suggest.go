@@ -177,7 +177,7 @@ func (s *Store) suggestTarget(ctx context.Context, tx pgx.Tx, r suggestRead) (su
 	}
 	// As the add of a revision without a recipe refuses it.
 	if r.start && d.IsModel && r.recipe.Kind == recipe.KindDeployment {
-		return out, deployment.Conflict(errcode.Update, "the deployment belongs to a model deployment: a revision of it names a model")
+		return out, deployment.Conflict(errcode.Update, "the deployment belongs to a model deployment: add a model revision with the model deployment API")
 	}
 	want := recipe.KindDeployment
 	if d.IsModel {

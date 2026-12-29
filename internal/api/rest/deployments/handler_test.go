@@ -282,6 +282,28 @@ func TestAddRevisionTakesAndAnswersThePorts(t *testing.T) {
 	}
 }
 
+// A field the body does not have is ignored, as in the other request bodies of v2: a request
+// with the model fields writes a revision with no model.
+func TestModelFieldsOfARequestBodyAreIgnored(t *testing.T) {
+	srv, ops := newServer(t)
+	revision := map[string]any{
+		"image_id": uuid.Must(uuid.NewV7()), "revision_preset_id": uuid.Must(uuid.NewV7()), "runtime_variant_id": uuid.Must(uuid.NewV7()),
+		"preset_values": []any{}, "model_mount_config": map[string]any{"vfolder_id": uuid.Must(uuid.NewV7())},
+		"ports": []any{map[string]any{"port": 8000, "protocol": "http"}}, "health_check": map[string]any{"port": 8000},
+		"model_definition": map[string]any{},
+	}
+	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments", map[string]any{
+		"project_id": uuid.Must(uuid.NewV7()), "resource_group_id": uuid.Must(uuid.NewV7()), "name": "web", "initial_revision": revision,
+	})
+	if status != http.StatusCreated || ops.created[0].Revision.NamesModel() {
+		t.Fatalf("create = %d %v", status, got)
+	}
+	status, got = do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+ops.row.ID.String()+"/revisions", revision)
+	if status != http.StatusCreated || ops.added[0].Revision.NamesModel() {
+		t.Fatalf("add = %d %v", status, got)
+	}
+}
+
 func TestRoutePort(t *testing.T) {
 	srv, ops := newServer(t)
 	url := srv.URL + "/api/v2/deployments/" + ops.row.ID.String()

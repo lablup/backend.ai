@@ -35,7 +35,8 @@ func TestRevisionsConvertTheGPUInput(t *testing.T) {
 	dep, err := e.store.Create(e.admin, deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
 		Name: "gpu", Revision: in,
-	}, deployment.ModelFile{})
+	})
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func TestRevisionsConvertTheGPUInput(t *testing.T) {
 	add := func(request ...deployment.SlotInput) (deployment.Revision, error) {
 		in := revisionOfPorts(image)
 		in.Slots = request
-		return e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: dep.ID, Revision: in}, deployment.ModelFile{})
+		return e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: dep.ID, Revision: in})
 	}
 	for name, tc := range map[string]struct {
 		request []deployment.SlotInput

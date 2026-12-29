@@ -41020,7 +41020,7 @@ type ScopedDeploymentAggregate {
 }
 
 """
-Added in 27.01.0. Input for creating a deployment. A value left out comes from the revision preset, then from the system default (1 replica, not open, 10 revisions, ` + "`" + `rolling` + "`" + `). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
+Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, ` + "`" + `rolling` + "`" + `). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 """
 input CreateDeploymentInput {
   """
@@ -41032,7 +41032,7 @@ input CreateDeploymentInput {
   """
   resourceGroupId: UUID = null
   """
-  Added in 27.01.0. The recipe to start from. With it ` + "`" + `resourceGroupId` + "`" + ` and ` + "`" + `initialRevision` + "`" + ` can be left out. Not with a revision preset or a model.
+  Added in 27.01.0. The recipe to start from. With it ` + "`" + `resourceGroupId` + "`" + ` and ` + "`" + `initialRevision` + "`" + ` can be left out.
   """
   recipe: RecipeStartInput = null
   """
@@ -41228,7 +41228,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with ` + "`" + `recipe` + "`" + ` to read the recipe. A revision with a model field (deprecated) creates a model deployment of the same id as ` + "`" + `createModelDeployment` + "`" + ` does: the caller needs the permission to create model deployments instead, it takes ` + "`" + `modelMountConfig` + "`" + `, the model definition file is read with the same errors, and ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + `, ` + "`" + `metricsEndpoint` + "`" + ` and a ` + "`" + `startupCommand` + "`" + ` over the start command of the model definition answer invalid input.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with ` + "`" + `recipe` + "`" + ` to read the recipe. It names no model: create a model deployment with ` + "`" + `createModelDeployment` + "`" + `.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
@@ -41811,21 +41811,13 @@ input DeploymentRevisionOrderBy @oneOf {
 }
 
 """
-Added in 27.01.0. Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant's default model definition, the preset, the model folder's ` + "`" + `model-definition.yaml` + "`" + ` (when the runtime variant reads it), and the request.
+Added in 27.01.0. Input for adding a revision to a deployment. It names no model: a revision of a model deployment is added with the model deployment API.
 """
 input AddDeploymentRevisionInput {
   """
-  Added in 27.01.0. The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset or a model.
+  Added in 27.01.0. The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied.
   """
   recipe: RecipeStartInput = null
-  """
-  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
-  """
-  revisionPresetId: UUID = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
-  """
-  UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
-  """
-  runtimeVariantId: UUID = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   UUID of the image. The caller needs the read permission of the image.
   """
@@ -41839,11 +41831,11 @@ input AddDeploymentRevisionInput {
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
   """
-  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `) of the request. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
   """
   deviceModelId: UUID = null
   """
-  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
+  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
@@ -41854,14 +41846,6 @@ input AddDeploymentRevisionInput {
   Environment variables, names and text values.
   """
   environ: JSON = null
-  """
-  The values of the runtime variant presets. Each preset belongs to the runtime variant.
-  """
-  presetValues: [RuntimeVariantPresetValueInput!] = null @deprecated(reason: "Use createModelDeployment or addModelRevision.") @goTag(key: "validate", value: "omitnil,dive")
-  """
-  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The ` + "`" + `model_path` + "`" + ` of the model definition replaces ` + "`" + `mountDestination` + "`" + `.
-  """
-  modelMountConfig: ModelMountConfigInput = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The ports the containers take.
   """
@@ -41874,10 +41858,6 @@ input AddDeploymentRevisionInput {
   Where the metrics are read.
   """
   metricsEndpoint: DeploymentMetricsEndpointInput = null
-  """
-  The model definition. It is merged over the runtime variant's default, the preset's and the model folder's ` + "`" + `model-definition.yaml` + "`" + `.
-  """
-  modelDefinition: JSON = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The extra folders to mount.
   """
@@ -41909,14 +41889,6 @@ Added in 27.01.0. The first revision of a deployment, made with it. It is always
 """
 input InitialDeploymentRevisionInput {
   """
-  UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
-  """
-  revisionPresetId: UUID = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
-  """
-  UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
-  """
-  runtimeVariantId: UUID = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
-  """
   UUID of the image. The caller needs the read permission of the image.
   """
   imageId: UUID = null
@@ -41929,11 +41901,11 @@ input InitialDeploymentRevisionInput {
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
   """
-  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+  Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `) of the request. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
   """
   deviceModelId: UUID = null
   """
-  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
+  The resources of the revision. The GPU is one of ` + "`" + `cuda.mem` + "`" + ` (bytes), ` + "`" + `cuda.shares` + "`" + ` and ` + "`" + `cuda.device` + "`" + `, converted as the session create converts it: ` + "`" + `cuda.shares` + "`" + ` is stored as ` + "`" + `cuda.mem` + "`" + `, multiplied by the memory of one share of the resource group of the deployment, and ` + "`" + `cuda.device` + "`" + ` is stored in ` + "`" + `cudaDevices` + "`" + ` with ` + "`" + `cuda.mem` + "`" + ` 0.
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
@@ -41944,14 +41916,6 @@ input InitialDeploymentRevisionInput {
   Environment variables, names and text values.
   """
   environ: JSON = null
-  """
-  The values of the runtime variant presets. Each preset belongs to the runtime variant.
-  """
-  presetValues: [RuntimeVariantPresetValueInput!] = null @deprecated(reason: "Use createModelDeployment or addModelRevision.") @goTag(key: "validate", value: "omitnil,dive")
-  """
-  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The ` + "`" + `model_path` + "`" + ` of the model definition replaces ` + "`" + `mountDestination` + "`" + `.
-  """
-  modelMountConfig: ModelMountConfigInput = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The ports the containers take.
   """
@@ -41964,10 +41928,6 @@ input InitialDeploymentRevisionInput {
   Where the metrics are read.
   """
   metricsEndpoint: DeploymentMetricsEndpointInput = null
-  """
-  The model definition. It is merged over the runtime variant's default, the preset's and the model folder's ` + "`" + `model-definition.yaml` + "`" + `.
-  """
-  modelDefinition: JSON = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The extra folders to mount.
   """
@@ -42003,7 +41963,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder, and with ` + "`" + `recipe` + "`" + ` that of the recipe. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A general deployment answers a conflict to a revision with a model. A model deployment that is not migrated yet (it has a revision with a model and no owner) is migrated first and then takes the revision as one a model deployment owns. A revision of a deployment a model deployment owns adds a model revision: it answers a conflict without a model, and invalid input with ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + `, ` + "`" + `metricsEndpoint` + "`" + ` or a ` + "`" + `startupCommand` + "`" + ` over the start command of the model definition; it reads the model definition file of the model folder as ` + "`" + `createModelDeployment` + "`" + ` does, with the same errors.
+  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder, and with ` + "`" + `recipe` + "`" + ` that of the recipe. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A deployment a model deployment owns answers a conflict: add a model revision with ` + "`" + `addModelRevision` + "`" + `. A model deployment that is not moved yet answers a conflict too: add the model revision with ` + "`" + `addModelRevision` + "`" + ` after it is moved.
   """
   addDeploymentRevision(deploymentId: UUID!, input: AddDeploymentRevisionInput!): DeploymentRevision!
 }

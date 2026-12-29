@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -255,6 +257,35 @@ func servedRevision(in deployment.RevisionInput) deployment.Revision {
 		out.HealthCheck = &h
 	}
 	return out
+}
+
+// The inputs of the deployment API take no model: a request with one is refused by the schema.
+func TestDeploymentInputsTakeNoModel(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	for field, value := range map[string]any{
+		"revisionPresetId": uuid.Must(uuid.NewV7()).String(), "runtimeVariantId": uuid.Must(uuid.NewV7()).String(),
+		"presetValues": []any{}, "modelMountConfig": map[string]any{"vfolderId": uuid.Must(uuid.NewV7()).String()},
+		"modelDefinition": map[string]any{},
+	} {
+		revision := map[string]any{"imageId": uuid.Must(uuid.NewV7()).String(), field: value}
+		for name, out := range map[string]map[string]any{
+			"createDeployment": postDeployment(t, h, `mutation($input: CreateDeploymentInput!) { createDeployment(input: $input) { name } }`,
+				map[string]any{"input": map[string]any{
+					"projectId": uuid.Must(uuid.NewV7()).String(), "resourceGroupId": uuid.Must(uuid.NewV7()).String(), "name": "web",
+					"initialRevision": revision,
+				}}),
+			"addDeploymentRevision": postDeployment(t, h, `mutation($id: UUID!, $input: AddDeploymentRevisionInput!) { addDeploymentRevision(deploymentId: $id, input: $input) { cudaDevices } }`,
+				map[string]any{"id": ops.row.ID.String(), "input": revision}),
+		} {
+			if errs, ok := out["errors"].([]any); !ok || !strings.Contains(fmt.Sprint(errs), field) {
+				t.Errorf("%s with %s: %v", name, field, out)
+			}
+		}
+	}
+	if len(ops.created) != 0 {
+		t.Errorf("revisions written = %+v", ops.created)
+	}
 }
 
 const servingSelection = `{ cudaDevices runtimeVariantId runtimeVariant { name } modelMountConfig { vfolderId } ports { port protocol }

@@ -68,23 +68,16 @@ func TestARevisionWithTheImageOfAPresetNeedsTheReadOfIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	add := deployment.AddRevisionInput{DeploymentID: entity.NewID[entity.DeploymentKind](existing.ID.UUID()), Revision: in.Revision}
 	addModel := deployment.AddModelRevisionInput{ModelDeploymentID: existing.ID, Revision: in.Revision}
 	in.Name = "second"
 	rows := e.revisionRows(t)
 
 	denied := e.presetUser(t)
-	_, err = store.Create(denied, in, noFile())
-	records.refused(t, err)
 	_, err = store.CreateModel(denied, in, noFile())
-	records.refused(t, err)
-	_, err = store.AddRevision(denied, add, noFile())
 	records.refused(t, err)
 	_, err = store.AddModelRevision(denied, addModel, noFile())
 	records.refused(t, err)
 	_, err = store.ModelFileRequest(denied, in)
-	wantKind(t, err, errcode.Forbidden)
-	_, err = store.RevisionFileRequest(denied, add)
 	wantKind(t, err, errcode.Forbidden)
 	_, err = store.ModelRevisionFileRequest(denied, addModel)
 	wantKind(t, err, errcode.Forbidden)
@@ -93,14 +86,7 @@ func TestARevisionWithTheImageOfAPresetNeedsTheReadOfIt(t *testing.T) {
 	}
 
 	reader := e.presetUser(t, entity.ImageKind{}.Type())
-	if _, err := store.Create(reader, in, noFile()); err != nil {
-		t.Fatal(err)
-	}
-	in.Name = "third"
 	if _, err := store.CreateModel(reader, in, noFile()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.AddRevision(reader, add, noFile()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.AddModelRevision(reader, addModel, noFile()); err != nil {

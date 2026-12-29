@@ -107,7 +107,6 @@ func TestAHealthCheckOrAMetricsEndpointWithAModelAsksForTheModelDefinition(t *te
 	} {
 		for path, err := range map[string]error{
 			"create":             deployment.CreateInput{Revision: revision}.ValidateModel(),
-			"add revision":       deployment.AddRevisionInput{Revision: revision}.Validate(),
 			"add model revision": deployment.AddModelRevisionInput{Revision: revision}.Validate(),
 		} {
 			if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "model definition") {

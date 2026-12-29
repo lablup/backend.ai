@@ -57,7 +57,7 @@ func TestCreateWritesTheDeploymentItsFirstRevisionAndTheGroups(t *testing.T) {
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
 		Revision: revisionOfPorts(e.image(t)),
 	}
-	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	got, err := e.store.Create(e.admin, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAddRevisionPrunesPastTheHistoryLimit(t *testing.T) {
 	e.exec(t, `UPDATE deployments SET target_revision_id = $2, revision_history_limit = 2 WHERE id = $1`, id.UUID(), first)
 	image := e.image(t)
 	for range 3 {
-		if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: deployment.RevisionInput{ImageID: &image}}, noFile()); err != nil {
+		if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: deployment.RevisionInput{ImageID: &image}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -324,18 +324,17 @@ func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {
 // A preset whose resource options hold a key other than shmem cannot be used to create a
 // revision until an administrator fixes the preset: the revision is rejected with the key in the
 // message.
-func TestAddRevisionChecksTheResourceOptionsMergedWithThePreset(t *testing.T) {
+func TestAddModelRevisionChecksTheResourceOptionsMergedWithThePreset(t *testing.T) {
 	e := newEnv(t)
-	m := e.unmigratedModel(t)
-	image, folder := e.image(t), e.modelFolder(t)
+	m := e.servedModel(t)
+	add := m.revisionInput(false)
 	preset := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts)
-		VALUES ($1, 'old', 1, $2, '{"swap": "1g"}') RETURNING id`, e.variant, image.UUID())
-	in := e.revisionInput(t, image, folder)
+		VALUES ($1, 'old', 1, $2, '{"swap": "1g"}') RETURNING id`, e.variant, add.Revision.ImageID.UUID())
 	presetID := entity.NewID[entity.DeploymentPresetKind](preset)
-	in.PresetID = &presetID
-	_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: m.dep, Revision: in}, noFile())
+	add.Revision.PresetID = &presetID
+	_, err := e.store.AddModelRevision(e.admin, add, noFile())
 	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "swap") {
-		t.Fatalf("AddRevision = %v, want InvalidInput that names swap", err)
+		t.Fatalf("AddModelRevision = %v, want InvalidInput that names swap", err)
 	}
 }
 
@@ -350,7 +349,8 @@ func TestCreateOfAGeneralDeploymentKeepsThePortsTheHealthCheckAndTheMetricsEndpo
 			HealthCheck:     &deployment.HealthCheckInput{Port: 8000},
 			MetricsEndpoint: &deployment.MetricsEndpoint{Port: 9100, Path: "/metrics"},
 		},
-	}, deployment.ModelFile{})
+	})
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,18 +390,24 @@ func TestCreateOfAModelDeploymentNeedsTheRuntimeVariantAndTheModelFolder(t *test
 	e := newEnv(t)
 	image, folder := e.image(t), e.modelFolder(t)
 	variant := entity.NewID[entity.RuntimeVariantKind](e.variant)
-	for name, rev := range map[string]deployment.RevisionInput{
-		"a model definition without a runtime variant": {ImageID: &image, ModelDefinition: []byte(`{"models": []}`)},
-		"a preset value without a runtime variant":     {ImageID: &image, PresetValues: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](uuid.Must(uuid.NewV7())), Value: "1"}}},
-		"a model folder without a runtime variant":     {ImageID: &image, ModelMount: &deployment.ModelMountInput{VFolderID: folder}},
-		"a runtime variant without a model folder":     {ImageID: &image, RuntimeVariantID: &variant},
+	mount := &deployment.ModelMountInput{VFolderID: folder}
+	const needsVariant = "runtimeVariantId is needed for a model"
+	for name, c := range map[string]struct {
+		revision deployment.RevisionInput
+		reason   string
+	}{
+		"a model definition without a runtime variant": {deployment.RevisionInput{ImageID: &image, ModelMount: mount, ModelDefinition: []byte(`{"models": []}`)}, needsVariant},
+		"a preset value without a runtime variant":     {deployment.RevisionInput{ImageID: &image, ModelMount: mount, PresetValues: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](uuid.Must(uuid.NewV7())), Value: "1"}}}, needsVariant},
+		"a model folder without a runtime variant":     {deployment.RevisionInput{ImageID: &image, ModelMount: mount}, needsVariant},
+		"a runtime variant without a model folder":     {deployment.RevisionInput{ImageID: &image, RuntimeVariantID: &variant}, "modelMountConfig is needed for a model deployment"},
 	} {
-		_, err := e.store.Create(e.admin, deployment.CreateInput{
+		_, err := e.store.CreateModel(e.admin, deployment.CreateInput{
 			ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
-			Name: "web", Revision: rev,
-		}, deployment.ModelFile{})
-		if !errors.Is(err, errcode.InvalidInput) {
-			t.Fatalf("%s = %v, want InvalidInput", name, err)
+			Name: "web", Revision: c.revision,
+		}, noFile())
+
+		if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), c.reason) {
+			t.Errorf("%s = %v, want InvalidInput that says %q", name, err, c.reason)
 		}
 	}
 }

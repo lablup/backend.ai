@@ -57,7 +57,8 @@ func TestRevisionsKeepTheDeviceModelOfTheResourceGroup(t *testing.T) {
 		return e.store.Create(e.admin, deployment.CreateInput{
 			ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
 			Name: name, Revision: in,
-		}, deployment.ModelFile{})
+		})
+
 	}
 	for name, in := range map[string]deployment.RevisionInput{
 		"no GPU request": revision(&here),
@@ -88,7 +89,7 @@ func TestRevisionsKeepTheDeviceModelOfTheResourceGroup(t *testing.T) {
 	add := func(model *devicemodelentity.DeviceModelID, activate bool) (deployment.Revision, error) {
 		in := revision(model, gpu)
 		in.Activate = activate
-		return e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: in}, deployment.ModelFile{})
+		return e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: in})
 	}
 	target := func() uuid.UUID {
 		return e.scan(t, `SELECT target_revision_id FROM deployments WHERE id = $1`, got.ID.UUID())

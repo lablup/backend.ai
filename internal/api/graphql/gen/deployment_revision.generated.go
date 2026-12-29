@@ -1716,7 +1716,7 @@ func (ec *executionContext) unmarshalInputAddDeploymentRevisionInput(ctx context
 		asMap["activate"] = false
 	}
 
-	fieldsInOrder := [...]string{"recipe", "revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "deviceModelId", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "ports", "healthCheck", "metricsEndpoint", "modelDefinition", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod", "activate"}
+	fieldsInOrder := [...]string{"recipe", "imageId", "clusterMode", "clusterSize", "deviceModelId", "resourceSlots", "resourceOpts", "environ", "ports", "healthCheck", "metricsEndpoint", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod", "activate"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1730,20 +1730,6 @@ func (ec *executionContext) unmarshalInputAddDeploymentRevisionInput(ctx context
 				return it, err
 			}
 			it.Recipe = data
-		case "revisionPresetId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionPresetId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RevisionPresetID = data
-		case "runtimeVariantId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("runtimeVariantId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RuntimeVariantID = data
 		case "imageId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("imageId"))
 			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
@@ -1793,20 +1779,6 @@ func (ec *executionContext) unmarshalInputAddDeploymentRevisionInput(ctx context
 				return it, err
 			}
 			it.Environ = data
-		case "presetValues":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("presetValues"))
-			data, err := ec.unmarshalORuntimeVariantPresetValueInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantPresetValueInputᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.PresetValues = data
-		case "modelMountConfig":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelMountConfig"))
-			data, err := ec.unmarshalOModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ModelMountConfig = data
 		case "ports":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ports"))
 			data, err := ec.unmarshalODeploymentRevisionPortInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPortInputᚄ(ctx, v)
@@ -1828,13 +1800,6 @@ func (ec *executionContext) unmarshalInputAddDeploymentRevisionInput(ctx context
 				return it, err
 			}
 			it.MetricsEndpoint = data
-		case "modelDefinition":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelDefinition"))
-			data, err := ec.unmarshalOJSON2interface(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ModelDefinition = data
 		case "mounts":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("mounts"))
 			data, err := ec.unmarshalODeploymentRevisionMountInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionMountInputᚄ(ctx, v)
@@ -2526,27 +2491,13 @@ func (ec *executionContext) unmarshalInputInitialDeploymentRevisionInput(ctx con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "deviceModelId", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "ports", "healthCheck", "metricsEndpoint", "modelDefinition", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod"}
+	fieldsInOrder := [...]string{"imageId", "clusterMode", "clusterSize", "deviceModelId", "resourceSlots", "resourceOpts", "environ", "ports", "healthCheck", "metricsEndpoint", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "revisionPresetId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionPresetId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RevisionPresetID = data
-		case "runtimeVariantId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("runtimeVariantId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RuntimeVariantID = data
 		case "imageId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("imageId"))
 			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
@@ -2596,20 +2547,6 @@ func (ec *executionContext) unmarshalInputInitialDeploymentRevisionInput(ctx con
 				return it, err
 			}
 			it.Environ = data
-		case "presetValues":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("presetValues"))
-			data, err := ec.unmarshalORuntimeVariantPresetValueInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantPresetValueInputᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.PresetValues = data
-		case "modelMountConfig":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelMountConfig"))
-			data, err := ec.unmarshalOModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ModelMountConfig = data
 		case "ports":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ports"))
 			data, err := ec.unmarshalODeploymentRevisionPortInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPortInputᚄ(ctx, v)
@@ -2631,13 +2568,6 @@ func (ec *executionContext) unmarshalInputInitialDeploymentRevisionInput(ctx con
 				return it, err
 			}
 			it.MetricsEndpoint = data
-		case "modelDefinition":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelDefinition"))
-			data, err := ec.unmarshalOJSON2interface(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ModelDefinition = data
 		case "mounts":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("mounts"))
 			data, err := ec.unmarshalODeploymentRevisionMountInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionMountInputᚄ(ctx, v)

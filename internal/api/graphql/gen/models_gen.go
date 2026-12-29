@@ -61,40 +61,30 @@ type AddBootstrapScriptRevisionInput struct {
 	Script string `json:"script" validate:"max=65536"`
 }
 
-// Added in 27.01.0. Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant's default model definition, the preset, the model folder's `model-definition.yaml` (when the runtime variant reads it), and the request.
+// Added in 27.01.0. Input for adding a revision to a deployment. It names no model: a revision of a model deployment is added with the model deployment API.
 type AddDeploymentRevisionInput struct {
-	// Added in 27.01.0. The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied. Not with a revision preset or a model.
+	// Added in 27.01.0. The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied.
 	Recipe *RecipeStartInput `json:"recipe,omitempty"`
-	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
-	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
-	// UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
-	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
 	// UUID of the image. The caller needs the read permission of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
 	// Cluster mode.
 	ClusterMode *ClusterMode `json:"clusterMode,omitempty"`
 	// Number of nodes, 1 or more.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
-	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
-	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
+	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// Environment variables, names and text values.
 	Environ any `json:"environ,omitempty"`
-	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
-	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mountDestination`.
-	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
 	// The ports the containers take.
 	Ports []*DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
 	// The health check. Without it a replica is healthy while its process runs.
 	HealthCheck *DeploymentHealthCheckInput `json:"healthCheck,omitempty"`
 	// Where the metrics are read.
 	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metricsEndpoint,omitempty"`
-	// The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
-	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
 	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
 	// Startup command.
@@ -4279,13 +4269,13 @@ type CreateDeploymentAutoScalingRuleInput struct {
 	MaxReplicas *int `json:"maxReplicas,omitempty" validate:"omitnil,min=0"`
 }
 
-// Added in 27.01.0. Input for creating a deployment. A value left out comes from the revision preset, then from the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
+// Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 type CreateDeploymentInput struct {
 	// UUID of the project.
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
 	// UUID of the resource group. Needed without `recipe`; with it, left out takes that of the chosen suggestion.
 	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
-	// Added in 27.01.0. The recipe to start from. With it `resourceGroupId` and `initialRevision` can be left out. Not with a revision preset or a model.
+	// Added in 27.01.0. The recipe to start from. With it `resourceGroupId` and `initialRevision` can be left out.
 	Recipe *RecipeStartInput `json:"recipe,omitempty"`
 	// Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
@@ -7665,36 +7655,26 @@ type IncludeSessionIdleChecksPayload struct {
 
 // Added in 27.01.0. The first revision of a deployment, made with it. It is always activated.
 type InitialDeploymentRevisionInput struct {
-	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
-	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
-	// UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
-	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
 	// UUID of the image. The caller needs the read permission of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
 	// Cluster mode.
 	ClusterMode *ClusterMode `json:"clusterMode,omitempty"`
 	// Number of nodes, 1 or more.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
-	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	// Added in 27.01.0. UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
 	DeviceModelID *uuid.UUID `json:"deviceModelId,omitempty"`
-	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
+	// The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cudaDevices` with `cuda.mem` 0.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
 	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// Environment variables, names and text values.
 	Environ any `json:"environ,omitempty"`
-	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
-	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mountDestination`.
-	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
 	// The ports the containers take.
 	Ports []*DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
 	// The health check. Without it a replica is healthy while its process runs.
 	HealthCheck *DeploymentHealthCheckInput `json:"healthCheck,omitempty"`
 	// Where the metrics are read.
 	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metricsEndpoint,omitempty"`
-	// The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
-	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
 	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
 	// Startup command.

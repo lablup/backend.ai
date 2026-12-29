@@ -1088,7 +1088,7 @@ type ScopedDeploymentAggregate {
 }
 
 """
-Added in 27.01.0. Input for creating a deployment. A value left out comes from the revision preset, then from the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
+Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 """
 input CreateDeploymentInput {
   """
@@ -1100,7 +1100,7 @@ input CreateDeploymentInput {
   """
   resourceGroupId: UUID = null
   """
-  Added in 27.01.0. The recipe to start from. With it `resourceGroupId` and `initialRevision` can be left out. Not with a revision preset or a model.
+  Added in 27.01.0. The recipe to start from. With it `resourceGroupId` and `initialRevision` can be left out.
   """
   recipe: RecipeStartInput = null
   """
@@ -1296,7 +1296,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with `recipe` to read the recipe. A revision with a model field (deprecated) creates a model deployment of the same id as `createModelDeployment` does: the caller needs the permission to create model deployments instead, it takes `modelMountConfig`, the model definition file is read with the same errors, and `ports`, `healthCheck`, `metricsEndpoint` and a `startupCommand` over the start command of the model definition answer invalid input.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with `recipe` to read the recipe. It names no model: create a model deployment with `createModelDeployment`.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """

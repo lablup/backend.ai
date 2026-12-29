@@ -42,13 +42,15 @@ func (e *env) recipeWrites(t *testing.T, from *recipeentity.Start) map[string]fu
 			_, err := e.store.Create(e.admin, deployment.CreateInput{
 				ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
 				Name: "d-" + suffix(), Revision: revisionOfPorts(image), Started: from,
-			}, deployment.ModelFile{})
+			})
+
 			return err
 		},
 		"add": func() error {
 			_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{
 				DeploymentID: made.ID, Revision: revisionOfPorts(image), Started: from,
-			}, noFile())
+			})
+
 			return err
 		},
 		"create model": func() error {
