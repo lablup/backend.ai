@@ -847,6 +847,8 @@ class ArtifactAdapter(BaseAdapter):
             remote_status=data.remote_status,
             created_at=data.created_at,
             updated_at=data.updated_at,
+            digest=data.digest,
+            verification_result=data.verification_result,
             readme=data.readme,
         )
 
