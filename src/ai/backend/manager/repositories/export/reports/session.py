@@ -133,6 +133,13 @@ SESSION_FIELDS: list[ExportFieldDef] = [
         column=SessionRow.status_info,
     ),
     ExportFieldDef(
+        key="scaling_group_name",
+        name="Scaling Group Name",
+        description="Scaling group name",
+        field_type=ExportFieldType.STRING,
+        column=SessionRow.scaling_group_name,
+    ),
+    ExportFieldDef(
         key="cluster_size",
         name="Cluster Size",
         description="Number of cluster nodes",
@@ -286,7 +293,8 @@ SESSION_FIELDS: list[ExportFieldDef] = [
         name="Resource Group Name",
         description="Resource group name",
         field_type=ExportFieldType.STRING,
-        column=SessionRow.scaling_group_name,
+        column=ResourceGroupRow.name,
+        joins=frozenset({SCALING_GROUP_JOIN}),
     ),
     ExportFieldDef(
         key="resource_group_description",

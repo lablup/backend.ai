@@ -38,8 +38,8 @@ class TestSessionReportDefinition:
         assert SESSION_REPORT.select_from is SessionRow.__table__
 
     def test_total_field_count(self) -> None:
-        """Should have 40 fields total (12 basic + 28 relationship)."""
-        assert len(SESSION_REPORT.fields) == 40
+        """Should have 41 fields total (13 basic + 28 relationship)."""
+        assert len(SESSION_REPORT.fields) == 41
 
 
 class TestSessionFieldDefinitions:
@@ -60,6 +60,7 @@ class TestSessionFieldDefinitions:
             "access_key",
             "status",
             "status_info",
+            "scaling_group_name",
             "cluster_size",
             "resource_used",
             "resource_requested",
@@ -170,7 +171,7 @@ class TestFieldJoinAssignments:
             "domain_name",
             "access_key",
             "status",
-            "resource_group_name",
+            "scaling_group_name",
         ]
         for key in basic_keys:
             field = fields_by_key[key]

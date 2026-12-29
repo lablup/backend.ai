@@ -667,9 +667,9 @@ class TestBuildSessionQueryUserFilter:
         assert "users.email" in compiled
 
 
-class TestBuildSessionQueryResourceGroupName:
+class TestBuildSessionQueryScalingGroupName:
     @pytest.fixture
-    def query_filtered_and_ordered_by_resource_group(self) -> StreamingExportQuery:
+    def query_filtered_and_ordered_by_scaling_group_name(self) -> StreamingExportQuery:
         return ExportAdapter().build_session_query(
             report=SESSION_REPORT,
             fields=["name"],
@@ -685,19 +685,19 @@ class TestBuildSessionQueryResourceGroupName:
         )
 
     def test_filter_is_applied(
-        self, query_filtered_and_ordered_by_resource_group: StreamingExportQuery
+        self, query_filtered_and_ordered_by_scaling_group_name: StreamingExportQuery
     ) -> None:
         assert [
             str(condition().compile(compile_kwargs={"literal_binds": True}))
-            for condition in query_filtered_and_ordered_by_resource_group.conditions
+            for condition in query_filtered_and_ordered_by_scaling_group_name.conditions
         ] == ["sessions.scaling_group_name = 'default'"]
 
     def test_order_is_applied(
-        self, query_filtered_and_ordered_by_resource_group: StreamingExportQuery
+        self, query_filtered_and_ordered_by_scaling_group_name: StreamingExportQuery
     ) -> None:
-        assert [str(order) for order in query_filtered_and_ordered_by_resource_group.orders] == [
-            "sessions.scaling_group_name DESC"
-        ]
+        assert [
+            str(order) for order in query_filtered_and_ordered_by_scaling_group_name.orders
+        ] == ["sessions.scaling_group_name DESC"]
 
 
 _ACTED_AS = uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
