@@ -11,82 +11,84 @@ Implemented-Version:
 
 ## Goals
 
-Users reach the apps of sessions and deployments through ingresses without App Proxy, and the authorization rules of ingress groups and routes decide how.
+Users reach the apps of sessions and deployments through ingresses without App Proxy, and an access setting that connects a target to an ingress group decides public access, the address and the access tokens.
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Ingress and use permission | Not there yet (`migrations/`) | A domain and project register a route on an ingress group they are allowed to use | (issue TBD) |
-| App access | Not there yet. No implementation writes a route (`internal/worker/app/`) | On Kubernetes and bare-metal, an app request reaches the app port through an ingress | BAI-3186 |
-| Route authorization | Not there yet. No path receives ext_authz (`internal/api/`) | An app request on an authenticated group is allowed or rejected by the rules of the route | BAI-3185 |
-| Route access token | Not there yet. Only deployments have tokens (`migrations/`) | Routes of sessions and deployments have tokens, and existing deployment tokens keep working | (issue TBD) |
-| Port mode | Not there yet. No TCP listener configuration (`internal/`) | An access from inside the IP allow list connects through a port of the port pool | BAI-1730 |
-| CLI tunnel | Not there yet. No HTTP CONNECT tunnel (`internal/`) | The CLI relays SSH, VNC and RDP over CONNECT | BAI-1730 |
+| Ingress and use permission | Not there yet (`migrations/`) | Access settings of sessions and deployments are created only on ingress groups they are allowed to use | (issue TBD) |
+| App access | Not there yet. No implementation writes an HTTPRoute (`internal/worker/app/`) | On Kubernetes and bare-metal, an app request reaches the app port through an ingress | BAI-3186 |
+| Access by login | Not there yet. No path receives ext_authz (`internal/api/`) | A logged-in user opens an app address without a token, and logout and permission revocation apply from the next request | BAI-3185 |
+| Access token | Not there yet. Only deployments have tokens (`migrations/`) | Access settings of sessions and deployments have tokens, and existing deployment tokens and the JWTs of main keep working | (issue TBD) |
+| Access information | Not there yet. The applied state of an address is not recorded (`migrations/`) | A session and a deployment show the address, public access, network, applied state and failure reason | (issue TBD) |
+| Port mode and CLI tunnel | Not there yet. No TCP listener or HTTP CONNECT tunnel (`internal/`) | SSH, VNC and RDP connect through a port of the port pool and through the CLI tunnel | BAI-1730 |
 | Last access record | Not there yet. No code reads access logs (`internal/`) | App access is reflected in the last access time of the session | BAI-1730 |
 
 ## Non-goals
 
-- The authentication frame of tokens, cookie sessions, permission checks, SSO and TOTP: BEP-1086 covers it.
-- The agent gateway connection and the site Envoy configuration file replacement: BEP-1089 covers them.
-- Starting the built-in apps (sshd, ttyd): BEP-1090 covers it.
-- Egress policy and the network between kernels: covered outside this BEP.
-- Issuing DNS records and TLS certificates: the installation provides them.
+- The authentication frame, login sessions and the domain conditions of WebUI and api: BEP-1086, BEP-1093.
+- The agent gateway connection and starting the built-in apps: BEP-1089, BEP-1090.
+- Egress policy, the network between kernels, issuing DNS records and TLS certificates: outside this BEP.
+- Collecting and showing request count, error rate and latency: a follow-up on the collection path of BEP-1097.
+- Global values a superadmin updates, and storing the connections of the WebUI chat: separate Epics.
 - Browser tunnel, port mode listener on Kubernetes and CLI tunnel authentication: follow-ups.
-- ACK check of the Envoy configuration and the collection interval of access logs: follow-ups.
+- Closing open connections, ACK check of the Envoy configuration, access log collection interval: follow-ups.
 
 ## Design
 
-### ingress, ingress group, route
+### ingress, ingress group, access setting
 
-![Ingress model and route writes](BEP-1092/route-plane.svg)
+![Ingress model and writes](BEP-1092/ingress-model.svg)
 
 | Name (table) | Meaning | Main columns and rules |
 |---|---|---|
-| ingress group (`ingress_groups`) | A set of ingresses of one purpose. Entity | Name, purpose (`public`, `authenticated`, immutable), wildcard domain (different per group), default group per purpose. External and internal networks differ by the ingresses put in |
+| ingress group (`ingress_groups`) | A set of ingresses of one purpose. Entity | Name, purpose (`public`, `authenticated`, immutable), network (`external`, `internal`), wildcard domain (different per group), default group per purpose |
 | ingress (`ingresses`) | The point where outside app requests enter a cluster. Entity | group, cluster, kind (selects the implementation), settings. (group, cluster) is unique |
-| Use permission (`domain_ingress_group_relations`, `project_ingress_group_relations`) | A domain or project can use a group | Link relation. A new domain or project is linked to the default authenticated group only, and an admin links the default public group. Unlinking keeps existing registrations; an admin looks up and removes what is left |
-| route (`routes`) | The path from an ingress to one port of one target. Field of a session or deployment | `session_id` and app name, or `deployment_id`. One per app of a session, one per deployment with a port. `port` (empty is the first item of the revision), `changed_at` |
-| route registration (`route_registrations`) | Publishes a route on a group. Field of a route | group, address `url`, state (waiting to apply, applied, waiting to remove). (route, group) is unique |
+| Use permission (`domain_ingress_group_relations`, `project_ingress_group_relations`) | A domain or project can use a group | Link relation. A new domain or project is linked to the default authenticated group only, and an admin links the default public group. Unlinking keeps existing access settings; an admin looks up and removes them |
+| access setting (`ingress_accesses`) | Connects one port of a target to one ingress group. Field of a session or deployment | `session_id` and app name, or `deployment_id` and `port` (empty is the first item of the revision). group, address `url`, state (waiting to apply, applied, failed, waiting to remove) with a failure reason, `changed_at`. (target, app or port, group) is unique |
 
 | Item | Kubernetes | bare-metal |
 |---|---|---|
 | What an ingress is | A Gateway the installation prepares (Envoy Gateway). A different Gateway per ingress | One site Envoy (BEP-1089). A different listener per ingress |
 | Write | The execution environment of the worker writes HTTPRoute to the cluster directly through `clients/kubernetes` (now `internal/runtime/kubernetes`) | The agent gateway replaces the configuration files (LDS, CDS) |
-| Write unit | One HTTPRoute per route registration. parentRefs is the ingress of that group in the cluster of the resource group | One route configuration per registration |
-| When it is written again | Registration, replica, ratio, route port, setting and change of the group domain, registration and removal of an ingress. Deleted on unregistration and on the end of the target | Same |
+| Write unit | One HTTPRoute per access setting. parentRefs is the ingress of that group in the cluster of the resource group | One route configuration per access setting |
+| When it is written again | Access setting, replica, ratio, setting and change of the group domain, registration and removal of an ingress. Deleted on removal and on the end of the target | Same |
 | Group with an empty domain | No HTTPRoute is written and the address is null | No route configuration is written and the address is null |
-| Removal order | The ext_authz configuration is deleted after all routes are deleted. Deleting an ingress or group with registrations is rejected. A registration stays waiting to remove until the delete | Same |
+| Removal order | The ext_authz configuration is deleted after all HTTPRoutes are deleted. Deleting an ingress or group with access settings is rejected. An access setting stays waiting to remove until the delete | Same |
 | Ratio of a deployment | backendRefs weight of the HTTPRoute | cluster weight of the configuration file |
 
-An admin registers ingresses and ingress groups, registering a route needs UPDATE on the target and use permission for both its domain and project, and a create request that names a group without permission is rejected. The resource group of the target decides the cluster of a route, so there is a single ingress, and when that cluster has no ingress of the group the address of that registration is empty. This fixes the planned ingress, ingress group and route of the architecture guide in this shape, and `ingresses` records the link between an ingress and a cluster.
+An admin registers ingresses and ingress groups, creating an access setting needs UPDATE on the target and use permission for both its domain and project, and a request that names a group without permission is rejected. The resource group of the target decides the cluster, and when that cluster has no ingress of the group the access setting is failed and its address is empty. In the architecture guide, this fixes the ingress, the ingress group and its use permission of Resources in this shape and changes the route of Workloads to an access setting that references an ingress group, and a deployment differs from a session only in that its requests are distributed over replicas.
 
-Rejected: linking a route directly to a resource group. Public and authenticated access cannot be allowed separately on one cluster.
+Rejected: linking an access setting directly to a resource group. Public and authenticated access cannot be allowed separately on one cluster.
 
-### Authentication
+### Authentication and permission
+
+![How a logged-in user opens an app](BEP-1092/app-login.svg)
 
 ![Authorization by group purpose](BEP-1092/auth.svg)
 
-| Request | Decision |
+| Request (applied from the top) | Decision |
 |---|---|
 | Address of a group for public use | Passes without ext_authz. A token on it is not checked |
-| Authenticated group, exchange path `/.backendai/setup?token=<exchange token>` | Checks the exchange token and answers with `Set-Cookie` and a redirect to the address without the token. Not forwarded to the app |
-| Authenticated group, `Authorization: Bearer <access token>` | Allowed with an unexpired token of that route |
-| Authenticated group, app domain cookie | Allowed when the bound login session is valid and its user has UPDATE on the target. It counts as use of the login session, and like an API request the last access is updated only after half of the idle limit |
-| Authenticated group, CORS preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) | A preflight passes without authentication. Any other `OPTIONS` is rejected |
-| Authenticated group, anything else | Rejected, including a host with no route and a route not registered on that group |
+| Authenticated group, CORS preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) | The ingress responds to a preflight from a WebUI origin, and any other preflight passes without authentication |
+| Authenticated group, `/.backendai/callback?code=<code>&state=<state>` | Checks the code and the state cookie, creates the app cookie and redirects to the path first requested. Not forwarded to the app |
+| Authenticated group, `Authorization: Bearer <access token>` | Allowed with an unexpired token of that access setting. A personal token also needs USE of the user it was issued to. When not allowed, the cookie below decides |
+| Authenticated group, app cookie | Allowed when the bound login session is valid, its user has USE on the target and the request is from the same origin. It counts as use of the login session |
+| Authenticated group, `GET` that opens a page (`Sec-Fetch-Mode: navigate`) | Creates the state cookie and redirects to the login check address of the api |
+| Authenticated group, anything else | Rejected with 401, including a host with no access setting |
 
 | Item | Rule |
 |---|---|
-| Applying ext_authz | The whole ingress of an authenticated group. Routes are written to the ingress after it is confirmed applied |
-| Failed ext_authz call | Connection failure, timeout, 5xx and 401 all reject. Same on Kubernetes and bare-metal, and no fail open setting is turned on |
-| ext_authz call of Envoy | Sends the component token in a request header (BEP-1086, BEP-1089). On Kubernetes the worker issues it, writes it to Secret and SecurityPolicy and rotates it (BEP-1099) |
-| Exchange token | The api issues it on the request of a logged-in user. Bound to a route and a login session, single use, 5 minutes (the setup token of main) |
-| App domain cookie | Name with the `__Host-` prefix, `HttpOnly`, `Secure`, `SameSite=Lax`, on that host only. Bound to that route and login session, it expires with the login session and is allowed only while that session is valid (rejected after logout or revocation) |
-| Storage | Hashes of exchange tokens and cookie values are kept in `route_login_tokens` (route, login session, expiry). The expiry is that of the exchange token and does not apply to the cookie. An exchange token is deleted when used |
-| Access token | `<row id>.<secret part>`, a hash in the DB, found by id and compared |
+| Login check | The api checks the login cookie and USE on the target, issues a code and redirects to the app address. A user who is not logged in goes through the login page first. 403 without the permission. A code is bound to the access setting, the login session and the state, single use, 1 minute |
+| State cookie, app cookie | Name with the `__Host-` prefix, `HttpOnly`, `Secure`, `SameSite=Lax`, on that host only. The app cookie is a random value bound to that access setting and login session, allowed only while the login session is valid and not renewed on its own |
+| Storage | Hashes of the code, the state and the app cookie are kept in `ingress_access_logins` (access setting, login session) in separate columns, and the expiry of the code applies to the code only. A code is not accepted as an app cookie. A code is deleted when used |
+| Same-origin check | A request with the app cookie is checked by `Origin` and `Sec-Fetch-Site`, WebSocket included. A `GET` that opens a page from another origin is allowed |
+| Before forwarding to the app | The allowed access token, the state cookie and the app cookie are removed. Cookies of the app and an `Authorization` that is not an access token stay |
+| ext_authz | HTTPRoutes are written after it is applied to the whole ingress of an authenticated group. A failed call (connection failure, timeout, 5xx) rejects. Envoy sends the component token (BEP-1086, BEP-1089, BEP-1099) with `Authorization`, `Cookie`, `Origin` and `Sec-Fetch-*` |
+| USE permission | Added to RBAC for using the apps of a session or deployment. READ is for reading, UPDATE for managing access settings and tokens. A monitor does not have it, and the default roles of project and domain admins do not have USE on sessions |
 
-The Manager api finds the route by the host of the request, decides with the DB alone, and does not separate sessions from deployments. A WebSocket calls ext_authz once, at the header stage of the upgrade request. The group domain stays outside the cookie scope of the WebUI and the api.
+The Manager api finds the access setting by the host of the request, decides with the DB alone, and does not separate sessions from deployments. A WebSocket is decided once, at the upgrade request, so logout and permission revocation apply from new requests and new connections. The group domain stays outside the cookie scope of the WebUI and the api, and the WebUI also opens an app by opening its address.
 
-Rejected: ext_authz on every route, deciding by a public column of the route. Public access cannot be limited per domain and project, and public requests call the api too.
+Rejected: the WebUI passing a single-use token to the app address. The browser that started the login cannot be checked, and an app address cannot be opened directly.
 
 ### Addresses, access tokens, migration
 
@@ -94,30 +96,38 @@ Rejected: ext_authz on every route, deciding by a public column of the route. Pu
 
 | Item | Rule |
 |---|---|
-| Address | `https://<route name>.<group domain>`. The name is the 32 characters of the route id without `-`. One per registration, recorded in `url` after the worker writes the route |
-| `deployments.url` field | Deprecated. The address of the default group, and of the authenticated group when registered on both. null when on neither |
-| `openToPublic` | Deprecated. When the value of the create input, the preset default or a deployment group component is true the default public group is registered, and when false or absent the default authenticated group. Creation is rejected without use permission on the public group. An update swaps the registration between the two default groups. A read is true when registered on any group of purpose `public` |
-| When a route is made | For a deployment when it is created with a revision that has ports (else at the first activation of such a revision), for a session when an app is first started. With no group given, a deployment takes the default group by `openToPublic` and a session the default authenticated group |
-| Revision without ports | As BEP-1104. No route is made, and choosing a port or asking for public access is 400. With a route, activating that revision is 409. A revision from before the migration keeps the existing port |
-| Access token (`route_access_tokens`) | Field of a route. hash, expiry, the deployment group that issued it. Issuing needs UPDATE on the target, and purge keeps HARD_DELETE on the target. Issuing for a deployment with no route (no port) is 409. The FK of `deployment_group_dependencies.access_token_id` references it |
-| `BACKENDAI_COMPONENT_<name>_URL` | The address of the authenticated group first, else a registered address. With no address the dependent component is not created and waits, and past the wait time the failure rule of BEP-1104 applies |
+| Address | `https://<name>.<group domain>`. The name is the 32 characters of the access setting id without `-`. Recorded in `url` after the worker writes the HTTPRoute |
+| Create input | A list of ingress groups per port for a deployment, a list of ingress groups for a session. Deployment presets and deployment group components take the same. When absent the default authenticated group is used (the first port of a deployment), and an empty list gives no address. The access setting of a session is created when the app is first started |
+| `openToPublic`, `deployments.url` | Read only, deprecated. `openToPublic` is true with any access setting on a group of purpose `public`, including one waiting to remove. `url` is the address of the first port, chosen by authenticated group and then default group, and null with no address |
+| Port | A deployment has an access setting per port to open. A port missing in the active revision is 400, and activating a revision without the port of an access setting is 409. A revision without ports is as BEP-1104 |
+| Replacing the group | A new access setting is created, the tokens move to it and the old one waits to remove. On a public group the tokens are kept and not checked. An access setting for an added group gets its own tokens |
+| Access token (`ingress_access_tokens`) | Field of an access setting. `<row id>.<secret part>`, a SHA-256 hash in the DB, expiry, the deployment group that issued it. Issuing needs UPDATE on the target, purge needs HARD_DELETE. The expiry is required, 90 days by default, with a maximum from a global value of the superadmin (365 days until that feature exists). A token a deployment group issued has no expiry |
+| Personal token | An access token that records its user. Issued with USE on the target, for the chat of the WebUI |
 
 | Migrated | Rule |
 |---|---|
-| Default groups | One public and one authenticated group are made. The domain is left empty for an admin to set |
-| Use permission | Existing domains and projects are linked to both default groups |
-| Deployments not terminated | A route is made when it has a port or a revision from before the migration, registered on the default public group when `open_to_public` is true, else on the default authenticated group |
-| Deployment tokens v2 issued (`deployment_access_tokens`) | Moved to `route_access_tokens`, keeping id, hash, expiry and the issuing group. The JWTs of main are to be issued again |
-| Tokens of a deployment with no route | Not moved, and the count is reported |
-| Columns of `deployments` | `route_port` moves to `routes.port` and `route_changed_at` to `routes.changed_at`. `open_to_public` and `url` are dropped, and the fields are computed from the registrations |
+| Default groups and use permission | One public and one authenticated group are created and linked to existing domains and projects. The domain is left empty for an admin to set |
+| Deployments not terminated | An access setting for `route_port` is created when it has a port or a revision from before the migration, on the default public group when `open_to_public` is true, else on the default authenticated group |
+| Deployment tokens of v2 (`deployment_access_tokens`) | Moved with id, hash, expiry and the issuing group. A token without an expiry that no deployment group issued gets the maximum |
+| JWTs of main (`endpoint_tokens`) | The SHA-256 of the whole token and its `exp` are moved before `0051` drops the table. Found by hash only: the signature and claims are not checked, and a token not found is rejected. A header with `BackendAI` in place of `Bearer` is accepted too. No new JWT is issued |
+| Tokens not moved | Expired tokens, tokens of a deployment with no access setting, JWTs of an installation whose `jwt_secret` is the sample value. The count is reported |
+| Columns of `deployments`, `openToPublic` of presets and components | `route_port` and `route_changed_at` move to the access setting, `open_to_public` and `url` are dropped. The value of presets and components becomes the default public or authenticated group |
+| USE permission | Added to roles and shares that have UPDATE, except the session permission of project and domain admins |
 
-The group domain points to the ingress with a wildcard DNS record, and for a group with ingresses in several clusters the installation makes a DNS record per HTTPRoute hostname (external-dns and the like). The `BACKENDAI_COMPONENT_<name>_TOKEN` a deployment group sets (BEP-1104) becomes an access token of the route of the dependency.
+The group domain points to the ingress with a wildcard DNS record, and for a group with ingresses in several clusters the installation creates a DNS record per hostname (external-dns and the like). The `BACKENDAI_COMPONENT_<name>_URL` and `_TOKEN` a deployment group sets (BEP-1104) are the address and an access token of the first port of the dependency, the authenticated group first. With no address the dependent component is not created and waits, and past the wait time the failure rule of BEP-1104 applies.
 
-Rejected: telling routes apart by path (`<domain>/<route>/`) or header. Apps that use absolute paths break, and a header is hard to match in a browser and on bare-metal.
+Rejected: distinguishing access settings by path (`<domain>/<name>/`) or header. Apps that use absolute paths break, and a header is hard to match in a browser and on bare-metal.
 
-### Port mode, CLI tunnel, last access
+### Access information, port mode, CLI tunnel, last access
 
 ![Port mode, CLI tunnel and last access](BEP-1092/port-tunnel.svg)
+
+| Value read from an access setting | Meaning |
+|---|---|
+| Address and port, app name | The address to send requests to and the port of the target behind it |
+| Name, purpose and network of the ingress group | Whether a token or login is needed, and the network it is reachable from |
+| State | Waiting to apply, applied, failed, waiting to remove. An address waiting to remove is still open |
+| Failure reason | The cluster has no ingress of the group, the group has no domain, the Gateway rejected the HTTPRoute |
 
 | Access | Path and rules |
 |---|---|
@@ -125,32 +135,32 @@ Rejected: telling routes apart by path (`<domain>/<route>/`) or header. Apps tha
 | CLI tunnel | Local port → HTTP CONNECT → ingress → kernel app port. SSH, VNC, RDP |
 | Last access | Made from the Envoy access log. The runner reports no connections |
 
-ext_authz is absent on public groups and is called only at the start of a WebSocket connection, so the input of the last access is the access log. If the code execution API is kept the call time is an input too, and BEP-1086 decides whether it is kept.
+An access setting is read with READ on the target. ext_authz is absent on public groups and is called only at the start of a WebSocket connection, so the input of the last access is the access log. If the code execution API is kept the call time is an input too, and BEP-1086 decides whether it is kept.
 
 ## Impact
 
-- Installation: each cluster needs a Gateway per group, wildcard DNS and TLS certificates.
-- Users: the app addresses of App Proxy change. Deployment tokens v2 issued are kept.
-- API: `openToPublic` and `url` are deprecated. A deployment with no port gets no access token.
-- BEP-1104: "the URLs of existing deployments stay the same" changes; public access and addresses follow registrations.
-- Permission: existing projects can use the default public group, so session apps can be public too.
-- Security: a public unregistration reads as waiting to remove until it applies, and the address stays open.
+- Installation: needs a Gateway per group, DNS and certificates. Addresses appear once the group domain is set.
+- Users: the app addresses of App Proxy change. Deployment tokens and JWTs keep working at the new address.
+- API: the input for public access changes from `openToPublic` to ingress groups.
+- BEP-1104: choosing one port, keeping the URLs and the `openToPublic` input change to the rules of this BEP.
+- Permission: USE is added to RBAC, so roles, shares and screens must reflect it.
+- Security: a DB backup from before the migration holds JWTs in plain text. Keep it secret until they expire.
 - Performance: the Manager api checks a token or permission on each authenticated group request.
 
 ## Implementation Order
 
 1. Ingress and use permission (issue TBD): an admin registers them and allows them to domains and projects
-2. Route, access token, migration (issue TBD): existing tokens and public settings move to routes
-3. ext_authz (BAI-3185): requests on an authenticated group are decided by the route rules
-4. Kubernetes route (BAI-3186): the worker writes and deletes HTTPRoute
-5. bare-metal route (issue TBD): routes apply to the site Envoy
-6. Port mode and CLI tunnel (issue TBD): access through the TCP listener pool and HTTP CONNECT
-7. Last access (issue TBD): the Envoy access log is reflected in the last access of the session
+2. Access setting, access token, migration (issue TBD): existing tokens and public settings move to them
+3. USE permission (issue TBD): the use of an app is shared without changes to its settings
+4. ext_authz and login check (BAI-3185): app requests are decided by a token or a login
+5. Kubernetes writes (BAI-3186): the worker writes and deletes HTTPRoute and records the state
+6. bare-metal writes (issue TBD): access settings apply to the site Envoy
+7. Port mode, CLI tunnel, last access (issue TBD): SSH connects and the access time is reflected
 
 ## References
 
 - v2 overall architecture: BEP-1084
-- v2 API and authentication frame: BEP-1086
+- v2 API, authentication frame and login sessions: BEP-1086, BEP-1093
 - Gateway contract and Kernel Entrypoint: BEP-1089, BEP-1090
 - Kubernetes runtime: BEP-1099
 - Deployment layers and v2 code structure: BEP-1104, BEP-1107

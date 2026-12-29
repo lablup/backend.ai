@@ -19,7 +19,7 @@
 <text class="s" x="575.0" y="63.0" text-anchor="middle">kernel</text>
 <rect class="acc" x="500" y="130" width="150" height="60" rx="10"/>
 <text class="t" x="575.0" y="155.0" text-anchor="middle">Manager api</text>
-<text class="s" x="575.0" y="173.0" text-anchor="middle">rules of the route</text>
+<text class="s" x="575.0" y="173.0" text-anchor="middle">decides by access setting</text>
 <path class="ln" d="M180 85 L250 50"/>
 <polygon class="al" points="246,58 241,48 250,50"/>
 <path class="ln" d="M180 110 L250 160"/>
@@ -32,12 +32,12 @@
 <polygon class="al" points="497,84 491,74 500,75"/>
 <rect class="box" x="30" y="230" width="190" height="70" rx="10"/>
 <text class="t" x="125.0" y="260.0" text-anchor="middle">Access token</text>
-<text class="s" x="125.0" y="278.0" text-anchor="middle">of the route</text>
+<text class="s" x="125.0" y="278.0" text-anchor="middle">field of an access setting</text>
 <rect class="box" x="245" y="230" width="190" height="70" rx="10"/>
-<text class="t" x="340.0" y="260.0" text-anchor="middle">App domain cookie</text>
-<text class="s" x="340.0" y="278.0" text-anchor="middle">login session, UPDATE</text>
+<text class="t" x="340.0" y="260.0" text-anchor="middle">App cookie</text>
+<text class="s" x="340.0" y="278.0" text-anchor="middle">login session, USE</text>
 <rect class="box" x="460" y="230" width="190" height="70" rx="10"/>
 <text class="t" x="555.0" y="260.0" text-anchor="middle">Component token</text>
 <text class="s" x="555.0" y="278.0" text-anchor="middle">ext_authz call of Envoy</text>
-<text class="s" x="30" y="335" text-anchor="start">Authenticated: route by host, decided by token or cookie (from a single-use token)</text>
+<text class="s" x="30" y="335" text-anchor="start">Authenticated: the access setting is found by host, a token or the app cookie decides</text>
 </svg>

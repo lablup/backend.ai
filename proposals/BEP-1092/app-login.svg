@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 520" width="680" height="520" role="img" aria-label="How a logged-in user opens an app"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="520" rx="12"/>
+<path class="ln" stroke-dasharray="3 4" d="M95 52 L95 480"/>
+<rect class="ext" x="30.0" y="16" width="130" height="36" rx="10"/>
+<text class="t" x="95" y="39" text-anchor="middle">Browser</text>
+<path class="ln" stroke-dasharray="3 4" d="M280 52 L280 480"/>
+<rect class="acc" x="215.0" y="16" width="130" height="36" rx="10"/>
+<text class="t" x="280" y="39" text-anchor="middle">ingress(Envoy)</text>
+<path class="ln" stroke-dasharray="3 4" d="M465 52 L465 480"/>
+<rect class="acc" x="400.0" y="16" width="130" height="36" rx="10"/>
+<text class="t" x="465" y="39" text-anchor="middle">Manager api</text>
+<path class="ln" stroke-dasharray="3 4" d="M605 52 L605 480"/>
+<rect class="box" x="560.0" y="16" width="90" height="36" rx="10"/>
+<text class="t" x="605" y="39" text-anchor="middle">App</text>
+<path class="ac" d="M95 86 L280 86"/>
+<polygon class="ah" points="273,80 273,92 280,86"/>
+<rect class="bg" x="110" y="67" width="155" height="16"/>
+<text class="s" x="187.5" y="79" text-anchor="middle">1. open the app address</text>
+<path class="ac" d="M280 110 L465 110"/>
+<polygon class="ah" points="458,104 458,116 465,110"/>
+<rect class="bg" x="340" y="91" width="66" height="16"/>
+<text class="s" x="372.5" y="103" text-anchor="middle">2. decide</text>
+<path class="ln" stroke-dasharray="5 4" d="M465 138 L95 138"/>
+<polygon class="al" points="102,132 102,144 95,138"/>
+<rect class="bg" x="145" y="119" width="270" height="16"/>
+<text class="s" x="280.0" y="131" text-anchor="middle">state cookie, redirect to the login check</text>
+<path class="ac" d="M95 184 L465 184"/>
+<polygon class="ah" points="458,178 458,190 465,184"/>
+<rect class="bg" x="183" y="165" width="194" height="16"/>
+<text class="s" x="280.0" y="177" text-anchor="middle">3. login check (login cookie)</text>
+<path class="ln" stroke-dasharray="5 4" d="M465 212 L95 212"/>
+<polygon class="al" points="102,206 102,218 95,212"/>
+<rect class="bg" x="161" y="193" width="238" height="16"/>
+<text class="s" x="280.0" y="205" text-anchor="middle">single-use code, redirect to the app</text>
+<path class="ac" d="M95 258 L280 258"/>
+<polygon class="ah" points="273,252 273,264 280,258"/>
+<rect class="bg" x="107" y="239" width="162" height="16"/>
+<text class="s" x="187.5" y="251" text-anchor="middle">4. code and state cookie</text>
+<path class="ac" d="M280 282 L465 282"/>
+<polygon class="ah" points="458,276 458,288 465,282"/>
+<rect class="bg" x="314" y="263" width="117" height="16"/>
+<text class="s" x="372.5" y="275" text-anchor="middle">5. check the code</text>
+<path class="ln" stroke-dasharray="5 4" d="M465 310 L95 310"/>
+<polygon class="al" points="102,304 102,316 95,310"/>
+<rect class="bg" x="154" y="291" width="251" height="16"/>
+<text class="s" x="280.0" y="303" text-anchor="middle">app cookie, redirect to the first path</text>
+<path class="ac" d="M95 356 L280 356"/>
+<polygon class="ah" points="273,350 273,362 280,356"/>
+<rect class="bg" x="97" y="337" width="181" height="16"/>
+<text class="s" x="187.5" y="349" text-anchor="middle">6. app request (app cookie)</text>
+<path class="ac" d="M280 380 L465 380"/>
+<polygon class="ah" points="458,374 458,386 465,380"/>
+<rect class="bg" x="301" y="361" width="142" height="16"/>
+<text class="s" x="372.5" y="373" text-anchor="middle">7. login session, USE</text>
+<path class="ln" stroke-dasharray="5 4" d="M465 408 L280 408"/>
+<polygon class="al" points="287,402 287,414 280,408"/>
+<rect class="bg" x="352" y="389" width="40" height="16"/>
+<text class="s" x="372.5" y="401" text-anchor="middle">allow</text>
+<path class="ac" d="M280 436 L605 436"/>
+<polygon class="ah" points="598,430 598,442 605,436"/>
+<rect class="bg" x="333" y="417" width="219" height="16"/>
+<text class="s" x="442.5" y="429" text-anchor="middle">8. forward without the app cookie</text>
+<text class="s" x="30" y="505" text-anchor="start">With a valid app cookie it starts at 6. A program sends an access token at 6 in place of the app cookie</text>
+</svg>
