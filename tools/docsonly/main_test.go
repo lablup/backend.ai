@@ -101,6 +101,7 @@ func TestRun(t *testing.T) {
 		{name: "newline before the directory name", change: write("x\nproposals/a.md")},
 		{name: "quote before the directory name", change: write(`"proposals/a" .md`)},
 		{name: "Go moved into proposals", change: move("main.go", "proposals/main.go")},
+		{name: "new Go in proposals", change: write("proposals/a.md", "proposals/x/x_test.go")},
 		{name: "moved out of proposals", change: move("proposals/old.md", "docs/old.md")},
 		{name: "moved inside proposals", change: move("proposals/old.md", "proposals/new.md"), want: true},
 		{name: "deleted Go", change: func(r repo) { r.git("rm", "--quiet", "main.go"); r.commit() }},

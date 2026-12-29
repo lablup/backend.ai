@@ -258,7 +258,7 @@ Run only the tests you changed or added.
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
 - The PR checks of CI are `docs-only`, lint, build, `go test -short ./...`, `test-db`, the generated code diff and `sql-check` (the SQL test against PostgreSQL 16).
 - `test-db` runs `go test` of every package except `internal/store/common/sql` (which `sql-check` runs) with PostgreSQL 16, without `-short` and `-race`. A database test that fails blocks the pull request.
-- A pull request that changes only files under `proposals/` and `changes/unreleased/` skips `test-db` (`.github/AGENTS.md`).
+- A pull request that changes only files other than Go under `proposals/` and `changes/unreleased/` skips `test-db` (`.github/AGENTS.md`).
 - The `-race` run (`go test -race ./...` with PostgreSQL 16) runs on a push to `v2` and on a release; it does not block a pull request.
 - Fix a warning and an error; do not suppress or skip it. Do not use `//nolint` except for a false report of a linter (root `AGENTS.md`).
 

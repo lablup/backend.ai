@@ -5,9 +5,9 @@
 //	go run ./tools/docsonly <merge commit> <directory/>...
 //
 // It compares the merge commit of the pull request with its first parent, the base, and prints
-// "true" when every changed path starts with one of the directories, else "false". A renamed file
-// counts with both paths. It fails, printing nothing, when the commit is not a merge of two parents
-// or git fails.
+// "true" when every changed path starts with one of the directories and none is a Go file, which
+// `./...` would build and test, else "false". A renamed file counts with both paths. It fails,
+// printing nothing, when the commit is not a merge of two parents or git fails.
 package main
 
 import (
@@ -42,7 +42,7 @@ func run(ctx context.Context, root string, args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return allUnder(paths, dirs), nil
+	return onlyDocs(paths, dirs), nil
 }
 
 // changedPaths lists the paths the merge commit changes against its first parent.
@@ -72,10 +72,11 @@ func changedPaths(ctx context.Context, root, commit string) ([]string, error) {
 	return paths, nil
 }
 
-// allUnder reports whether there is a path and every path is under one of the directories.
-func allUnder(paths, dirs []string) bool {
+// onlyDocs reports whether there is a path and every path is a file under one of the directories
+// that is not a Go file.
+func onlyDocs(paths, dirs []string) bool {
 	for _, path := range paths {
-		if !under(path, dirs) {
+		if !under(path, dirs) || strings.HasSuffix(path, ".go") {
 			return false
 		}
 	}
