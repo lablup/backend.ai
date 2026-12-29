@@ -1,4 +1,5 @@
-// Package migrate applies the embedded SQL migrations (`migrations.Files`) with goose.
+// Package migrate applies the embedded SQL migrations (`migrations.Files`) with goose. Before it
+// applies them it takes over a database of main that alembic made (BEP-1107).
 package migrate
 
 import (
@@ -26,7 +27,9 @@ type Migration struct {
 	AppliedAt time.Time
 }
 
-// Up applies the migrations that are not yet applied, in version order.
+// Up applies the migrations that are not yet applied, in version order. On a database of main at
+// the alembic head of 26.10 it records 0001 as applied first; on any other alembic_version it
+// fails and changes nothing.
 func Up(ctx context.Context, db *sql.DB) error {
 	return up(ctx, db, migrations.Files)
 }
@@ -46,6 +49,9 @@ func UpApplied(ctx context.Context, db *sql.DB, lockWait time.Duration) ([]strin
 	if err != nil {
 		return nil, err
 	}
+	if err := takeover(ctx, db, lockWait); err != nil {
+		return nil, err
+	}
 	results, err := p.Up(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("apply migrations: %w", err)
@@ -60,6 +66,9 @@ func UpApplied(ctx context.Context, db *sql.DB, lockWait time.Duration) ([]strin
 func up(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	p, err := newProvider(db, fsys, 0)
 	if err != nil {
+		return err
+	}
+	if err := takeover(ctx, db, 0); err != nil {
 		return err
 	}
 	if _, err := p.Up(ctx); err != nil {
@@ -93,7 +102,8 @@ func Status(ctx context.Context, db *sql.DB) ([]Migration, error) {
 // lockProbePeriod is the time between two tries of the lock.
 const lockProbePeriod = 5 * time.Second
 
-func newProvider(db *sql.DB, fsys fs.FS, lockWait time.Duration) (*goose.Provider, error) {
+// newLocker returns the lock of the migrations.
+func newLocker(lockWait time.Duration) (lock.SessionLocker, error) {
 	if lockWait < 0 {
 		return nil, fmt.Errorf("the lock wait must not be negative: %s", lockWait)
 	}
@@ -105,6 +115,14 @@ func newProvider(db *sql.DB, fsys fs.FS, lockWait time.Duration) (*goose.Provide
 	locker, err := lock.NewPostgresSessionLocker(lockOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("create the migration lock: %w", err)
+	}
+	return locker, nil
+}
+
+func newProvider(db *sql.DB, fsys fs.FS, lockWait time.Duration) (*goose.Provider, error) {
+	locker, err := newLocker(lockWait)
+	if err != nil {
+		return nil, err
 	}
 	p, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithTableName(versionTable), goose.WithSessionLocker(locker))
 	if err != nil {

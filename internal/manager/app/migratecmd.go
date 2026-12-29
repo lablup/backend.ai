@@ -44,7 +44,8 @@ type migrateProcess struct {
 // in the order of their versions, and prints the files it applied. It holds a session advisory
 // lock of the database, so two runs at once apply in turn: a run waits for the lock at most --lock-wait (default 30m) and
 // fails when it is still held. A database that is up to date is not
-// changed, so a second run applies nothing. Some migrations need the manager and the worker
+// changed, so a second run applies nothing. A database that alembic made is taken over at the
+// head of 26.10, from 0002; at any other alembic_version the run fails (`store/common/migrate`). Some migrations need the manager and the worker
 // stopped (`migrations/AGENTS.md`); stop them before the run.
 func runMigrate(ctx context.Context, args []string, p migrateProcess) int {
 	stdout, stderr := p.stdout, p.stderr
