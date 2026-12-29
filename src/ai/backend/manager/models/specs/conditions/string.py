@@ -60,20 +60,31 @@ class StringConditions(StringEqualityConditions):
     """
 
     def contains(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"%{spec.value}%", spec)
-
-    def starts_with(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"{spec.value}%", spec)
-
-    def ends_with(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"%{spec.value}", spec)
-
-    def _like(self, pattern: str, spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = self._column.ilike(pattern)
+                condition = self._column.icontains(spec.value, autoescape=True)
             else:
-                condition = self._column.like(pattern)
+                condition = self._column.contains(spec.value, autoescape=True)
+            return self._finish(condition, spec.negated)
+
+        return inner
+
+    def starts_with(self, spec: StringMatchSpec) -> QueryCondition:
+        def inner() -> sa.sql.expression.ColumnElement[bool]:
+            if spec.case_insensitive:
+                condition = self._column.istartswith(spec.value, autoescape=True)
+            else:
+                condition = self._column.startswith(spec.value, autoescape=True)
+            return self._finish(condition, spec.negated)
+
+        return inner
+
+    def ends_with(self, spec: StringMatchSpec) -> QueryCondition:
+        def inner() -> sa.sql.expression.ColumnElement[bool]:
+            if spec.case_insensitive:
+                condition = self._column.iendswith(spec.value, autoescape=True)
+            else:
+                condition = self._column.endswith(spec.value, autoescape=True)
             return self._finish(condition, spec.negated)
 
         return inner

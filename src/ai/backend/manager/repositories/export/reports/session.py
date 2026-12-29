@@ -416,6 +416,14 @@ SESSION_FIELDS: list[ExportFieldDef] = [
         formatter=lambda v: v.isoformat() if v else "",
         joins=frozenset({KERNEL_JOIN}),
     ),
+    # Last, so that the other columns keep their position in a CSV with every field.
+    ExportFieldDef(
+        key="scaling_group_name",
+        name="Scaling Group Name",
+        description="Scaling group name",
+        field_type=ExportFieldType.STRING,
+        column=SessionRow.scaling_group_name,
+    ),
 ]
 
 

@@ -104,9 +104,9 @@ class LoginSessionConditions:
     def by_access_key_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = LoginSessionRow.access_key.ilike(f"%{spec.value}%")
+                condition = LoginSessionRow.access_key.icontains(spec.value, autoescape=True)
             else:
-                condition = LoginSessionRow.access_key.like(f"%{spec.value}%")
+                condition = LoginSessionRow.access_key.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -130,9 +130,9 @@ class LoginSessionConditions:
     def by_access_key_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = LoginSessionRow.access_key.ilike(f"{spec.value}%")
+                condition = LoginSessionRow.access_key.istartswith(spec.value, autoescape=True)
             else:
-                condition = LoginSessionRow.access_key.like(f"{spec.value}%")
+                condition = LoginSessionRow.access_key.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -143,9 +143,9 @@ class LoginSessionConditions:
     def by_access_key_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = LoginSessionRow.access_key.ilike(f"%{spec.value}")
+                condition = LoginSessionRow.access_key.iendswith(spec.value, autoescape=True)
             else:
-                condition = LoginSessionRow.access_key.like(f"%{spec.value}")
+                condition = LoginSessionRow.access_key.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -282,9 +282,9 @@ class LoginHistoryConditions:
     def by_domain_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = LoginHistoryRow.domain_name.ilike(f"%{spec.value}%")
+                condition = LoginHistoryRow.domain_name.icontains(spec.value, autoescape=True)
             else:
-                condition = LoginHistoryRow.domain_name.like(f"%{spec.value}%")
+                condition = LoginHistoryRow.domain_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -308,9 +308,9 @@ class LoginHistoryConditions:
     def by_domain_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = LoginHistoryRow.domain_name.ilike(f"{spec.value}%")
+                condition = LoginHistoryRow.domain_name.istartswith(spec.value, autoescape=True)
             else:
-                condition = LoginHistoryRow.domain_name.like(f"{spec.value}%")
+                condition = LoginHistoryRow.domain_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -321,9 +321,9 @@ class LoginHistoryConditions:
     def by_domain_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = LoginHistoryRow.domain_name.ilike(f"%{spec.value}")
+                condition = LoginHistoryRow.domain_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = LoginHistoryRow.domain_name.like(f"%{spec.value}")
+                condition = LoginHistoryRow.domain_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

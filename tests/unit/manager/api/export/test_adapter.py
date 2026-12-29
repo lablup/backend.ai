@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, cast
 
 import pytest
@@ -15,7 +16,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.export.request import (
     AuditLogExportFilter,
+    OrderDirection,
     SessionExportFilter,
+    SessionExportOrder,
+    SessionExportOrderField,
     SessionExportUserNestedFilter,
 )
 from ai.backend.manager.api.rest.export.adapter import ExportAdapter
@@ -664,6 +668,39 @@ class TestBuildSessionQueryUserFilter:
         assert "users.email" in compiled
 
 
+class TestBuildSessionQueryScalingGroupName:
+    @pytest.fixture
+    def query_filtered_and_ordered_by_scaling_group_name(self) -> StreamingExportQuery:
+        return ExportAdapter().build_session_query(
+            report=SESSION_REPORT,
+            fields=["name"],
+            filter=SessionExportFilter(scaling_group_name=StringFilter(equals="default")),
+            order=[
+                SessionExportOrder(
+                    field=SessionExportOrderField.SCALING_GROUP_NAME,
+                    direction=OrderDirection.DESC,
+                )
+            ],
+            max_rows=1000,
+            statement_timeout_sec=60,
+        )
+
+    def test_filter_is_applied(
+        self, query_filtered_and_ordered_by_scaling_group_name: StreamingExportQuery
+    ) -> None:
+        assert [
+            str(condition().compile(compile_kwargs={"literal_binds": True}))
+            for condition in query_filtered_and_ordered_by_scaling_group_name.conditions
+        ] == ["sessions.scaling_group_name = 'default'"]
+
+    def test_order_is_applied(
+        self, query_filtered_and_ordered_by_scaling_group_name: StreamingExportQuery
+    ) -> None:
+        assert [
+            str(order) for order in query_filtered_and_ordered_by_scaling_group_name.orders
+        ] == ["sessions.scaling_group_name DESC"]
+
+
 _ACTED_AS = uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 _ACTED_AS_OTHER = uuid.UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 
@@ -806,3 +843,74 @@ class TestBuildAuditLogQueryActedAsFilter:
         query_no_acted_as: StreamingExportQuery,
     ) -> None:
         assert query_no_acted_as.conditions == []
+
+
+@dataclass(frozen=True)
+class _WildcardFilterCase:
+    operation_filter: StringFilter
+    expected: str
+
+
+class TestBuildAuditLogQueryStringFilter:
+    @pytest.fixture
+    def adapter(self) -> ExportAdapter:
+        return ExportAdapter()
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _WildcardFilterCase(
+                operation_filter=StringFilter(contains="a_b%c"),
+                expected="audit_logs.operation LIKE '%%' || 'a/_b/%%c' || '%%' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(i_contains="a_b%c"),
+                expected="audit_logs.operation ILIKE '%%' || 'a/_b/%%c' || '%%' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(starts_with="a_b%c"),
+                expected="audit_logs.operation LIKE 'a/_b/%%c' || '%%' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(i_starts_with="a_b%c"),
+                expected="audit_logs.operation ILIKE 'a/_b/%%c' || '%%' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(ends_with="a_b%c"),
+                expected="audit_logs.operation LIKE '%%' || 'a/_b/%%c' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(i_ends_with="a_b%c"),
+                expected="audit_logs.operation ILIKE '%%' || 'a/_b/%%c' ESCAPE '/'",
+            ),
+            _WildcardFilterCase(
+                operation_filter=StringFilter(i_equals="a_b%c"),
+                expected="lower(audit_logs.operation) = 'a_b%%c'",
+            ),
+        ],
+        ids=[
+            "contains",
+            "i_contains",
+            "starts_with",
+            "i_starts_with",
+            "ends_with",
+            "i_ends_with",
+            "i_equals",
+        ],
+    )
+    def test_wildcard_characters_match_literally(
+        self, adapter: ExportAdapter, case: _WildcardFilterCase
+    ) -> None:
+        query = adapter.build_audit_log_query(
+            report=AUDIT_LOG_REPORT,
+            fields=None,
+            filter=AuditLogExportFilter(operation=case.operation_filter),
+            order=None,
+            max_rows=1000,
+            statement_timeout_sec=60,
+        )
+
+        assert [
+            str(condition().compile(dialect=_PG_DIALECT, compile_kwargs={"literal_binds": True}))
+            for condition in query.conditions
+        ] == [case.expected]
