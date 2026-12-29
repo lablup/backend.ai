@@ -21,6 +21,7 @@ DECLARE
     n_history bigint;
     n_changed bigint;
     n_creators bigint;
+    n_emails bigint;
     n_creating bigint;
 BEGIN
     SELECT string_agg(format('%s %s: %s', id, name, status), '; ' ORDER BY id)
@@ -100,13 +101,14 @@ BEGIN
     -- change is kept as deleted_at of a vfolder whose delete was asked for.
     SELECT count(max_files), count(max_size), count(num_files), count(cur_size), count(last_used), count(status_history),
         count(status_changed) FILTER (WHERE status NOT IN ('delete-pending', 'delete-ongoing', 'delete-error')),
-        count(*) FILTER (WHERE creator_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = v.creator_id))
-    INTO n_max_files, n_max_size, n_num_files, n_cur_size, n_last_used, n_history, n_changed, n_creators
+        count(*) FILTER (WHERE creator_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = v.creator_id)),
+        count(*) FILTER (WHERE creator IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = v.creator_id))
+    INTO n_max_files, n_max_size, n_num_files, n_cur_size, n_last_used, n_history, n_changed, n_creators, n_emails
     FROM public.vfolders v
     WHERE status <> 'delete-complete';
-    IF n_max_files + n_max_size + n_num_files + n_cur_size + n_last_used + n_history + n_changed + n_creators > 0 THEN
-        RAISE NOTICE 'vfolders lose values that v2 does not keep: % max_files, % max_size, % num_files, % cur_size, % last_used, % status_history, % status_changed, % creator_id of no user',
-            n_max_files, n_max_size, n_num_files, n_cur_size, n_last_used, n_history, n_changed, n_creators;
+    IF n_max_files + n_max_size + n_num_files + n_cur_size + n_last_used + n_history + n_changed + n_creators + n_emails > 0 THEN
+        RAISE NOTICE 'vfolders lose values that v2 does not keep: % max_files, % max_size, % num_files, % cur_size, % last_used, % status_history, % status_changed, % creator_id of no user, % creator emails of vfolders left with no creator (a vfolder may count in both)',
+            n_max_files, n_max_size, n_num_files, n_cur_size, n_last_used, n_history, n_changed, n_creators, n_emails;
     END IF;
 
     SELECT count(*) INTO n_creating FROM public.vfolders WHERE status = 'creating';
