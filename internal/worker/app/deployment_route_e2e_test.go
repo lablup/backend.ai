@@ -34,7 +34,7 @@ func (h *harness) ports(revision uuid.UUID, ports ...int32) {
 // namesModel makes the revisions model revisions main made, with no port yet.
 func (h *harness) namesModel(revisions ...uuid.UUID) {
 	for _, id := range revisions {
-		h.exec(`UPDATE deployment_revisions SET runtime_variant_id = gen_random_uuid() WHERE id = $1`, id)
+		h.modelRevision(id, uuid.Must(uuid.NewV7()), "")
 	}
 }
 

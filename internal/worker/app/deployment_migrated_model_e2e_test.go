@@ -3,10 +3,8 @@ package app_test
 import (
 	"context"
 	"encoding/json"
-	"io/fs"
 	"maps"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	workerrevisionports "github.com/lablup/backend.ai/internal/store/worker/revisionports"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
-	"github.com/lablup/backend.ai/migrations"
 )
 
 // requestedSessions keeps what each replica session asks for.
@@ -35,22 +32,6 @@ type stillClock struct{}
 func (stillClock) Now() time.Time                       { return time.Unix(0, 0) }
 func (stillClock) After(time.Duration) <-chan time.Time { return nil }
 
-// migrate runs the data statements of the migration of name on the rows of the test.
-func (h *harness) migrate(name string) {
-	h.t.Helper()
-	files, err := fs.Glob(migrations.Files, "*_"+name+".sql")
-	if err != nil || len(files) != 1 {
-		h.t.Fatalf("migration %s: %v %v", name, files, err)
-	}
-	file, err := fs.ReadFile(migrations.Files, files[0])
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	_, block, _ := strings.Cut(string(file), "-- +goose StatementBegin")
-	block, _, _ = strings.Cut(block, "-- +goose StatementEnd")
-	h.exec(block)
-}
-
 // A revision main made: its command and its preset values are not on the deployment revision
 // until the worker fills it, and no replica is made before that.
 func TestAMigratedModelRevisionIsServedAsANewOneIs(t *testing.T) {
@@ -61,24 +42,26 @@ func TestAMigratedModelRevisionIsServedAsANewOneIs(t *testing.T) {
 	folder := h.scan(`INSERT INTO vfolders (name, project_id, storage_volume_id, quota_scope_id, usage_mode, default_mount_permission, cloneable, state)
 		VALUES ('m', $1, gen_random_uuid(), 'project:x', 'model', 'ro', false, 'ready') RETURNING id`, h.proj)
 	extra := h.scan(`SELECT gen_random_uuid()`)
-	h.exec(`UPDATE deployment_revisions SET runtime_variant_id = $2, model_vfolder_id = $3, startup_command = 'not run',
-		environ = '{"KEEP":"1","OVERRIDDEN":"revision","BACKEND_MODEL_PATH":"/elsewhere","이름":"not set"}',
-		model_definition = '{"models":[{"name":"m","model_path":"/models/my_model","service":{"port":8000,"start_command":"serve {model_path}",
-			"health_check":{"enable":true,"path":"/health","max_retries":0}}}]}'
-		WHERE id = $1`, d.current, variant, folder)
-	h.exec(`INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission)
-		VALUES ($1, $2, '/data', 'rw')`, d.current, extra)
+	h.exec(`UPDATE deployment_revisions SET startup_command = 'not run',
+		environ = '{"KEEP":"1","OVERRIDDEN":"revision","BACKEND_MODEL_PATH":"/elsewhere","이름":"not set"}' WHERE id = $1`, d.current)
+	model := h.modelRevision(d.current, variant, `{"models":[{"name":"m","model_path":"/models/my_model","service":{"port":8000,"start_command":"serve {model_path}",
+		"health_check":{"enable":true,"path":"/health","max_retries":0}}}]}`)
+	h.exec(`UPDATE model_revisions SET model_vfolder_id = $2 WHERE id = $1`, model, folder)
+	// 0112 put the model folder in the mounts, ahead of the others.
+	mount := func(vfolder uuid.UUID, destination, permission string) {
+		h.exec(`INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission)
+			VALUES ($1, $2, $3, $4)`, d.current, vfolder, destination, permission)
+	}
+	mount(folder, "/models", "ro")
+	mount(extra, "/data", "rw")
 	preset := func(target, key, value string) {
 		id := h.scan(`INSERT INTO runtime_variant_presets (runtime_variant_id, name, rank, preset_target, value_type, key)
 			VALUES ($1, $2, 1, $3, 'str', $4) RETURNING id`, variant, key, target, key)
-		h.exec(`INSERT INTO deployment_revision_runtime_variant_preset_values (deployment_revision_id, runtime_variant_preset_id, preset_target, value_type, key, value)
-			VALUES ($1, $2, $3, 'str', $4, $5)`, d.current, id, target, key, value)
+		h.exec(`INSERT INTO model_revision_preset_values (model_revision_id, runtime_variant_preset_id, preset_target, value_type, key, value)
+			VALUES ($1, $2, $3, 'str', $4, $5)`, model, id, target, key, value)
 	}
 	preset("env", "OVERRIDDEN", "preset")
 	preset("args", "--threads", "4")
-	h.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('deployment', $1)`, d.id)
-	h.migrate("migrate_model_values")
-	h.migrate("model_folder_mounts")
 
 	for range 5 {
 		h.round(false)
@@ -170,7 +153,17 @@ func TestARollbackToAnUnfilledRevisionKeepsTheReplicas(t *testing.T) {
 // migrated makes the revision one main made with the definition.
 func (h *harness) migrated(definition string, revision uuid.UUID) {
 	variant := h.scan(`INSERT INTO runtime_variants (name, default_model_definition) VALUES ('rv-'||gen_random_uuid()::text, '{}') RETURNING id`)
-	h.exec(`UPDATE deployment_revisions SET runtime_variant_id = $2, model_definition = $3::jsonb WHERE id = $1`, revision, variant, definition)
+	h.modelRevision(revision, variant, definition)
+}
+
+// modelRevision gives the deployment revision its model revision, with the definition complete as
+// main stored it, none for "".
+func (h *harness) modelRevision(revision, variant uuid.UUID, definition string) uuid.UUID {
+	h.exec(`INSERT INTO model_deployments (id) SELECT deployment_id FROM deployment_revisions WHERE id = $1 ON CONFLICT DO NOTHING`, revision)
+	return h.scan(`INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, runtime_variant_id,
+			model_definition_override, model_definition_resolved)
+		SELECT deployment_id, revision_number, id, $2, NULLIF($3, '')::jsonb, $3 <> '' FROM deployment_revisions WHERE id = $1
+		RETURNING id`, revision, variant, definition)
 }
 
 func (h *harness) fillRevisions() {

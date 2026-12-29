@@ -326,9 +326,9 @@ func TestSearchNotInKeepsTheGroupsWithoutADescription(t *testing.T) {
 	}
 }
 
-// addDeploymentRevision inserts a deployment revision of the resource group. The deployment
-// and the runtime variant it names are not created: the foreign keys are off for the insert,
-// because the purge check reads only the column of the resource group.
+// addDeploymentRevision inserts a deployment revision of the resource group. The deployment is
+// not created: the foreign keys are off for the insert, because the purge check reads only the
+// column of the resource group.
 func (e *env) addDeploymentRevision(t *testing.T, rg resourcegroup.ResourceGroup) {
 	t.Helper()
 	ctx := t.Context()
@@ -340,8 +340,8 @@ func (e *env) addDeploymentRevision(t *testing.T, rg resourcegroup.ResourceGroup
 	if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO deployment_revisions (deployment_id, revision_number, resource_group_id, runtime_variant_id)
-		VALUES ($1, 1, $2, $3)`, uuid.Must(uuid.NewV7()), rg.ID.UUID(), uuid.Must(uuid.NewV7())); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO deployment_revisions (deployment_id, revision_number, resource_group_id)
+		VALUES ($1, 1, $2)`, uuid.Must(uuid.NewV7()), rg.ID.UUID()); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {

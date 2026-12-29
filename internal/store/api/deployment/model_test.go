@@ -56,9 +56,6 @@ func TestCreateModelWritesTheModelRevisionAndTheDeploymentRevision(t *testing.T)
 	if rev.StartupCommand == nil || *rev.StartupCommand != command || rev.BootstrapScript == nil || *rev.BootstrapScript != "mkdir -p -- /tmp/x" {
 		t.Fatalf("command = %v, bootstrap = %v", rev.StartupCommand, rev.BootstrapScript)
 	}
-	if n := e.count(t, `SELECT count(*) FROM deployment_revisions WHERE id = $1 AND runtime_variant_id IS NULL AND model_vfolder_id IS NULL`, *d.TargetRevisionID); n != 1 {
-		t.Fatal("the deployment revision keeps a model column")
-	}
 	wantPorts := []deployment.Port{{Port: 8000, Protocol: deployment.PortPreopen}, {Port: 9100, Protocol: deployment.PortPreopen}}
 	if !slices.Equal(rev.Ports, wantPorts) || rev.HealthCheck == nil || rev.HealthCheck.Port != 8000 || rev.MetricsEndpoint == nil || rev.MetricsEndpoint.Port != 9100 {
 		t.Fatalf("serving = %v %+v %+v", rev.Ports, rev.HealthCheck, rev.MetricsEndpoint)

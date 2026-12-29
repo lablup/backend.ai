@@ -2097,7 +2097,7 @@ func (q *Queries) ListResourceSlotTypesByName(ctx context.Context, db DBTX, name
 }
 
 const listRevisionModels = `-- name: ListRevisionModels :many
-SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
+SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model
 FROM deployment_revisions v
 WHERE v.id = ANY($1::uuid[])
 `

@@ -213,7 +213,7 @@ func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, r modelRevis
 // serveModel turns a revision of a request into the deployment revision of a model deployment:
 // the ports, the health check, the command, the bootstrap script, the environment and the
 // metrics endpoint of the merged model definition, and the model folder as a mount. The
-// deployment revision keeps no model column.
+// deployment revision keeps no model value.
 func (s *Store) serveModel(ctx context.Context, tx pgx.Tx, op errcode.Operation, r newRevision) (newRevision, error) {
 	v, mount := r.v, r.in.ModelMount
 	variant, found, err := db.Optional(s.q.GetRuntimeVariantDefinition(ctx, tx, *v.variant))

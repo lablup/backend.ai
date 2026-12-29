@@ -643,3 +643,52 @@ func TestSharedPersonalVFolderShowsTheOwnerToTheRecipient(t *testing.T) {
 		t.Fatalf("the shared vfolder in MySearch = %+v, want the owner email %q, no project name, the type personal and READ", got, email)
 	}
 }
+
+// A folder a deployment that has not ended runs on is not purged without force: the folder is in
+// the mounts of an ordinary revision or is the model folder of a model revision.
+func TestPurgeOfAFolderADeploymentRunsOnIsAConflict(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	uses := map[string]string{
+		"a mount": `INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission)
+			VALUES ($1, $2, '/data', 'ro')`,
+		"a model folder": `INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, model_vfolder_id)
+			VALUES (gen_random_uuid(), 1, $1, $2)`,
+	}
+	for name, use := range uses {
+		t.Run(name, func(t *testing.T) {
+			id := w.readyVFolder(t, w.project, vol)
+			if _, err := s.SoftDelete(w.admin, id); err != nil {
+				t.Fatal(err)
+			}
+			conn, err := pool.Acquire(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Release()
+			exec := func(sql string, args ...any) {
+				t.Helper()
+				if _, err := conn.Exec(t.Context(), sql, args...); err != nil {
+					t.Fatalf("%s: %v", sql, err)
+				}
+			}
+			dep, revision := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+			// The rows name no owner, image or resource group.
+			exec(`SET session_replication_role = replica`)
+			defer exec(`RESET session_replication_role`)
+			exec(`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count)
+				VALUES ($1, $2, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), false, 'ready', 'ready', now(), now(), 1)`, dep, "d-"+suffix())
+			exec(`INSERT INTO deployment_revisions (id, deployment_id, revision_number) VALUES ($1, $2, 1)`, revision, dep)
+			exec(use, revision, id.UUID())
+			if _, err := s.Purge(w.admin, id, vfolder.PurgeOptions{}); !errors.Is(err, errcode.Conflict) {
+				t.Errorf("purge of the folder of a deployment = %v, want Conflict", err)
+			}
+			exec(`UPDATE deployments SET state = 'terminated', terminated_at = now() WHERE id = $1`, dep)
+			if _, err := s.Purge(w.admin, id, vfolder.PurgeOptions{}); err != nil {
+				t.Errorf("purge of the folder of a terminated deployment = %v", err)
+			}
+		})
+	}
+}
