@@ -433,14 +433,11 @@ func TestDeploymentRevisionPresetsDropThePresetsOfAMissingVariant(t *testing.T) 
 func TestDeploymentRevisionPresetFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
-		"an image that does not exist": {`ALTER TABLE public.deployment_revision_presets DROP CONSTRAINT IF EXISTS fk_deployment_revision_presets_image;
-			INSERT INTO public.deployment_revision_presets (id, runtime_variant, name, rank, image_id) VALUES ('{ghost}', '{rv}', 'noimage', 9, '{missing}')`,
-			"an image that does not exist: {ghost}"},
 		"a cluster_mode of no kind":         {`UPDATE public.deployment_revision_presets SET cluster_mode = 'ring' WHERE id = '{drp}'`, "cluster_mode is not single-node or multi-node: {drp}"},
 		"resource_opts that are not a list": {`UPDATE public.deployment_revision_presets SET resource_opts = '[1]' WHERE id = '{drp}'`, "resource_opts are not a list of {name, value}: {drp}"},
 		"a replica_count under 0":           {`UPDATE public.deployment_revision_presets SET replica_count = -1 WHERE id = '{drp}'`, "replica_count under 0"},
 		"a strategy spec that is a list":    {`UPDATE public.deployment_revision_presets SET deployment_strategy_spec = '[]' WHERE id = '{drp}'`, "deployment_strategy_spec is not an object"},
-		"a slot quantity of 0":              {`UPDATE public.preset_resource_slots SET quantity = 0 WHERE slot_name = 'cpu'`, "quantity of 0 or less"},
+		"a negative slot quantity":          {`UPDATE public.preset_resource_slots SET quantity = -1 WHERE slot_name = 'cpu'`, "negative quantity"},
 	}
 	runFailures(t, cases)
 }
@@ -470,8 +467,6 @@ func TestModelCardConversions(t *testing.T) {
 func TestModelCardFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
-		"a domain that is not the domain of the project": {`INSERT INTO public.domains (id, name, state) VALUES ('{ghost}', 'd2', 'ready'); UPDATE public.model_cards SET domain = 'd2' WHERE id = '{card}'`,
-			"whose domain is not the domain of their project: {card}"},
 		"an access_level of no kind": {`UPDATE public.model_cards SET access_level = 'private' WHERE id = '{card}'`, "access_level is not public or internal: {card}"},
 		"a negative min_quantity":    {`UPDATE public.model_card_resource_requirements SET min_quantity = -1`, "negative min_quantity"},
 	}

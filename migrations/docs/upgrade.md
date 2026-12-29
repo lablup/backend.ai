@@ -188,8 +188,13 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0045`, `0046` | A fragment with no owner scope, a label with no entity node and a notification rule with no channel are deleted |
 | `0046` | `audit_logs.lookup_kind`, `lookup_key` and `error_logs.is_read` are dropped, and a `triggered_by` that is not a UUID becomes NULL |
 | `0047` to `0051` | A row the spec drops goes with its node, the roles scoped to it, its shares and its labels (`NOTICE`) |
+| `0049` | A null `count` or `percent` of the rolling settings of a revision preset is cleared |
+| `0049` | A revision preset whose image does not exist is deleted with its resource slots and values, and a revision made from it names no preset. This includes a preset that was used on `main` by naming an image in the deployment request (`NOTICE`) |
+| `0049` | A preset resource slot of quantity 0 is deleted, a repeated resource option name keeps its last value, a `revision_history_limit` of 0 or less becomes 2147483647, and a `preset_values` entry with no runtime variant preset or repeating one is left out (`NOTICE`) |
+| `0050` | A model card whose domain is not the domain of its project takes the one of the project (`NOTICE`) |
 | `0051` | An access token of main (JWT) is deleted. `v1_access_token_hashes` keeps its deployment, the SHA-256 hash of the whole token and its `exp` (NULL without one), for a later migration. The token itself is not stored |
 | `0051` | No hash is kept, and a `NOTICE` gives the number for each reason, of a token that is expired, is not a JWT signed with HS256, is signed with an example `jwt_secret` (`some_jwt_secret`, `JWT_SECRET`), repeats another, or belongs to a deployment `0051` deletes. Issue a new token for it |
+| `0051` | A deployment whose creator is not a user keeps no creator (`NOTICE`) |
 | `0051` | A destroyed deployment whose owner is not a user is deleted with its revisions, replicas and auto scaling rules (`NOTICE`) |
 | `0051` | A finished replica without a replica group is deleted (`NOTICE`) |
 | `0051` | An auto scaling rule is moved when it is a `kernel` rule of `cpu_util`, `mem` or `cuda_util` or a `prometheus` rule with a preset. The others are deleted (`NOTICE`) |
