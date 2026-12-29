@@ -262,7 +262,6 @@ func TestKubernetesGatewayAuth(t *testing.T) {
 
 	auth := gatewayauth.Auth{
 		Gateway: authGateway, Service: "it-auth-authz", Port: 8000, Path: "/check", Token: token,
-		AllowedOrigins: []string{webuiOrigin},
 	}
 	applyGatewayAuth(t, rt, auth)
 	waitApplied(t, rt, true)

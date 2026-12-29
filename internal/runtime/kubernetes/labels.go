@@ -16,6 +16,13 @@ const (
 	LabelDeployment    = "backend.ai/deployment-id"
 	LabelResourceGroup = "backend.ai/resource-group-id"
 	LabelRegistry      = "backend.ai/registry-id"
+	// LabelReplicaGroup and LabelReceiving are on the Pod of the main kernel of a replica, and the
+	// first also on the Service of its group. LabelReceiving is there only while the replica
+	// receives requests.
+	LabelReplicaGroup = "backend.ai/replica-group-id"
+	LabelReceiving    = "backend.ai/receives-requests"
+	// LabelFrontend is the ingress frontend of an HTTPRoute.
+	LabelFrontend = "backend.ai/ingress-frontend-id"
 	// LabelKernelPrefix is put before the id of a kernel to make the label a PodGroup carries for
 	// each kernel of its session.
 	LabelKernelPrefix = "backend.ai/kernel-"
@@ -42,7 +49,10 @@ const (
 	KindPolicy = "network-policy"
 	// KindGatewayAuth is a policy of the authentication of a Gateway.
 	KindGatewayAuth = "gateway-auth"
-	containerName   = "kernel"
+	// KindAppRoute and KindAppService are the objects of the address of an app.
+	KindAppRoute   = "app-route"
+	KindAppService = "app-service"
+	containerName  = "kernel"
 )
 
 // The codes of a rejection.

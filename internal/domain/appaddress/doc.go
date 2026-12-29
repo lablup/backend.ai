@@ -1,0 +1,8 @@
+// Package appaddress is the address of an app as it is written to a cluster (BEP-1092), shared by
+// the runtime that writes it and the execution environment that asks for it.
+//
+// One ingress frontend (bai) is one HTTPRoute (k8s), and one replica group (bai) is one Service
+// (k8s) that every frontend of the deployment uses: it has one port for each ingress backend. A
+// Service selects the Pods of its replica group that receive requests, so the HTTPRoute holds only
+// the ratio of the groups.
+package appaddress

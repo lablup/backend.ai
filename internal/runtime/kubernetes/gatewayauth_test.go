@@ -45,7 +45,6 @@ func gatewayRuntime(t *testing.T) (*kubernetes.Runtime, *dynamicfake.FakeDynamic
 func testAuth() gatewayauth.Auth {
 	return gatewayauth.Auth{
 		Gateway: "apps", Service: "manager-api", Port: 8080, Path: "/ext-authz", Token: testToken,
-		AllowedOrigins: []string{"https://webui.example.com"},
 	}
 }
 
@@ -95,9 +94,9 @@ func TestApplyGatewayAuthWritesTheTwoPolicies(t *testing.T) {
 	if !strings.Contains(strings.Join(headers, ","), gatewayauth.TokenHeader) {
 		t.Errorf("headersToExtAuth = %v, want the token header", headers)
 	}
-	origins, _, _ := unstructured.NestedStringSlice(security, "spec", "cors", "allowOrigins")
-	if len(origins) != 1 || origins[0] != "https://webui.example.com" {
-		t.Errorf("origins = %v", origins)
+	// CORS is on the HTTPRoute: a Gateway CORS would answer the preflight of every origin.
+	if _, found, _ := unstructured.NestedMap(security, "spec", "cors"); found {
+		t.Error("the SecurityPolicy has CORS")
 	}
 	if tokenOf(t, objects) != testToken {
 		t.Error("the ClientTrafficPolicy does not set the token")
@@ -116,13 +115,9 @@ func TestApplyGatewayAuthTwiceAndAfterARotation(t *testing.T) {
 	}
 	next := testAuth()
 	next.Token = "the-next-component-token"
-	next.AllowedOrigins = nil
 	applyAuth(t, rt, next)
 	if tokenOf(t, objects) != string(next.Token) {
 		t.Error("the token was not replaced")
-	}
-	if _, found, _ := unstructured.NestedMap(policy(t, objects, securityRes).Object, "spec", "cors"); found {
-		t.Error("CORS stayed with no origin")
 	}
 }
 
