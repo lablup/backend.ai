@@ -2120,6 +2120,101 @@ func (q *Queries) PrepareTargets(ctx context.Context, db DBTX, arg PrepareTarget
 	return items, nil
 }
 
+const replicaHealthCandidates = `-- name: ReplicaHealthCandidates :many
+SELECT r.id
+FROM replicas r
+JOIN deployment_revisions v ON v.id = r.revision_id
+WHERE r.state = 'running' AND v.health_check_port IS NOT NULL
+    AND ($1::uuid[] IS NULL OR NOT r.id = ANY($1::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'observe_health')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
+            AND l.updated_at + LEAST($2::float8 * power(2, LEAST(l.attempts - 1, $3::int)), $4::float8) * interval '1 second' > now()
+    )
+ORDER BY r.id
+LIMIT $5
+`
+
+type ReplicaHealthCandidatesParams struct {
+	Skip        []uuid.UUID
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+func (q *Queries) ReplicaHealthCandidates(ctx context.Context, db DBTX, arg ReplicaHealthCandidatesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, replicaHealthCandidates,
+		arg.Skip,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const replicaHealthTargets = `-- name: ReplicaHealthTargets :many
+SELECT r.id, k.id AS kernel_id, a.execution_environment_id
+FROM replicas r
+JOIN sessions s ON s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled')
+JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0
+JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+JOIN agents a ON a.id = k.agent_id
+WHERE r.id = ANY($1::uuid[]) AND r.state = 'running'
+`
+
+type ReplicaHealthTargetsRow struct {
+	ID                     uuid.UUID
+	KernelID               uuid.UUID
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+}
+
+// The main kernel of the live session of each running replica of ids: the one that serves the
+// application, and the only one with its health check.
+func (q *Queries) ReplicaHealthTargets(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ReplicaHealthTargetsRow, error) {
+	rows, err := db.Query(ctx, replicaHealthTargets, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReplicaHealthTargetsRow{}
+	for rows.Next() {
+		var i ReplicaHealthTargetsRow
+		if err := rows.Scan(&i.ID, &i.KernelID, &i.ExecutionEnvironmentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const replicaStepBeginRunning = `-- name: ReplicaStepBeginRunning :many
 SELECT r.id
 FROM replicas r
