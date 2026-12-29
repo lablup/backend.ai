@@ -1,4 +1,4 @@
-"""User-facing CLI commands for prometheus query preset categories.
+"""User-facing CLI commands for prometheus query definition categories.
 
 Read operations (search, get) are available to any authenticated user.
 Write operations (create, delete) live under
@@ -45,7 +45,7 @@ def search(
     name_contains: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search prometheus query preset categories."""
+    """Search prometheus query definition categories."""
     from ai.backend.common.dto.manager.v2.prometheus_query_preset_category.request import (
         CategoryFilter,
         CategoryOrder,
@@ -86,7 +86,7 @@ def search(
 @prometheus_query_preset_category.command()
 @click.argument("category_id", type=click.UUID)
 def get(category_id: UUID) -> None:
-    """Get a prometheus query preset category by ID."""
+    """Get a prometheus query definition category by ID."""
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())

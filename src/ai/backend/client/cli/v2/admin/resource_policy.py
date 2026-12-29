@@ -224,18 +224,25 @@ def keypair_create(
 ) -> None:
     """Create a keypair resource policy.
 
+    Without --json and --file, only --max-session-lifetime, --max-concurrent-sftp-sessions,
+    --max-pending-session-count, and --max-priority can be omitted.
+
     \b
     Examples:
       # Using options:
       ./bai admin resource-policy keypair create \\
         --name my-policy --default-for-unspecified LIMITED \\
         --max-concurrent-sessions 10 --max-containers-per-session 1 \\
-        --idle-timeout 3600
+        --idle-timeout 3600 \\
+        --total-resource-slots '[{"resource_type":"cpu","quantity":"4"}]' \\
+        --allowed-vfolder-hosts '[{"host":"default","permissions":["mount-in-session"]}]'
 
+    \b
       # Using --json:
       ./bai admin resource-policy keypair create \\
         --json '{"name":"my-policy","default_for_unspecified":"LIMITED",...}'
 
+    \b
       # Using --file:
       ./bai admin resource-policy keypair create --file policy.json
     """
@@ -466,7 +473,7 @@ def user_get(name: str) -> None:
     default=None,
     help=(
         "Maximum concurrent authenticated login sessions per user (NULL = unlimited)."
-        " Distinct from --max-concurrent-sessions which limits compute sessions."
+        " Compute sessions are limited by --max-concurrent-sessions of the keypair policy."
     ),
 )
 @click.option("--json", "json_str", default=None, help="Full input as JSON string.")
@@ -488,6 +495,8 @@ def user_create(
     file_path: str | None,
 ) -> None:
     """Create a user resource policy.
+
+    Without --json and --file, every option except --max-concurrent-logins is required.
 
     \b
     Examples:
@@ -549,7 +558,7 @@ def user_create(
     default=None,
     help=(
         "Maximum concurrent authenticated login sessions per user (NULL = unlimited)."
-        " Distinct from --max-concurrent-sessions which limits compute sessions."
+        " Compute sessions are limited by --max-concurrent-sessions of the keypair policy."
     ),
 )
 @click.option("--json", "json_str", default=None, help="Full update input as JSON string.")
@@ -725,6 +734,8 @@ def project_create(
     file_path: str | None,
 ) -> None:
     """Create a project resource policy.
+
+    Without --json and --file, every option is required.
 
     \b
     Examples:

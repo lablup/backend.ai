@@ -90,8 +90,20 @@ def create(
 
 
 @idle_checker.command()
-@click.option("--limit", type=click.IntRange(min=1), default=20, show_default=True)
-@click.option("--offset", type=click.IntRange(min=0), default=0, show_default=True)
+@click.option(
+    "--limit",
+    type=click.IntRange(min=1),
+    default=20,
+    show_default=True,
+    help="Maximum number of items to return.",
+)
+@click.option(
+    "--offset",
+    type=click.IntRange(min=0),
+    default=0,
+    show_default=True,
+    help="Number of items to skip.",
+)
 @click.option("--name-contains", default=None, type=str, help="Filter by name substring.")
 @click.option(
     "--checker-type",

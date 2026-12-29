@@ -88,7 +88,7 @@ def replica_group() -> None:
     "--deployment-id",
     type=str,
     default=None,
-    help="Scope to a deployment; covers every replica group under it.",
+    help="Scope to a deployment; covers every replica group under it. Required.",
 )
 @click.option("--limit", type=int, default=None, help="Maximum items to return.")
 @click.option("--offset", type=int, default=None, help="Number of items to skip.")

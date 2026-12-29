@@ -55,10 +55,15 @@ def deployment_revision_preset() -> None:
 
 
 @deployment_revision_preset.command()
-@click.option("--limit", type=int, default=20)
-@click.option("--offset", type=int, default=0)
+@click.option("--limit", type=int, default=20, help="Maximum number of items to return.")
+@click.option("--offset", type=int, default=0, help="Number of items to skip.")
 @click.option("--runtime-variant-id", default=None, type=click.UUID, help="Filter by variant ID.")
-@click.option("--name-contains", default=None, type=str)
+@click.option(
+    "--name-contains",
+    default=None,
+    type=str,
+    help="Filter by name containing this string.",
+)
 @entity_label_filter_options
 @click.option("--order-by", multiple=True, help="e.g., rank:asc")
 @click.option("--json", "json_str", default=None, help="Full search input as JSON.")
