@@ -6,8 +6,11 @@ SELECT v.id, COALESCE(CASE WHEN m.model_definition_resolved THEN m.model_definit
     v.model_definition_override, r.default_model_definition, r.reads_vfolder_config_files,
     v.model_vfolder_id, COALESCE(v.model_definition_path, '')::text AS model_definition_path,
     COALESCE(f.quota_scope_id, '')::text AS quota_scope_id, COALESCE(f.relative_path, '')::text AS relative_path,
-    COALESCE(sv.name, '')::text AS volume_name
+    COALESCE(sv.name, '')::text AS volume_name,
+    d.id::text AS served_name, d.name::text AS deployment_name, r.name AS variant_name, r.metrics_port, r.metrics_path,
+    v.bootstrap_script, v.environ, v.model_mount_destination
 FROM deployment_revisions v
+JOIN deployments d ON d.id = v.deployment_id
 JOIN runtime_variants r ON r.id = v.runtime_variant_id
 LEFT JOIN model_revisions m ON m.deployment_revision_id = v.id
 LEFT JOIN vfolders f ON f.id = v.model_vfolder_id AND f.state = 'ready' AND f.unmanaged_path IS NULL
@@ -16,6 +19,13 @@ WHERE v.id > @after::uuid
     AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)
 ORDER BY v.id
 LIMIT @lim;
+
+-- name: ListPresetValues :many
+-- The preset values of the model revisions of the deployment revisions.
+SELECT m.deployment_revision_id, p.runtime_variant_preset_id, p.preset_target, p.value_type, p.key, p.value
+FROM model_revision_preset_values p
+JOIN model_revisions m ON m.id = p.model_revision_id
+WHERE m.deployment_revision_id = ANY(@revision_ids::uuid[]);
 
 -- name: LockDeploymentOfRevision :many
 -- The deployment is locked before its revision, as the API server locks them.
@@ -48,6 +58,16 @@ SET health_check_port = @health_check_port::int,
     health_check_max_wait_time = @health_check_max_wait_time::float8,
     health_check_expected_status_code = @health_check_expected_status_code::int
 WHERE id = @id AND health_check_port IS NULL;
+
+-- name: SetCommand :exec
+UPDATE deployment_revisions
+SET startup_command = sqlc.narg(startup_command), bootstrap_script = sqlc.narg(bootstrap_script), environ = @environ::jsonb,
+    metrics_port = sqlc.narg(metrics_port), metrics_path = sqlc.narg(metrics_path)
+WHERE id = @id;
+
+-- name: ClearStartupCommand :exec
+-- A revision main made did not run its startup command for a model deployment.
+UPDATE deployment_revisions SET startup_command = NULL WHERE id = @id;
 
 -- name: MarkRouteChanged :exec
 -- The route of the deployment is put again with the ports just filled.

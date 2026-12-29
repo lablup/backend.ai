@@ -158,7 +158,7 @@ func (j *Job) Once(ctx context.Context) error {
 				invalid++
 				slog.DebugContext(ctx, "the model definition of a revision is not valid", "revision", r.ID.UUID(), "error", err)
 			case ok:
-				if _, err := j.store.Fill(ctx, r.ID, serving); err != nil {
+				if err := j.fill(ctx, r.ID, serving); err != nil {
 					errs = append(errs, err)
 				}
 			}
@@ -176,6 +176,15 @@ func (j *Job) serving(r deployment.PortlessRevision) (serving deployment.Serving
 	if !ok {
 		return deployment.Serving{}, false, nil
 	}
-	serving, err = deployment.ServingOf(layers...)
+	serving, err = r.Serve(layers)
 	return serving, len(serving.Ports) > 0, err
+}
+
+// fill writes what the revision serves and logs a revision written without its command.
+func (j *Job) fill(ctx context.Context, id deployment.RevisionID, serving deployment.Serving) error {
+	filled, err := j.store.Fill(ctx, id, serving)
+	if filled && serving.Refused != nil {
+		slog.WarnContext(ctx, "a revision is filled with its ports alone: no command and no preset value", "revision", id.UUID(), "error", serving.Refused)
+	}
+	return err
 }

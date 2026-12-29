@@ -19,7 +19,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -37,6 +37,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 - `0108` locks `model_revisions` until it commits: it adds a column and a check.
 - `0108`: stop the manager and the worker. An old one does not read the device count of a stored deployment group component, so it makes, or rewrites in a device model merge, a component with no GPU. Start only the new ones after the run.
 - `0111`: stop the manager and the worker. An old one does not write `model_revisions.model_definition_resolved`. Start only the new ones after the run.
+- `0112`: stop the manager and the worker. An old worker mounts the model folder from the column and from the new mount, so twice. Start only the new ones after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run
@@ -198,3 +199,13 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0096` | `execution_environments.resource_group_id` and `node_pool_label` are dropped |
 | `0103` | `agent_resources.device_count`, `device_memory` and `device_shareable` are dropped. `agent_devices` holds the devices |
 | `0111` | The entity shares of a model deployment move to `model_deployment` |
+
+After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
+
+- The stored `startup_command` is cleared, because main did not run it for a model deployment. A definition with no start command runs the command of the image.
+- A health check with `max_retries` 0 is read as 1.
+- main started the service of every model of a definition. A replica runs the command of the first model only, with the ports of every model.
+  `BACKEND_MODEL_PATH` stays the path of the last model.
+- A definition a new revision cannot hold gets its ports and health check only, with no start command and no preset value, and the worker logs why.
+  Such a definition has, for example, a `write_tempfile` action, or preset values of the args target and no start command.
+  The deployment needs a new revision after the upgrade.
