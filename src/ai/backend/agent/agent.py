@@ -1617,6 +1617,12 @@ class AbstractAgent[
                                     kernel_id=ev.kernel_id,
                                     session_id=ev.session_id,
                                     reason=ev.reason,
+                                    model_service_error=(
+                                        kernel_obj.model_service_error
+                                        if kernel_obj is not None
+                                        and ev.reason == KernelLifecycleEventReason.FAILED_TO_START
+                                        else None
+                                    ),
                                 ),
                                 KernelTerminatedBroadcastEvent(
                                     kernel_id=ev.kernel_id,
@@ -3535,7 +3541,13 @@ class AbstractAgent[
         log.debug("model service starting", model_name=model.name)
         result = await kernel_obj.start_model_service(model.model_dump(mode="json"))
         if result["status"] == "failed":
-            log.trace("model service start failed", model_name=model.name)
+            kernel_obj.model_service_error = result.get("error") or "service failed to start"
+            log.warning(
+                "model service start failed",
+                model_name=model.name,
+                kernel_id=kernel_obj.kernel_id,
+                error=kernel_obj.model_service_error,
+            )
             await self.inject_container_lifecycle_event(
                 kernel_obj.kernel_id,
                 kernel_obj.session_id,

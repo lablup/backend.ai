@@ -153,6 +153,8 @@ class KernelStateEngine:
         session_id: SessionId,
         reason: KernelLifecycleEventReason,
         exit_code: int | None = None,
+        *,
+        model_service_error: str | None = None,
     ) -> bool:
         """
         Mark a kernel as TERMINATED when it's terminated.
@@ -170,7 +172,9 @@ class KernelStateEngine:
             reason=reason,
         )
 
-        return await self._repository.update_kernel_status_terminated(kernel_id, reason, exit_code)
+        return await self._repository.update_kernel_status_terminated(
+            kernel_id, reason, exit_code, model_service_error=model_service_error
+        )
 
     async def update_kernels_to_pulling_for_image(
         self,

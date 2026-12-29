@@ -74,6 +74,8 @@ from ai.backend.manager.data.resource.types import ResourceGroupProxyTarget
 from ai.backend.manager.data.session.creation import DeploymentContext, UserContext
 from ai.backend.manager.data.session.draft import SchedulingTargetDraft, SessionSpecDraft
 from ai.backend.manager.data.session.options import AgentSelectionPolicy
+from ai.backend.manager.data.session.types import SessionStatus
+from ai.backend.manager.repositories.deployment.types.endpoint import RouteSessionInfo
 from ai.backend.manager.sokovan.deployment.route.executor import RouteExecutor
 from ai.backend.manager.sokovan.deployment.route.recorder.context import RouteRecorderContext
 
@@ -586,6 +588,35 @@ class TestCheckRouteHealth:
         assert len(result.successes) == 0
         assert len(result.errors) == 0
         assert len(result.stale) == 1
+
+
+class TestCheckStartingRoutes:
+    @pytest.mark.parametrize(
+        ("error", "expected"),
+        [
+            ("missing model directory", "Model service failed to start: missing model directory"),
+            (None, "Session terminated"),
+        ],
+    )
+    async def test_terminal_session_history_reason(
+        self,
+        route_executor: RouteExecutor,
+        mock_deployment_repo: AsyncMock,
+        provisioning_route_with_session: RouteData,
+        error: str | None,
+        expected: str,
+    ) -> None:
+        route = provisioning_route_with_session
+        mock_deployment_repo.fetch_route_session_kernel_infos.return_value = {
+            route.route_id: RouteSessionInfo(
+                status=SessionStatus.TERMINATED, kernel=None, model_service_error=error
+            )
+        }
+
+        result = await route_executor.check_starting_routes([route])
+
+        assert len(result.errors) == 1
+        assert result.errors[0].reason == expected
 
 
 # =============================================================================

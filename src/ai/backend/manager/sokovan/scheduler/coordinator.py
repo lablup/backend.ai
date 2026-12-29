@@ -1602,7 +1602,11 @@ class ScheduleCoordinator:
         """Handle kernel terminated event through the kernel state engine."""
         log.trace("kernel termination handling", kernel_id=event.kernel_id)
         result = await self._kernel_state_engine.mark_kernel_terminated(
-            event.kernel_id, event.session_id, event.reason, event.exit_code
+            event.kernel_id,
+            event.session_id,
+            event.reason,
+            event.exit_code,
+            model_service_error=event.model_service_error,
         )
         if result:
             # Request DETECT_KERNEL_TERMINATION and CHECK_TERMINATING_PROGRESS

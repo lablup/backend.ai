@@ -113,6 +113,8 @@ class KernelTerminatingAnycastEvent(KernelTerminationEvent):
 
 
 class KernelTerminatedAnycastEvent(KernelTerminationEvent):
+    model_service_error: str | None = None
+
     @classmethod
     @override
     def event_name(cls) -> str:

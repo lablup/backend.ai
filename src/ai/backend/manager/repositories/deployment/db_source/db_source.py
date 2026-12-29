@@ -2270,6 +2270,10 @@ class DeploymentDBSource:
                     SessionRow.status,
                     KernelRow.kernel_host,
                     KernelRow.service_ports,
+                    KernelRow
+                    .status_data["kernel"]["model_service_error"]
+                    .as_string()
+                    .label("model_service_error"),
                 )
                 .select_from(RoutingRow)
                 .outerjoin(SessionRow, RoutingRow.session == SessionRow.id)
@@ -2311,6 +2315,7 @@ class DeploymentDBSource:
                 info_map[route_id] = RouteSessionInfo(
                     status=row.status,
                     kernel=kernel,
+                    model_service_error=row.model_service_error,
                 )
 
             return info_map

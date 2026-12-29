@@ -3418,7 +3418,12 @@ class ScheduleDBSource:
         return updated
 
     async def update_kernel_status_terminated(
-        self, kernel_id: UUID, reason: str, exit_code: int | None = None
+        self,
+        kernel_id: UUID,
+        reason: str,
+        exit_code: int | None = None,
+        *,
+        model_service_error: str | None = None,
     ) -> bool:
         """
         Update kernel status to TERMINATED.
@@ -3435,6 +3440,9 @@ class ScheduleDBSource:
         :param exit_code: Process exit code
         :return: True if update was successful, False otherwise
         """
+        kernel_data: dict[str, int | str | None] = {"exit_code": exit_code}
+        if model_service_error:
+            kernel_data["model_service_error"] = model_service_error
         async with self._db.begin_session_read_committed() as db_sess:
             now = await self._get_db_now_in_session(db_sess)
             stmt = (
@@ -3454,7 +3462,7 @@ class ScheduleDBSource:
                     status_data=sql_json_merge(
                         KernelRow.__table__.c.status_data,
                         ("kernel",),
-                        {"exit_code": exit_code},
+                        kernel_data,
                     ),
                     status_history=sql_json_merge(
                         KernelRow.__table__.c.status_history,

@@ -206,6 +206,7 @@ class AbstractKernel(UserDict[str, Any], aobject, metaclass=ABCMeta):
     data: dict[Any, Any]
     last_used: float
     termination_reason: KernelLifecycleEventReason | None
+    model_service_error: str | None = None
     clean_event: asyncio.Future[Any] | None
     # FIXME: apply TypedDict to data in Python 3.8
     environ: Mapping[str, Any]

@@ -69,6 +69,7 @@ class RouteSessionInfo:
 
     status: SessionStatus
     kernel: RouteSessionKernelInfo | None
+    model_service_error: str | None = None
 
 
 @dataclass

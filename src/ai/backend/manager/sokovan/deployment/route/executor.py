@@ -320,7 +320,11 @@ class RouteExecutor:
                 errors.append(
                     RouteExecutionError(
                         route_info=route,
-                        reason="Session terminated",
+                        reason=(
+                            f"Model service failed to start: {info.model_service_error}"
+                            if info.model_service_error
+                            else "Session terminated"
+                        ),
                         error_detail=f"Session reached terminal status: {info.status}",
                         error_code=None,
                     )
