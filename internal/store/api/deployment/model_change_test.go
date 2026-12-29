@@ -3,6 +3,7 @@ package deploymentstore_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -106,6 +107,9 @@ func TestAddAndActivateModelRevision(t *testing.T) {
 	general.ModelDeploymentID = entity.NewID[modeldeployment.Kind](e.insert(t, fixture{name: "general"}).UUID())
 	_, err = e.store.AddModelRevision(e.admin, general, noFile())
 	wantKind(t, err, errcode.NotFound)
+	if ec, _ := errors.AsType[*errcode.Error](err); ec.Code() != "deployment_update_not-found" {
+		t.Errorf("code = %s, want the kind deployment", ec.Code())
+	}
 }
 
 func TestConcurrentAddsOfModelRevisionsDoNotRepeatANumber(t *testing.T) {

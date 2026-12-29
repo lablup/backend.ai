@@ -240,7 +240,7 @@ type Writer[T any] interface {
 
 ## An owned deployment is decided by the permission on `deployment`
 
-- A model deployment has no graph node and no permission type of its own (BEP-1104). The node, the permission type and the share cap are those of the `deployment` of the same id, so every path that decides a deployment or a field of it needs no rule for the owner.
+- A model deployment has no graph node and no permission type of its own (BEP-1092). The node, the permission type and the share cap are those of the `deployment` of the same id, so every path that decides a deployment or a field of it needs no rule for the owner.
 - A model operation names the `deployment` type and the id of the deployment. Its audit records, labels and shares are those of the deployment. Its id type is `entity.DeploymentID` and its errors are of the `deployment` type.
 - An offer of a `deployment` locks the deployment `FOR SHARE`. A purge of the deployment waits for the offer to commit and removes the share with its node.
 - A model revision stores the device count (`cuda_devices`) in its own column too, so the value stays when the history limit removes the deployment revision.

@@ -240,7 +240,7 @@ type Writer[T any] interface {
 
 ## 소유된 deployment 는 `deployment` 의 권한으로 판단한다
 
-- model deployment 는 자신의 graph node 와 권한 타입이 없습니다(BEP-1104). node, 권한 타입, share cap 은 같은 id 의 `deployment` 것이므로 deployment 나 그 field 를 판단하는 경로에 소유자를 위한 규칙이 필요 없습니다.
+- model deployment 는 자신의 graph node 와 권한 타입이 없습니다(BEP-1092). node, 권한 타입, share cap 은 같은 id 의 `deployment` 것이므로 deployment 나 그 field 를 판단하는 경로에 소유자를 위한 규칙이 필요 없습니다.
 - model 동작은 `deployment` 타입과 deployment 의 id 를 지정합니다. 감사 기록, 라벨, share 도 deployment 의 것입니다. id 타입은 `entity.DeploymentID` 이고 에러 종류도 `deployment` 입니다.
 - `deployment` 를 대상으로 한 share 생성은 deployment 를 `FOR SHARE` 로 잠급니다. 그 deployment 의 purge 는 share 생성의 commit 을 기다린 후 share 와 node 를 함께 삭제합니다.
 - model revision 은 장치 수(`cuda_devices`)도 자신의 column 에 저장합니다. history 한도가 deployment revision 을 삭제해도 값이 남습니다.
