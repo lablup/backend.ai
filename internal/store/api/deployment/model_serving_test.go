@@ -22,27 +22,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
-// rowsOf is every row of a model deployment without its ids and times.
-func (e *env) rowsOf(t *testing.T, id entity.DeploymentID) string {
-	t.Helper()
-	out := e.text(t, `WITH strip AS (SELECT ARRAY['id','created_at','updated_at','state_changed_at','deployment_id',
-		'deployment_revision_id','model_deployment_id','model_revision_id','primary_replica_group_id','target_revision_id'] AS keys)
-	SELECT jsonb_build_array(
-		(SELECT to_jsonb(d) - s.keys FROM deployments d, strip s WHERE d.id = $1),
-		(SELECT jsonb_agg(to_jsonb(v) - s.keys) FROM deployment_revisions v, strip s WHERE v.deployment_id = $1),
-		(SELECT jsonb_agg(to_jsonb(p) - s.keys ORDER BY p.position) FROM deployment_revision_ports p
-			JOIN deployment_revisions v ON v.id = p.deployment_revision_id, strip s WHERE v.deployment_id = $1),
-		(SELECT jsonb_agg(to_jsonb(m) - s.keys ORDER BY m.id) FROM deployment_revision_mounts m
-			JOIN deployment_revisions v ON v.id = m.deployment_revision_id, strip s WHERE v.deployment_id = $1),
-		(SELECT count(*) FROM deployment_revision_runtime_variant_preset_values p
-			JOIN deployment_revisions v ON v.id = p.deployment_revision_id WHERE v.deployment_id = $1),
-		(SELECT to_jsonb(m) - s.keys FROM model_deployments m, strip s WHERE m.id = $1),
-		(SELECT jsonb_agg(to_jsonb(r) - s.keys) FROM model_revisions r, strip s WHERE r.model_deployment_id = $1),
-		(SELECT jsonb_agg(to_jsonb(p) - s.keys ORDER BY p.key) FROM model_revision_preset_values p
-			JOIN model_revisions r ON r.id = p.model_revision_id, strip s WHERE r.model_deployment_id = $1))::text`, id.UUID())
-	return strings.ReplaceAll(out, id.UUID().String(), "<id>")
-}
-
 func (e *env) fullModelInput(t *testing.T) deployment.CreateInput {
 	t.Helper()
 	in := e.modelInput(t)

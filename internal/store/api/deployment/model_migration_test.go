@@ -2,6 +2,7 @@ package deploymentstore_test
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -294,6 +295,40 @@ func TestAWriteOfTheDeploymentAPIMigratesFirst(t *testing.T) {
 				t.Fatalf("model revisions = %d, want 3", n)
 			}
 		})
+	}
+}
+
+func TestARevisionOfTheDeploymentAPIOnANotMigratedModelDeploymentIsAConflict(t *testing.T) {
+	e := newEnv(t)
+	m := e.unmigratedModel(t)
+	image := e.image(t)
+	state := func() string {
+		return e.served(t, m.dep) + e.modelRows(t, m.dep) + e.text(t, `SELECT count(*)::text FROM transition_history`)
+	}
+	before := state()
+	for _, activate := range []bool{true, false} {
+		_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{
+			DeploymentID: m.dep, Revision: deployment.RevisionInput{ImageID: &image, Activate: activate},
+		})
+		wantKind(t, err, errcode.Conflict)
+		if !strings.Contains(err.Error(), "moved to a model deployment") {
+			t.Errorf("activate %v: %v", activate, err)
+		}
+	}
+	if after := state(); after != before {
+		t.Fatalf("a refused add changed the deployment\nbefore %s\n after %s", before, after)
+	}
+	e.wantMigrated(t, m.dep, false)
+
+	general, err := e.store.Create(e.admin, deployment.CreateInput{
+		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
+		Revision: deployment.RevisionInput{ImageID: &image},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: general.ID, Revision: deployment.RevisionInput{ImageID: &image}}); err != nil {
+		t.Fatal(err)
 	}
 }
 

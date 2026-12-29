@@ -52,11 +52,7 @@ func (s *Store) Create(ctx context.Context, in deployment.CreateInput) (deployme
 	if !ok {
 		return deployment.Deployment{}, errcode.NewEntity(deployment.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	images, err := s.presetImages(ctx, errcode.Create, in.Revision)
-	if err != nil {
-		return deployment.Deployment{}, err
-	}
-	base := createWrite{s: s, in: in, user: actor.ID, images: images}
+	base := createWrite{s: s, in: in, user: actor.ID}
 	d, err := pipeline.Write(ctx, s.std.Pipeline, base)
 	if err != nil {
 		return deployment.Deployment{}, err

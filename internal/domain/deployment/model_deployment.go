@@ -144,18 +144,9 @@ func (in AddModelRevisionInput) Validate() error {
 	return in.Revision.Validate(errcode.Update)
 }
 
-// Validate checks the revision of the request. An invalid revision with a model folder is told
-// what a model revision does not take first. A valid one is left to the write, which answers a
-// conflict for a general deployment.
+// Validate checks the revision of the request.
 func (in AddRevisionInput) Validate() error {
-	err := in.Revision.Validate(errcode.Update)
-	if err == nil || in.Revision.ModelMount == nil {
-		return err
-	}
-	if modelErr := in.Revision.ValidateModelRevision(errcode.Update); modelErr != nil {
-		return modelErr
-	}
-	return err
+	return in.Revision.Validate(errcode.Update)
 }
 
 // ValidateModelRevision checks what a model revision needs of a revision request: a model

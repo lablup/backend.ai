@@ -87,7 +87,7 @@ func TestSuggestLeavesOutACPUConfigurationAProfileGivesAGPU(t *testing.T) {
 }
 
 // A deployment recipe on a deployment a model deployment owns is the conflict of the add of a
-// revision that names no model.
+// revision of the deployment API.
 func TestStartOnADeploymentOfAModelDeploymentIsAConflict(t *testing.T) {
 	e := newEnv(t)
 	e.launcher(t)
@@ -102,5 +102,5 @@ func TestStartOnADeploymentOfAModelDeploymentIsAConflict(t *testing.T) {
 		SuggestInput: recipe.SuggestInput{RecipeID: made.ID, DeploymentID: &id}, Kind: recipe.KindDeployment,
 	})
 	require.ErrorIs(t, err, errcode.Conflict)
-	require.ErrorContains(t, err, "belongs to a model deployment")
+	require.ErrorContains(t, err, "add a model revision with the model deployment API")
 }

@@ -390,19 +390,24 @@ func TestCreateOfAModelDeploymentNeedsTheRuntimeVariantAndTheModelFolder(t *test
 	e := newEnv(t)
 	image, folder := e.image(t), e.modelFolder(t)
 	variant := entity.NewID[entity.RuntimeVariantKind](e.variant)
-	for name, rev := range map[string]deployment.RevisionInput{
-		"a model definition without a runtime variant": {ImageID: &image, ModelDefinition: []byte(`{"models": []}`)},
-		"a preset value without a runtime variant":     {ImageID: &image, PresetValues: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](uuid.Must(uuid.NewV7())), Value: "1"}}},
-		"a model folder without a runtime variant":     {ImageID: &image, ModelMount: &deployment.ModelMountInput{VFolderID: folder}},
-		"a runtime variant without a model folder":     {ImageID: &image, RuntimeVariantID: &variant},
+	mount := &deployment.ModelMountInput{VFolderID: folder}
+	const needsVariant = "runtimeVariantId is needed for a model"
+	for name, c := range map[string]struct {
+		revision deployment.RevisionInput
+		reason   string
+	}{
+		"a model definition without a runtime variant": {deployment.RevisionInput{ImageID: &image, ModelMount: mount, ModelDefinition: []byte(`{"models": []}`)}, needsVariant},
+		"a preset value without a runtime variant":     {deployment.RevisionInput{ImageID: &image, ModelMount: mount, PresetValues: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](uuid.Must(uuid.NewV7())), Value: "1"}}}, needsVariant},
+		"a model folder without a runtime variant":     {deployment.RevisionInput{ImageID: &image, ModelMount: mount}, needsVariant},
+		"a runtime variant without a model folder":     {deployment.RevisionInput{ImageID: &image, RuntimeVariantID: &variant}, "modelMountConfig is needed for a model deployment"},
 	} {
-		_, err := e.store.Create(e.admin, deployment.CreateInput{
+		_, err := e.store.CreateModel(e.admin, deployment.CreateInput{
 			ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
-			Name: "web", Revision: rev,
-		})
+			Name: "web", Revision: c.revision,
+		}, noFile())
 
-		if !errors.Is(err, errcode.InvalidInput) {
-			t.Fatalf("%s = %v, want InvalidInput", name, err)
+		if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), c.reason) {
+			t.Errorf("%s = %v, want InvalidInput that says %q", name, err, c.reason)
 		}
 	}
 }

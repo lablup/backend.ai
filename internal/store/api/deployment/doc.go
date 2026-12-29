@@ -110,8 +110,9 @@
 //     deployment a model deployment owns, so a failure leaves it as it was. The gate decides
 //     before the migration, with the permissions of the deployment; the migration gives the
 //     model deployment the same ones, and a role has the same bits of both (migration 0090). A
-//     request the gate refuses migrates nothing. Every other write (AddRevision included) and
-//     every read leave it as it is until the worker job migrates it (internal/worker/modelmigration).
+//     request the gate refuses migrates nothing. AddRevision of such a deployment is a conflict,
+//     as of an owned one, and migrates nothing. Every other write and every read leave it as it
+//     is until the worker job migrates it (internal/worker/modelmigration).
 //   - GetModel, BulkGetModel, SearchModelRevisions and BulkGetModelRevision are the READ of
 //     model deployments. The current model revision of a model deployment is the one the
 //     current deployment revision of the primary replica group was made from.

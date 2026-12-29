@@ -634,6 +634,14 @@ FROM model_revision_preset_values v
 WHERE v.model_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY v.model_revision_id, v.id;
 
+-- name: HasModelColumnRevision :one
+-- Whether a revision of the deployment has a model column: a model deployment that is not migrated yet.
+SELECT EXISTS (
+    SELECT 1 FROM deployment_revisions v
+    WHERE v.deployment_id = @deployment_id
+        AND (v.runtime_variant_id IS NOT NULL OR v.model_vfolder_id IS NOT NULL OR v.model_definition IS NOT NULL)
+) AS found;
+
 -- name: NextModelRevisionNumber :one
 -- The caller holds the lock of the deployment of the model deployment.
 SELECT COALESCE(MAX(v.revision_number), 0)::int + 1 AS revision_number
