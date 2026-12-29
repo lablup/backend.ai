@@ -39,7 +39,7 @@
 
 - The query follows `entity <- own - node <- govern - scope <- role <- user`. A path gives the bits of the role (active, every-field permission rows of the subject type), clipped by the `permission_cap` of the govern edge of the owning node. The paths OR together.
 - An own edge from a share (`capped`) counts only with a cap row of the bit on every field, only when the entity has the subject type, and only through the owning node's govern edge onto itself.
-- A `deployment` key with a `model_deployments` row is decided as `model_deployment` with the same id (`internal/store/KNOWLEDGE.md`). Do not repeat the rule in an operation.
+- A model deployment is decided as the `deployment` of the same id: it has no node and no permission type of its own (`internal/store/KNOWLEDGE.md`).
 - The subject type is the type of the entity in `Owned` and `ScopeQuery.Type` in `Governed`.
 - A superadmin holds every bit on an id that has a node and none on one that has not. The role comes from `ActorUser.Role`, not from the users table.
 - `ReadableSQL` (`readable.go`) is the same rule as a condition of a statement that filters rows by the READ (`search.ReadableSession`). Change it with `SelectGrantedBits`; `TestReaderOwned` compares them.
