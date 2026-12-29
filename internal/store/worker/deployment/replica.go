@@ -206,6 +206,11 @@ func (s *Store) applyReplicaMove(ctx context.Context, tx pgx.Tx, step deployment
 	if len(moved) != len(met) {
 		return nil, fmt.Errorf("move the replicas of %s: %d of %d moved after the check", step.Phase, len(moved), len(met))
 	}
+	if step.To == deployment.ReplicaTerminated {
+		if err := s.purgeHealthChecks(ctx, tx, moved); err != nil {
+			return nil, err
+		}
+	}
 	return moved, nil
 }
 

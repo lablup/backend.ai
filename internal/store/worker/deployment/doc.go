@@ -39,7 +39,7 @@
 //   - A timeout can be a store that is down or one heavy query; the pass treats it as
 //     the store being down.
 //   - A replica gets its health_check object (the replica id as its name) when its session is
-//     made. Nothing deletes the object yet: the purge of a replica must call
-//     runtimeobject.Writer.PurgeTargets in its transaction, and a terminated replica keeps the
-//     last health state it was observed in.
+//     made, and the transaction that moves it to terminated deletes the object.
+//   - The observed_state of the object is written only when the health read differs from it; a
+//     change wakes the deployment groups. A replica with no report keeps what it has.
 package workerdeployment

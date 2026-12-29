@@ -12,6 +12,7 @@ import (
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
+	replicamachine "github.com/lablup/backend.ai/internal/worker/machines/replica"
 	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
 	vfoldermachine "github.com/lablup/backend.ai/internal/worker/machines/vfolder"
 )
@@ -62,6 +63,9 @@ type machineDeps struct {
 	// the Machine with no Actions.
 	kernels  sessionmachine.Runtime
 	networks networkmachine.Runtime
+	// health reads the health of the kernels of replicas. Nil leaves the replica Machine with no
+	// health Action.
+	health replicamachine.Health
 }
 
 // machineSlots returns the slot of every table that has state and desired_state. The list is

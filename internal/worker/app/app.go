@@ -437,7 +437,8 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		if err != nil {
 			return nil, err
 		}
-		deps.kernels = environment.NewSessionRouter(c.environments.registry)
+		router := environment.NewSessionRouter(c.environments.registry)
+		deps.kernels, deps.health = router, router
 		deps.networks = environment.NewNetworkRouter(c.environments.registry)
 		runtimes = append(runtimes, syncer)
 		envRegistry = c.environments.registry

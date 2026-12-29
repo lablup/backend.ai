@@ -166,6 +166,32 @@ func TestOneFailingEnvironmentDoesNotChangeTheAnswerOfTheOthers(t *testing.T) {
 	}
 }
 
+func TestTheHealthOfTheKernelsIsReadFromTheEnvironmentsThatAnswer(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewSessionRouter(f.reg)
+	checked := func(name string, env *entity.ExecutionEnvironmentID) {
+		r := request(name, env)
+		r.HealthCheck = &session.HealthCheck{Port: 8000}
+		if _, err := router.CreateKernel(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checked("kernel-a", &f.aID)
+	checked("kernel-b", &f.bID)
+	start(t, router, "kernel-unchecked", &f.aID)
+	targets := []session.KernelTarget{target("kernel-a", &f.aID), target("kernel-b", &f.bID), target("kernel-unchecked", &f.aID)}
+
+	reports, err := router.ObserveHealth(t.Context(), targets)
+	if err != nil || len(reports) != 2 {
+		t.Fatalf("ObserveHealth = %+v, %v, want the two kernels with a health check", reports, err)
+	}
+	f.b.Kernel.FailNext(errors.New("unreachable"))
+	reports, err = router.ObserveHealth(t.Context(), targets)
+	if err != nil || len(reports) != 1 || reports[0].Name != "kernel-a" || reports[0].Health != session.KernelUnhealthy {
+		t.Fatalf("ObserveHealth = %+v, %v, want the report of kernel-a only", reports, err)
+	}
+}
+
 func newNetworkID() entity.NetworkID {
 	return entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))
 }

@@ -993,6 +993,46 @@ WHERE r.state = 'terminating' AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.r
 ORDER BY r.id
 LIMIT @lim;
 
+-- name: ReplicaHealthCandidates :many
+SELECT r.id
+FROM replicas r
+JOIN deployment_revisions v ON v.id = r.revision_id
+WHERE r.state = 'running' AND v.health_check_port IS NOT NULL
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT r.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'observe_health')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY r.id
+LIMIT @lim;
+
+-- name: ReplicaHealthTargets :many
+-- The main kernel of the live session of each running replica of ids: the one that serves the
+-- application, and the only one with its health check.
+SELECT r.id, k.id AS kernel_id, a.execution_environment_id
+FROM replicas r
+JOIN sessions s ON s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled')
+JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0
+JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+JOIN agents a ON a.id = k.agent_id
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'running';
+
+-- name: ReplicaHealthRecorded :many
+-- The health state each replica of ids has, empty before the first report. A replica with no
+-- health check object has no row.
+SELECT target_id, COALESCE(observed_state, '')::text AS observed_state
+FROM runtime_objects
+WHERE external_kind = @health_kind::text AND target_type = 'replica' AND target_id = ANY(@ids::uuid[]);
+
 -- name: LockReplicas :many
 SELECT r.id
 FROM replicas r
