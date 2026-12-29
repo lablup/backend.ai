@@ -1,0 +1,14 @@
+// Package ingressfrontendstore is the API server store of the ingress frontends (BEP-1092).
+//
+// A frontend is a field of the session or the deployment of its backend, and every read asks the
+// READ of that target:
+//
+//   - GetFrontend reads the target of the row first. A row that does not exist and a refused
+//     target are the same InvalidInput, except for a superadmin.
+//   - SearchOfTarget decides the target named.
+//   - SearchOfGroup decides the READ of the ingress group, then leaves out the frontends whose
+//     target the acting user may not read, from the page and from the total.
+//
+// The name, purpose and network of the ingress group are values of the frontend: a reader of the
+// target gets them without the READ of the group.
+package ingressfrontendstore
