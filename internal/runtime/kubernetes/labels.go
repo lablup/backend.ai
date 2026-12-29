@@ -39,8 +39,10 @@ const (
 	KindJob      = "job"
 	KindNetwork  = "network"
 	// KindPolicy is a NetworkPolicy of the runtime.
-	KindPolicy    = "network-policy"
-	containerName = "kernel"
+	KindPolicy = "network-policy"
+	// KindGatewayAuth is a policy of the authentication of a Gateway.
+	KindGatewayAuth = "gateway-auth"
+	containerName   = "kernel"
 )
 
 // The codes of a rejection.

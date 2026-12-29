@@ -139,7 +139,7 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 |---|---|
 | Kubernetes | 1.37 이상. 여러 커널 세션은 PodGroup API(`scheduling.k8s.io/v1beta1`, feature gate `GenericWorkload`)와 kube-scheduler 의 gang 배치를 켬 |
 | DRA | `resource.k8s.io/v1` 과 제조사 DRA driver, 없으면 device plugin(BEP-1091) |
-| 앱 접근 | Gateway API CRD 와 Envoy Gateway, Gateway 객체(BEP-1092). ext_authz 의 컴포넌트 토큰은 Manager worker 가 발급해 Secret, SecurityPolicy 에 쓰고 교체 |
+| 앱 접근 | Gateway API CRD 와 Envoy Gateway, Gateway 객체(BEP-1092). ext_authz 의 컴포넌트 토큰은 Manager worker 가 발급해 ClientTrafficPolicy 에 평문으로 쓰고 교체 |
 | storage | volume 마다 ReadWriteMany PVC. NFS 는 numeric id |
 | 노드 | 커널을 실행하는 노드에 자원 그룹이 고르는 label 값과, 같은 값의 taint |
 | 네트워크 | Manager worker 에서 kube-apiserver 로, Envoy 에서 Manager api(ext_authz)로 연결 가능. 커널 Pod 격리는 NetworkPolicy 를 집행하는 CNI 가 필요 |
@@ -147,7 +147,7 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 
 | 권한 | 대상 |
 |---|---|
-| namespace 범위, 조회와 변경 | pods, pods/exec, pods/status(readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, networkpolicies, secrets. `deletecollection` 은 secrets 제외 |
+| namespace 범위, 조회와 변경 | pods, pods/exec, pods/status(readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, clienttrafficpolicies, networkpolicies, secrets. `deletecollection` 은 secrets, clienttrafficpolicies 제외. clienttrafficpolicies 는 get, create, update, delete |
 | namespace 범위, 조회 | pods/log, replicasets, persistentvolumeclaims, events, gateways |
 | 클러스터 범위, 조회 | nodes, resourceslices, deviceclasses |
 | 클러스터 범위, 변경 | nodes 의 patch(label, BEP-1097) |

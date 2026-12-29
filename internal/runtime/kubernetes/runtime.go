@@ -43,6 +43,11 @@ func New(_ context.Context, o Options) (*Runtime, error) {
 		if o.MetadataClient, err = newMetadataClient(o); err != nil {
 			return nil, err
 		}
+		if o.DynamicClient == nil {
+			if o.DynamicClient, err = newDynamicClient(o); err != nil {
+				return nil, err
+			}
+		}
 	}
 	rt := &Runtime{opts: o, client: client, limit: newLimiter(o.ConcurrencyLimit), cache: newCache(client, o)}
 	rt.cache.afterSync = rt.syncLoop
