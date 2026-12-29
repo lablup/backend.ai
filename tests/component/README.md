@@ -25,38 +25,30 @@ A component test in this directory follows these rules:
 
 A component test typically covers:
 
-**API Route Tests** - HTTP/REST and GraphQL routes:
-- `tests/component/manager/api/test_auth.py` - Authentication routes
-- `tests/component/manager/api/test_group.py` - Group management API
-- `tests/component/manager/api/test_ratelimit.py` - Rate limiting behavior
-- `tests/component/manager/api/test_config.py` - Configuration API
+- `tests/component/auth/test_auth.py` - Authentication routes
+- `tests/component/group/test_group_crud.py` - Create, get and update of a project
+- `tests/component/config/test_config.py` - Configuration API
+- `tests/component/rbac/test_rbac_role_lifecycle.py` - Role lifecycle and permissions
+- `tests/component/session/test_session_lifecycle.py` - Session creation and termination
 
-**Top-Level Model Tests** - Model behavior from the outside:
-- `tests/component/manager/models/test_container_registries.py` - Container registry operations
-- `tests/component/manager/models/test_vfolder.py` - Vfolder behavior
-
-**GraphQL Schema Tests** - GraphQL queries and mutations:
-- `tests/component/manager/models/gql_models/test_container_registries.py` - Container registry queries
-- `tests/component/manager/models/gql_models/test_group.py` - Group operations
-- `tests/component/manager/models/gql_models/test_container_registry_nodes_v2.py` - GraphQL node behavior
+A manager component that has a directory in `tests/scenario/bai_scenario/manager/` gets its new tests there
+(`tests/AGENTS.md`).
 
 ## Directory Structure
 
+Each entity of the API has its own directory. `conftest.py` holds the server and database fixtures that the
+entities share.
+
 ```
 tests/component/
-├── manager/
-│    ├── api/              # Top-level API endpoint tests
-│    │   ├── test_auth.py
-│    │   ├── test_group.py
-│    │   ├── test_ratelimit.py
-│    │   └── ...
-│    └── models/           # Top-level model tests
-│        ├── gql_models/   # GraphQL schema tests
-│        │   ├── test_container_registries.py
-│        │   └── test_group.py
-│        ├── test_container_registries.py
-│        ├── test_session.py
-│        └── test_vfolder.py
+├── conftest.py
+├── auth/
+│   ├── BUILD
+│   ├── conftest.py
+│   ├── test_auth.py
+│   └── ...
+├── session/
+├── vfolder/
 └── ...
 ```
 
@@ -96,17 +88,14 @@ tests/component/
 # Run all component tests
 pants test tests/component/::
 
-# Run component tests for specific component
-pants test tests/component/manager/::
-
-# Run API tests only
-pants test tests/component/manager/api/::
+# Run the tests of one entity
+pants test tests/component/session/::
 
 # Run specific test file
-pants test tests/component/manager/api/test_auth.py
+pants test tests/component/auth/test_auth.py
 
 # Run with verbose output
-pants test --test-debug tests/component/manager/::
+pants test --test-debug tests/component/session/::
 ```
 
 

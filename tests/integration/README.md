@@ -52,27 +52,15 @@ An integration test typically covers:
 
 ```
 tests/integration/
-├── session_lifecycle/      # End-to-end session tests
-│   ├── test_create_session.py
-│   ├── test_execute_code.py
-│   └── test_terminate_session.py
-├── storage/                # Storage integration tests
-│   ├── test_file_upload.py
-│   ├── test_vfolder_mount.py
-│   └── test_s3_backend.py
-├── multi_component/        # Cross-component tests
-│   ├── test_manager_agent.py
-│   ├── test_manager_storage.py
-│   └── test_app_proxy_routing.py
-├── database/               # Database integration
-│   ├── test_transactions.py
-│   └── test_migrations.py
-├── external_services/      # External service tests
-│   ├── test_container_registry.py
-│   ├── test_etcd_coordination.py
-│   └── test_redis_pubsub.py
-├── ...
-└── conftest.py            # Shared fixtures and setup
+├── conftest.py       # Shared fixtures and setup
+├── session/
+│   ├── BUILD
+│   ├── conftest.py
+│   └── test_session.py
+├── model_serving/
+├── storage/
+├── vfolder/
+└── ...
 ```
 
 ## Running Integration Tests
@@ -84,7 +72,7 @@ Integration tests are typically run separately from unit and component tests:
 pants test tests/integration/::
 
 # Run specific integration test suite
-pants test tests/integration/session_lifecycle/::
+pants test tests/integration/session/::
 
 # Run in CI (with longer timeout)
 pants test --test-timeout=300 tests/integration/::
