@@ -35,19 +35,22 @@ def check(
     This command initializes all web server dependencies and then performs
     health checks on each component to verify they are responsive.
 
+    \b
     The output shows health check results with status indicators:
     - ▶ Category (for groupings)
     - ✓ Passed (for successful checks)
     - ✗ Failed (for failed checks)
 
+    \b
     Examples:
-
         # Check all health endpoints with default WARNING log level
         $ backend.ai web health check
 
+    \b
         # Hide timestamps in output
         $ backend.ai web health check --no-timestamps
 
+    \b
         # Set log level to DEBUG to see detailed check logs
         $ backend.ai web health check --log-level DEBUG
     """
