@@ -1,0 +1,145 @@
+package fake_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/runtime/fake"
+)
+
+func appAddress() appaddress.Address {
+	backends := []appaddress.Backend{
+		{ID: entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))},
+		{ID: entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))},
+	}
+	return appaddress.Address{
+		Frontend: entity.NewFieldID[ingressfrontend.Kind](uuid.Must(uuid.NewV7())),
+		Gateway:  appaddress.Gateway{Name: "apps", Port: 443}, Hostname: "model.apps.example.com",
+		Backend: backends[0].ID, Backends: backends,
+		Groups: []appaddress.Group{{ID: uuid.Must(uuid.NewV7()), Weight: 100}},
+	}
+}
+
+// applied writes the address and makes the cluster accept it.
+func applied(t *testing.T, apps *fake.AppAddresses, address appaddress.Address) {
+	t.Helper()
+	if reply, err := apps.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+		t.Fatalf("apply = %+v, %v", reply, err)
+	}
+	if err := apps.SetStatus(address.Frontend, appaddress.Status{State: appaddress.StateApplied}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantState(t *testing.T, apps *fake.AppAddresses, frontend ingressfrontend.FrontendID, want appaddress.State) {
+	t.Helper()
+	got, err := apps.ObserveAppAddress(t.Context(), frontend)
+	if err != nil || got.State != want || (got.Reason == "") != (want == appaddress.StateApplied) {
+		t.Errorf("status = %+v, %v, want %s", got, err, want)
+	}
+}
+
+func TestAChangedRouteIsPendingAgain(t *testing.T) {
+	for name, change := range map[string]func(*appaddress.Address){
+		"hostname": func(a *appaddress.Address) { a.Hostname = "other.apps.example.com" },
+		"gateway":  func(a *appaddress.Address) { a.Gateway.Name = "other" },
+		"backend":  func(a *appaddress.Address) { a.Backend = a.Backends[1].ID },
+		"weight":   func(a *appaddress.Address) { a.Groups = []appaddress.Group{{ID: a.Groups[0].ID, Weight: 50}} },
+		"origins":  func(a *appaddress.Address) { a.AllowedOrigins = []string{"https://webui.example.com"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
+			applied(t, apps, address)
+			change(&address)
+			if reply, err := apps.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+				t.Fatalf("apply = %+v, %v", reply, err)
+			}
+			wantState(t, apps, address.Frontend, appaddress.StatePending)
+		})
+	}
+}
+
+// A route left while its backend or its Service goes is refused, and served again with them.
+func TestARouteWhoseServiceLostTheBackendIsRefused(t *testing.T) {
+	apps, first := fake.NewAppAddresses(fake.NewKernels()), appAddress()
+	second := first
+	second.Frontend, second.Backend = entity.NewFieldID[ingressfrontend.Kind](uuid.Must(uuid.NewV7())), first.Backends[1].ID
+	applied(t, apps, first)
+	applied(t, apps, second)
+
+	without := first
+	without.Backends = first.Backends[:1]
+	applied(t, apps, without)
+	wantState(t, apps, first.Frontend, appaddress.StateApplied)
+	wantState(t, apps, second.Frontend, appaddress.StateRefused)
+
+	applied(t, apps, first)
+	wantState(t, apps, second.Frontend, appaddress.StateApplied)
+	if err := apps.DeleteAppServices(t.Context(), first.Groups); err != nil {
+		t.Fatal(err)
+	}
+	wantState(t, apps, first.Frontend, appaddress.StateRefused)
+	wantState(t, apps, second.Frontend, appaddress.StateRefused)
+}
+
+func TestTheLabelsOfAReplicaGoWithItsPod(t *testing.T) {
+	kernels := fake.NewKernels()
+	apps := fake.NewAppAddresses(kernels)
+	replica := appaddress.Replica{Kernel: "main-kernel", Group: uuid.Must(uuid.NewV7()), Receiving: true}
+	run := func() {
+		t.Helper()
+		if _, err := kernels.CreateKernel(t.Context(), session.KernelRequest{Name: replica.Kernel, ClusterRole: "main"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	label := func(receiving bool) {
+		t.Helper()
+		replica.Receiving = receiving
+		if reply, err := apps.LabelReplica(t.Context(), replica); err != nil || reply.Rejected {
+			t.Fatalf("label = %+v, %v", reply, err)
+		}
+		if got, ok := apps.Replica(replica.Kernel); !ok || got != replica {
+			t.Fatalf("labels = %+v, %t, want %+v", got, ok, replica)
+		}
+	}
+	wantNone := func(step string) {
+		t.Helper()
+		if got, ok := apps.Replica(replica.Kernel); ok {
+			t.Errorf("%s: labels = %+v, want none", step, got)
+		}
+	}
+	run()
+	wantNone("a new Pod")
+	label(true)
+	label(false)
+	label(true)
+	kernels.Disappear(replica.Kernel)
+	wantNone("a Pod that disappeared")
+	run()
+	wantNone("a Pod made again")
+	label(true)
+	if err := kernels.TerminateKernel(t.Context(), replica.Kernel); err != nil {
+		t.Fatal(err)
+	}
+	wantNone("a terminated kernel")
+}
+
+func TestAnAppAddressCallFailsOnce(t *testing.T) {
+	apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
+	unreachable := errors.New("unreachable")
+	apps.FailNext(unreachable)
+	if _, err := apps.ApplyAppAddress(t.Context(), address); !errors.Is(err, unreachable) {
+		t.Fatalf("apply = %v, want the failure", err)
+	}
+	if _, ok := apps.Address(address.Frontend); ok {
+		t.Error("the failed call wrote the route")
+	}
+	applied(t, apps, address)
+	wantState(t, apps, address.Frontend, appaddress.StateApplied)
+}

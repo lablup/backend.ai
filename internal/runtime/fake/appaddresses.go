@@ -28,15 +28,13 @@ type AppAddresses struct {
 	routes map[ingressfrontend.FrontendID]appRoute
 	// services holds the backends of the Service of each replica group.
 	services map[string][]appaddress.Backend
-	replicas map[string]appaddress.Replica
 	failNext error
 }
 
 // NewAppAddresses returns an empty runtime whose replicas are the kernels of kernels.
 func NewAppAddresses(kernels *Kernels) *AppAddresses {
 	return &AppAddresses{
-		kernels: kernels, routes: map[ingressfrontend.FrontendID]appRoute{},
-		services: map[string][]appaddress.Backend{}, replicas: map[string]appaddress.Replica{},
+		kernels: kernels, routes: map[ingressfrontend.FrontendID]appRoute{}, services: map[string][]appaddress.Backend{},
 	}
 }
 
@@ -51,7 +49,7 @@ func (a *AppAddresses) ApplyAppAddress(_ context.Context, address appaddress.Add
 	if address.Hostname == "" || len(address.Groups) == 0 {
 		return invalidApp("the address has no hostname or no replica group"), nil
 	}
-	if !slices.ContainsFunc(address.Backends, func(b appaddress.Backend) bool { return b.ID == address.Backend }) {
+	if !hasBackend(address.Backends, address.Backend) {
 		return invalidApp("the backend of the frontend is not one of the deployment"), nil
 	}
 	address = cloneAddress(address)
@@ -91,7 +89,8 @@ func (a *AppAddresses) DeleteAppServices(_ context.Context, groups []appaddress.
 }
 
 // ObserveAppAddress returns the status of the route of the frontend: pending until SetStatus
-// gives another, and pending for an absent one.
+// gives another, and pending for an absent one. An applied route whose Service lost the backend is
+// refused, as Envoy Gateway answers for a Service or a port that is not there.
 func (a *AppAddresses) ObserveAppAddress(_ context.Context, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -102,7 +101,19 @@ func (a *AppAddresses) ObserveAppAddress(_ context.Context, frontend ingressfron
 	if !ok {
 		return appaddress.Status{State: appaddress.StatePending, Reason: "HTTPRoute is absent"}, nil
 	}
+	if cur.status.State == appaddress.StateApplied && !a.served(cur.address) {
+		return appaddress.Status{State: appaddress.StateRefused, Reason: "a Service has no port of the backend"}, nil
+	}
 	return cur.status, nil
+}
+
+// served reports whether the Service of every group of the address has its backend.
+func (a *AppAddresses) served(address appaddress.Address) bool {
+	return !slices.ContainsFunc(address.Groups, func(g appaddress.Group) bool { return !hasBackend(a.services[g.ID.String()], address.Backend) })
+}
+
+func hasBackend(backends []appaddress.Backend, id ingressfrontend.BackendID) bool {
+	return slices.ContainsFunc(backends, func(b appaddress.Backend) bool { return b.ID == id })
 }
 
 // LabelReplica records the labels of a kernel that has a Pod.
@@ -122,7 +133,7 @@ func (a *AppAddresses) LabelReplica(_ context.Context, replica appaddress.Replic
 	if replica.Receiving && role != sessiontemplate.MainRole {
 		return invalidApp("the Pod of the kernel " + replica.Kernel + " is not of a main kernel"), nil
 	}
-	a.replicas[replica.Kernel] = replica
+	a.kernels.label(replica)
 	return appaddress.Reply{}, nil
 }
 
@@ -155,12 +166,9 @@ func (a *AppAddresses) Service(group appaddress.Group) ([]appaddress.Backend, bo
 	return slices.Clone(backends), ok
 }
 
-// Replica returns the labels of the Pod of the kernel, false when it was never labelled.
+// Replica returns the labels of the Pod of the kernel, false when it has no Pod or no label.
 func (a *AppAddresses) Replica(kernel string) (appaddress.Replica, bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	replica, ok := a.replicas[kernel]
-	return replica, ok
+	return a.kernels.labels(kernel)
 }
 
 // FailNext makes the next call fail with err.

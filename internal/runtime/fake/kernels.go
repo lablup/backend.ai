@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -20,6 +21,8 @@ type kernel struct {
 	health *session.KernelHealth
 	// role is the cluster role of the request that created the kernel.
 	role string
+	// replica is the labels of the Pod, nil when it has none. They go with the Pod.
+	replica *appaddress.Replica
 }
 
 // healthOf is the health a new kernel of the request starts with.
@@ -186,9 +189,35 @@ func (k *Kernels) SetHealth(name string, health session.KernelHealth) error {
 func (k *Kernels) pod(name string) (string, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	return k.kernels[name].role, k.hasPod(name)
+}
+
+func (k *Kernels) hasPod(name string) bool {
 	cur, ok := k.kernels[name]
-	running := ok && (cur.state == session.ObservedRunning || cur.state == session.ObservedTerminated && k.terminates[name] == 0)
-	return cur.role, running
+	return ok && (cur.state == session.ObservedRunning || cur.state == session.ObservedTerminated && k.terminates[name] == 0)
+}
+
+// label puts the labels on the Pod of the kernel, when it has one.
+func (k *Kernels) label(replica appaddress.Replica) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if !k.hasPod(replica.Kernel) {
+		return
+	}
+	cur := k.kernels[replica.Kernel]
+	cur.replica = &replica
+	k.kernels[replica.Kernel] = cur
+}
+
+// labels returns the labels of the Pod of the kernel.
+func (k *Kernels) labels(name string) (appaddress.Replica, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	cur := k.kernels[name]
+	if cur.replica == nil || !k.hasPod(name) {
+		return appaddress.Replica{}, false
+	}
+	return *cur.replica, true
 }
 
 // takeFailure returns the failure set with FailNext, once. The caller holds the lock.
