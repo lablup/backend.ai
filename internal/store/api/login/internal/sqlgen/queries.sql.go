@@ -986,6 +986,23 @@ func (q *Queries) LookupUserOfIdentity(ctx context.Context, db DBTX, arg LookupU
 	return items, nil
 }
 
+const rehashLoginUserPassword = `-- name: RehashLoginUserPassword :exec
+UPDATE users
+SET password = $1
+WHERE id = $2 AND password = $3
+`
+
+type RehashLoginUserPasswordParams struct {
+	Password    pgtype.Text
+	ID          entity.UserID
+	OldPassword pgtype.Text
+}
+
+func (q *Queries) RehashLoginUserPassword(ctx context.Context, db DBTX, arg RehashLoginUserPasswordParams) error {
+	_, err := db.Exec(ctx, rehashLoginUserPassword, arg.Password, arg.ID, arg.OldPassword)
+	return err
+}
+
 const reissueLoginChallenge = `-- name: ReissueLoginChallenge :many
 UPDATE login_challenges
 SET token_hash = $1, expires_at = $2

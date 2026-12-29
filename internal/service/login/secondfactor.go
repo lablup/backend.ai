@@ -131,7 +131,7 @@ func (f *Flow) EnrollTOTP(ctx context.Context, password *string) (login.TOTPEnro
 	if err != nil {
 		return login.TOTPEnrollment{}, internal(op, err)
 	}
-	verdict, err := f.d.Store.BeginTOTP(ctx, login.TOTPBegin{User: actor.ID, Key: key, Password: password})
+	verdict, err := f.d.Store.BeginTOTP(ctx, login.TOTPBegin{User: actor.ID, Key: key, Password: password, Bcrypt: f.d.Bcrypt})
 	if err != nil {
 		return login.TOTPEnrollment{}, storeError(op, err)
 	}

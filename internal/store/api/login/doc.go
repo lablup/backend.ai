@@ -13,6 +13,9 @@
 //     locked), the logout and the last access of a session. A challenge is found by the hash of its
 //     text and the hash of the login-start cookie together, and ConsumeChallenge deletes it, so it
 //     is used once.
+//   - RehashPassword is a pipeline.WriteAsWorker too: it replaces the hash of a password that
+//     verified only while it is the hash that was read. It is no new password, so it has no audit
+//     entry and leaves `need_password_change` and `password_changed_at`.
 //   - Complete runs as pipeline.WriteAsLogin: its record names the user, so the pipeline records the
 //     write position of the user after the commit, and a new password adds the audit entry of
 //     `update_user`. A login with no new password records the position only.

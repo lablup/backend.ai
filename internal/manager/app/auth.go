@@ -70,7 +70,7 @@ func (s *authSlot) build(d storeDeps) error {
 		return err
 	}
 	for _, p := range []authplugin.Provider{
-		&passwordProvider{users: store}, ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}, oidc.Provider{}, oauth2.Provider{},
+		&passwordProvider{users: store, bcrypt: userstore.Bcrypt{}}, ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}, oidc.Provider{}, oauth2.Provider{},
 	} {
 		if err := authplugin.Register(kinds, p); err != nil {
 			return err
@@ -84,7 +84,7 @@ func (s *authSlot) build(d storeDeps) error {
 	s.options = login.DefaultOptions()
 	s.flow, err = loginservice.New(loginservice.Deps{
 		Store: store, Failures: failureCounter{store: failures}, Methods: loginMethods{registry: kinds, env: env, cache: newMethodCache()}, Rand: env.Rand, Now: env.Clock.Now,
-		Hasher: userstore.PBKDF2Hasher{}, Identities: identityResolver{store: identities.store}, Options: s.options,
+		Hasher: userstore.PBKDF2Hasher{}, Bcrypt: userstore.Bcrypt{}, Identities: identityResolver{store: identities.store}, Options: s.options,
 		Redirect: login.RedirectOptions{CallbackBase: callbackBase(d.publicURL), ReturnOrigins: d.webOrigins, DefaultReturn: d.webDefault},
 	})
 	return err

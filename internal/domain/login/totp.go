@@ -207,6 +207,8 @@ type TOTPBegin struct {
 	// Password is the current password: required for a user that has a password, and not accepted
 	// for a user that has none.
 	Password *string
+	// Bcrypt checks Password against a bcrypt value.
+	Bcrypt Bcrypt
 }
 
 // Decide applies the rule of the start of an enrollment to the state of the user: the current
@@ -216,7 +218,7 @@ func (b TOTPBegin) Decide(s TOTPState) TOTPVerdict {
 		if b.Password != nil {
 			return TOTPWrongPassword
 		}
-	} else if b.Password == nil || !VerifyPassword(*s.PasswordHash, *b.Password) {
+	} else if b.Password == nil || !VerifyPassword(*s.PasswordHash, *b.Password, b.Bcrypt) {
 		return TOTPWrongPassword
 	}
 	if s.Activated {
