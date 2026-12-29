@@ -93,4 +93,4 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 
 - The SQL rules (no `SELECT *`, no `INSERT` without a column list, no `COPY`) and the ban on an alembic migration on main are in the root `AGENTS.md`.
 - A first-install database and a database upgraded with alembic differ in column order in some tables.
-  - Basis: a schema comparison on 2026-11-26. It did not compare column types, nullability or defaults; the constraint and index differences `0012` aligns were found by reading the alembic revisions.
+  - Basis: `go test ./tools/v1db` compares the schema after the migrations, column types, nullability and defaults included, without the column order. The schema files of `tools/v1db` are the two databases before them.
