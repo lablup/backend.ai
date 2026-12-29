@@ -12965,6 +12965,142 @@ type IncludeSessionIdleChecksPayload {
 }
 
 """
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
+"""
+type IngressFrontend {
+  """
+  UUID of the ingress frontend.
+  """
+  fieldId: UUID!
+  """
+  Type of the target the requests go to: `session` or `deployment`.
+  """
+  entityType: String!
+  """
+  UUID of the session or the deployment.
+  """
+  entityId: UUID!
+  """
+  The app of a session. null for a deployment.
+  """
+  appName: String
+  """
+  The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
+  """
+  targetPort: Int
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+  """
+  Name of the ingress group.
+  """
+  ingressGroupName: String!
+  """
+  How the requests of the apps of the ingress group are admitted.
+  """
+  ingressGroupPurpose: IngressGroupPurpose!
+  """
+  The network the addresses of the ingress group are reached from.
+  """
+  ingressGroupNetwork: IngressGroupNetwork!
+  """
+  Name of the address under the domain of the ingress group.
+  """
+  subdomain: String!
+  """
+  Port of the address.
+  """
+  port: Int!
+  """
+  The address the worker wrote. null when it wrote none.
+  """
+  url: String
+  """
+  How far the address is written.
+  """
+  state: IngressFrontendState!
+  """
+  Why the address is not written. null when nothing failed.
+  """
+  failureReason: String
+  """
+  Time the state last changed.
+  """
+  changedAt: DateTime!
+  """
+  Time the ingress frontend was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the ingress frontend was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an ingress frontend. The conditions that are set apply together.
+"""
+input IngressFrontendFilter {
+  fieldId: UUIDFilter = null
+  ingressGroupId: UUIDFilter = null
+  state: IngressFrontendStateEnumFilter = null
+  subdomain: StringFilter = null
+  port: IntFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the ingress frontend search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressFrontendOrderBy @oneOf {
+  createdAt: OrderDirection = null
+  subdomain: OrderDirection = null
+  port: OrderDirection = null
+  state: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of ingress frontends.
+"""
+type IngressFrontendPage {
+  """
+  The ingress frontends of the page.
+  """
+  items: [IngressFrontend!]!
+  """
+  Number of ingress frontends that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. How far the address of an ingress frontend is written: `PENDING` waits to be applied, `APPLIED` is open, `FAILED` could not be written, and `RELEASING` waits to be removed and is still open.
+"""
+enum IngressFrontendState {
+  PENDING
+  APPLIED
+  FAILED
+  RELEASING
+}
+
+"""
+Added in 27.01.0. Filter for `IngressFrontendState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input IngressFrontendStateEnumFilter {
+  equals: IngressFrontendState = null
+  """
+  At least one value.
+  """
+  in: [IngressFrontendState!] = null
+  notEquals: IngressFrontendState = null
+  """
+  At least one value.
+  """
+  notIn: [IngressFrontendState!] = null
+}
+
+"""
 Added in 27.01.0. The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
 """
 type IngressGroup implements Node {
@@ -33521,6 +33657,20 @@ extend type Agent {
   dataSources: [DataSourceAgent!]!
 }
 
+extend type Deployment {
+  """
+  Added in 27.01.0. The ingress frontends of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
+}
+
+extend type IngressGroup {
+  """
+  Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
+}
+
 extend type Mutation {
   """
   Added in 27.01.0. Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
@@ -36108,6 +36258,13 @@ extend type Query {
   Added in 27.01.0. Search the images of the public container registry namespaces (`isGlobal`). Every authenticated account may call it. The page and order are those of `adminImages`, and the filter has the fields of an image only.
   """
   publicImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission of its session or deployment.
+  """
+  ingressFrontend(id: UUID!): IngressFrontend
 }
 
 extend type Query {

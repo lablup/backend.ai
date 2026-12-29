@@ -192,6 +192,7 @@ Agree in a BEP before a PR breaks one of these.
 | The manager api sends no request to a cluster. Only the manager worker does | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 | The GPU and Pod settings of a cluster, the device attribute names included, are on its execution environment | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 | The Kubernetes implementation writes the ext_authz settings and the component token of an authenticated Gateway to the cluster. Only the Kubernetes implementation imports the Envoy Gateway API | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes`, `depguard` |
+| The address of a deployment app (a route and Services) and the labels of replicas are written through the app address runtime of the execution environment. Only the Kubernetes implementation imports the Gateway API | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## Connections in are points, connections out are policies
 

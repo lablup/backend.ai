@@ -33,3 +33,8 @@ func (r *queryResolver) IngressGroup(ctx context.Context, id uuid.UUID) (*gen.In
 	}
 	return ingressGroupNode(v), nil
 }
+
+// IngressGroup returns gen.IngressGroupResolver implementation.
+func (r *Resolver) IngressGroup() gen.IngressGroupResolver { return &ingressGroupResolver{r} }
+
+type ingressGroupResolver struct{ *Resolver }

@@ -8,6 +8,8 @@
 //     takes `session.KernelTarget` (the kernel name and its environment), which the store fills
 //     from the agent of the kernel. The inner runtimes (`KernelRuntime`, `NetworkRuntime`) stay
 //     name-based.
+//   - An app address (BEP-1092) is written through `Environment.AppAddresses` of the environment
+//     of the deployment. No router dispatches it yet.
 //   - A network is made in every environment, because a network is a project entity that exists
 //     before any session or kernel (a session attaches only a ready network). `CreateNetwork` and
 //     `PurgeNetwork` go to every environment and to the default runtime when there is one, in

@@ -102,6 +102,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - `object_storage` 와 `vfs_storage` 는 `artifact_storage` 하나의 entity 타입이다. vfolder 는 project 가 소유하고 storage volume 의 id 로 위치를 가진다(`migrations/0025_artifact_storages.sql`, `migrations/0028_vfolders.sql`).
 - storage volume 의 graph 간선은 migration `0074_storage_graph.sql` 이 기존 행의 storage group 간선(group 이 volume 을 own, govern)을 채운다.
 - ingress group 을 사용할 수 있는 도메인, 프로젝트는 `entity_ingress_group_relations` 의 row 를 가지고 그 group 을 READ 로 govern 한다(관계의 scope binding). 용도별 기본 group 은 고정 이름이 아니라 `is_default` 인 row 다. `kubernetes` ingress 의 Gateway namespace 와 이름은 `ingresses` 의 column 이고, 실행 환경 안에서 Gateway 하나는 ingress 하나가 쓴다.
+- ingress 의 생성은 실행 환경의 row 를 `FOR SHARE` 로 잠그고 Gateway namespace 를 확인하므로, 실행 환경의 수정과 삭제는 생성이 끝날 때까지 기다린다. `ingresses.settings` 는 `sqlc.yaml` 의 override 로 `entityext.Settings` 다.
 - ingress frontend 의 현재와 이전 이름, 포트는 `ingress_frontend_subdomains`, `ingress_frontend_ports` 의 확보 row 를 가지며, frontend 는 자기 확보 row 를 commit 때 검사하는 FK 로 참조한다. group 을 변경하면 이전 group(`previous_ingress_group_id`)의 이름과 포트도 이전 값을 비울 때까지 확보한다. group 안에서 이름과 443 이 아닌 포트는 frontend 하나가 사용한다. frontend 가 남은 backend 는 삭제할 수 없어, 세션과 deployment 를 purge 하려면 frontend 를 먼저 해제해야 한다. 이 table 들의 id 타입은 `domain/entity/ingressfrontend` 에 둔다. 소유자가 세션이나 deployment 이고 `sqlc.yaml` 이 column 의 타입으로 쓴다.
 - migration `0077_permission_types.sql` 은 권한 matrix 에서 빠진 쌍의 `permissions`, `role_permission_presets` row 를 삭제하고, 적용한 DB 에는 그 쌍이 남지 않는다.
 - migration `0078_scope_admin.sql` 은 main 이 남긴 `scope_admin` row 중 domain, project 의 UPDATE 가 아닌 것을 삭제하고(`permissions`, `role_permission_presets`), preset `domain_admin`, `project_admin`(scope id NULL)과 그 preset 으로 만든 role 에 `scope_admin` UPDATE 를 추가한다.
@@ -222,7 +223,7 @@ type Writer[T any] interface {
 | `RelationRequirement` | relation 의 양 끝 |
 | `MembershipRequirement` | 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
 | `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ. `Global` 이 zero 값이면 대신 판단하는 것이 없음 |
-| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput`. `SelfOnly` 연산은 소유자 본인과 superadmin 만 통과(metric chart) |
+| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput`. `Read` 를 지정하면 거부된 소유 entity 를 모두 읽을 수 있는 호출자는 `Forbidden`(ingress 접근 토큰의 발급과 purge). `SelfOnly` 연산은 소유자 본인과 superadmin 만 통과(metric chart) |
 | `FieldOwnerCandidatesRequirement` | 소유 entity 가 여럿인 field row 의 후보 소유 entity 중 하나라도 비트를 가지면 통과. 아니면 field row 의 전역 READ. 후보는 gate 전에 `FieldOwnerResolver` 가 읽음. 둘 다 통과하지 못하면 `InvalidInput`, 전역 READ 를 통과하면 없는 row 의 `NotFound` |
 | `AnyOfRequirement` | 선택지를 차례로 시도해 통과하는 첫 선택지로 통과. 모두 거부되면 첫 선택지의 거부. 참조(`References()`)에 든 `AnyOfRequirement` 는 감사 항목의 종류와 대상을 변경하지 않는다. 참조는 본 요구 뒤에 결정하고 중간에 오류가 나도 플래그를 되돌린다 |
 | `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |
@@ -316,6 +317,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - entity store 의 공개 메서드는 standard 를 호출하는 한 줄입니다. Create 와 집계는 아직 entity store 가 `pipeline` 과 `row` 를 직접 호출합니다.
 - `row.Update` 는 `Updated[T]{Value, Change}` 를 돌려주고, `Change` 는 `Changed`, `Unchanged`, `Missing` 중 하나입니다.
+- update 가 다른 entity 도 변경하는 entity 의 `Edit` 은 `pipeline.AuditTargeter` 를 구현하고, `standard.Update` 는 그 대상을 감사 항목에 추가합니다. 그 `Edit` 값은 update 한 번마다 만듭니다. 기본 표시를 옮기는 ingress group 이 그렇습니다.
 - 상태가 없는 entity 의 즉시 purge 는 `standard.PurgeNow`, `PartialBulkPurgeNow` 입니다. 자기 id 로 gate 를 결정하는 entity(`Ops().Purge`)만 씁니다. 소유자로 gate 를 결정하는 entity(entitylabel)는 쓰지 않습니다. entity 는 `Immediate`(`Rows` 에 `Lock`, `PurgeRow` 를 추가한 것)를 구현하고 `standard.Env.Graph` 를 채웁니다(비어 있으면 `Ops().Purge`, `PartialBulkPurge` 의 동작 이름을 가진 Internal 오류). `Lock` 은 `FOR UPDATE` 로 읽는 쿼리이므로 settings store 는 새로 만듭니다. `PurgeRow` 의 삭제 문은 `db.TranslateError(err, type, errcode.Purge)` 로 감싸야 FK 위반이 Conflict 가 됩니다. row 잠금, 삭제(`row.Purge`), graph teardown 이 한 트랜잭션이고 삭제한 row 를 반환합니다. gate 를 통과한 요청에서 없는 id 는 NotFound 이고, 권한 없는 사용자는 id 가 없어도 Forbidden 입니다. 전역 gate(`GlobalRequirement`)로 판정하는 id 있는 entity 의 update, purge 는 `standard.Update` 와 `standard.PurgeNow` 를 사용하지 못합니다. 둘은 id 의 `SingleRequirement` 를 사용하기 때문이고, 그 쓰기는 `pipeline.Writer` 를 직접 구현합니다.
 - 자식 table 이 있는 entity 의 `Searchable` 이 `Filler`(`Fill(ctx, tx, items)`)도 구현하면 `GlobalSearch` 가 빈 page 가 아닐 때 한 page 의 항목으로 한 번 호출합니다. `Fill` 은 자식 row 를 한 번 읽어 항목에 채우고 항목의 순서와 개수를 변경하지 않습니다. Get, BulkGet, ReadNested 의 `Rows.Read` 는 `Fill` 을 호출하지 않으므로 스스로 자식을 채웁니다. 테스트 함수 안의 지역 `var _ standard.Filler[T] = ...` 로 구현을 단언합니다(package 수준 var 는 lint 규칙이 금지합니다).
 - `Rows` 가 `BulkRows`(`ReadMany(ctx, tx, ids, op)`)도 구현하면 `standard.BulkGet` 은 요청의 id 를 한 번에 읽습니다. 돌려주지 않은 id 는 `Read` 로 읽어 단건과 같은 에러를 냅니다. 다른 `Rows` 는 id 마다 `Read` 합니다.

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 )
@@ -136,4 +137,44 @@ func join(w widget) string {
 		s += " " + w.Desired
 	}
 	return s
+}
+
+// auditedRows is a widgetRows whose update names another widget in its audit entry.
+type auditedRows struct {
+	widgetRows
+	other widgetID
+}
+
+func (r auditedRows) AuditTargets(widget) []entity.RuntimeID {
+	return []entity.RuntimeID{{Type: widgetType, UUID: r.other.UUID()}}
+}
+
+// The audit entry of an update names what an Edit that implements pipeline.AuditTargeter adds to
+// the row, and the row alone for one that does not.
+func TestStandardUpdateAuditTargets(t *testing.T) {
+	e := newWidgetEnv(t)
+	name := "new"
+	for _, tt := range []struct {
+		name  string
+		rows  func(other widgetID) standard.Edit[widgetID, widgetInput, widget]
+		added []string
+	}{
+		{name: "with targets", rows: func(other widgetID) standard.Edit[widgetID, widgetInput, widget] {
+			return auditedRows{other: other}
+		}, added: []string{"single_entity update_widget success"}},
+		{name: "with none", rows: func(widgetID) standard.Edit[widgetID, widgetInput, widget] { return widgetRows{} }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			id, other := e.add(t, seed{state: "ready"}), e.add(t, seed{state: "ready"})
+			if _, err := standard.Update(e.editor, e.std, tt.rows(other), widgetItem{id: id, in: widgetInput{name: &name}}); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := e.audits(t, id), []string{"single_entity update_widget success"}; !slices.Equal(got, want) {
+				t.Errorf("audits of the row = %q, want %q", got, want)
+			}
+			if got := e.audits(t, other); !slices.Equal(got, tt.added) {
+				t.Errorf("audits of the other widget = %q, want %q", got, tt.added)
+			}
+		})
+	}
 }

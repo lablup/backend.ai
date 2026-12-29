@@ -929,7 +929,7 @@ const (
 	IngressesID                                                        Col[ingress.IngressID]                   = "ingresses.id"
 	IngressesIngressGroupID                                            Col[ingressgroup.IngressGroupID]         = "ingresses.ingress_group_id"
 	IngressesKind                                                      Col[string]                              = "ingresses.kind"
-	IngressesSettings                                                  Col[[]byte]                              = "ingresses.settings"
+	IngressesSettings                                                  Col[entityext.Settings]                  = "ingresses.settings"
 	IngressesUpdatedAt                                                 Col[time.Time]                           = "ingresses.updated_at"
 	KernelDevicesAgentDeviceID                                         Col[uuid.UUID]                           = "kernel_devices.agent_device_id"
 	KernelDevicesCreatedAt                                             Col[time.Time]                           = "kernel_devices.created_at"
