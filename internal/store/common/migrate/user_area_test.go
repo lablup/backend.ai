@@ -123,9 +123,10 @@ INSERT INTO public.projects (id, name, domain_name, type, resource_policy, total
 	('0192a1b2-0000-7000-8000-0000000000b1', 'live', 'd1', 'general', 'pp', '{}', '{}', ''::bytea, 'active', true),
 	('0192a1b2-0000-7000-8000-0000000000b2', 'off', 'd1', 'general', 'pp', '{}', '{}', ''::bytea, 'active', false),
 	('0192a1b2-0000-7000-8000-0000000000b3', 'gone', 'd1', 'model-store', 'pp', '{}', '{}', ''::bytea, 'deleted', true),
-	('0192a1b2-0000-7000-8000-0000000000b4', 'purge', 'd1', 'personal', 'pp', '{}', '{}', '\x90'::bytea, 'purge-error', true);
+	('0192a1b2-0000-7000-8000-0000000000b4', 'purge', 'd1', 'personal', 'pp', '{}', '{}', '\x90'::bytea, 'purge-error', true),
+	('0192a1b2-0000-7000-8000-0000000000b5', 'unset', 'd1', 'general', 'pp', '{}', '{}', ''::bytea, 'active', NULL);
 `)
-	for name, want := range map[string]string{"live": "ready/", "off": "deleted/", "gone": "deleted/", "purge": "purging/purged"} {
+	for name, want := range map[string]string{"unset": "deleted/", "live": "ready/", "off": "deleted/", "gone": "deleted/", "purge": "purging/purged"} {
 		if got := textOf(t, db, `SELECT state || '/' || COALESCE(desired_state, '') FROM public.projects WHERE name = $1`, name); got != want {
 			t.Errorf("project %s = %q, want %q", name, got, want)
 		}

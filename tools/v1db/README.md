@@ -26,9 +26,10 @@ It checks the rows against what they want, and the schema against the one of an 
 |---|---|
 | `row.only` | The row is added to that schema only |
 | `row.late` | Columns set after every row is added, for two rows that refer to each other |
+| `row.secrets` | Columns of the wants whose values a failed want does not print |
 | `want.key` | Finds the rows of `want.table`. Exactly one row must match it |
 | `want.gone` | Says why no row matches `want.key` |
-| `ref` | In `want.key` or `want.values`: the column of the one row that `ref.key` finds. A `ref` in `ref.key` follows the next link |
+| `ref` | In `want.key` or `want.values`: the column of the one row that `ref.key` finds. A `ref` in `ref.key` follows the next link. A `ref` inside a JSON value fails |
 | `ago` | A time that long before the run, also inside `values`, `[]values` and `[]any`. In another type the load fails |
 
 - Every `row` has a `want`.

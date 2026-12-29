@@ -139,6 +139,21 @@ UPDATE public.container_registries
 SET webhook_secret_hash = sha256(convert_to(extra::jsonb ->> 'webhook_auth_header', 'UTF8'))
 WHERE type = 'harbor2' AND COALESCE(extra::jsonb ->> 'webhook_auth_header', '') <> '';
 
+-- v2 takes the webhooks of harbor2 only.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    dropped bigint;
+BEGIN
+    SELECT count(*) INTO dropped
+    FROM public.container_registries
+    WHERE type <> 'harbor2' AND COALESCE(extra::jsonb ->> 'webhook_auth_header', '') <> '';
+    IF dropped > 0 THEN
+        RAISE NOTICE '0029: % registries of a type other than harbor2 have a webhook secret, which is dropped', dropped;
+    END IF;
+END $$;
+-- +goose StatementEnd
+
 -- +goose StatementBegin
 DO $$
 DECLARE

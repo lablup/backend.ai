@@ -150,6 +150,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0025` | `object_storage` and `vfs_storage` become `artifact_storage` in the graph, the permissions and the presets. The audit log keeps the old names |
 | `0027` | The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry |
 | `0029` | READ permission rows on registries of the roles and presets of the public scope are deleted |
+| `0029` | The webhook secret of a registry of a type other than `harbor2` is dropped, and a `NOTICE` gives the number of them |
 | `0034` | `max_concurrent_sessions`, `max_concurrent_sftp_sessions`, `max_containers_per_session` and `max_pending_session_count` of 0 or less become no limit (NULL) |
 | `0034` | `max_network_count` below 0 becomes no limit (NULL) |
 | `0035` | `max_vfolder_count` and `max_quota_scope_size` of 0 or less become no limit (NULL) |

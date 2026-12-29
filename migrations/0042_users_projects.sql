@@ -95,15 +95,16 @@ ALTER TABLE public.projects
 
 UPDATE public.projects p SET domain_id = d.id FROM public.domains d WHERE d.name = p.domain_name;
 
--- A project that was active with is_active false was inactive: it starts as deleted, like a domain.
+-- A project that was active without is_active true was inactive, as main lists a project as active
+-- only with is_active true: it starts as deleted, like a domain.
 UPDATE public.projects
 SET state = CASE
         WHEN status IN ('purging', 'purge-error') THEN 'purging'
-        WHEN status = 'deleted' OR is_active IS NOT DISTINCT FROM false THEN 'deleted'
+        WHEN status = 'deleted' OR is_active IS DISTINCT FROM true THEN 'deleted'
         ELSE 'ready'
     END,
     desired_state = CASE WHEN status IN ('purging', 'purge-error') THEN 'purged' END,
-    deleted_at = CASE WHEN status <> 'active' OR is_active IS NOT DISTINCT FROM false THEN now() END;
+    deleted_at = CASE WHEN status <> 'active' OR is_active IS DISTINCT FROM true THEN now() END;
 
 ALTER TABLE public.projects
     ALTER COLUMN domain_id SET NOT NULL,
