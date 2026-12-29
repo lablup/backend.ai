@@ -124,6 +124,21 @@ def test_shows_a_server_error_and_fails(registry: MagicMock, args: list[str]) ->
     assert "Error (404): Not Found: no such model deployment" in result.output
 
 
+def test_joins_a_title_that_ends_with_a_period(registry: MagicMock) -> None:
+    registry.model_deployment.get.side_effect = BackendAPIError(
+        400,
+        "Bad Request",
+        {"title": "Missing or invalid API parameters.", "msg": "limit must be positive"},
+    )
+
+    result = CliRunner().invoke(model_deployment, ["get", _ID])
+
+    assert result.exit_code == 1
+    assert (
+        result.output == "Error (400): Missing or invalid API parameters: limit must be positive\n"
+    )
+
+
 def test_shows_the_title_of_an_error_without_a_reason(registry: MagicMock) -> None:
     registry.model_deployment.get.side_effect = BackendAPIError(
         500, "Internal Server Error", {"title": "Internal Server Error"}
