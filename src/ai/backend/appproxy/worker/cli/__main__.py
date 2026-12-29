@@ -118,7 +118,7 @@ async def _generate() -> dict[str, Any]:
 )
 def generate_openapi_spec(output: Path | None) -> None:
     """
-    Generates OpenAPI specification of Backend.AI API.
+    Generates OpenAPI specification of the App Proxy Worker API.
     """
     import asyncio
     import json

@@ -121,6 +121,7 @@ def scan(
     config_path: Path | None,
     format: FormatOptions,
 ) -> None:
+    """List the plugin entrypoints of GROUP_NAME, such as backendai_webapp_v20, and their sources."""
     from .entrypoint import (
         scan_entrypoint_from_buildscript,
         scan_entrypoint_from_package_metadata,

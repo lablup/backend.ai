@@ -110,7 +110,7 @@ def dbshell(
     For instance, you can use `-c` to execute a psql/SQL statement on the command line.
 
     Note that you do not have to specify connection-related options
-    because the dbshell command fills out them from the manager configuration.
+    because the dbshell command fills them out from the manager configuration.
     """
     import asyncio
     import subprocess
@@ -248,7 +248,7 @@ def generate_rpc_keypair(_cli_ctx: CLIContext, dst_dir: pathlib.Path, name: str)
     type=OptionalType(BoolExprType),
     default=False,
     help=(
-        "Reclaim storage occupied by dead tuples."
+        "Reclaim storage occupied by dead tuples. "
         "If not set or set False, it will run VACUUM without FULL. "
         "If set True, it will run VACUUM FULL. "
         "When VACUUM FULL is being processed, the database is locked. "

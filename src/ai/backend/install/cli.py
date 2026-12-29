@@ -44,7 +44,7 @@ from .types import Accelerator, CliArgs, EndpointProtocol, FrontendMode, Install
     type=click.Choice([a.value for a in Accelerator], case_sensitive=False),
     default=None,
     show_default=True,
-    help="Select accelerator plugin (cuda, cuda_mock, cuda_mig_mock, rocm_mock, none)",
+    help="Select the accelerator plugin to install. Omit to install none.",
 )
 @click.option(
     "--headless",

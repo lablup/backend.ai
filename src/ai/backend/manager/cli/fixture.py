@@ -29,6 +29,8 @@ def cli() -> None:
 @click.argument("fixture_path", type=Path)
 @click.pass_obj
 def populate(cli_ctx: CLIContext, fixture_path: Path) -> None:
+    """Populate fixtures."""
+
     async def _impl() -> None:
         log.info("Populating fixture '{0}' ...", fixture_path)
         try:
@@ -51,7 +53,6 @@ def populate(cli_ctx: CLIContext, fixture_path: Path) -> None:
         finally:
             await engine.dispose()
 
-    """Populate fixtures."""
     asyncio.run(_impl())
 
 

@@ -135,7 +135,7 @@ def move_subtree(
     "--scope",
     type=EnumChoice(ConfigScopes),
     default=ConfigScopes.GLOBAL,
-    help="The configuration scope to put the value.",
+    help="The configuration scope to get the value from.",
 )
 @click.pass_obj
 def get(cli_ctx: CLIContext, key: str, prefix: bool, scope: ConfigScopes) -> None:
@@ -168,7 +168,7 @@ def get(cli_ctx: CLIContext, key: str, prefix: bool, scope: ConfigScopes) -> Non
     "--scope",
     type=EnumChoice(ConfigScopes),
     default=ConfigScopes.GLOBAL,
-    help="The configuration scope to put the value.",
+    help="The configuration scope to delete the key from.",
 )
 @click.pass_obj
 def delete(cli_ctx: CLIContext, key: str, prefix: bool, scope: ConfigScopes) -> None:
@@ -180,17 +180,17 @@ def delete(cli_ctx: CLIContext, key: str, prefix: bool, scope: ConfigScopes) -> 
                 if prefix:
                     prefix_data = await etcd.get_prefix(key, scope=scope)
                     if not prefix_data:
-                        log.info(f"No keys found to delete with prefix: {key}")
+                        log.info("No keys found to delete with prefix: {}", key)
                         return
                     await etcd.delete_prefix(key, scope=scope)
-                    log.info(f"All keys starting with '{key}' successfully deleted.")
+                    log.info("All keys starting with '{}' successfully deleted.", key)
                 else:
                     single_data = await etcd.get(key, scope=scope)
                     if single_data is None:
-                        log.info(f"No key found to delete: {key}")
+                        log.info("No key found to delete: {}", key)
                         return
                     await etcd.delete(key, scope=scope)
-                    log.info(f"Key '{key}' successfully deleted.")
+                    log.info("Key '{}' successfully deleted.", key)
             except Exception:
                 log.exception("An error occurred.")
 
@@ -317,7 +317,10 @@ def unquote(_cli_ctx: CLIContext, value: str) -> None:
     "--scope",
     type=EnumChoice(ConfigScopes),
     default=ConfigScopes.GLOBAL,
-    help="The configuration scope to put the value.",
+    help=(
+        "The configuration scope to look up the storage proxy in. "
+        "The value is always put in the global scope."
+    ),
 )
 @click.pass_obj
 def set_storage_sftp_scaling_group(
@@ -327,7 +330,7 @@ def set_storage_sftp_scaling_group(
     scope: ConfigScopes,
 ) -> None:
     """
-    Updates storage proxy node config's SFTP desginated scaling groups.
+    Updates storage proxy node config's SFTP designated scaling groups.
     To enter multiple scaling groups concatenate names with comma(,).
     """
 
@@ -352,7 +355,10 @@ def set_storage_sftp_scaling_group(
     "--scope",
     type=EnumChoice(ConfigScopes),
     default=ConfigScopes.GLOBAL,
-    help="The configuration scope to put the value.",
+    help=(
+        "The configuration scope to look up the storage proxy in. "
+        "The value is always removed from the global scope."
+    ),
 )
 @click.pass_obj
 def remove_storage_sftp_scaling_group(
@@ -361,7 +367,7 @@ def remove_storage_sftp_scaling_group(
     scope: ConfigScopes,
 ) -> None:
     """
-    Removes storage proxy node config's SFTP desginated scaling groups.
+    Removes storage proxy node config's SFTP designated scaling groups.
     """
 
     async def _impl() -> None:
