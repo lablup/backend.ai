@@ -701,9 +701,8 @@ func TestTerminationOfAGroupNeedsTheSoftDeleteOfTheKindsWithNoDeployment(t *test
 	group := e.createGroup(t, e.groupOf(t, "svc", e.plainComponent(t, "db", nil), e.modelComponent(t, "model")), modelFiles("model"))
 	all := map[entity.Type]rbac.Permission{
 		deploymentgroup.Kind{}.Type(): rbac.PermissionSoftDelete, deployment.Type(): rbac.PermissionSoftDelete,
-		modeldeployment.Kind{}.Type(): rbac.PermissionSoftDelete,
 	}
-	for _, typ := range []entity.Type{deployment.Type(), modeldeployment.Kind{}.Type()} {
+	for _, typ := range []entity.Type{deployment.Type(), deploymentgroup.Kind{}.Type()} {
 		grants := maps.Clone(all)
 		delete(grants, typ)
 		_, err := e.store.TerminateDeploymentGroup(e.grantedUser(t, grants), group.ID)

@@ -11,7 +11,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -23,14 +22,12 @@ func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 	e := newRecipeStartEnv(t)
 	w, post, made, configuration, slot := e.w, e.post, e.made, e.configuration, e.slot
 	project := entity.NewID[entity.ProjectKind](w.Project)
-	model := modeldeployment.Kind{}.Type()
 	seed.NewRole(t, e.pool, seed.Role{
 		Scope: project.Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](w.User)},
 		Grants: []seed.Grant{
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
-			{On: model, Perm: rbac.PermissionCreate}, {On: model, Perm: rbac.PermissionRead},
 			{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead},
 		},
 	})

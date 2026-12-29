@@ -10,9 +10,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-// SearchDeployments shows the deployments nothing owns for the READ of deployments and the
-// owned ones for the READ of model deployments, and fills managedBy.
-func TestSearchDeploymentsSplitsByTheOwner(t *testing.T) {
+// SearchDeployments shows the owned deployments with the others for the READ of deployments,
+// and fills managedBy.
+func TestSearchDeploymentsHasTheOwnedOnes(t *testing.T) {
 	e := newRelationEnv(t)
 	d := newDomain(t, e.pool)
 	projectID := e.project(t, d)
@@ -43,10 +43,8 @@ func TestSearchDeploymentsSplitsByTheOwner(t *testing.T) {
 		types []string
 		want  []string
 	}{
-		"deployment":       {[]string{"deployment"}, []string{"generic"}},
-		"model deployment": {[]string{"model_deployment"}, []string{"owned"}},
-		"both":             {[]string{"deployment", "model_deployment"}, []string{"generic", "owned"}},
-		"neither":          {nil, []string{}},
+		"deployment": {[]string{"deployment"}, []string{"generic", "owned"}},
+		"neither":    {nil, []string{}},
 	} {
 		ctx := e.actorOfProject(t, d, projectID, c.types...)
 		res, err := e.s.SearchDeployments(ctx, p, deployment.SearchInput{})

@@ -8,7 +8,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -97,8 +96,8 @@ func TestModelFileRequestNeedsThePermissionOfTheCreate(t *testing.T) {
 	e.provisionIn(t, in.Revision.ImageID.Runtime(), in.ProjectID.Runtime())
 	e.provisionIn(t, in.Revision.ModelMount.VFolderID.Runtime(), in.ProjectID.Runtime())
 	for _, grants := range []map[entity.Type]rbac.Permission{
-		{modeldeployment.Kind{}.Type(): rbac.PermissionCreate, entity.ImageKind{}.Type(): rbac.PermissionRead},
-		{modeldeployment.Kind{}.Type(): rbac.PermissionRead, entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead},
+		{deployment.Type(): rbac.PermissionCreate, entity.ImageKind{}.Type(): rbac.PermissionRead},
+		{deployment.Type(): rbac.PermissionRead, entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead},
 	} {
 		_, err := e.store.ModelFileRequest(e.grantedUser(t, grants), in)
 		wantKind(t, err, errcode.Forbidden)
@@ -121,7 +120,7 @@ func TestAddedRevisionsOfAModelDeploymentTakeTheFile(t *testing.T) {
 		t.Errorf("request = %+v, %v", got, err)
 	}
 	// No permission, no file.
-	reader := e.grantedUser(t, map[entity.Type]rbac.Permission{modeldeployment.Kind{}.Type(): rbac.PermissionRead})
+	reader := e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionRead})
 	_, err := e.store.ModelRevisionFileRequest(reader, model)
 	wantKind(t, err, errcode.Forbidden)
 

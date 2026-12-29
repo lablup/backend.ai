@@ -139,7 +139,6 @@ func newWorkloadEnv(t *testing.T) *workloadEnv {
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{e.reader, e.other}, Grants: []seed.Grant{
 		{On: session.Type(), Perm: rbac.PermissionRead},
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
-		{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionRead},
 	}})
 	seed.NewRole(t, pool, seed.Role{Scope: recipeProject.Runtime(), Users: []entity.UserID{e.reader}, Grants: []seed.Grant{{On: recipe.Type(), Perm: rbac.PermissionRead}}})
 
