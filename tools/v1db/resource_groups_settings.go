@@ -1,7 +1,5 @@
 package main
 
-import "strings"
-
 // The settings of a resource group that are not the defaults and the relations of a resource group.
 // The values are from 26.10.3: models/resource_group/types.py (ResourceGroupOpts),
 // common/schema/resource_group.py (PreemptionConfig), data/session/options.py
@@ -12,10 +10,8 @@ import "strings"
 // repositories/ops/v2/relation/write.py (create_relations) makes the graph rows of a relation: the
 // scope governs the resource group under READ, and the resource group holds READ of the scope.
 
-const (
-	seedRegistryID = "33500000-0000-7000-8013-000000000001"
-	seedImageID    = "33500000-0000-7000-8013-000000000002"
-)
+// defaultKernelImage is the image of the image area that the default kernel of s-lifo names.
+const defaultKernelImage = 5
 
 // groupOptions is the four option columns of a resource group.
 type groupOptions struct{ scheduler, session, deployment, fairShare values }
@@ -44,7 +40,7 @@ func settingsOptions() groupOptions {
 		},
 		"default_kernel_execution_spec": values{
 			"resource_input": values{
-				"image_id": seedImageID, "resources": []any{values{"resource_type": "cpu", "quantity": "2"}},
+				"image_id": imageID(defaultKernelImage), "resources": []any{values{"resource_type": "cpu", "quantity": "2"}},
 				"resource_opts": values{"shmem": 134217728},
 			},
 			"environ": values{"LANG": "C"}, "startup_command": "python main.py", "bootstrap_script": "echo 부트",
@@ -91,7 +87,7 @@ func settingsWants() []want {
 			values: values{"weight": 2}},
 		{table: "session_profiles", key: values{"name": "s-lifo"}, values: values{
 			"cluster_mode": "multi-node", "interpolation_delimiters": []any{values{"start": "{{", "end": "}}"}},
-			"kernel_image_id": seedImageID, "kernel_shared_memory": 134217728, "kernel_environ": values{"LANG": "C"},
+			"kernel_image_id": imageID(defaultKernelImage), "kernel_shared_memory": 134217728, "kernel_environ": values{"LANG": "C"},
 			"kernel_startup_command": "python main.py", "kernel_bootstrap_script": "echo 부트", "kernel_batch_timeout_seconds": 60,
 		}},
 		{table: "session_profile_kernel_slots", key: values{"session_profile_id": session, "resource_slot_type_id": slotType("cpu")},
@@ -99,24 +95,6 @@ func settingsWants() []want {
 		{table: "session_profile_mounts", key: values{"session_profile_id": session, "vfolder_id": seedFolderID},
 			values: values{"mount_destination": "/home/work/data", "subpath": "sub", "mount_permission": "ro"}},
 	}
-}
-
-// defaultImageRows is the registry and the image of the default kernel. 0029 makes the registry a
-// namespace.
-func defaultImageRows() []row {
-	rows := []row{plainRow("s-registry", "container_registries", values{
-		"id": seedRegistryID, "url": "https://cr.example.com", "registry_name": "cr.example.com", "type": "docker", "project": "s",
-	}, want{table: "container_registry_namespaces", key: values{"id": seedRegistryID}})}
-	node := entityRows("s-registry", "container_registry", seedRegistryID, globalID)
-	node[0].want[0].key = values{"entity_type": "container_registry_namespace", "entity_id": seedRegistryID}
-	rows = append(rows, node...)
-	rows = append(rows, plainRow("s-image", "images", values{
-		"id": seedImageID, "name": "cr.example.com/s/python:3.13", "project": "s", "image": "python", "tag": "3.13",
-		"registry": "cr.example.com", "registry_id": seedRegistryID, "architecture": "x86_64",
-		"config_digest": "sha256:" + strings.Repeat("b", 64), "size_bytes": 1 << 30, "type": "COMPUTE",
-		"labels": values{}, "resources": values{},
-	}, want{table: "images", key: values{"id": seedImageID}, values: values{"name": "cr.example.com/s/python:3.13"}}))
-	return append(rows, entityRows("s-image", "image", seedImageID, seedRegistryID)...)
 }
 
 // relationGraphRows is the graph rows of the n-th relation of the resource group s-fifo with the

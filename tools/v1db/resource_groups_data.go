@@ -104,7 +104,7 @@ func testGroups() []testGroup {
 }
 
 func resourceGroupArea() area {
-	rows := defaultImageRows()
+	rows := []row{}
 	for _, g := range testGroups() {
 		r := plainRow(g.name, "scaling_groups", values{
 			"id": groupTestID(g.n), "name": g.name, "description": "그룹", "is_active": g.active, "driver": "static",

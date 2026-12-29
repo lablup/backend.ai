@@ -79,6 +79,9 @@ func areas() []area {
 		sessionOwnerArea(),
 		resourceGroupArea(),
 		sessionArea(),
+		registryArea(),
+		imageArea(),
+		artifactArea(),
 	}
 }
 
