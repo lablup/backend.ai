@@ -76,6 +76,7 @@ from .types import (
     get_registry_url,
     make_artifact_revision_from_node,
     to_artifact_gql_node,
+    to_artifact_verification_gql_result,
 )
 
 
@@ -599,7 +600,14 @@ async def scan_artifact_models(
     for data in results:
         edges.extend([
             ArtifactRevisionEdge(
-                node=ArtifactRevision.from_pydantic(revision),
+                node=ArtifactRevision.from_pydantic(
+                    revision,
+                    extra={
+                        "verification_result": to_artifact_verification_gql_result(
+                            revision.verification_result
+                        )
+                    },
+                ),
                 cursor=encode_cursor(revision.id),
             )
             for revision in data.revisions

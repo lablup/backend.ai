@@ -333,9 +333,24 @@ class DataLoaders:
             from ai.backend.manager.api.gql.artifact.types import (  # pants: no-infer-dep
                 ArtifactRevision as ARev,
             )
+            from ai.backend.manager.api.gql.artifact.types import (
+                to_artifact_verification_gql_result,
+            )
 
             dtos = await adapter.batch_load_revisions_by_ids(ids)
-            return [ARev.from_pydantic(dto) if dto is not None else None for dto in dtos]
+            return [
+                ARev.from_pydantic(
+                    dto,
+                    extra={
+                        "verification_result": to_artifact_verification_gql_result(
+                            dto.verification_result
+                        )
+                    },
+                )
+                if dto is not None
+                else None
+                for dto in dtos
+            ]
 
         return DataLoader(load_fn=load_fn)
 
