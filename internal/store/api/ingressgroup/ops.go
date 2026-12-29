@@ -34,6 +34,8 @@ func (*createWrite) Requirement() rbac.Requirement {
 }
 
 func (w *createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressgroup.IngressGroup, error) {
+	// A write that ends in a deadlock runs again.
+	w.cleared = nil
 	if err := w.in.Validate(); err != nil {
 		return ingressgroup.IngressGroup{}, err
 	}

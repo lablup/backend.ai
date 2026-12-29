@@ -201,6 +201,56 @@ func TestAuditNamesTheGroupThatLostTheDefault(t *testing.T) {
 	}
 }
 
+// A create that ends in a deadlock runs again. When the default changed between the runs, its
+// audit entry names the group that lost the mark in the last run only.
+func TestAuditTargetsOfACreateRunAgain(t *testing.T) {
+	e := newEnv(t)
+	other, err := e.store.Create(e.admin, input("other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := input("old")
+	in.IsDefault = true
+	if _, err := e.store.Create(e.admin, in); err != nil {
+		t.Fatal(err)
+	}
+	// The first run fails once move waits for the lock it holds, so move is next. A sequence
+	// keeps its value over a rollback.
+	_, err = e.pool.Exec(t.Context(), `CREATE SEQUENCE runs;
+CREATE FUNCTION deadlock_once() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+	IF nextval('runs') = 1 THEN
+		FOR i IN 1..1000 LOOP
+			EXIT WHEN EXISTS (SELECT FROM pg_locks l JOIN pg_database d ON d.oid = l.database WHERE l.locktype = 'advisory' AND NOT l.granted AND d.datname = current_database());
+			PERFORM pg_sleep(0.01);
+		END LOOP;
+		RAISE EXCEPTION USING ERRCODE = 'deadlock_detected';
+	END IF;
+	RETURN NEW;
+END $$;
+CREATE TRIGGER deadlock_once BEFORE INSERT ON ingress_groups FOR EACH ROW EXECUTE FUNCTION deadlock_once()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const move = `DO $$ BEGIN
+	WHILE NOT (SELECT is_called FROM runs) LOOP PERFORM pg_sleep(0.01); END LOOP;
+	PERFORM pg_advisory_xact_lock(hashtextextended('ingress_group_default:authenticated', 0));
+	UPDATE ingress_groups SET is_default = false WHERE name = 'old';
+	UPDATE ingress_groups SET is_default = true WHERE name = 'other';
+END $$`
+	var wg sync.WaitGroup
+	var moved error
+	wg.Go(func() { _, moved = e.pool.Exec(t.Context(), move) })
+	in.Name = "new"
+	next, err := e.store.Create(e.admin, in)
+	wg.Wait()
+	if err := errors.Join(err, moved); err != nil {
+		t.Fatal(err)
+	}
+	if want := []entity.RuntimeID{next.ID.Runtime(), other.ID.Runtime()}; !reflect.DeepEqual(e.audit.last, want) {
+		t.Errorf("audit targets = %v, want %v", e.audit.last, want)
+	}
+}
+
 func TestFailedCreateLeavesNothing(t *testing.T) {
 	e := newEnv(t)
 	before := e.defaults(t)
