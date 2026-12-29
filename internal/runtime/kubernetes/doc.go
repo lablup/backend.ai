@@ -26,6 +26,10 @@
 // An object made without the health check of the request is no spec conflict either, and is left
 // with its probes.
 //
+// The Pod of the main kernel of a replica declares the revision ports of the request
+// (KernelRequest.RevisionPorts), the first one with the name ServicePortName, and each number
+// once when it is also a preopen port. They are not in the hash of the object.
+//
 // The Pod of a kernel (the Pod template of a Job) also has the labels that scope its metrics: the
 // project, domain, user (owner) and resource group ids, and the deployment id of a replica session.
 // They are put on after the hash of the object is made, so that they are not in it.

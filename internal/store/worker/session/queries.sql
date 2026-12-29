@@ -840,6 +840,9 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
     ARRAY(SELECT m.model_name FROM device_model_names m WHERE m.device_model_id = k.device_model_id
         ORDER BY m.driver, m.model_name)::text[] AS model_names,
     g.preopen_ports, g.bootstrap_script, g.startup_command,
+    ARRAY(SELECT dp.port FROM deployment_revision_ports dp
+        WHERE hr.ports_declared AND dp.deployment_revision_id = dr.id
+        ORDER BY dp.position)::integer[] AS revision_ports,
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
     COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
     s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id, s.project_id,

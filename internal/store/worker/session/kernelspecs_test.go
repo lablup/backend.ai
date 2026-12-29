@@ -2,6 +2,7 @@ package workersession_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -203,6 +204,50 @@ func TestKernelRequestsCarryTheHealthCheckOfTheRevision(t *testing.T) {
 			t.Errorf("the kernel %s has the health check %+v", r.ClusterHostname, r.HealthCheck)
 		case r.SessionID.UUID() == replica && r.ClusterRole == "main" && (r.HealthCheck == nil || *r.HealthCheck != want):
 			t.Errorf("the main kernel of the replica has the health check %+v, want %+v", r.HealthCheck, want)
+		}
+	}
+}
+
+// KernelRequests carry the ports of the revision, in their order, for the main kernel of a replica
+// that declared them when it was made.
+func TestKernelRequestsCarryTheRevisionPortsOfAReplica(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	declared, declaredKernel := e.AddSession(e.GroupA, "declared")
+	earlier, earlierKernel := e.AddSession(e.GroupA, "earlier")
+	waiting(t, e, stay{session: declared, kernel: declaredKernel, state: "creating", age: time.Second})
+	waiting(t, e, stay{session: earlier, kernel: earlierKernel, state: "creating", age: time.Second})
+	revision := uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `SET LOCAL session_replication_role = replica`, pgx.NamedArgs{})
+		e.Exec(tx, `INSERT INTO deployment_revisions (id, deployment_id, revision_number, termination_grace_period)
+			VALUES (@revision, gen_random_uuid(), 1, 0)`, pgx.NamedArgs{"revision": revision})
+		e.Exec(tx, `INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
+			VALUES (@revision, 1, 8000, 'http'), (@revision, 0, 9000, 'http')`, pgx.NamedArgs{"revision": revision})
+		for session, ports := range map[uuid.UUID]bool{declared: true, earlier: false} {
+			replica := uuid.Must(uuid.NewV7())
+			e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, ports_declared)
+				VALUES (@replica, gen_random_uuid(), gen_random_uuid(), @revision, 'running', now(), @ports)`,
+				pgx.NamedArgs{"replica": replica, "revision": revision, "ports": ports})
+			e.Exec(tx, `UPDATE sessions SET replica_id = @replica WHERE id = @session`, pgx.NamedArgs{"replica": replica, "session": session})
+		}
+		e.Exec(tx, `WITH g AS (INSERT INTO kernel_groups (session_id, role, replica_count, image_name, architecture)
+				VALUES (@session, 'sub', 1, 'img', 'x86_64') RETURNING id)
+			INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, agent_id, state, state_changed_at, updated_at)
+			SELECT @session, g.id, 2, 0, 'sub1', @agent, 'creating', now(), now() FROM g`,
+			pgx.NamedArgs{"session": declared, "agent": agentA()})
+	})
+	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(declared), sid(earlier)})
+	if err != nil || len(got) != 3 {
+		t.Fatalf("requests = %+v, %v, want three", got, err)
+	}
+	for _, r := range got {
+		var want []int32
+		if r.SessionID.UUID() == declared && r.ClusterRole == "main" {
+			want = []int32{9000, 8000}
+		}
+		if !slices.Equal(r.RevisionPorts, want) || len(r.PreopenPorts) != 0 {
+			t.Errorf("the kernel %s of %s has the revision ports %v and preopen ports %v, want %v and none",
+				r.ClusterRole, r.SessionName, r.RevisionPorts, r.PreopenPorts, want)
 		}
 	}
 }

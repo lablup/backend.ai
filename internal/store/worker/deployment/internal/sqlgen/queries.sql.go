@@ -587,7 +587,12 @@ func (q *Queries) GroupAlignTargets(ctx context.Context, db DBTX, arg GroupAlign
 const groupScaleFacts = `-- name: GroupScaleFacts :many
 SELECT g.id, g.deployment_id, g.state, g.current_revision_id, g.target_revision_id,
     g.desired_current_replica_count, g.desired_target_replica_count, g.session_group_id,
-    d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy,
+    d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy, d.strategy, d.strategy_settings,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id)::int AS serving_current,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
+        AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id))::int AS undeclared_current,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
+        AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id))::int AS undeclared_serving_current,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)::int AS live_target,
     -- A model revision main made gets no replica until the worker fills its ports and its command.
     EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)) AS current_unfilled,
@@ -618,6 +623,11 @@ type GroupScaleFactsRow struct {
 	OwnerID                    entity.UserID
 	ResourceGroupID            entity.ResourceGroupID
 	AgentSelectionPolicy       string
+	Strategy                   string
+	StrategySettings           []byte
+	ServingCurrent             int32
+	UndeclaredCurrent          int32
+	UndeclaredServingCurrent   int32
 	LiveCurrent                int32
 	LiveTarget                 int32
 	CurrentUnfilled            bool
@@ -648,6 +658,11 @@ func (q *Queries) GroupScaleFacts(ctx context.Context, db DBTX, arg GroupScaleFa
 			&i.OwnerID,
 			&i.ResourceGroupID,
 			&i.AgentSelectionPolicy,
+			&i.Strategy,
+			&i.StrategySettings,
+			&i.ServingCurrent,
+			&i.UndeclaredCurrent,
+			&i.UndeclaredServingCurrent,
 			&i.LiveCurrent,
 			&i.LiveTarget,
 			&i.CurrentUnfilled,
@@ -682,9 +697,13 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
         OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <>
             CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
                 THEN LEAST(g.desired_target_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)) ELSE g.desired_target_replica_count END)
+        -- A replica that did not declare the ports of its revision is replaced.
+        OR (g.target_revision_id IS NULL AND EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
+            AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id)))
     )
     AND ($2::uuid[] IS NULL OR g.id = ANY($2::uuid[]))
-    AND ($3::uuid[] IS NULL OR NOT g.id = ANY($3::uuid[]))
+    AND ($3::uuid IS NULL OR g.id > $3::uuid)
+    AND ($4::uuid[] IS NULL OR NOT g.id = ANY($4::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -696,15 +715,16 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
     )
 ORDER BY g.id
-LIMIT $7
+LIMIT $8
 `
 
 type GroupScaleTargetsParams struct {
 	FromState   string
 	Ids         []uuid.UUID
+	After       uuid.NullUUID
 	Skip        []uuid.UUID
 	BaseSeconds float64
 	MaxExponent int32
@@ -716,6 +736,7 @@ func (q *Queries) GroupScaleTargets(ctx context.Context, db DBTX, arg GroupScale
 	rows, err := db.Query(ctx, groupScaleTargets,
 		arg.FromState,
 		arg.Ids,
+		arg.After,
 		arg.Skip,
 		arg.BaseSeconds,
 		arg.MaxExponent,
@@ -1527,8 +1548,9 @@ func (q *Queries) InsertComponentSessionGroup(ctx context.Context, db DBTX, arg 
 }
 
 const insertReplica = `-- name: InsertReplica :one
-INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
-VALUES ($1, $2, $3, 'creating', now(), 'inactive')
+INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, ports_declared)
+VALUES ($1, $2, $3, 'creating', now(), 'inactive',
+    EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = $3))
 RETURNING id
 `
 
@@ -3124,14 +3146,16 @@ SELECT r.id, r.state
 FROM replicas r
 WHERE r.replica_group_id = $1 AND r.state IN ('creating', 'running')
     AND r.revision_id IS NOT DISTINCT FROM $2::uuid
-ORDER BY (r.state = 'running'), r.created_at, r.id
-LIMIT $3
+    AND ($3::boolean IS NULL OR r.ports_declared = $3::boolean)
+ORDER BY (r.state = 'running' AND r.traffic = 'active'), r.created_at, r.id
+LIMIT $4
 `
 
 type ScaleVictimsParams struct {
-	GroupID    uuid.UUID
-	RevisionID uuid.NullUUID
-	Lim        int32
+	GroupID       uuid.UUID
+	RevisionID    uuid.NullUUID
+	PortsDeclared pgtype.Bool
+	Lim           int32
 }
 
 type ScaleVictimsRow struct {
@@ -3140,7 +3164,12 @@ type ScaleVictimsRow struct {
 }
 
 func (q *Queries) ScaleVictims(ctx context.Context, db DBTX, arg ScaleVictimsParams) ([]ScaleVictimsRow, error) {
-	rows, err := db.Query(ctx, scaleVictims, arg.GroupID, arg.RevisionID, arg.Lim)
+	rows, err := db.Query(ctx, scaleVictims,
+		arg.GroupID,
+		arg.RevisionID,
+		arg.PortsDeclared,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}
