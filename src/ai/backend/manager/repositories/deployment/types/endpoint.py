@@ -9,7 +9,9 @@ from typing import Any
 
 from ai.backend.common.data.endpoint.types import EndpointLifecycle
 from ai.backend.common.data.entity.deployment import DeploymentID
+from ai.backend.common.data.entity.kernel import KernelID
 from ai.backend.common.data.entity.replica import ReplicaID
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.models.scheduling_history.creators import (
     DeploymentHistoryCreator,
@@ -81,6 +83,8 @@ class RouteServiceDiscoveryInfo:
     kernel_port: int
     session_owner: uuid.UUID
     project: uuid.UUID
+    session_id: SessionID
+    kernel_id: KernelID  # The session's main kernel, which serves the inference port.
 
 
 @dataclass
