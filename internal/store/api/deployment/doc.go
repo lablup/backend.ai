@@ -109,8 +109,8 @@
 //     model deployment. A general deployment refuses a revision that names a model.
 //   - A model deployment that is not migrated is a deployment with no owner that has a revision
 //     with a model column (runtime variant, model folder or model definition). AddRevision of a
-//     revision that names a model, ActivateRevision, Terminate and PartialBulkTerminate migrate
-//     it first in their transaction (internal/store/common/modelmigration) and then run as for a
+//     revision that names a model, ActivateRevision, Terminate, PartialBulkTerminate and Purge
+//     migrate it first in their transaction (internal/store/common/modelmigration) and then run as for a
 //     deployment a model deployment owns, so a failure leaves it as it was. The gate decides
 //     before the migration, with the permissions of the deployment; the migration gives the
 //     model deployment the same ones, and a role has the same bits of both (migration 0090). A
