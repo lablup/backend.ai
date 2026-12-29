@@ -54,9 +54,9 @@ class DeploymentConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.name.ilike(f"%{spec.value}%")
+                condition = EndpointRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.name.like(f"%{spec.value}%")
+                condition = EndpointRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -67,9 +67,9 @@ class DeploymentConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.name.ilike(f"{spec.value}%")
+                condition = EndpointRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.name.like(f"{spec.value}%")
+                condition = EndpointRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -80,9 +80,9 @@ class DeploymentConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.name.ilike(f"%{spec.value}")
+                condition = EndpointRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.name.like(f"%{spec.value}")
+                condition = EndpointRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -161,9 +161,9 @@ class DeploymentConditions:
     def by_domain_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.domain.ilike(f"%{spec.value}%")
+                condition = EndpointRow.domain.icontains(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.domain.like(f"%{spec.value}%")
+                condition = EndpointRow.domain.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -174,9 +174,9 @@ class DeploymentConditions:
     def by_domain_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.domain.ilike(f"{spec.value}%")
+                condition = EndpointRow.domain.istartswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.domain.like(f"{spec.value}%")
+                condition = EndpointRow.domain.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -187,9 +187,9 @@ class DeploymentConditions:
     def by_domain_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.domain.ilike(f"%{spec.value}")
+                condition = EndpointRow.domain.iendswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.domain.like(f"%{spec.value}")
+                condition = EndpointRow.domain.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -256,9 +256,9 @@ class DeploymentConditions:
     def by_tag_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.tag.ilike(f"%{spec.value}%")
+                condition = EndpointRow.tag.icontains(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.tag.like(f"%{spec.value}%")
+                condition = EndpointRow.tag.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -304,9 +304,9 @@ class DeploymentConditions:
     def by_tag_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.tag.ilike(f"{spec.value}%")
+                condition = EndpointRow.tag.istartswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.tag.like(f"{spec.value}%")
+                condition = EndpointRow.tag.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -317,9 +317,9 @@ class DeploymentConditions:
     def by_tag_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.tag.ilike(f"%{spec.value}")
+                condition = EndpointRow.tag.iendswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.tag.like(f"%{spec.value}")
+                condition = EndpointRow.tag.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -330,9 +330,9 @@ class DeploymentConditions:
     def by_url_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.url.ilike(f"%{spec.value}%")
+                condition = EndpointRow.url.icontains(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.url.like(f"%{spec.value}%")
+                condition = EndpointRow.url.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -356,9 +356,9 @@ class DeploymentConditions:
     def by_url_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.url.ilike(f"{spec.value}%")
+                condition = EndpointRow.url.istartswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.url.like(f"{spec.value}%")
+                condition = EndpointRow.url.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -369,9 +369,9 @@ class DeploymentConditions:
     def by_url_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.url.ilike(f"%{spec.value}")
+                condition = EndpointRow.url.iendswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.url.like(f"%{spec.value}")
+                condition = EndpointRow.url.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -395,9 +395,9 @@ class DeploymentConditions:
     def by_resource_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.resource_group.ilike(f"%{spec.value}%")
+                condition = EndpointRow.resource_group.icontains(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.resource_group.like(f"%{spec.value}%")
+                condition = EndpointRow.resource_group.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -408,9 +408,9 @@ class DeploymentConditions:
     def by_resource_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.resource_group.ilike(f"{spec.value}%")
+                condition = EndpointRow.resource_group.istartswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.resource_group.like(f"{spec.value}%")
+                condition = EndpointRow.resource_group.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -421,9 +421,9 @@ class DeploymentConditions:
     def by_resource_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointRow.resource_group.ilike(f"%{spec.value}")
+                condition = EndpointRow.resource_group.iendswith(spec.value, autoescape=True)
             else:
-                condition = EndpointRow.resource_group.like(f"%{spec.value}")
+                condition = EndpointRow.resource_group.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -522,9 +522,9 @@ class AccessTokenConditions:
     def by_token_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointTokenRow.token.ilike(f"%{spec.value}%")
+                condition = EndpointTokenRow.token.icontains(spec.value, autoescape=True)
             else:
-                condition = EndpointTokenRow.token.like(f"%{spec.value}%")
+                condition = EndpointTokenRow.token.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -535,9 +535,9 @@ class AccessTokenConditions:
     def by_token_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointTokenRow.token.ilike(f"{spec.value}%")
+                condition = EndpointTokenRow.token.istartswith(spec.value, autoescape=True)
             else:
-                condition = EndpointTokenRow.token.like(f"{spec.value}%")
+                condition = EndpointTokenRow.token.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -548,9 +548,9 @@ class AccessTokenConditions:
     def by_token_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = EndpointTokenRow.token.ilike(f"%{spec.value}")
+                condition = EndpointTokenRow.token.iendswith(spec.value, autoescape=True)
             else:
-                condition = EndpointTokenRow.token.like(f"%{spec.value}")
+                condition = EndpointTokenRow.token.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

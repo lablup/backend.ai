@@ -100,9 +100,13 @@ class RevisionConditions:
     def by_resource_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DeploymentRevisionRow.resource_group.ilike(f"%{spec.value}%")
+                condition = DeploymentRevisionRow.resource_group.icontains(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DeploymentRevisionRow.resource_group.like(f"%{spec.value}%")
+                condition = DeploymentRevisionRow.resource_group.contains(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -113,9 +117,13 @@ class RevisionConditions:
     def by_resource_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DeploymentRevisionRow.resource_group.ilike(f"{spec.value}%")
+                condition = DeploymentRevisionRow.resource_group.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DeploymentRevisionRow.resource_group.like(f"{spec.value}%")
+                condition = DeploymentRevisionRow.resource_group.startswith(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -126,9 +134,13 @@ class RevisionConditions:
     def by_resource_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DeploymentRevisionRow.resource_group.ilike(f"%{spec.value}")
+                condition = DeploymentRevisionRow.resource_group.iendswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DeploymentRevisionRow.resource_group.like(f"%{spec.value}")
+                condition = DeploymentRevisionRow.resource_group.endswith(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -152,9 +164,11 @@ class RevisionConditions:
     def by_cluster_mode_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DeploymentRevisionRow.cluster_mode.ilike(f"%{spec.value}%")
+                condition = DeploymentRevisionRow.cluster_mode.icontains(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DeploymentRevisionRow.cluster_mode.like(f"%{spec.value}%")
+                condition = DeploymentRevisionRow.cluster_mode.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -165,9 +179,13 @@ class RevisionConditions:
     def by_cluster_mode_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DeploymentRevisionRow.cluster_mode.ilike(f"{spec.value}%")
+                condition = DeploymentRevisionRow.cluster_mode.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DeploymentRevisionRow.cluster_mode.like(f"{spec.value}%")
+                condition = DeploymentRevisionRow.cluster_mode.startswith(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -178,9 +196,11 @@ class RevisionConditions:
     def by_cluster_mode_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DeploymentRevisionRow.cluster_mode.ilike(f"%{spec.value}")
+                condition = DeploymentRevisionRow.cluster_mode.iendswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DeploymentRevisionRow.cluster_mode.like(f"%{spec.value}")
+                condition = DeploymentRevisionRow.cluster_mode.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

@@ -28,9 +28,9 @@ class ArtifactConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRow.name.ilike(f"%{spec.value}%")
+                condition = ArtifactRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = ArtifactRow.name.like(f"%{spec.value}%")
+                condition = ArtifactRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -54,9 +54,9 @@ class ArtifactConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRow.name.ilike(f"{spec.value}%")
+                condition = ArtifactRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = ArtifactRow.name.like(f"{spec.value}%")
+                condition = ArtifactRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -67,9 +67,9 @@ class ArtifactConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRow.name.ilike(f"%{spec.value}")
+                condition = ArtifactRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = ArtifactRow.name.like(f"%{spec.value}")
+                condition = ArtifactRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -80,9 +80,9 @@ class ArtifactConditions:
     def by_registry_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRow.registry_type.ilike(f"%{spec.value}%")
+                condition = ArtifactRow.registry_type.icontains(spec.value, autoescape=True)
             else:
-                condition = ArtifactRow.registry_type.like(f"%{spec.value}%")
+                condition = ArtifactRow.registry_type.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -106,9 +106,9 @@ class ArtifactConditions:
     def by_registry_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRow.registry_type.ilike(f"{spec.value}%")
+                condition = ArtifactRow.registry_type.istartswith(spec.value, autoescape=True)
             else:
-                condition = ArtifactRow.registry_type.like(f"{spec.value}%")
+                condition = ArtifactRow.registry_type.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -119,9 +119,9 @@ class ArtifactConditions:
     def by_registry_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRow.registry_type.ilike(f"%{spec.value}")
+                condition = ArtifactRow.registry_type.iendswith(spec.value, autoescape=True)
             else:
-                condition = ArtifactRow.registry_type.like(f"%{spec.value}")
+                condition = ArtifactRow.registry_type.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -132,9 +132,9 @@ class ArtifactConditions:
     def by_source_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRow.source_registry_type.ilike(f"%{spec.value}%")
+                condition = ArtifactRow.source_registry_type.icontains(spec.value, autoescape=True)
             else:
-                condition = ArtifactRow.source_registry_type.like(f"%{spec.value}%")
+                condition = ArtifactRow.source_registry_type.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -158,9 +158,11 @@ class ArtifactConditions:
     def by_source_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRow.source_registry_type.ilike(f"{spec.value}%")
+                condition = ArtifactRow.source_registry_type.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ArtifactRow.source_registry_type.like(f"{spec.value}%")
+                condition = ArtifactRow.source_registry_type.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -171,9 +173,9 @@ class ArtifactConditions:
     def by_source_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ArtifactRow.source_registry_type.ilike(f"%{spec.value}")
+                condition = ArtifactRow.source_registry_type.iendswith(spec.value, autoescape=True)
             else:
-                condition = ArtifactRow.source_registry_type.like(f"%{spec.value}")
+                condition = ArtifactRow.source_registry_type.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

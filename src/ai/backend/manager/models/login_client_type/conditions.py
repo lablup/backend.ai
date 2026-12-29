@@ -19,9 +19,9 @@ class LoginClientTypeConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = LoginClientTypeRow.name.ilike(f"%{spec.value}%")
+                condition = LoginClientTypeRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = LoginClientTypeRow.name.like(f"%{spec.value}%")
+                condition = LoginClientTypeRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -45,9 +45,9 @@ class LoginClientTypeConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = LoginClientTypeRow.name.ilike(f"{spec.value}%")
+                condition = LoginClientTypeRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = LoginClientTypeRow.name.like(f"{spec.value}%")
+                condition = LoginClientTypeRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -58,9 +58,9 @@ class LoginClientTypeConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = LoginClientTypeRow.name.ilike(f"%{spec.value}")
+                condition = LoginClientTypeRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = LoginClientTypeRow.name.like(f"%{spec.value}")
+                condition = LoginClientTypeRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -74,9 +74,9 @@ class LoginClientTypeConditions:
         def inner() -> sa.ColumnElement[bool]:
             col = sa.func.coalesce(LoginClientTypeRow.description, "")
             if spec.case_insensitive:
-                condition = col.ilike(f"%{spec.value}%")
+                condition = col.icontains(spec.value, autoescape=True)
             else:
-                condition = col.like(f"%{spec.value}%")
+                condition = col.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -102,9 +102,9 @@ class LoginClientTypeConditions:
         def inner() -> sa.ColumnElement[bool]:
             col = sa.func.coalesce(LoginClientTypeRow.description, "")
             if spec.case_insensitive:
-                condition = col.ilike(f"{spec.value}%")
+                condition = col.istartswith(spec.value, autoescape=True)
             else:
-                condition = col.like(f"{spec.value}%")
+                condition = col.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -116,9 +116,9 @@ class LoginClientTypeConditions:
         def inner() -> sa.ColumnElement[bool]:
             col = sa.func.coalesce(LoginClientTypeRow.description, "")
             if spec.case_insensitive:
-                condition = col.ilike(f"%{spec.value}")
+                condition = col.iendswith(spec.value, autoescape=True)
             else:
-                condition = col.like(f"%{spec.value}")
+                condition = col.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

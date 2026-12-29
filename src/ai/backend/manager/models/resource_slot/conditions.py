@@ -25,9 +25,9 @@ class ResourceSlotTypeConditions:
     def by_slot_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceSlotTypeRow.slot_name.ilike(f"%{spec.value}%")
+                condition = ResourceSlotTypeRow.slot_name.icontains(spec.value, autoescape=True)
             else:
-                condition = ResourceSlotTypeRow.slot_name.like(f"%{spec.value}%")
+                condition = ResourceSlotTypeRow.slot_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -51,9 +51,9 @@ class ResourceSlotTypeConditions:
     def by_slot_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceSlotTypeRow.slot_name.ilike(f"{spec.value}%")
+                condition = ResourceSlotTypeRow.slot_name.istartswith(spec.value, autoescape=True)
             else:
-                condition = ResourceSlotTypeRow.slot_name.like(f"{spec.value}%")
+                condition = ResourceSlotTypeRow.slot_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -64,9 +64,9 @@ class ResourceSlotTypeConditions:
     def by_slot_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceSlotTypeRow.slot_name.ilike(f"%{spec.value}")
+                condition = ResourceSlotTypeRow.slot_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = ResourceSlotTypeRow.slot_name.like(f"%{spec.value}")
+                condition = ResourceSlotTypeRow.slot_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -80,9 +80,9 @@ class ResourceSlotTypeConditions:
     def by_slot_type_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceSlotTypeRow.slot_type.ilike(f"%{spec.value}%")
+                condition = ResourceSlotTypeRow.slot_type.icontains(spec.value, autoescape=True)
             else:
-                condition = ResourceSlotTypeRow.slot_type.like(f"%{spec.value}%")
+                condition = ResourceSlotTypeRow.slot_type.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -106,9 +106,9 @@ class ResourceSlotTypeConditions:
     def by_slot_type_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceSlotTypeRow.slot_type.ilike(f"{spec.value}%")
+                condition = ResourceSlotTypeRow.slot_type.istartswith(spec.value, autoescape=True)
             else:
-                condition = ResourceSlotTypeRow.slot_type.like(f"{spec.value}%")
+                condition = ResourceSlotTypeRow.slot_type.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -119,9 +119,9 @@ class ResourceSlotTypeConditions:
     def by_slot_type_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceSlotTypeRow.slot_type.ilike(f"%{spec.value}")
+                condition = ResourceSlotTypeRow.slot_type.iendswith(spec.value, autoescape=True)
             else:
-                condition = ResourceSlotTypeRow.slot_type.like(f"%{spec.value}")
+                condition = ResourceSlotTypeRow.slot_type.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -132,9 +132,9 @@ class ResourceSlotTypeConditions:
     def by_display_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceSlotTypeRow.display_name.ilike(f"%{spec.value}%")
+                condition = ResourceSlotTypeRow.display_name.icontains(spec.value, autoescape=True)
             else:
-                condition = ResourceSlotTypeRow.display_name.like(f"%{spec.value}%")
+                condition = ResourceSlotTypeRow.display_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -158,9 +158,11 @@ class ResourceSlotTypeConditions:
     def by_display_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceSlotTypeRow.display_name.ilike(f"{spec.value}%")
+                condition = ResourceSlotTypeRow.display_name.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ResourceSlotTypeRow.display_name.like(f"{spec.value}%")
+                condition = ResourceSlotTypeRow.display_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -171,9 +173,9 @@ class ResourceSlotTypeConditions:
     def by_display_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceSlotTypeRow.display_name.ilike(f"%{spec.value}")
+                condition = ResourceSlotTypeRow.display_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = ResourceSlotTypeRow.display_name.like(f"%{spec.value}")
+                condition = ResourceSlotTypeRow.display_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -215,9 +217,9 @@ class AgentResourceConditions:
     def by_agent_id_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentResourceRow.agent_id.ilike(f"%{spec.value}%")
+                condition = AgentResourceRow.agent_id.icontains(spec.value, autoescape=True)
             else:
-                condition = AgentResourceRow.agent_id.like(f"%{spec.value}%")
+                condition = AgentResourceRow.agent_id.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -241,9 +243,9 @@ class AgentResourceConditions:
     def by_agent_id_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentResourceRow.agent_id.ilike(f"{spec.value}%")
+                condition = AgentResourceRow.agent_id.istartswith(spec.value, autoescape=True)
             else:
-                condition = AgentResourceRow.agent_id.like(f"{spec.value}%")
+                condition = AgentResourceRow.agent_id.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -254,9 +256,9 @@ class AgentResourceConditions:
     def by_agent_id_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentResourceRow.agent_id.ilike(f"%{spec.value}")
+                condition = AgentResourceRow.agent_id.iendswith(spec.value, autoescape=True)
             else:
-                condition = AgentResourceRow.agent_id.like(f"%{spec.value}")
+                condition = AgentResourceRow.agent_id.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -267,9 +269,9 @@ class AgentResourceConditions:
     def by_slot_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentResourceRow.slot_name.ilike(f"%{spec.value}%")
+                condition = AgentResourceRow.slot_name.icontains(spec.value, autoescape=True)
             else:
-                condition = AgentResourceRow.slot_name.like(f"%{spec.value}%")
+                condition = AgentResourceRow.slot_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -293,9 +295,9 @@ class AgentResourceConditions:
     def by_slot_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentResourceRow.slot_name.ilike(f"{spec.value}%")
+                condition = AgentResourceRow.slot_name.istartswith(spec.value, autoescape=True)
             else:
-                condition = AgentResourceRow.slot_name.like(f"{spec.value}%")
+                condition = AgentResourceRow.slot_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -306,9 +308,9 @@ class AgentResourceConditions:
     def by_slot_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentResourceRow.slot_name.ilike(f"%{spec.value}")
+                condition = AgentResourceRow.slot_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = AgentResourceRow.slot_name.like(f"%{spec.value}")
+                condition = AgentResourceRow.slot_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -347,9 +349,9 @@ class ResourceAllocationConditions:
     def by_slot_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceAllocationRow.slot_name.ilike(f"%{spec.value}%")
+                condition = ResourceAllocationRow.slot_name.icontains(spec.value, autoescape=True)
             else:
-                condition = ResourceAllocationRow.slot_name.like(f"%{spec.value}%")
+                condition = ResourceAllocationRow.slot_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -373,9 +375,9 @@ class ResourceAllocationConditions:
     def by_slot_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceAllocationRow.slot_name.ilike(f"{spec.value}%")
+                condition = ResourceAllocationRow.slot_name.istartswith(spec.value, autoescape=True)
             else:
-                condition = ResourceAllocationRow.slot_name.like(f"{spec.value}%")
+                condition = ResourceAllocationRow.slot_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -386,9 +388,9 @@ class ResourceAllocationConditions:
     def by_slot_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ResourceAllocationRow.slot_name.ilike(f"%{spec.value}")
+                condition = ResourceAllocationRow.slot_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = ResourceAllocationRow.slot_name.like(f"%{spec.value}")
+                condition = ResourceAllocationRow.slot_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -444,9 +446,13 @@ class RevisionResourceSlotConditions:
     def by_slot_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DeploymentRevisionResourceSlotRow.slot_name.ilike(f"%{spec.value}%")
+                condition = DeploymentRevisionResourceSlotRow.slot_name.icontains(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DeploymentRevisionResourceSlotRow.slot_name.like(f"%{spec.value}%")
+                condition = DeploymentRevisionResourceSlotRow.slot_name.contains(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -472,9 +478,13 @@ class RevisionResourceSlotConditions:
     def by_slot_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DeploymentRevisionResourceSlotRow.slot_name.ilike(f"{spec.value}%")
+                condition = DeploymentRevisionResourceSlotRow.slot_name.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DeploymentRevisionResourceSlotRow.slot_name.like(f"{spec.value}%")
+                condition = DeploymentRevisionResourceSlotRow.slot_name.startswith(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -485,9 +495,13 @@ class RevisionResourceSlotConditions:
     def by_slot_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DeploymentRevisionResourceSlotRow.slot_name.ilike(f"%{spec.value}")
+                condition = DeploymentRevisionResourceSlotRow.slot_name.iendswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DeploymentRevisionResourceSlotRow.slot_name.like(f"%{spec.value}")
+                condition = DeploymentRevisionResourceSlotRow.slot_name.endswith(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -527,9 +541,9 @@ class PresetResourceSlotConditions:
     def by_slot_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = PresetResourceSlotRow.slot_name.ilike(f"%{spec.value}%")
+                condition = PresetResourceSlotRow.slot_name.icontains(spec.value, autoescape=True)
             else:
-                condition = PresetResourceSlotRow.slot_name.like(f"%{spec.value}%")
+                condition = PresetResourceSlotRow.slot_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -553,9 +567,9 @@ class PresetResourceSlotConditions:
     def by_slot_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = PresetResourceSlotRow.slot_name.ilike(f"{spec.value}%")
+                condition = PresetResourceSlotRow.slot_name.istartswith(spec.value, autoescape=True)
             else:
-                condition = PresetResourceSlotRow.slot_name.like(f"{spec.value}%")
+                condition = PresetResourceSlotRow.slot_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -566,9 +580,9 @@ class PresetResourceSlotConditions:
     def by_slot_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = PresetResourceSlotRow.slot_name.ilike(f"%{spec.value}")
+                condition = PresetResourceSlotRow.slot_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = PresetResourceSlotRow.slot_name.like(f"%{spec.value}")
+                condition = PresetResourceSlotRow.slot_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

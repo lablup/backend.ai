@@ -42,9 +42,9 @@ class DomainFairShareConditions:
     def by_resource_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainFairShareRow.resource_group.ilike(f"%{spec.value}%")
+                condition = DomainFairShareRow.resource_group.icontains(spec.value, autoescape=True)
             else:
-                condition = DomainFairShareRow.resource_group.like(f"%{spec.value}%")
+                condition = DomainFairShareRow.resource_group.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -68,9 +68,13 @@ class DomainFairShareConditions:
     def by_resource_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainFairShareRow.resource_group.ilike(f"{spec.value}%")
+                condition = DomainFairShareRow.resource_group.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DomainFairShareRow.resource_group.like(f"{spec.value}%")
+                condition = DomainFairShareRow.resource_group.startswith(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -81,9 +85,9 @@ class DomainFairShareConditions:
     def by_resource_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainFairShareRow.resource_group.ilike(f"%{spec.value}")
+                condition = DomainFairShareRow.resource_group.iendswith(spec.value, autoescape=True)
             else:
-                condition = DomainFairShareRow.resource_group.like(f"%{spec.value}")
+                condition = DomainFairShareRow.resource_group.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -94,9 +98,9 @@ class DomainFairShareConditions:
     def by_domain_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainFairShareRow.domain_name.ilike(f"%{spec.value}%")
+                condition = DomainFairShareRow.domain_name.icontains(spec.value, autoescape=True)
             else:
-                condition = DomainFairShareRow.domain_name.like(f"%{spec.value}%")
+                condition = DomainFairShareRow.domain_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -120,9 +124,9 @@ class DomainFairShareConditions:
     def by_domain_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainFairShareRow.domain_name.ilike(f"{spec.value}%")
+                condition = DomainFairShareRow.domain_name.istartswith(spec.value, autoescape=True)
             else:
-                condition = DomainFairShareRow.domain_name.like(f"{spec.value}%")
+                condition = DomainFairShareRow.domain_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -133,9 +137,9 @@ class DomainFairShareConditions:
     def by_domain_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainFairShareRow.domain_name.ilike(f"%{spec.value}")
+                condition = DomainFairShareRow.domain_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = DomainFairShareRow.domain_name.like(f"%{spec.value}")
+                condition = DomainFairShareRow.domain_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -194,9 +198,11 @@ class ProjectFairShareConditions:
     def by_resource_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ProjectFairShareRow.resource_group.ilike(f"%{spec.value}%")
+                condition = ProjectFairShareRow.resource_group.icontains(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ProjectFairShareRow.resource_group.like(f"%{spec.value}%")
+                condition = ProjectFairShareRow.resource_group.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -220,9 +226,13 @@ class ProjectFairShareConditions:
     def by_resource_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ProjectFairShareRow.resource_group.ilike(f"{spec.value}%")
+                condition = ProjectFairShareRow.resource_group.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ProjectFairShareRow.resource_group.like(f"{spec.value}%")
+                condition = ProjectFairShareRow.resource_group.startswith(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -233,9 +243,11 @@ class ProjectFairShareConditions:
     def by_resource_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ProjectFairShareRow.resource_group.ilike(f"%{spec.value}")
+                condition = ProjectFairShareRow.resource_group.iendswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ProjectFairShareRow.resource_group.like(f"%{spec.value}")
+                condition = ProjectFairShareRow.resource_group.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -246,9 +258,9 @@ class ProjectFairShareConditions:
     def by_domain_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ProjectFairShareRow.domain_name.ilike(f"%{spec.value}%")
+                condition = ProjectFairShareRow.domain_name.icontains(spec.value, autoescape=True)
             else:
-                condition = ProjectFairShareRow.domain_name.like(f"%{spec.value}%")
+                condition = ProjectFairShareRow.domain_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -272,9 +284,9 @@ class ProjectFairShareConditions:
     def by_domain_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ProjectFairShareRow.domain_name.ilike(f"{spec.value}%")
+                condition = ProjectFairShareRow.domain_name.istartswith(spec.value, autoescape=True)
             else:
-                condition = ProjectFairShareRow.domain_name.like(f"{spec.value}%")
+                condition = ProjectFairShareRow.domain_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -285,9 +297,9 @@ class ProjectFairShareConditions:
     def by_domain_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ProjectFairShareRow.domain_name.ilike(f"%{spec.value}")
+                condition = ProjectFairShareRow.domain_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = ProjectFairShareRow.domain_name.like(f"%{spec.value}")
+                condition = ProjectFairShareRow.domain_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -301,9 +313,9 @@ class ProjectFairShareConditions:
     def by_project_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = GroupRow.name.ilike(f"%{spec.value}%")
+                condition = GroupRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = GroupRow.name.like(f"%{spec.value}%")
+                condition = GroupRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -327,9 +339,9 @@ class ProjectFairShareConditions:
     def by_project_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = GroupRow.name.ilike(f"{spec.value}%")
+                condition = GroupRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = GroupRow.name.like(f"{spec.value}%")
+                condition = GroupRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -340,9 +352,9 @@ class ProjectFairShareConditions:
     def by_project_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = GroupRow.name.ilike(f"%{spec.value}")
+                condition = GroupRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = GroupRow.name.like(f"%{spec.value}")
+                condition = GroupRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -432,9 +444,9 @@ class UserFairShareConditions:
     def by_resource_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserFairShareRow.resource_group.ilike(f"%{spec.value}%")
+                condition = UserFairShareRow.resource_group.icontains(spec.value, autoescape=True)
             else:
-                condition = UserFairShareRow.resource_group.like(f"%{spec.value}%")
+                condition = UserFairShareRow.resource_group.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -458,9 +470,9 @@ class UserFairShareConditions:
     def by_resource_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserFairShareRow.resource_group.ilike(f"{spec.value}%")
+                condition = UserFairShareRow.resource_group.istartswith(spec.value, autoescape=True)
             else:
-                condition = UserFairShareRow.resource_group.like(f"{spec.value}%")
+                condition = UserFairShareRow.resource_group.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -471,9 +483,9 @@ class UserFairShareConditions:
     def by_resource_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserFairShareRow.resource_group.ilike(f"%{spec.value}")
+                condition = UserFairShareRow.resource_group.iendswith(spec.value, autoescape=True)
             else:
-                condition = UserFairShareRow.resource_group.like(f"%{spec.value}")
+                condition = UserFairShareRow.resource_group.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -484,9 +496,9 @@ class UserFairShareConditions:
     def by_domain_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserFairShareRow.domain_name.ilike(f"%{spec.value}%")
+                condition = UserFairShareRow.domain_name.icontains(spec.value, autoescape=True)
             else:
-                condition = UserFairShareRow.domain_name.like(f"%{spec.value}%")
+                condition = UserFairShareRow.domain_name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -510,9 +522,9 @@ class UserFairShareConditions:
     def by_domain_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserFairShareRow.domain_name.ilike(f"{spec.value}%")
+                condition = UserFairShareRow.domain_name.istartswith(spec.value, autoescape=True)
             else:
-                condition = UserFairShareRow.domain_name.like(f"{spec.value}%")
+                condition = UserFairShareRow.domain_name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -523,9 +535,9 @@ class UserFairShareConditions:
     def by_domain_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserFairShareRow.domain_name.ilike(f"%{spec.value}")
+                condition = UserFairShareRow.domain_name.iendswith(spec.value, autoescape=True)
             else:
-                condition = UserFairShareRow.domain_name.like(f"%{spec.value}")
+                condition = UserFairShareRow.domain_name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -539,9 +551,9 @@ class UserFairShareConditions:
     def by_user_username_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserRow.username.ilike(f"%{spec.value}%")
+                condition = UserRow.username.icontains(spec.value, autoescape=True)
             else:
-                condition = UserRow.username.like(f"%{spec.value}%")
+                condition = UserRow.username.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -565,9 +577,9 @@ class UserFairShareConditions:
     def by_user_username_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserRow.username.ilike(f"{spec.value}%")
+                condition = UserRow.username.istartswith(spec.value, autoescape=True)
             else:
-                condition = UserRow.username.like(f"{spec.value}%")
+                condition = UserRow.username.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -578,9 +590,9 @@ class UserFairShareConditions:
     def by_user_username_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserRow.username.ilike(f"%{spec.value}")
+                condition = UserRow.username.iendswith(spec.value, autoescape=True)
             else:
-                condition = UserRow.username.like(f"%{spec.value}")
+                condition = UserRow.username.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -591,9 +603,9 @@ class UserFairShareConditions:
     def by_user_email_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserRow.email.ilike(f"%{spec.value}%")
+                condition = UserRow.email.icontains(spec.value, autoescape=True)
             else:
-                condition = UserRow.email.like(f"%{spec.value}%")
+                condition = UserRow.email.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -617,9 +629,9 @@ class UserFairShareConditions:
     def by_user_email_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserRow.email.ilike(f"{spec.value}%")
+                condition = UserRow.email.istartswith(spec.value, autoescape=True)
             else:
-                condition = UserRow.email.like(f"{spec.value}%")
+                condition = UserRow.email.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -630,9 +642,9 @@ class UserFairShareConditions:
     def by_user_email_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserRow.email.ilike(f"%{spec.value}")
+                condition = UserRow.email.iendswith(spec.value, autoescape=True)
             else:
-                condition = UserRow.email.like(f"%{spec.value}")
+                condition = UserRow.email.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -674,9 +686,9 @@ class RGDomainFairShareConditions:
     def by_domain_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainRow.name.ilike(f"%{spec.value}%")
+                condition = DomainRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = DomainRow.name.like(f"%{spec.value}%")
+                condition = DomainRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -700,9 +712,9 @@ class RGDomainFairShareConditions:
     def by_domain_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainRow.name.ilike(f"{spec.value}%")
+                condition = DomainRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = DomainRow.name.like(f"{spec.value}%")
+                condition = DomainRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -713,9 +725,9 @@ class RGDomainFairShareConditions:
     def by_domain_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainRow.name.ilike(f"%{spec.value}")
+                condition = DomainRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = DomainRow.name.like(f"%{spec.value}")
+                condition = DomainRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -733,9 +745,9 @@ class RGDomainFairShareConditions:
     def by_resource_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainFairShareRow.resource_group.ilike(f"%{spec.value}%")
+                condition = DomainFairShareRow.resource_group.icontains(spec.value, autoescape=True)
             else:
-                condition = DomainFairShareRow.resource_group.like(f"%{spec.value}%")
+                condition = DomainFairShareRow.resource_group.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -759,9 +771,13 @@ class RGDomainFairShareConditions:
     def by_resource_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainFairShareRow.resource_group.ilike(f"{spec.value}%")
+                condition = DomainFairShareRow.resource_group.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = DomainFairShareRow.resource_group.like(f"{spec.value}%")
+                condition = DomainFairShareRow.resource_group.startswith(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -772,9 +788,9 @@ class RGDomainFairShareConditions:
     def by_resource_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainFairShareRow.resource_group.ilike(f"%{spec.value}")
+                condition = DomainFairShareRow.resource_group.iendswith(spec.value, autoescape=True)
             else:
-                condition = DomainFairShareRow.resource_group.like(f"%{spec.value}")
+                condition = DomainFairShareRow.resource_group.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -823,9 +839,9 @@ class RGProjectFairShareConditions:
     def by_domain_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainRow.name.ilike(f"%{spec.value}%")
+                condition = DomainRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = DomainRow.name.like(f"%{spec.value}%")
+                condition = DomainRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -849,9 +865,9 @@ class RGProjectFairShareConditions:
     def by_domain_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainRow.name.ilike(f"{spec.value}%")
+                condition = DomainRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = DomainRow.name.like(f"{spec.value}%")
+                condition = DomainRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -862,9 +878,9 @@ class RGProjectFairShareConditions:
     def by_domain_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainRow.name.ilike(f"%{spec.value}")
+                condition = DomainRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = DomainRow.name.like(f"%{spec.value}")
+                condition = DomainRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -882,9 +898,11 @@ class RGProjectFairShareConditions:
     def by_resource_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ProjectFairShareRow.resource_group.ilike(f"%{spec.value}%")
+                condition = ProjectFairShareRow.resource_group.icontains(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ProjectFairShareRow.resource_group.like(f"%{spec.value}%")
+                condition = ProjectFairShareRow.resource_group.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -908,9 +926,13 @@ class RGProjectFairShareConditions:
     def by_resource_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ProjectFairShareRow.resource_group.ilike(f"{spec.value}%")
+                condition = ProjectFairShareRow.resource_group.istartswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ProjectFairShareRow.resource_group.like(f"{spec.value}%")
+                condition = ProjectFairShareRow.resource_group.startswith(
+                    spec.value, autoescape=True
+                )
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -921,9 +943,11 @@ class RGProjectFairShareConditions:
     def by_resource_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ProjectFairShareRow.resource_group.ilike(f"%{spec.value}")
+                condition = ProjectFairShareRow.resource_group.iendswith(
+                    spec.value, autoescape=True
+                )
             else:
-                condition = ProjectFairShareRow.resource_group.like(f"%{spec.value}")
+                condition = ProjectFairShareRow.resource_group.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -992,9 +1016,9 @@ class RGUserFairShareConditions:
     def by_domain_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainRow.name.ilike(f"%{spec.value}%")
+                condition = DomainRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = DomainRow.name.like(f"%{spec.value}%")
+                condition = DomainRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -1018,9 +1042,9 @@ class RGUserFairShareConditions:
     def by_domain_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainRow.name.ilike(f"{spec.value}%")
+                condition = DomainRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = DomainRow.name.like(f"{spec.value}%")
+                condition = DomainRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -1031,9 +1055,9 @@ class RGUserFairShareConditions:
     def by_domain_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = DomainRow.name.ilike(f"%{spec.value}")
+                condition = DomainRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = DomainRow.name.like(f"%{spec.value}")
+                condition = DomainRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -1054,9 +1078,9 @@ class RGUserFairShareConditions:
     def by_resource_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserFairShareRow.resource_group.ilike(f"%{spec.value}%")
+                condition = UserFairShareRow.resource_group.icontains(spec.value, autoescape=True)
             else:
-                condition = UserFairShareRow.resource_group.like(f"%{spec.value}%")
+                condition = UserFairShareRow.resource_group.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -1080,9 +1104,9 @@ class RGUserFairShareConditions:
     def by_resource_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserFairShareRow.resource_group.ilike(f"{spec.value}%")
+                condition = UserFairShareRow.resource_group.istartswith(spec.value, autoescape=True)
             else:
-                condition = UserFairShareRow.resource_group.like(f"{spec.value}%")
+                condition = UserFairShareRow.resource_group.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -1093,9 +1117,9 @@ class RGUserFairShareConditions:
     def by_resource_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserFairShareRow.resource_group.ilike(f"%{spec.value}")
+                condition = UserFairShareRow.resource_group.iendswith(spec.value, autoescape=True)
             else:
-                condition = UserFairShareRow.resource_group.like(f"%{spec.value}")
+                condition = UserFairShareRow.resource_group.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

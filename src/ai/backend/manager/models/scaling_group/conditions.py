@@ -24,9 +24,9 @@ class ScalingGroupConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ScalingGroupRow.name.ilike(f"%{spec.value}%")
+                condition = ScalingGroupRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = ScalingGroupRow.name.like(f"%{spec.value}%")
+                condition = ScalingGroupRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -50,9 +50,9 @@ class ScalingGroupConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ScalingGroupRow.name.ilike(f"{spec.value}%")
+                condition = ScalingGroupRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = ScalingGroupRow.name.like(f"{spec.value}%")
+                condition = ScalingGroupRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -63,9 +63,9 @@ class ScalingGroupConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ScalingGroupRow.name.ilike(f"%{spec.value}")
+                condition = ScalingGroupRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = ScalingGroupRow.name.like(f"%{spec.value}")
+                condition = ScalingGroupRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -76,9 +76,9 @@ class ScalingGroupConditions:
     def by_description_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ScalingGroupRow.description.ilike(f"%{spec.value}%")
+                condition = ScalingGroupRow.description.icontains(spec.value, autoescape=True)
             else:
-                condition = ScalingGroupRow.description.like(f"%{spec.value}%")
+                condition = ScalingGroupRow.description.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -102,9 +102,9 @@ class ScalingGroupConditions:
     def by_description_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ScalingGroupRow.description.ilike(f"{spec.value}%")
+                condition = ScalingGroupRow.description.istartswith(spec.value, autoescape=True)
             else:
-                condition = ScalingGroupRow.description.like(f"{spec.value}%")
+                condition = ScalingGroupRow.description.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -115,9 +115,9 @@ class ScalingGroupConditions:
     def by_description_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = ScalingGroupRow.description.ilike(f"%{spec.value}")
+                condition = ScalingGroupRow.description.iendswith(spec.value, autoescape=True)
             else:
-                condition = ScalingGroupRow.description.like(f"%{spec.value}")
+                condition = ScalingGroupRow.description.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

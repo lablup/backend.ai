@@ -90,7 +90,7 @@ class TestUserConditionsIntegrationNameFilters:
         # SQL references the DB column (integration_id), not the API field name (integration_name)
         assert "integration_id" in sql
         assert "LIKE" in sql.upper()
-        assert "%ext-abc%" in sql
+        assert "'%' || 'ext-abc' || '%'" in sql
 
     def test_by_integration_name_contains_case_insensitive(self) -> None:
         spec = StringMatchSpec(value="ext-abc", case_insensitive=True, negated=False)

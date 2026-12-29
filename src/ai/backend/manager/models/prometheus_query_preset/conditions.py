@@ -31,9 +31,9 @@ class PrometheusQueryPresetConditions:
     def by_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = PrometheusQueryPresetRow.name.ilike(f"%{spec.value}%")
+                condition = PrometheusQueryPresetRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = PrometheusQueryPresetRow.name.like(f"%{spec.value}%")
+                condition = PrometheusQueryPresetRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -57,9 +57,9 @@ class PrometheusQueryPresetConditions:
     def by_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = PrometheusQueryPresetRow.name.ilike(f"{spec.value}%")
+                condition = PrometheusQueryPresetRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = PrometheusQueryPresetRow.name.like(f"{spec.value}%")
+                condition = PrometheusQueryPresetRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -70,9 +70,9 @@ class PrometheusQueryPresetConditions:
     def by_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = PrometheusQueryPresetRow.name.ilike(f"%{spec.value}")
+                condition = PrometheusQueryPresetRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = PrometheusQueryPresetRow.name.like(f"%{spec.value}")
+                condition = PrometheusQueryPresetRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

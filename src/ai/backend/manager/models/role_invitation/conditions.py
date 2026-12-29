@@ -193,9 +193,9 @@ class RoleInvitationConditions:
     def role_name_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = RoleRow.name.ilike(f"%{spec.value}%")
+                condition = RoleRow.name.icontains(spec.value, autoescape=True)
             else:
-                condition = RoleRow.name.like(f"%{spec.value}%")
+                condition = RoleRow.name.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -219,9 +219,9 @@ class RoleInvitationConditions:
     def role_name_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = RoleRow.name.ilike(f"{spec.value}%")
+                condition = RoleRow.name.istartswith(spec.value, autoescape=True)
             else:
-                condition = RoleRow.name.like(f"{spec.value}%")
+                condition = RoleRow.name.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -232,9 +232,9 @@ class RoleInvitationConditions:
     def role_name_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = RoleRow.name.ilike(f"%{spec.value}")
+                condition = RoleRow.name.iendswith(spec.value, autoescape=True)
             else:
-                condition = RoleRow.name.like(f"%{spec.value}")
+                condition = RoleRow.name.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -249,9 +249,9 @@ class RoleInvitationConditions:
     def _user_email_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserRow.email.ilike(f"%{spec.value}%")
+                condition = UserRow.email.icontains(spec.value, autoescape=True)
             else:
-                condition = UserRow.email.like(f"%{spec.value}%")
+                condition = UserRow.email.contains(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -275,9 +275,9 @@ class RoleInvitationConditions:
     def _user_email_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserRow.email.ilike(f"{spec.value}%")
+                condition = UserRow.email.istartswith(spec.value, autoescape=True)
             else:
-                condition = UserRow.email.like(f"{spec.value}%")
+                condition = UserRow.email.startswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition
@@ -288,9 +288,9 @@ class RoleInvitationConditions:
     def _user_email_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = UserRow.email.ilike(f"%{spec.value}")
+                condition = UserRow.email.iendswith(spec.value, autoescape=True)
             else:
-                condition = UserRow.email.like(f"%{spec.value}")
+                condition = UserRow.email.endswith(spec.value, autoescape=True)
             if spec.negated:
                 condition = sa.not_(condition)
             return condition

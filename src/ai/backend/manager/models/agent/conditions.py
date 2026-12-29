@@ -30,9 +30,9 @@ class AgentConditions:
     def by_id_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentRow.id.ilike(f"%{spec.value}%")
+                condition = AgentRow.id.icontains(spec.value, autoescape=True)
             else:
-                condition = AgentRow.id.like(f"%{spec.value}%")
+                condition = AgentRow.id.contains(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
@@ -52,9 +52,9 @@ class AgentConditions:
     def by_id_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentRow.id.ilike(f"{spec.value}%")
+                condition = AgentRow.id.istartswith(spec.value, autoescape=True)
             else:
-                condition = AgentRow.id.like(f"{spec.value}%")
+                condition = AgentRow.id.startswith(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
@@ -63,9 +63,9 @@ class AgentConditions:
     def by_id_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentRow.id.ilike(f"%{spec.value}")
+                condition = AgentRow.id.iendswith(spec.value, autoescape=True)
             else:
-                condition = AgentRow.id.like(f"%{spec.value}")
+                condition = AgentRow.id.endswith(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
@@ -117,9 +117,9 @@ class AgentConditions:
     def by_scaling_group_contains(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentRow.scaling_group.ilike(f"%{spec.value}%")
+                condition = AgentRow.scaling_group.icontains(spec.value, autoescape=True)
             else:
-                condition = AgentRow.scaling_group.like(f"%{spec.value}%")
+                condition = AgentRow.scaling_group.contains(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
@@ -139,9 +139,9 @@ class AgentConditions:
     def by_scaling_group_starts_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentRow.scaling_group.ilike(f"{spec.value}%")
+                condition = AgentRow.scaling_group.istartswith(spec.value, autoescape=True)
             else:
-                condition = AgentRow.scaling_group.like(f"{spec.value}%")
+                condition = AgentRow.scaling_group.startswith(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
@@ -150,9 +150,9 @@ class AgentConditions:
     def by_scaling_group_ends_with(spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             if spec.case_insensitive:
-                condition = AgentRow.scaling_group.ilike(f"%{spec.value}")
+                condition = AgentRow.scaling_group.iendswith(spec.value, autoescape=True)
             else:
-                condition = AgentRow.scaling_group.like(f"%{spec.value}")
+                condition = AgentRow.scaling_group.endswith(spec.value, autoescape=True)
             return ~condition if spec.negated else condition
 
         return inner
