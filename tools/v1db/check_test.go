@@ -126,13 +126,13 @@ func (c checker) resolve(ctx context.Context, v any) (any, error) {
 }
 
 // condition is the SQL that column holds value, and appends the parameter it uses to args. The
-// value is sent as the row values are; values and []any are JSON, so a json column compares too.
+// value is sent as the row values are; values, []values and []any are JSON, so a json column compares too.
 func condition(column string, value any, args *[]any) (string, error) {
 	name := pgx.Identifier{column}.Sanitize()
 	switch v := value.(type) {
 	case nil:
 		return name + " IS NULL", nil
-	case values, []any:
+	case values, []values, []any:
 		b, err := json.Marshal(v)
 		if err != nil {
 			return "", err

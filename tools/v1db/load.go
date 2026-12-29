@@ -33,8 +33,14 @@ type row struct {
 // values is column name → value.
 type values map[string]any
 
-// ago is a time that long before the run. A row and a want of one run take the same time.
+// ago is a time that long before the run. A row and a want of one run take the same time. Inside
+// values, []values and []any it is that time as JSON writes it.
 type ago time.Duration
+
+// MarshalJSON rejects an ago that at did not replace, which JSON would write as a number.
+func (a ago) MarshalJSON() ([]byte, error) {
+	return nil, fmt.Errorf("ago %s in a type that holds no time: use values, []values or []any", time.Duration(a))
+}
 
 // ref is, in the key or the values of a want, the column of the one row of table that key finds. It
 // follows a link to an id that a migration makes; a ref in key follows the next link.
@@ -170,10 +176,38 @@ func update(ctx context.Context, tx pgx.Tx, a added, now time.Time) error {
 	return nil
 }
 
-// at is v, or the time of an ago.
+// at is v with every ago replaced by its time.
 func at(v any, now time.Time) any {
 	if d, ok := v.(ago); ok {
 		return now.Add(-time.Duration(d))
 	}
-	return v
+	return nested(v, now)
+}
+
+// nested is at for a value in JSON. Its times are in UTC to the microsecond, which PostgreSQL keeps.
+func nested(v any, now time.Time) any {
+	switch x := v.(type) {
+	case ago:
+		return now.Add(-time.Duration(x)).UTC().Truncate(time.Microsecond)
+	case values:
+		out := make(values, len(x))
+		for k, e := range x {
+			out[k] = nested(e, now)
+		}
+		return out
+	case []values:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = nested(e, now)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = nested(e, now)
+		}
+		return out
+	default:
+		return v
+	}
 }

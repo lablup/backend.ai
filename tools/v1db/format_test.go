@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ const (
 // each other, and a row two links away from a name.
 const formatDDL = `
 CREATE TABLE public.sessions (id uuid PRIMARY KEY, name text, replica_id uuid, created_at timestamptz,
-    dotfiles bytea, config json, labels jsonb, hosts text[], note text);
+    dotfiles bytea, config json, labels jsonb, hosts text[], note text, status_history jsonb);
 CREATE TABLE public.routings (id uuid PRIMARY KEY, session uuid REFERENCES public.sessions (id));
 ALTER TABLE public.sessions ADD FOREIGN KEY (replica_id) REFERENCES public.routings (id);
 CREATE TABLE public.kernel_groups (id uuid PRIMARY KEY, session_id uuid REFERENCES public.sessions (id));
@@ -36,7 +37,11 @@ func formatRows() []row {
 	group := ref{table: "kernel_groups", column: "id", key: values{"session_id": session}}
 	typed := values{
 		"created_at": ago(48 * time.Hour), "dotfiles": []byte{0x90}, "config": values{"a": 1},
-		"labels": []any{"x"}, "hosts": []string{"h1", "h2"},
+		"labels": []any{"x", ago(time.Hour)}, "hosts": []string{"h1", "h2"},
+		"status_history": values{
+			"PENDING": ago(48 * time.Hour),
+			"steps":   []values{{"at": ago(time.Hour)}},
+		},
 	}
 	inserted := values{"id": sessionID, "name": "train"}
 	for k, v := range typed {
@@ -93,6 +98,19 @@ func TestFormat(t *testing.T) {
 		}
 	}
 
+	var same bool
+	query := `SELECT (status_history->>'PENDING')::timestamptz = created_at
+    AND (status_history#>>'{steps,0,at}')::timestamptz = (labels->>1)::timestamptz FROM public.sessions`
+	if err := pool.QueryRow(t.Context(), query).Scan(&same); err != nil {
+		t.Fatalf("read the times in JSON: %v", err)
+	}
+	if !same {
+		t.Error("an ago in JSON is not the time it is in a column")
+	}
+	if _, err := json.Marshal(map[string]ago{"at": ago(time.Hour)}); err == nil {
+		t.Error("an ago that at does not replace is written as JSON")
+	}
+
 	wants := func(w want) row { return row{want: []want{w}} }
 	session := values{"name": "train"}
 	for name, c := range map[string]struct {
@@ -100,11 +118,14 @@ func TestFormat(t *testing.T) {
 		now  time.Time
 		want string
 	}{
-		"no want":       {row{}, now, "has no want"},
-		"another time":  {rows[0], now.Add(time.Hour), "0 rows of sessions"},
-		"wrong bytes":   {wants(want{table: "sessions", key: session, values: values{"dotfiles": []byte{0x91}}}), now, "dotfiles ="},
-		"wrong time":    {wants(want{table: "sessions", key: session, values: values{"created_at": ago(time.Hour)}}), now, "created_at ="},
-		"wrong json":    {wants(want{table: "sessions", key: session, values: values{"config": values{"a": 2}}}), now, "config ="},
+		"no want":      {row{}, now, "has no want"},
+		"another time": {rows[0], now.Add(time.Hour), "0 rows of sessions"},
+		"wrong bytes":  {wants(want{table: "sessions", key: session, values: values{"dotfiles": []byte{0x91}}}), now, "dotfiles ="},
+		"wrong time":   {wants(want{table: "sessions", key: session, values: values{"created_at": ago(time.Hour)}}), now, "created_at ="},
+		"wrong json":   {wants(want{table: "sessions", key: session, values: values{"config": values{"a": 2}}}), now, "config ="},
+		"wrong time in JSON": {wants(want{table: "sessions", key: session, values: values{"status_history": values{
+			"PENDING": ago(time.Hour), "steps": []values{{"at": ago(time.Hour)}},
+		}}}), now, "status_history ="},
 		"wrong table":   {wants(want{table: "kernel_group", key: session}), now, "find in kernel_group"},
 		"wrong column":  {wants(want{table: "sessions", key: session, values: values{"nmae": "train"}}), now, "nmae"},
 		"ref column":    {wants(want{table: "sessions", key: values{"id": ref{table: "routings", column: "sesion", key: values{"id": routeID}}}}), now, "sesion"},

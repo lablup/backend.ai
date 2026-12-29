@@ -29,11 +29,11 @@ It checks the rows against what they want, and the schema against the one of an 
 | `want.key` | Finds the rows of `want.table`. Exactly one row must match it |
 | `want.gone` | Says why no row matches `want.key` |
 | `ref` | In `want.key` or `want.values`: the column of the one row that `ref.key` finds. A `ref` in `ref.key` follows the next link |
-| `ago` | A time that long before the run |
+| `ago` | A time that long before the run, also inside `values`, `[]values` and `[]any`. In another type the load fails |
 
 - Every `row` has a `want`.
 - Do not find a row by a name a migration makes from an order (`domain-1`). Follow the link to its id with `ref`.
-- A want value is compared as the row values are sent; `values` and `[]any` are compared as JSON.
+- A want value is compared as the row values are sent; `values`, `[]values` and `[]any` are compared as JSON.
 
 A route and its session refer to each other, so one of them sets the column late:
 
