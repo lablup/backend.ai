@@ -1,0 +1,104 @@
+package resolver
+
+import (
+	"context"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/ingressfrontendapi"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
+
+// ingressFrontendResolvers is the part of the Resolver the IngressFrontend resolvers read: its
+// Ops field.
+type ingressFrontendResolvers struct {
+	// Frontends runs the reads of the ingress frontend.
+	Frontends ingressfrontendapi.Ops
+}
+
+// UseIngressFrontends gives the resolver the Ops of the ingress frontends.
+func (r *Resolver) UseIngressFrontends(ops ingressfrontendapi.Ops) { r.Frontends = ops }
+
+func ingressFrontendID(id uuid.UUID) ingressfrontendid.FrontendID {
+	return entity.NewFieldID[ingressfrontendid.Kind](id)
+}
+
+func ingressFrontendNode(v ingressfrontend.FrontendInfo) *gen.IngressFrontend {
+	return &gen.IngressFrontend{
+		FieldID:             v.ID.UUID(),
+		EntityType:          string(v.Target.Type),
+		EntityID:            v.Target.UUID,
+		AppName:             v.AppName,
+		TargetPort:          v.TargetPort,
+		IngressGroupID:      v.Group.ID.UUID(),
+		IngressGroupName:    v.Group.Name,
+		IngressGroupPurpose: gen.IngressGroupPurpose(strings.ToUpper(string(v.Group.Purpose))),
+		IngressGroupNetwork: gen.IngressGroupNetwork(strings.ToUpper(string(v.Group.Network))),
+		Subdomain:           v.Subdomain,
+		Port:                v.Port,
+		URL:                 v.URL,
+		State:               gen.IngressFrontendState(strings.ToUpper(string(v.State))),
+		FailureReason:       v.FailureReason,
+		ChangedAt:           v.ChangedAt,
+		CreatedAt:           v.CreatedAt,
+		UpdatedAt:           v.UpdatedAt,
+	}
+}
+
+func ingressFrontendSearch(ctx context.Context, f *gen.IngressFrontendFilter, orderBy []*gen.IngressFrontendOrderBy, args pageinput.Args) (ingressfrontend.SearchInput, error) {
+	var in ingressfrontend.SearchInput
+	p, err := args.Page()
+	if err != nil {
+		return in, err
+	}
+	in.Page, in.Skip, in.Order = p, pageSkip(ctx), ingressFrontendOrders(orderBy)
+	if f == nil {
+		return in, nil
+	}
+	in.Filter = ingressfrontend.Filter{
+		ID:             uuidFilter(f.FieldID),
+		IngressGroupID: uuidFilter(f.IngressGroupID),
+		Subdomain:      stringFilter(f.Subdomain),
+		Port:           intFilter(f.Port),
+		CreatedAt:      timeFilter(f.CreatedAt),
+	}
+	if s := f.State; s != nil {
+		in.Filter.State = enumFilter[gen.IngressFrontendState, ingressfrontend.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return in, nil
+}
+
+func ingressFrontendOrders(keys []*gen.IngressFrontendOrderBy) []query.Order[ingressfrontend.OrderField] {
+	if keys == nil {
+		return nil
+	}
+	out := make([]query.Order[ingressfrontend.OrderField], 0, len(keys))
+	for _, k := range keys {
+		for _, e := range []struct {
+			field ingressfrontend.OrderField
+			dir   *gen.OrderDirection
+		}{
+			{ingressfrontend.OrderCreatedAt, k.CreatedAt}, {ingressfrontend.OrderSubdomain, k.Subdomain},
+			{ingressfrontend.OrderPort, k.Port}, {ingressfrontend.OrderState, k.State},
+		} {
+			if e.dir != nil {
+				out = append(out, query.Order[ingressfrontend.OrderField]{Field: e.field, Direction: orderDirection(*e.dir)})
+			}
+		}
+	}
+	return out
+}
+
+func ingressFrontendPage(res query.Result[ingressfrontend.FrontendInfo]) *gen.IngressFrontendPage {
+	out := &gen.IngressFrontendPage{Items: make([]*gen.IngressFrontend, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, ingressFrontendNode(v))
+	}
+	return out
+}

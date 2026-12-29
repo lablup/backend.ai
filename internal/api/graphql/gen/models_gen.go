@@ -5541,6 +5541,8 @@ type Deployment struct {
 	Agents *DeploymentAgentPage `json:"agents"`
 	// The labels of the deployment. With no `limit` the page has 10 labels.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
+	// Added in 27.01.0. The ingress frontends of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 }
 
 func (Deployment) IsNode() {}
@@ -7651,6 +7653,80 @@ type IncludeSessionIdleChecksPayload struct {
 	Failed []*SessionIdleCheckTargetFailure `json:"failed"`
 }
 
+// Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
+type IngressFrontend struct {
+	// UUID of the ingress frontend.
+	FieldID uuid.UUID `json:"fieldId"`
+	// Type of the target the requests go to: `session` or `deployment`.
+	EntityType string `json:"entityType"`
+	// UUID of the session or the deployment.
+	EntityID uuid.UUID `json:"entityId"`
+	// The app of a session. null for a deployment.
+	AppName *string `json:"appName,omitempty"`
+	// The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
+	TargetPort *int `json:"targetPort,omitempty"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId"`
+	// Name of the ingress group.
+	IngressGroupName string `json:"ingressGroupName"`
+	// How the requests of the apps of the ingress group are admitted.
+	IngressGroupPurpose IngressGroupPurpose `json:"ingressGroupPurpose"`
+	// The network the addresses of the ingress group are reached from.
+	IngressGroupNetwork IngressGroupNetwork `json:"ingressGroupNetwork"`
+	// Name of the address under the domain of the ingress group.
+	Subdomain string `json:"subdomain"`
+	// Port of the address.
+	Port int `json:"port"`
+	// The address the worker wrote. null when it wrote none.
+	URL *string `json:"url,omitempty"`
+	// How far the address is written.
+	State IngressFrontendState `json:"state"`
+	// Why the address is not written. null when nothing failed.
+	FailureReason *string `json:"failureReason,omitempty"`
+	// Time the state last changed.
+	ChangedAt time.Time `json:"changedAt"`
+	// Time the ingress frontend was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the ingress frontend was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Added in 27.01.0. Filter on the fields of an ingress frontend. The conditions that are set apply together.
+type IngressFrontendFilter struct {
+	FieldID        *UUIDFilter                     `json:"fieldId,omitempty"`
+	IngressGroupID *UUIDFilter                     `json:"ingressGroupId,omitempty"`
+	State          *IngressFrontendStateEnumFilter `json:"state,omitempty"`
+	Subdomain      *StringFilter                   `json:"subdomain,omitempty"`
+	Port           *IntFilter                      `json:"port,omitempty"`
+	CreatedAt      *DateTimeFilter                 `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the ingress frontend search. Set exactly one field. In a list of these, the list order is the priority.
+type IngressFrontendOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Subdomain Port State,excluded_with=Subdomain Port State"`
+	Subdomain *OrderDirection `json:"subdomain,omitempty" validate:"required_without_all=CreatedAt Port State,excluded_with=CreatedAt Port State"`
+	Port      *OrderDirection `json:"port,omitempty" validate:"required_without_all=CreatedAt Subdomain State,excluded_with=CreatedAt Subdomain State"`
+	State     *OrderDirection `json:"state,omitempty" validate:"required_without_all=CreatedAt Subdomain Port,excluded_with=CreatedAt Subdomain Port"`
+}
+
+// Added in 27.01.0. One page of ingress frontends.
+type IngressFrontendPage struct {
+	// The ingress frontends of the page.
+	Items []*IngressFrontend `json:"items"`
+	// Number of ingress frontends that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. Filter for `IngressFrontendState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type IngressFrontendStateEnumFilter struct {
+	Equals *IngressFrontendState `json:"equals,omitempty"`
+	// At least one value.
+	In        []IngressFrontendState `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *IngressFrontendState  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []IngressFrontendState `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
 // Added in 27.01.0. The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
 type IngressGroup struct {
 	// The Globally Unique ID of this object
@@ -7677,6 +7753,8 @@ type IngressGroup struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress group was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 }
 
 func (IngressGroup) IsNode() {}
@@ -22138,6 +22216,66 @@ func (e *ImageType) UnmarshalJSON(b []byte) error {
 }
 
 func (e ImageType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. How far the address of an ingress frontend is written: `PENDING` waits to be applied, `APPLIED` is open, `FAILED` could not be written, and `RELEASING` waits to be removed and is still open.
+type IngressFrontendState string
+
+const (
+	IngressFrontendStatePending   IngressFrontendState = "PENDING"
+	IngressFrontendStateApplied   IngressFrontendState = "APPLIED"
+	IngressFrontendStateFailed    IngressFrontendState = "FAILED"
+	IngressFrontendStateReleasing IngressFrontendState = "RELEASING"
+)
+
+var AllIngressFrontendState = []IngressFrontendState{
+	IngressFrontendStatePending,
+	IngressFrontendStateApplied,
+	IngressFrontendStateFailed,
+	IngressFrontendStateReleasing,
+}
+
+func (e IngressFrontendState) IsValid() bool {
+	switch e {
+	case IngressFrontendStatePending, IngressFrontendStateApplied, IngressFrontendStateFailed, IngressFrontendStateReleasing:
+		return true
+	}
+	return false
+}
+
+func (e IngressFrontendState) String() string {
+	return string(e)
+}
+
+func (e *IngressFrontendState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IngressFrontendState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IngressFrontendState", str)
+	}
+	return nil
+}
+
+func (e IngressFrontendState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IngressFrontendState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IngressFrontendState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

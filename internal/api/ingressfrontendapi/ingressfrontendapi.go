@@ -1,0 +1,20 @@
+// Package ingressfrontendapi holds the operations of the ingress frontend the APIs call.
+package ingressfrontendapi
+
+import (
+	"context"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
+
+// Ops are the reads of the ingress frontends. The store methods document the permission and
+// the failures of each.
+type Ops interface {
+	GetFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error)
+	SearchOfTarget(ctx context.Context, target entity.RuntimeID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error)
+	SearchOfGroup(ctx context.Context, group ingressgroupid.IngressGroupID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error)
+}

@@ -37,6 +37,7 @@ type entityResolvers struct {
 	executionEnvironmentResolvers
 	idleCheckerResolvers
 	imageResolvers
+	ingressFrontendResolvers
 	ingressGroupResolvers
 	kernelGroupResolvers
 	kernelResolvers

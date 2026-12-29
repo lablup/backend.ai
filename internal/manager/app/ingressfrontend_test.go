@@ -1,0 +1,224 @@
+package app_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+func (u ingressGroupUse) PurgeRelation(ctx context.Context, tx pgx.Tx) (bool, error) {
+	tag, err := tx.Exec(ctx, `DELETE FROM entity_ingress_group_relations WHERE ingress_group_id = $1 AND entity_id = $2`, u.group, u.project.UUID())
+	return tag.RowsAffected() > 0, err
+}
+
+func (ingressGroupUse) Conflicts() []row.Conflict { return nil }
+
+// ingressFrontendRows writes the rows of the frontends. The API that writes them does not exist
+// yet.
+type ingressFrontendRows struct {
+	t    *testing.T
+	pool *pgxpool.Pool
+}
+
+func (w ingressFrontendRows) scan(sql string, args ...any) uuid.UUID {
+	w.t.Helper()
+	var id uuid.UUID
+	require.NoError(w.t, w.pool.QueryRow(w.t.Context(), sql, args...).Scan(&id), sql)
+	return id
+}
+
+func (w ingressFrontendRows) provision(id entity.RuntimeID, project entity.ProjectID) {
+	w.t.Helper()
+	require.NoError(w.t, dbtest.InTx(w.t, w.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(w.t.Context(), tx, id, []entity.RuntimeID{project.Runtime()})
+	}))
+}
+
+type ingressFrontendRow struct {
+	target    entity.RuntimeID
+	app       *string
+	port      *int
+	group     uuid.UUID
+	subdomain string
+	listen    int
+	state     string
+	reason    *string
+}
+
+func (w ingressFrontendRows) add(r ingressFrontendRow) string {
+	w.t.Helper()
+	backend := w.scan(`INSERT INTO ingress_backends (entity_type, entity_id, app_name, port) VALUES ($1, $2, $3, $4) RETURNING id`,
+		string(r.target.Type), r.target.UUID, r.app, r.port)
+	return w.scan(`WITH f AS (
+			INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port, state, failure_reason)
+			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id) SELECT $2, $3, id FROM f),
+		p AS (INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT $2, $4, id FROM f)
+		SELECT id FROM f`, backend, r.group, r.subdomain, r.listen, r.state, r.reason).String()
+}
+
+const ingressFrontendFields = `fieldId entityType entityId appName targetPort ingressGroupId ingressGroupName ingressGroupPurpose ingressGroupNetwork subdomain port url state failureReason changedAt createdAt updatedAt`
+
+func TestServerServesIngressFrontends(t *testing.T) {
+	pool := dbtest.New(t)
+	domain := seed.NewDomain(t, pool, seed.Domain{})
+	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
+	other := seed.NewProject(t, pool, seed.Project{Domain: domain})
+	admin := seed.NewUser(t, pool, seed.User{Domain: domain})
+	member := seed.NewUser(t, pool, seed.User{Domain: domain})
+	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member}, Grants: []seed.Grant{
+		{On: ingressgroup.Type(), Perm: rbac.PermissionRead},
+		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
+		{On: entity.SessionKind{}.Type(), Perm: rbac.PermissionRead},
+	}})
+	base := startedServerAs(t, pool, bearerAuth{admin: admin, user: member}) + app.APIPrefix
+	rows := ingressFrontendRows{t: t, pool: pool}
+
+	profile := rows.scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`)
+	resourceGroup := rows.scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg', $1) RETURNING id`, profile)
+	deployment := func(name string, in entity.ProjectID) entity.RuntimeID {
+		id := entity.RuntimeID{Type: entity.DeploymentKind{}.Type(), UUID: rows.scan(`INSERT INTO deployments
+			(name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
+			VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, false, now()) RETURNING id`,
+			name, domain.UUID(), in.UUID(), resourceGroup, admin.UUID())}
+		rows.provision(id, in)
+		return id
+	}
+	mine, theirs := deployment("mine", project), deployment("theirs", other)
+	session := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
+	rows.provision(session, project)
+
+	group := func(name, purpose, network string) uuid.UUID {
+		r := as(t, "admin").do(http.MethodPost, base+"/v2/ingress-groups",
+			`{"name":"`+name+`","purpose":"`+purpose+`","network":"`+network+`","wildcard_domain":"`+name+`.example.com"}`)
+		wantStatus(t, name, r, http.StatusCreated)
+		return uuid.MustParse(r.body["id"].(string))
+	}
+	web, vpn := group("web", "public", "external"), group("vpn", "authenticated", "internal")
+	use := func(id uuid.UUID) ingressGroupUse { return ingressGroupUse{group: id, project: project} }
+	require.NoError(t, dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+		_, err := row.CreateRelation(t.Context(), graph.New(), tx, use(web))
+		return err
+	}))
+	port := 8000
+	pending := rows.add(ingressFrontendRow{target: mine, port: &port, group: web, subdomain: "a", listen: 443, state: "pending"})
+	failed := rows.add(ingressFrontendRow{target: mine, group: vpn, subdomain: "b", listen: 8443, state: "failed", reason: new("no ingress in the cluster")})
+	hidden := rows.add(ingressFrontendRow{target: theirs, port: &port, group: web, subdomain: "c", listen: 443, state: "pending"})
+	appName := "jupyter"
+	ofSession := rows.add(ingressFrontendRow{target: session, app: &appName, group: vpn, subdomain: "d", listen: 9443, state: "applied"})
+
+	text := func(v any) string {
+		b, err := json.Marshal(v)
+		require.NoError(t, err)
+		return string(b)
+	}
+	gqlDo := func(token, query string, variables map[string]any) reply {
+		r := as(t, token).do(http.MethodPost, base+"/admin/gql", text(map[string]any{"query": query, "variables": variables}))
+		wantStatus(t, query, r, http.StatusOK)
+		return r
+	}
+	data := func(r reply, field string) map[string]any {
+		t.Helper()
+		require.Nil(t, r.body["errors"], "%v", r.body)
+		return r.body["data"].(map[string]any)[field].(map[string]any)
+	}
+	code := func(r reply) string {
+		t.Helper()
+		errs, ok := r.body["errors"].([]any)
+		require.True(t, ok, "%v", r.body)
+		return errs[0].(map[string]any)["extensions"].(map[string]any)["code"].(string)
+	}
+	ids := func(page any) []string {
+		var out []string
+		for _, item := range page.(map[string]any)["items"].([]any) {
+			out = append(out, item.(map[string]any)["fieldId"].(string))
+		}
+		return out
+	}
+
+	const list = `(filter: $filter, orderBy: [{port: ASC}], limit: $limit) { totalCount items { ` + ingressFrontendFields + ` } }`
+	const ofDeployment = `query($id: UUID!, $filter: IngressFrontendFilter, $limit: Int) { deployment(id: $id) { ingressFrontends` + list + ` } }`
+	const ofGroup = `query($id: UUID!, $filter: IngressFrontendFilter, $limit: Int) { ingressGroup(id: $id) { ingressFrontends` + list + ` } }`
+	const getQuery = `query($id: UUID!) { ingressFrontend(id: $id) { ` + ingressFrontendFields + ` } }`
+	search := func(token, query string, id uuid.UUID, filter map[string]any) map[string]any {
+		t.Helper()
+		parent := "deployment"
+		if query == ofGroup {
+			parent = "ingressGroup"
+		}
+		return data(gqlDo(token, query, map[string]any{"id": id, "filter": filter}), parent)["ingressFrontends"].(map[string]any)
+	}
+
+	// A search of a deployment shows the group of each frontend, its state and why it failed.
+	page := search("user", ofDeployment, mine.UUID, nil)
+	require.Equal(t, []string{pending, failed}, ids(page))
+	require.EqualValues(t, 2, page["totalCount"])
+	first, second := page["items"].([]any)[0].(map[string]any), page["items"].([]any)[1].(map[string]any)
+	for field, want := range map[string]any{
+		"entityType": "deployment", "entityId": mine.UUID.String(), "appName": nil, "targetPort": 8000.0,
+		"ingressGroupId": web.String(), "ingressGroupName": "web", "ingressGroupPurpose": "PUBLIC", "ingressGroupNetwork": "EXTERNAL",
+		"subdomain": "a", "port": 443.0, "url": nil, "state": "PENDING", "failureReason": nil,
+	} {
+		require.Equal(t, want, first[field], field)
+	}
+	require.Equal(t, "FAILED", second["state"])
+	require.Equal(t, "no ingress in the cluster", second["failureReason"])
+	require.Equal(t, "AUTHENTICATED", second["ingressGroupPurpose"])
+	require.Equal(t, "INTERNAL", second["ingressGroupNetwork"])
+	require.Nil(t, second["targetPort"])
+	require.Equal(t, []string{failed}, ids(search("user", ofDeployment, mine.UUID, map[string]any{"state": map[string]any{"equals": "FAILED"}})))
+	limited := data(gqlDo("user", ofDeployment, map[string]any{"id": mine.UUID, "limit": 1}), "deployment")["ingressFrontends"].(map[string]any)
+	require.Equal(t, []string{pending}, ids(limited))
+	require.EqualValues(t, 2, limited["totalCount"])
+
+	// A get answers the frontend of a deployment or a session the caller reads.
+	require.Equal(t, first, data(gqlDo("user", getQuery, map[string]any{"id": pending}), "ingressFrontend"))
+	got := data(gqlDo("user", getQuery, map[string]any{"id": ofSession}), "ingressFrontend")
+	require.Equal(t, "session", got["entityType"])
+	require.Equal(t, "jupyter", got["appName"])
+	require.Nil(t, got["targetPort"])
+
+	// Without the READ of the deployment the get and the search are refused, the get as for a
+	// missing id.
+	refused := gqlDo("user", getQuery, map[string]any{"id": hidden})
+	missing := gqlDo("user", getQuery, map[string]any{"id": uuid.Must(uuid.NewV7())})
+	require.Equal(t, "ingress-frontend_read_bad-request", code(refused))
+	require.Equal(t, refused.body, missing.body)
+	require.Equal(t, "deployment_read_forbidden", code(gqlDo("user", ofDeployment, map[string]any{"id": theirs.UUID})))
+
+	// A search of a group leaves out the frontends of targets the caller may not read.
+	visible := search("user", ofGroup, web, nil)
+	require.Equal(t, []string{pending}, ids(visible))
+	require.EqualValues(t, 1, visible["totalCount"])
+	require.Equal(t, []string{pending, hidden}, sortedIDs(ids(search("admin", ofGroup, web, nil))))
+
+	// After the allowed use of the project stops, a superadmin still finds its frontends.
+	require.NoError(t, dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+		_, err := row.PurgeRelation(t.Context(), graph.New(), tx, use(web))
+		return err
+	}))
+	require.Equal(t, "ingress-group_read_forbidden", code(gqlDo("user", ofGroup, map[string]any{"id": web})))
+	require.Equal(t, []string{pending, hidden}, sortedIDs(ids(search("admin", ofGroup, web, nil))))
+	require.Equal(t, "web", data(gqlDo("user", getQuery, map[string]any{"id": pending}), "ingressFrontend")["ingressGroupName"])
+}
+
+func sortedIDs(ids []string) []string {
+	slices.Sort(ids)
+	return ids
+}
