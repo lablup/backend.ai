@@ -30,7 +30,6 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
-	modelmigrationjob "github.com/lablup/backend.ai/internal/worker/modelmigration"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
@@ -114,9 +113,6 @@ type Options struct {
 	// RevisionPorts tunes the fill of the ports and the health check of the model revisions that
 	// have none (period, batch); a zero field takes the default of revisionportsjob.
 	RevisionPorts revisionportsjob.Options
-	// ModelMigration tunes the migration of the model deployments (period, batch); a zero field
-	// takes the default of modelmigrationjob.
-	ModelMigration modelmigrationjob.Options
 	// VolumeUsage tunes the computation of the usage of the volumes of the Storage Proxies (the time
 	// between two requests of a volume and between two asks about one); a zero field takes the
 	// default of volumeusagejob.
@@ -175,7 +171,6 @@ type Completed struct {
 	agentImagePurge agentimagepurge.Options
 	retention       retentionjob.Options
 	revisionPorts   revisionportsjob.Options
-	modelMigration  modelmigrationjob.Options
 	volumeUsage     volumeusagejob.Options
 	notification    notificationjob.Options
 	identityRecheck identityrecheckjob.Options
@@ -251,10 +246,6 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
-	modelMigration, err := o.ModelMigration.Complete()
-	if err != nil {
-		return Completed{}, err
-	}
 	volumeUsage, err := o.VolumeUsage.Complete()
 	if err != nil {
 		return Completed{}, fmt.Errorf("-volume-usage-interval: %w", err)
@@ -303,7 +294,6 @@ func (o Options) Complete() (Completed, error) {
 		proxyKeys:       proxyKeys,
 		retention:       retention,
 		revisionPorts:   revisionPorts,
-		modelMigration:  modelMigration,
 		volumeUsage:     volumeUsage,
 		notification:    notification,
 		identityRecheck: identityRecheck,
@@ -455,7 +445,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err := registerAgentImagePurge(rec, pool, c.agentRuntime, c.agentImagePurge); err != nil {
 		return nil, err
 	}
-	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, revisionPorts: c.revisionPorts, modelMigration: c.modelMigration, modelFiles: modelFiles, volumeUsage: c.volumeUsage, usageProxy: usageProxy, notification: c.notification, identityRecheck: c.identityRecheck, fairShare: c.fairShare}); err != nil {
+	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, revisionPorts: c.revisionPorts, modelFiles: modelFiles, volumeUsage: c.volumeUsage, usageProxy: usageProxy, notification: c.notification, identityRecheck: c.identityRecheck, fairShare: c.fairShare}); err != nil {
 		return nil, err
 	}
 	imports, err := newHistoryImport(pool, c.historyImport)

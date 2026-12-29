@@ -93,8 +93,7 @@
 //     the deployment the model deployment owns, with the permissions of the model deployment.
 //   - Purge deletes a terminated deployment of the deployment API as PurgeModel does, with the
 //     HARD_DELETE of the deployment, which the gate decides by the model deployment for an owned
-//     one. A model deployment that is not migrated is migrated first. A deployment of a group
-//     that is not terminated is a conflict.
+//     one. A deployment of a group that is not terminated is a conflict.
 //   - PurgeModel deletes a terminated deployment with its model deployment, its session groups
 //     and both graph nodes. A deployment that is not terminated is a conflict. A terminated
 //     alert not sent yet at the purge goes out without the values of the deleted rows, such as
@@ -103,15 +102,6 @@
 //     its name, strategy, strategy settings, revision history limit and deploying timeout
 //     (deployment.CheckOwnedUpdate) and every new revision: AddModelRevision adds one. Its
 //     activation and termination are the same as those of the model deployment.
-//   - A model deployment that is not migrated is a deployment with no owner that has a revision
-//     with a model column (runtime variant, model folder or model definition). ActivateRevision,
-//     Terminate, PartialBulkTerminate and Purge migrate it first in their transaction (internal/store/common/modelmigration) and then run as for a
-//     deployment a model deployment owns, so a failure leaves it as it was. The gate decides
-//     before the migration, with the permissions of the deployment; the migration gives the
-//     model deployment the same ones, and a role has the same bits of both (migration 0090). A
-//     request the gate refuses migrates nothing. AddRevision of such a deployment is a conflict,
-//     as of an owned one, and migrates nothing. Every other write and every read leave it as it
-//     is until the worker job migrates it (internal/worker/modelmigration).
 //   - GetModel, BulkGetModel, SearchModelRevisions and BulkGetModelRevision are the READ of
 //     model deployments. The current model revision of a model deployment is the one the
 //     current deployment revision of the primary replica group was made from.

@@ -23,12 +23,8 @@ func (s *Store) Purge(ctx context.Context, id entity.DeploymentID) (deployment.D
 	return standard.PurgeNow(ctx, s.std, deploymentRows{s: s}, id)
 }
 
-// Lock holds the deployment row and reads it. A model deployment that is not migrated is
-// migrated first, so that it is purged as a model deployment (BEP-1104).
+// Lock holds the deployment row and reads it.
 func (r deploymentRows) Lock(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, op errcode.Operation) (deployment.Deployment, error) {
-	if _, err := r.s.migrateModel(ctx, tx, id); err != nil {
-		return deployment.Deployment{}, err
-	}
 	got, err := r.s.q.LockDeployment(ctx, tx, id)
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, deployment.Type(), op)

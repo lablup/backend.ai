@@ -50901,19 +50901,19 @@ extend type Query {
   """
   modelDeployment(id: UUID!): ModelDeployment
   """
-  Added in 27.01.0. Search model deployments (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending. A deployment that has not been migrated to a model deployment is not listed.
+  Added in 27.01.0. Search model deployments (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   adminModelDeployments(filter: AdminModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
   """
-  Added in 27.01.0. Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending. A deployment that has not been migrated to a model deployment is not listed.
+  Added in 27.01.0. Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   scopedModelDeployments(scope: ModelDeploymentScope!, filter: ScopedModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
   """
-  Added in 27.01.0. Search the model deployments of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending. A deployment that has not been migrated to a model deployment is not listed.
+  Added in 27.01.0. Search the model deployments of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   myModelDeployments(filter: ScopedModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
   """
-  Added in 27.01.0. Aggregate model deployments in total and by group (a superadmin or a monitor, as ` + "`" + `adminModelDeployments` + "`" + `). ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100. A deployment that has not been migrated to a model deployment is not listed.
+  Added in 27.01.0. Aggregate model deployments in total and by group (a superadmin or a monitor, as ` + "`" + `adminModelDeployments` + "`" + `). ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
   adminModelDeploymentAggregate(filter: AdminModelDeploymentFilter = null, groupBy: ModelDeploymentGroupBy = null, orderBy: [ModelDeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ModelDeploymentAggregate!
   """
