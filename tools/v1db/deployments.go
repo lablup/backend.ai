@@ -486,6 +486,11 @@ func (d v1Deployment) revisionRows(i int) []row {
 	if d.deploying() {
 		size, clusterMode, clusterAfter, subpath = 1, "SINGLE_NODE", "single-node", nil
 		environ = values{"MADE_UP": "value"}
+		// The worker makes a replica of a revision once it has the ports of the definition.
+		definition = values{"models": []any{values{
+			"name": "made-up", "model_path": "/models",
+			"service": values{"start_command": []any{"serve"}, "port": 8000},
+		}}}
 	}
 	var group any = dpResourceID
 	// A revision keeps the name of a resource group that is gone.

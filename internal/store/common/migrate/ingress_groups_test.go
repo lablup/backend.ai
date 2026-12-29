@@ -44,6 +44,12 @@ func TestIngressGroupsMigrationAllowsTheExistingDomainsAndProjects(t *testing.T)
 		t.Errorf("domains and projects without the relation or the govern edge of a default group = %d", n)
 	}
 	wantText(t, db, "6", `SELECT count(*)::text FROM public.entity_ingress_group_relations`)
+	// The API gives the group READ on the scope too when it makes the relation.
+	wantText(t, db, "6", `SELECT count(*)::text FROM public.entity_ingress_group_relations r
+		JOIN public.virtual_entities gn ON gn.entity_type = 'ingress_group' AND gn.entity_id = r.ingress_group_id
+		JOIN public.virtual_entities sn ON sn.entity_type = r.entity_type AND sn.entity_id = r.entity_id
+		JOIN public.entity_memberships m ON m.virtual_entity_id = gn.id AND m.member_entity_id = sn.id AND m.capped
+		JOIN public.entity_membership_caps c ON c.membership_id = m.id AND c.permission = 1 AND c.all_fields`)
 	// p1 had no node, and d1 a node with no rows.
 	for scope, sel := range map[string]string{
 		"project": `SELECT id FROM public.projects WHERE name = 'p1'`,
