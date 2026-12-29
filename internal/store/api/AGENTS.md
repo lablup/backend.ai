@@ -58,6 +58,7 @@
 | `ReadScopeEach` | caller → guard → tx (read target) → gate of each parent → body for the parents that passed → an empty list for the others |
 | `WriteAsWorker` | tx (primary, READ COMMITTED) → body, with the worker as the actor. No caller step, no gate and no audit entry (the exceptions to steps 1 and 5). The history rows the body writes name the worker and are the trace |
 | `WriteAsWorker` callers | a request that proves itself in the body (the secret of a webhook); a manager command that proves itself by its access to the database (`manager seed apply`, `manager token issue`, no HTTP path) |
+| `WriteAsWorker` on the login path | the writes before the requester is known: the count of failed logins, the last use of a user token |
 | `WriteAsLogin` | tx (primary, READ COMMITTED) → body → audit entries of the record → write position of the user of the record after the commit. The actor is the worker; no caller step and no gate decision: the login method plugin verified the identity before |
 | `WriteAsLogin` record | names the user the login is about; for a change of entities (the creation of a user, a link, a membership change) an entry whose requester and acted-as user are that user (`useridentity`), written in the same transaction |
 | `WriteAsLogin` errors | an error rolls everything back: a failure to commit is a value |

@@ -135,16 +135,23 @@ type Public struct {
 	Scope entity.RuntimeID
 }
 
-// PublicReader reads what the public scope holds for a caller that has no identity, such as
-// a read before the login. It is the only form that runs without an actor. An entity store
-// reads rows through PublicSearch, which fixes the public scope in the statement; it
-// implements PublicReader itself only for a read that is not a search of rows.
+// PublicReader is a read with no gate decision that needs no actor. It is one of:
+//   - a read of what the public scope holds for a caller that has no identity, such as a read
+//     before the login. An entity store reads rows through PublicSearch, which fixes the public
+//     scope in the statement; it implements PublicReader itself only for a read that is not a
+//     search of rows.
+//   - a read of the server with no acting user (the check of a login block, the credential of a
+//     user token, the entity extension states).
+//   - a read before an operation that names its requirement or references, or the check of a
+//     manager command before its seed.
 type PublicReader[T any] interface {
 	// Operation is a READ. The error of the read names it.
 	Operation() rbac.Operation
 	ReadTarget() db.ReadTarget
-	// Read returns rows of the public scope only; its conditions come from public.Scope and
-	// from nothing the caller sent. It runs in a read-only transaction.
+	// Read runs in a read-only transaction. A read that answers the request returns rows of the
+	// public scope only: its conditions come from public.Scope and from nothing the caller sent.
+	// A read of the server reads by the keys it is given; its rows are not the answer of the
+	// request and it reads the primary (db.ReadPrimary).
 	Read(ctx context.Context, tx pgx.Tx, public Public) (T, error)
 }
 
