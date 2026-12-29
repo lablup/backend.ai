@@ -24,27 +24,28 @@ def _equals(dt: datetime) -> Callable[[], sa.ColumnElement[bool]]:
     return lambda: _column == dt
 
 
-@pytest.mark.parametrize("filter_type", [DateTimeFilter, NullableDateTimeFilter])
-@pytest.mark.parametrize(
-    ("field", "expected_sql"),
-    [
-        ("equals", "created_at = :created_at_1"),
-        ("not_equals", "created_at != :created_at_1"),
-        ("before", "created_at <= :created_at_1"),
-        ("after", "created_at >= :created_at_1"),
-    ],
-)
-def test_build_query_conditions(
-    filter_type: type[DateTimeFilter], field: str, expected_sql: str
-) -> None:
-    dt_filter = filter_type.model_validate({field: _DT})
-
-    conditions = dt_filter.build_query_conditions(
-        before_factory=_before,
-        after_factory=_after,
-        equals_factory=_equals,
+class TestBuildQueryConditions:
+    @pytest.mark.parametrize("filter_type", [DateTimeFilter, NullableDateTimeFilter])
+    @pytest.mark.parametrize(
+        ("field", "expected_sql"),
+        [
+            ("equals", "created_at = :created_at_1"),
+            ("not_equals", "created_at != :created_at_1"),
+            ("before", "created_at <= :created_at_1"),
+            ("after", "created_at >= :created_at_1"),
+        ],
     )
+    def test_build_query_conditions(
+        self, filter_type: type[DateTimeFilter], field: str, expected_sql: str
+    ) -> None:
+        dt_filter = filter_type.model_validate({field: _DT})
 
-    compiled = [condition().compile() for condition in conditions]
-    assert [str(c) for c in compiled] == [expected_sql]
-    assert [c.params for c in compiled] == [{"created_at_1": _DT}]
+        conditions = dt_filter.build_query_conditions(
+            before_factory=_before,
+            after_factory=_after,
+            equals_factory=_equals,
+        )
+
+        compiled = [condition().compile() for condition in conditions]
+        assert [str(c) for c in compiled] == [expected_sql]
+        assert [c.params for c in compiled] == [{"created_at_1": _DT}]
