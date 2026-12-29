@@ -121,9 +121,10 @@ def create(body: str) -> None:
 @click.argument("project_id", type=click.UUID)
 @click.argument("body", type=str)
 def update(project_id: UUID, body: str) -> None:
-    """Update a project (superadmin only).
+    """Update a project.
 
     BODY is a JSON string with fields to update.
+    Needs the update permission on the project, which superadmins always have.
     """
     import json
     import sys

@@ -83,7 +83,7 @@ def search(
     assigned_user_id: str | None,
     label: tuple[EntityLabelTerm, ...],
 ) -> None:
-    """Search roles."""
+    """Search roles (superadmin only)."""
     from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
     from ai.backend.common.dto.manager.v2.rbac.request import (
         MappedScopeNestedFilter,
@@ -227,7 +227,7 @@ def project_search(
 @role.command()
 @click.argument("role_id", type=str)
 def get(role_id: str) -> None:
-    """Get a role by UUID."""
+    """Get a role by UUID (superadmin only)."""
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
@@ -256,7 +256,7 @@ def get(role_id: str) -> None:
 def create(
     name: str, scope_type: str, scope_id: str, description: str | None, auto_assign: bool
 ) -> None:
-    """Create a new role."""
+    """Create a new role (superadmin only)."""
     from ai.backend.common.data.entity.types import EntityType
     from ai.backend.common.dto.manager.v2.rbac.request import CreateRoleInput
     from ai.backend.common.dto.manager.v2.rbac.types import ScopeInputDTO
@@ -391,7 +391,10 @@ async def _resolve_role_id(
     help="Operation set kind to grant on every resource entity type.",
 )
 def add_permission(role_id: UUID | None, by_name: str | None, kind: str) -> None:
-    """Add the standard <kind> permissions for every resource entity type to a role."""
+    """Add the standard <kind> permissions for every resource entity type to a role.
+
+    Not implemented yet: the command always ends with an error.
+    """
     _validate_role_selector(role_id, by_name)
 
     async def _run() -> None:
@@ -421,7 +424,10 @@ def remove_permission(
     by_name: str | None,
     kind: str,
 ) -> None:
-    """Remove the standard <kind> permissions for every resource entity type from a role."""
+    """Remove the standard <kind> permissions for every resource entity type from a role.
+
+    Not implemented yet: the command always ends with an error.
+    """
     _validate_role_selector(role_id, by_name)
 
     async def _run() -> None:
@@ -460,7 +466,7 @@ def replace_permission(
     json_str: str | None,
     file_path: Path | None,
 ) -> None:
-    """Replace the role's entire permission set with the entries supplied via --json or --from-file."""
+    """Replace all permissions of a role with the entries in --json or --from-file (superadmin only)."""
     from ai.backend.common.dto.manager.v2.rbac.request import ReplaceRolePermissionsInput
     from ai.backend.common.exception import BackendAISchemaValidationFailed
 

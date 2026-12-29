@@ -42,7 +42,10 @@ def last_execution_time(
     format: Literal["plain"] | Literal["csv"] | Literal["json"] = "plain",
     manager_id: str | None = None,
 ) -> None:
-    """Queries manager's scheduler execution footprint from Redis. When scheduler name is not specified, this command will return informations of all schedulers in store."""
+    """
+    Query the manager's scheduler execution footprint from Redis.
+    Without a scheduler name, it returns the information of all schedulers in store.
+    """
 
     async def _impl() -> None:
         bootstrap_config = await cli_ctx.get_bootstrap_config()

@@ -400,7 +400,7 @@ async def server_main_logwrapper(
     "--config",
     type=Path,
     default=None,
-    help="The config file path. (default: ./manager.toml and /etc/backend.ai/manager.toml)",
+    help="The config file path. (default: ./account-manager.toml and /etc/backend.ai/account-manager.toml)",
 )
 @click.option(
     "--debug",

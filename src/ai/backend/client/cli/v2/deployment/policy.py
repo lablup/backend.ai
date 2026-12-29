@@ -7,4 +7,4 @@ import click
 
 @click.group()
 def policy() -> None:
-    """Deployment policy commands."""
+    """Deployment policy commands (use 'admin deployment policy' for all operations)."""

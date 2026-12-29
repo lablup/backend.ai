@@ -22,8 +22,10 @@ def domain() -> None:
 @domain.command()
 @click.option("--limit", type=int, default=None, help="Maximum items to return.")
 @click.option("--offset", type=int, default=None, help="Number of items to skip.")
-@click.option("--resource-group", default=None, type=str, help="Filter by resource group name.")
-@click.option("--domain-name", default=None, type=str, help="Filter by domain name.")
+@click.option(
+    "--resource-group", default=None, type=str, help="Filter by resource group name (contains)."
+)
+@click.option("--domain-name", default=None, type=str, help="Filter by domain name (contains).")
 @click.option(
     "--order-by",
     multiple=True,
@@ -36,7 +38,7 @@ def search(
     domain_name: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search domain fair shares."""
+    """Search domain fair shares (superadmin only)."""
     from ai.backend.common.dto.manager.v2.fair_share.request import (
         DomainFairShareFilter,
         DomainFairShareOrder,
@@ -82,10 +84,10 @@ def search(
 
 
 @domain.command()
-@click.option("--resource-group", required=True, help="Scaling group name.")
+@click.option("--resource-group", required=True, help="Resource group name.")
 @click.option("--domain-name", required=True, help="Domain name.")
 def get(resource_group: str, domain_name: str) -> None:
-    """Get a single domain fair share record."""
+    """Get a single domain fair share record (superadmin only)."""
     from ai.backend.common.dto.manager.v2.fair_share.request import GetDomainFairShareInput
 
     async def _run() -> None:

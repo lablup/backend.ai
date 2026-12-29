@@ -28,7 +28,10 @@ def project() -> None:
 @click.option(
     "--order-by",
     multiple=True,
-    help="Order by field:direction (e.g., period_start:desc).",
+    help=(
+        "Order by field:direction (e.g., period_start:desc). "
+        "Currently ignored: the server does not take an order here."
+    ),
 )
 def search(
     limit: int | None,
@@ -38,7 +41,7 @@ def search(
     project_id: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search project usage buckets."""
+    """Search project usage buckets (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.resource_usage.request import (

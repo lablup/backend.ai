@@ -225,8 +225,8 @@ def chat_config() -> None:
     The deployment's ``endpoint_url`` and the auto-derived
     ``default_model`` from ``GET /v1/models`` live in the cache file and
     are managed by ``./bai deployment chat`` itself; this group only
-    edits the user-managed config file (``~/.backend.ai/deployment_chat/
-    config.json``).
+    edits the user-managed config file
+    (``~/.backend.ai/deployment_chat/config.json``).
     """
 
 

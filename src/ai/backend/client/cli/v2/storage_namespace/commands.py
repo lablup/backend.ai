@@ -18,7 +18,7 @@ def storage_namespace() -> None:
 @click.option("--storage-id", required=True, help="Storage ID to register namespace for.")
 @click.option("--namespace", required=True, help="Namespace bucket or path prefix.")
 def register(storage_id: str, namespace: str) -> None:
-    """Register a new namespace within a storage."""
+    """Register a new namespace within a storage (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.storage_namespace.request import (
@@ -45,7 +45,7 @@ def register(storage_id: str, namespace: str) -> None:
 @click.option("--storage-id", required=True, help="Storage ID of the namespace to unregister.")
 @click.option("--namespace", required=True, help="Namespace bucket or path prefix to unregister.")
 def unregister(storage_id: str, namespace: str) -> None:
-    """Unregister a namespace from a storage."""
+    """Unregister a namespace from a storage (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.storage_namespace.request import (
@@ -72,7 +72,7 @@ def unregister(storage_id: str, namespace: str) -> None:
 @click.option("--limit", default=None, type=int, help="Max results per page.")
 @click.option("--offset", default=None, type=int, help="Pagination offset.")
 def search(limit: int | None, offset: int | None) -> None:
-    """Search storage namespaces with pagination."""
+    """Search storage namespaces with pagination (superadmin only)."""
     from ai.backend.common.dto.manager.v2.storage_namespace.request import (
         AdminSearchStorageNamespacesInput,
     )
@@ -93,7 +93,7 @@ def search(limit: int | None, offset: int | None) -> None:
 @storage_namespace.command(name="get-by-storage")
 @click.argument("storage_id")
 def get_by_storage(storage_id: str) -> None:
-    """Get all namespaces for a given storage."""
+    """Get all namespaces for a given storage (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:

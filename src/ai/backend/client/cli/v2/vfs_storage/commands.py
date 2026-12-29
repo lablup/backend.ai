@@ -19,7 +19,7 @@ def vfs_storage() -> None:
 @click.option("--host", required=True, help="Storage host address.")
 @click.option("--base-path", required=True, help="Base path on the storage host.")
 def create(name: str, host: str, base_path: str) -> None:
-    """Create a new VFS storage."""
+    """Create a new VFS storage (superadmin only)."""
     from ai.backend.common.dto.manager.v2.vfs_storage.request import CreateVFSStorageInput
 
     async def _run() -> None:
@@ -37,7 +37,7 @@ def create(name: str, host: str, base_path: str) -> None:
 
 @vfs_storage.command(name="list-all")
 def list_all() -> None:
-    """List all VFS storages without pagination."""
+    """List all VFS storages without pagination (superadmin only)."""
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
@@ -53,7 +53,7 @@ def list_all() -> None:
 @vfs_storage.command()
 @click.argument("storage_id")
 def get(storage_id: str) -> None:
-    """Get a single VFS storage by ID."""
+    """Get a single VFS storage by ID (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:
@@ -105,7 +105,7 @@ def update(
 @click.option("--limit", default=None, type=int, help="Max results per page.")
 @click.option("--offset", default=None, type=int, help="Pagination offset.")
 def search(limit: int | None, offset: int | None) -> None:
-    """Search VFS storages with pagination."""
+    """Search VFS storages with pagination (superadmin only)."""
     from ai.backend.common.dto.manager.v2.vfs_storage.request import AdminSearchVFSStoragesInput
 
     async def _run() -> None:
@@ -124,7 +124,7 @@ def search(limit: int | None, offset: int | None) -> None:
 @vfs_storage.command()
 @click.option("--id", "storage_id", required=True, help="Storage ID to delete.")
 def delete(storage_id: str) -> None:
-    """Delete a VFS storage."""
+    """Delete a VFS storage (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.vfs_storage.request import DeleteVFSStorageInput

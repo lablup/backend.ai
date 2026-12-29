@@ -96,7 +96,7 @@ def show(_cli_ctx: CLIContext, alembic_config: str) -> None:
 )
 @click.pass_obj
 def dump_history(_cli_ctx: CLIContext, alembic_config: str, output: str) -> None:
-    """Dump current alembic history in a serialiazable format."""
+    """Dump current alembic history in a serializable format."""
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
@@ -216,8 +216,9 @@ def oneshot(_cli_ctx: CLIContext, alembic_config: str) -> None:
     iterating over multiple revisions if there is no existing database.
     It uses alembic.ini to configure database connection.
 
-    Reference: http://alembic.sqlalchemy.org/en/latest/cookbook.html
-               #building-an-up-to-date-database-from-scratch
+    \b
+    Reference:
+    https://alembic.sqlalchemy.org/en/latest/cookbook.html#building-an-up-to-date-database-from-scratch
     """
     from alembic.config import Config
     from alembic.runtime.migration import MigrationContext

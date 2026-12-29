@@ -129,8 +129,16 @@ def check_pair_updates(root: Path, base: str) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path.cwd(),
+        help="repository root to check under (default: current directory)",
+    )
     parser.add_argument("--base", help="check the change since this git ref")
     args = parser.parse_args()
     problems = check_pairs(args.root)

@@ -46,7 +46,7 @@ def search(
     slot_name: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search agent resources."""
+    """Search agent resources (superadmin only)."""
     from ai.backend.common.dto.manager.v2.resource_slot.request import (
         AdminSearchAgentResourcesInput,
         AgentResourceFilter,

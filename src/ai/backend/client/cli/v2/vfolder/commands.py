@@ -24,8 +24,8 @@ def vfolder() -> None:
 
 
 @vfolder.command(name="my-search")
-@click.option("--limit", type=int, default=20)
-@click.option("--offset", type=int, default=0)
+@click.option("--limit", type=int, default=20, help="Maximum number of items to return.")
+@click.option("--offset", type=int, default=0, help="Number of items to skip.")
 @entity_label_filter_options
 def my_search(limit: int, offset: int, label: tuple[EntityLabelTerm, ...]) -> None:
     """Search vfolders owned by the current user."""
@@ -59,8 +59,8 @@ def my_search(limit: int, offset: int, label: tuple[EntityLabelTerm, ...]) -> No
 
 @vfolder.command(name="project-search")
 @click.argument("project_id", type=str)
-@click.option("--limit", type=int, default=20)
-@click.option("--offset", type=int, default=0)
+@click.option("--limit", type=int, default=20, help="Maximum number of items to return.")
+@click.option("--offset", type=int, default=0, help="Number of items to skip.")
 @entity_label_filter_options
 def project_search(
     project_id: str, limit: int, offset: int, label: tuple[EntityLabelTerm, ...]
@@ -169,7 +169,7 @@ def upload(vfolder_id: UUID, filenames: tuple[str, ...]) -> None:
 @click.option("--offset", type=int, default=0, help="Number of items to skip.")
 @entity_label_filter_options
 def admin_search(limit: int, offset: int, label: tuple[EntityLabelTerm, ...]) -> None:
-    """Search all vfolders (admin)."""
+    """Search all vfolders (superadmin only)."""
 
     from ai.backend.common.dto.manager.v2.vfolder.request import (
         SearchVFoldersInput,
@@ -280,7 +280,7 @@ def delete(vfolder_id: UUID) -> None:
     help=(
         "Bypass the in-use guards and purge even when the vfolder is mounted by a "
         "live session, referenced by an active model-service endpoint, or not in a "
-        "purgable status. Irreversible."
+        "purgeable status. Irreversible."
     ),
 )
 def purge(vfolder_id: UUID, force: bool) -> None:
@@ -346,19 +346,22 @@ def restore(vfolder_id: UUID) -> None:
     "--open-to-public",
     type=bool,
     default=None,
-    help="Override open_to_public. Defaults to the preset value.",
+    help="Override open_to_public. Defaults to the preset value, then False.",
 )
 @click.option(
     "--replica-count",
     type=int,
     default=None,
-    help="Override replica_count. Defaults to the preset value.",
+    help=(
+        "Override replica_count. "
+        "Defaults to the preset value, then the --desired-replica-count value."
+    ),
 )
 @click.option(
     "--revision-history-limit",
     type=int,
     default=None,
-    help="Override revision_history_limit. Defaults to the preset value.",
+    help="Override revision_history_limit. Defaults to the preset value, then 10.",
 )
 def deploy(
     vfolder_id: UUID,
@@ -557,7 +560,7 @@ def bulk_delete(ids: tuple[UUID, ...]) -> None:
     help=(
         "Bypass the in-use guards for every vfolder in the batch and purge even when "
         "mounted by a live session, referenced by an active model-service endpoint, or "
-        "not in a purgable status. Irreversible."
+        "not in a purgeable status. Irreversible."
     ),
 )
 def bulk_purge(ids: tuple[UUID, ...], force: bool) -> None:

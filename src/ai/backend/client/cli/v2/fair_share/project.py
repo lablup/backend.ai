@@ -22,8 +22,10 @@ def project() -> None:
 @project.command()
 @click.option("--limit", type=int, default=None, help="Maximum items to return.")
 @click.option("--offset", type=int, default=None, help="Number of items to skip.")
-@click.option("--resource-group", default=None, type=str, help="Filter by resource group name.")
-@click.option("--domain-name", default=None, type=str, help="Filter by domain name.")
+@click.option(
+    "--resource-group", default=None, type=str, help="Filter by resource group name (contains)."
+)
+@click.option("--domain-name", default=None, type=str, help="Filter by domain name (contains).")
 @click.option(
     "--order-by",
     multiple=True,
@@ -36,7 +38,7 @@ def search(
     domain_name: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search project fair shares."""
+    """Search project fair shares (superadmin only)."""
     from ai.backend.common.dto.manager.v2.fair_share.request import (
         ProjectFairShareFilter,
         ProjectFairShareOrder,
@@ -82,10 +84,10 @@ def search(
 
 
 @project.command()
-@click.option("--resource-group", required=True, help="Scaling group name.")
+@click.option("--resource-group", required=True, help="Resource group name.")
 @click.option("--project-id", required=True, help="Project UUID.")
 def get(resource_group: str, project_id: str) -> None:
-    """Get a single project fair share record."""
+    """Get a single project fair share record (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.fair_share.request import GetProjectFairShareInput

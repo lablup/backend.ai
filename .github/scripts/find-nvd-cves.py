@@ -146,8 +146,15 @@ def advisories(cve_id: str) -> list[dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--start", default="")
-    parser.add_argument("--end", default="")
+    parser.add_argument(
+        "--start",
+        default="",
+        help="ISO date or datetime, UTC without an offset (default: --end minus "
+        f"{DEFAULT_WINDOW.days} days)",
+    )
+    parser.add_argument(
+        "--end", default="", help="ISO date or datetime, UTC without an offset (default: now)"
+    )
     args = parser.parse_args()
 
     end = parse_time(args.end, datetime.datetime.now(datetime.UTC))

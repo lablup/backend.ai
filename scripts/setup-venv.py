@@ -56,6 +56,7 @@ def main() -> int:
         "--venv",
         type=Path,
         default=Path(f"dist/export/python/virtualenvs/python-default/{version}"),
+        help="directory of the virtualenv to build (default: %(default)s)",
     )
     venv: Path = parser.parse_args().venv
     python = venv / "bin" / "python"

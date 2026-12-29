@@ -40,7 +40,7 @@ def search(
     name_contains: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search notification channels."""
+    """Search notification channels (superadmin only)."""
     from ai.backend.common.dto.manager.v2.notification.request import (
         NotificationChannelFilter,
         NotificationChannelOrder,
@@ -85,7 +85,7 @@ def search(
 @channel.command()
 @click.argument("channel_id", type=str)
 def get(channel_id: str) -> None:
-    """Get a notification channel by ID."""
+    """Get a notification channel by ID (superadmin only)."""
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
@@ -101,7 +101,7 @@ def get(channel_id: str) -> None:
 @channel.command()
 @click.argument("channel_id", type=str)
 def delete(channel_id: str) -> None:
-    """Delete a notification channel."""
+    """Delete a notification channel (superadmin only)."""
     from ai.backend.common.dto.manager.v2.notification.request import (
         DeleteNotificationChannelInput,
     )

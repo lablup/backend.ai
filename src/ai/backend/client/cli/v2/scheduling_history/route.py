@@ -114,7 +114,7 @@ def search(
     message: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search route scheduling histories."""
+    """Search route scheduling histories (superadmin only)."""
     from ai.backend.common.dto.manager.v2.scheduling_history.request import (
         AdminSearchRouteHistoriesInput,
         RouteHistoryOrder,
@@ -197,7 +197,7 @@ def search_scoped(
     message: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search scheduling history for a specific route."""
+    """Search scheduling history for a specific route (superadmin only)."""
     from ai.backend.common.dto.manager.v2.scheduling_history.request import (
         AdminSearchRouteHistoriesInput,
         RouteHistoryOrder,

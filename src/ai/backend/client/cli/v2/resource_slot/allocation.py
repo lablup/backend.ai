@@ -39,7 +39,7 @@ def search(
     slot_name: str | None,
     order_by: tuple[str, ...],
 ) -> None:
-    """Search resource allocations."""
+    """Search resource allocations (superadmin only)."""
     from ai.backend.common.dto.manager.v2.resource_slot.request import (
         AdminSearchResourceAllocationsInput,
         ResourceAllocationFilter,

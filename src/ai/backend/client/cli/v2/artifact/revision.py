@@ -17,7 +17,7 @@ def revision() -> None:
 @revision.command()
 @click.argument("revision_id")
 def get(revision_id: str) -> None:
-    """Get a single artifact revision by ID."""
+    """Get a single artifact revision by ID (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:
@@ -34,7 +34,7 @@ def get(revision_id: str) -> None:
 @revision.command()
 @click.argument("revision_id")
 def approve(revision_id: str) -> None:
-    """Approve an artifact revision."""
+    """Approve an artifact revision (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:
@@ -51,7 +51,7 @@ def approve(revision_id: str) -> None:
 @revision.command()
 @click.argument("revision_id")
 def reject(revision_id: str) -> None:
-    """Reject an artifact revision."""
+    """Reject an artifact revision (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:
@@ -68,7 +68,7 @@ def reject(revision_id: str) -> None:
 @revision.command(name="cancel-import")
 @click.argument("revision_id")
 def cancel_import(revision_id: str) -> None:
-    """Cancel an in-progress artifact import."""
+    """Cancel an in-progress artifact import (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:
@@ -85,7 +85,7 @@ def cancel_import(revision_id: str) -> None:
 @revision.command()
 @click.argument("revision_id")
 def cleanup(revision_id: str) -> None:
-    """Clean up stored artifact revision data."""
+    """Clean up stored artifact revision data (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:

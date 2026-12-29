@@ -102,12 +102,12 @@ def project() -> None:
 
 @v2.group(cls=LazyGroup, import_name="ai.backend.client.cli.v2.agent:agent")
 def agent() -> None:
-    """Agent commands."""
+    """Agent commands (use 'admin agent' for all operations)."""
 
 
 @v2.group(cls=LazyGroup, import_name="ai.backend.client.cli.v2.image:image")
 def image() -> None:
-    """Image commands."""
+    """Image commands (use 'admin image' or 'my image' for all operations)."""
 
 
 @v2.group(cls=LazyGroup, import_name="ai.backend.client.cli.v2.session:session")
@@ -165,7 +165,7 @@ def reservoir_registry() -> None:
     import_name="ai.backend.client.cli.v2.service_catalog:service_catalog",
 )
 def service_catalog() -> None:
-    """Service catalog commands."""
+    """Service catalog commands (use 'admin service-catalog' for all operations)."""
 
 
 # ------------------------------------------------------------------ Runtime Variants
@@ -285,9 +285,13 @@ def resource_allocation() -> None:
     """Resource allocation commands."""
 
 
-@v2.group(cls=LazyGroup, import_name="ai.backend.client.cli.v2.resource_group:resource_group")
+@v2.group(
+    cls=LazyGroup,
+    import_name="ai.backend.client.cli.v2.resource_group:resource_group",
+    name="resource-group",
+)
 def resource_group() -> None:
-    """Resource group commands."""
+    """Resource group commands (use 'admin resource-group' for all operations)."""
 
 
 @v2.group(cls=LazyGroup, import_name="ai.backend.client.cli.v2.resource_slot:resource_slot")
@@ -314,7 +318,7 @@ def audit_log() -> None:
     name="entity-share",
 )
 def entity_share() -> None:
-    """Entity invitation commands."""
+    """Entity share commands."""
 
 
 @v2.group(

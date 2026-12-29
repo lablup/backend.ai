@@ -185,7 +185,7 @@ def create(body: str) -> None:
 def update(body: str) -> None:
     """Update a resource preset (superadmin only).
 
-    BODY is a JSON string with fields to update. The preset is identified by path param.
+    BODY is a JSON string with fields to update. Its "id" field selects the preset and is required.
 
     \b
     Example:
@@ -224,7 +224,10 @@ def update(body: str) -> None:
 @resource_preset.command()
 @click.argument("preset_id", type=click.UUID)
 def delete(preset_id: uuid.UUID) -> None:
-    """Delete a resource preset (superadmin only)."""
+    """Delete a resource preset.
+
+    Needs the purge permission on the preset, which superadmins always have.
+    """
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())

@@ -39,7 +39,7 @@ def search(
     username_contains: str | None,
     email_contains: str | None,
 ) -> None:
-    """Search role assignments."""
+    """Search role assignments (superadmin only)."""
     from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
     from ai.backend.common.dto.manager.v2.rbac.request import (
         RoleAssignmentFilter,
@@ -88,7 +88,7 @@ def search(
 @click.option("--user-id", required=True, help="User UUID to assign the role to.")
 @click.option("--role-id", required=True, help="Role UUID to assign.")
 def assign(user_id: str, role_id: str) -> None:
-    """Assign a role to a user."""
+    """Assign a role to a user (superadmin only)."""
     from ai.backend.common.dto.manager.v2.rbac.request import AssignRoleInput
 
     async def _run() -> None:
@@ -108,7 +108,7 @@ def assign(user_id: str, role_id: str) -> None:
 @click.option("--user-id", required=True, help="User UUID to revoke the role from.")
 @click.option("--role-id", required=True, help="Role UUID to revoke.")
 def revoke(user_id: str, role_id: str) -> None:
-    """Revoke a role from a user."""
+    """Revoke a role from a user (superadmin only)."""
     from ai.backend.common.dto.manager.v2.rbac.request import RevokeRoleInput
 
     async def _run() -> None:

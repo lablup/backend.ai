@@ -193,8 +193,8 @@ def get(session_id: str) -> None:
 
 @session.command(name="project-search")
 @click.argument("project_id", type=str)
-@click.option("--limit", type=int, default=20)
-@click.option("--offset", type=int, default=0)
+@click.option("--limit", type=int, default=20, help="Maximum number of items to return.")
+@click.option("--offset", type=int, default=0, help="Number of items to skip.")
 @entity_label_filter_options
 def project_search(
     project_id: str, limit: int, offset: int, label: tuple[EntityLabelTerm, ...]
@@ -230,7 +230,12 @@ def project_search(
 
 @session.command()
 @click.argument("session_ids", nargs=-1, required=True)
-@click.option("--forced", is_flag=True, default=False, help="Force-terminate without cleanup.")
+@click.option(
+    "--forced",
+    is_flag=True,
+    default=False,
+    help="Mark the sessions as terminated without waiting for cleanup.",
+)
 def terminate(session_ids: tuple[str, ...], forced: bool) -> None:
     """Terminate one or more sessions by ID."""
 
@@ -333,7 +338,7 @@ def include_idle_checks(targets: tuple[str, ...]) -> None:
 @session.command(name="start-service")
 @click.argument("session_id", type=str)
 @click.argument("service", type=str)
-@click.option("--port", type=int, default=None, help="Specific container port.")
+@click.option("--port", type=int, default=None, help="Specific container port (1024-65535).")
 def start_service(session_id: str, service: str, port: int | None) -> None:
     """Start a service (e.g., jupyter, vscode) in a session."""
 

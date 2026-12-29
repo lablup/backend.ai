@@ -42,7 +42,10 @@ def cli() -> None:
         path_type=pathlib.Path,
     ),
     default="./configs/webserver/sample.toml.j2",
-    help="Output path for the generated sample template. (default: sample.toml.j2)",
+    help=(
+        "Output path for the generated sample template. "
+        "(default: ./configs/webserver/sample.toml.j2)"
+    ),
 )
 @click.option(
     "-e",
@@ -76,6 +79,7 @@ def generate_sample(
     (local or prod), proper secret masking, and comprehensive documentation from
     BackendAIConfigMeta annotations.
 
+    \b
     Features:
     - Environment-specific examples (--env local|prod)
     - Secret field masking (use --unmask-secrets to show actual values)

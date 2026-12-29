@@ -109,7 +109,7 @@ def create(
     round_length: int,
     rank: int,
 ) -> None:
-    """Register a new resource slot type."""
+    """Register a new resource slot type (superadmin only)."""
     from ai.backend.common.dto.manager.v2.resource_slot.request import (
         CreateResourceSlotTypeInput,
     )
@@ -155,13 +155,18 @@ def create(
     "--binary/--decimal",
     "binary",
     default=None,
-    help="Binary (1024) or decimal (1000) prefixes. Sets the number format.",
+    help=(
+        "Binary (1024) or decimal (1000) prefixes. "
+        "Without --round-length, it also resets the decimal places to 0."
+    ),
 )
 @click.option(
     "--round-length",
     type=int,
     default=None,
-    help="Decimal places when displaying. Sets the number format.",
+    help=(
+        "Decimal places when displaying. Without --binary, it also resets the prefixes to decimal."
+    ),
 )
 @click.option("--rank", type=int, default=None, help="Display ordering rank.")
 def update(
@@ -176,7 +181,7 @@ def update(
     round_length: int | None,
     rank: int | None,
 ) -> None:
-    """Update a resource slot type. The slot name and slot type are immutable."""
+    """Update a resource slot type (superadmin only). The slot name and slot type are immutable."""
     from ai.backend.common.dto.manager.v2.resource_slot.request import (
         UpdateResourceSlotTypeInput,
     )

@@ -36,7 +36,10 @@ def _get_logger() -> StructuredLogger:
         path_type=Path,
     ),
     default=None,
-    help="The config file path. (default: ./manager.conf and /etc/backend.ai/manager.conf)",
+    help=(
+        "The config file path. (default: ./app-proxy-coordinator.toml and"
+        " /etc/backend.ai/app-proxy-coordinator.toml)"
+    ),
 )
 @click.option(
     "--debug",
@@ -102,7 +105,7 @@ async def _generate() -> dict[str, Any]:
 )
 def generate_openapi_spec(output: Path | None) -> None:
     """
-    Generates OpenAPI specification of Backend.AI API.
+    Generates OpenAPI specification of the App Proxy Coordinator API.
     """
     import asyncio
     import json
@@ -154,7 +157,7 @@ def dbshell(
     For instance, you can use `-c` to execute a psql/SQL statement on the command line.
 
     Note that you do not have to specify connection-related options
-    because the dbshell command fills out them from the manager configuration.
+    because the dbshell command fills them out from the coordinator configuration.
     """
     import subprocess
     import sys

@@ -19,7 +19,7 @@ def huggingface_registry() -> None:
 @click.option("--url", required=True, help="HuggingFace Hub URL.")
 @click.option("--token", default=None, help="Access token for the registry.")
 def create(name: str, url: str, token: str | None) -> None:
-    """Create a new HuggingFace registry."""
+    """Create a new HuggingFace registry (superadmin only)."""
     from ai.backend.common.dto.manager.v2.huggingface_registry.request import (
         CreateHuggingFaceRegistryInput,
     )
@@ -41,7 +41,7 @@ def create(name: str, url: str, token: str | None) -> None:
 @click.option("--limit", default=None, type=int, help="Max results per page.")
 @click.option("--offset", default=None, type=int, help="Pagination offset.")
 def search(limit: int | None, offset: int | None) -> None:
-    """Search HuggingFace registries with pagination."""
+    """Search HuggingFace registries with pagination (superadmin only)."""
     from ai.backend.common.dto.manager.v2.huggingface_registry.request import (
         AdminSearchHuggingFaceRegistriesInput,
     )
@@ -62,7 +62,7 @@ def search(limit: int | None, offset: int | None) -> None:
 @huggingface_registry.command()
 @click.argument("registry_id")
 def get(registry_id: str) -> None:
-    """Get a single HuggingFace registry by ID."""
+    """Get a single HuggingFace registry by ID (superadmin only)."""
     from uuid import UUID
 
     async def _run() -> None:
@@ -87,7 +87,7 @@ def update(
     url: str | None,
     token: str | None,
 ) -> None:
-    """Update an existing HuggingFace registry."""
+    """Update an existing HuggingFace registry (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.huggingface_registry.request import (
@@ -115,7 +115,7 @@ def update(
 @huggingface_registry.command()
 @click.option("--id", "registry_id", required=True, help="Registry ID to delete.")
 def delete(registry_id: str) -> None:
-    """Delete a HuggingFace registry."""
+    """Delete a HuggingFace registry (superadmin only)."""
     from uuid import UUID
 
     from ai.backend.common.dto.manager.v2.huggingface_registry.request import (

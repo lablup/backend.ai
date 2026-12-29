@@ -1,4 +1,4 @@
-"""Admin CLI commands for the v2 prometheus query preset category resource.
+"""Admin CLI commands for the v2 prometheus query definition category resource.
 
 Only write operations (create, delete) live here. Read operations
 (search, get) are user-facing and live under
@@ -21,14 +21,14 @@ from ai.backend.client.cli.v2.helpers import (
 
 @click.group()
 def prometheus_query_preset_category() -> None:
-    """Admin prometheus query preset category commands."""
+    """Admin prometheus query definition category commands."""
 
 
 @prometheus_query_preset_category.command()
 @click.option("--name", required=True, type=str, help="Unique category name.")
 @click.option("--description", default=None, type=str, help="Optional description.")
 def create(name: str, description: str | None) -> None:
-    """Create a new prometheus query preset category (superadmin only)."""
+    """Create a new prometheus query definition category (superadmin only)."""
     from ai.backend.common.dto.manager.v2.prometheus_query_preset_category.request import (
         CreateCategoryInput,
     )
@@ -49,7 +49,7 @@ def create(name: str, description: str | None) -> None:
 @prometheus_query_preset_category.command()
 @click.argument("category_id", type=click.UUID)
 def delete(category_id: UUID) -> None:
-    """Delete a prometheus query preset category (superadmin only)."""
+    """Delete a prometheus query definition category (superadmin only)."""
     from ai.backend.common.dto.manager.v2.prometheus_query_preset_category.request import (
         DeleteCategoryInput,
     )

@@ -41,10 +41,11 @@ Check options with `--help`.
 
 - **domain**: user(get, create-container-registry-relations, purge-container-registry-relations) | admin(search, create, update, delete, purge)
 - **user**: user(get, create, update, delete, search) | admin(create, delete, search)
-- **project**: user(get, assign-users, unassign-users, create-container-registry-relations, purge-container-registry-relations | sub role: search) | admin(search, create, update, delete, purge)
+- **project**: user(get, assign-users, unassign-users, create-container-registry-relations, purge-container-registry-relations | sub role: search) | admin(search, create, update, delete, purge) | my(search)
 - **agent**: user(empty group) | admin(search, total-resources, update-resource-group)
-- **image**: user(empty group) | admin(search, forget, purge, update | sub alias: create, remove, search)
-- **entity-label**: user(upsert, purge, search)
+- **image**: user(empty group) | admin(search, forget, purge, update | sub alias: create, remove, search) | my(search)
+- **entity-label**: user(upsert, purge, search, bulk-upsert, bulk-purge)
+- **entity-share**: user(create, get, my, scoped-search, accept, reject, cancel, revoke, leave)
 - **session**: user(compute-schedule, enqueue, exclude-idle-checks, include-idle-checks, get, logs, project-search, start-service, shutdown-service, terminate, update) | admin(search | sub kernel: search) | my(search)
 - **system-session-environ**: user(create, delete, purge, restore, scoped-search, update, value-sources) | admin(search)
 
@@ -53,7 +54,7 @@ Check options with `--help`.
 - **deployment**: user(create, get, update, delete, project-search, chat) | admin(search) | my(search)
   - user sub: access-token(create, get, search, delete, bulk-delete), auto-scaling-rule(create, get, search, update, delete, bulk-delete), replica(search), revision(add, get, current, activate, search), revision-preset(get, search), options(get, replace), chat-cache(show, clear), chat-config(set, show, clear), chat-history(show, clear), policy(empty group)
   - admin sub: policy(search), replica(search), revision(search, refresh), revision-preset(create, get, search, update, delete)
-- **model-card**: user(project-search, get, deploy, available-presets) | admin(search, get, create, update, delete, bulk-delete, scan)
+- **model-card**: user(project-search, get, deploy, available-presets) | admin(search, get, create, update, delete, bulk-delete, scan) | my(search)
 - **service-catalog**: user(empty group) | admin(search)
 - **runtime-variant**: user(get, search) | admin(get, search, create, update, delete, bulk-delete)
 - **runtime-variant-preset**: user(get, search) | admin(get, search, create, update, delete)
@@ -63,7 +64,7 @@ Check options with `--help`.
 
 ### Storage
 
-- **vfolder**: user(my-search, project-search, admin-search, create, project-create, get, upload, download, delete, purge, restore, ls, mkdir, mv, rm, clone, deploy, bulk-delete, bulk-purge)
+- **vfolder**: user(my-search, project-search, admin-search, create, project-create, get, upload, download, delete, purge, restore, ls, mkdir, mv, rm, clone, deploy, bulk-delete, bulk-purge, mount-policies, mount-policy-set, mount-policy-unset)
 - **vfs-storage**: user(create, get, search, list-all, update, delete)
 - **storage-namespace**: user(register, unregister, search, get-by-storage)
 - **object-storage**: user(create, get, search, update, delete)
@@ -80,26 +81,27 @@ Check options with `--help`.
 ### Access Control and Auth
 
 - **entity-type**: user(list)
-- **rbac**: sub assignment(assign, revoke, search), entity(search), permission(search),
-  invitation(create, accept, reject, cancel, my-search, my-sent-search, role-search),
-  role(create, get, search, update, delete, project-search, add-permission, remove-permission, replace-permission)
-- **role**: my(search)
+- **rbac**: sub assignment(assign, revoke, search), permission(search),
+  role(create, get, search, update, delete, project-search, replace-permission, add-permission, remove-permission). `add-permission` and `remove-permission` are not implemented and always fail
+- **role**: my(list, search)
 - **role-preset**: admin(create, get, search, update, delete, purge, restore, permission-add, permission-remove, permission-search)
-- **invitation**: admin(search)
 - **keypair**: admin(create, get, search, update, delete | sub ssh: register, get, delete) | my(issue, revoke, search, update, switch-main)
 - **login-history**: admin(search) | my(search)
 - **login-session**: admin(search, revoke) | my(search, revoke)
 - **login-client-type**: user(get) | admin(search, create, update, delete)
 - **ssh-key**: user(get, switch-default) | my(upload, search)
+- **client-ip-masking-policy**: admin(search, upsert, purge)
+- **secret**: admin(status, reencrypt)
 
 ### Resource Management
 
 - **resource-group**: user(empty group) | admin(search, get, create, update, delete, resource-info, default-options, default-session-options, allow-domains, allowed-domains, allow-projects, allowed-projects, allow-for-domain, allowed-for-domain, allow-for-project, allowed-for-project)
 - **resource-allocation**: user(project-usage, resource-group-usage) | admin(domain-usage, effective) | my(concurrency, effective, keypair-usage, user-usage)
 - **resource-preset**: admin(search, get, create, update, delete, check-availability)
-- **resource-policy**: admin(sub keypair / project / user, each create, get, search, update, delete) | my(keypair, user)
+- **resource-policy**: admin(sub keypair / project / user, each create, get, search, update, delete) | my(keypair, project, user)
 - **resource-slot**: sub slot-type(search, create, update, delete), agent-resource(search), allocation(search)
 - **resource-usage**: sub domain(search), project(search), user(search)
+- **retention-policy**: admin(create, get, search, update, delete, purge)
 
 ### Monitoring and Audit
 
@@ -112,14 +114,14 @@ Check options with `--help`.
 - **app-config**: my(get) | public(get), the merged view. `public` is an app-config-only group for the pre-login read, needing no credentials
 - **app-config-definition**: admin(create, get, search, purge)
 - **app-config-allow-list**: admin(create, get, search, update, purge)
-- **app-config-fragment**: user(get, update, purge, bulk-purge) | my(get, update) | admin(search)
+- **app-config-fragment**: user(get, update, patch, purge, bulk-purge) | my(get, update, patch) | admin(search)
 - **auto-generated-file**: user(create, get, add-revision, revision-search, scoped-search, switch-default, purge) | my(search)
 - **idle-checker**: admin(create, search, update, purge)
 - **export**: admin(list-reports, get-report, audit-logs, keypairs, projects, sessions, sessions-by-project, users, users-by-domain) | my(keypairs, sessions)
 
 ### Utilities (not entities)
 
-`login`, `logout`, `config`, `profile` and `gql` are single commands at the root.
+`login`, `logout` and `gql` are single commands at the root. `config`(get, set, show) and `profile`(create, delete, list, rename, show, use) are groups.
 
 > When adding a new CLI command, update this Reference as well (see "Adding a new entity" in `client/cli/v2/AGENTS.md`).
 

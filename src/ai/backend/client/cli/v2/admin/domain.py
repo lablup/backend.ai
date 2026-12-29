@@ -152,7 +152,10 @@ def update(
     integration_name: str | None,
     set_null_integration_name: bool,
 ) -> None:
-    """Update a domain (superadmin only). Omitted options keep their current value."""
+    """Update a domain. Omitted options keep their current value.
+
+    Needs the update permission on the domain, which superadmins always have.
+    """
     from ai.backend.common.dto.manager.v2.domain.request import UpdateDomainInput
     from ai.backend.common.tristate.unset import UNSET, Unset
 
