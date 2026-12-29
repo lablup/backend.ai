@@ -142,6 +142,8 @@ func TestServerServesIngressFrontendsOverREST(t *testing.T) {
 		"default order":  {``, []string{f.failed, f.pending}, 2},
 		"subdomain desc": {`{"order_by":[{"subdomain":"desc"}]}`, []string{f.failed, f.pending}, 2},
 		"created at asc": {`{"order_by":[{"created_at":"asc"}]}`, []string{f.pending, f.failed}, 2},
+		"state desc":     {`{"order_by":[{"state":"desc"}]}`, []string{f.pending, f.failed}, 2},
+		"state asc":      {`{"order_by":[{"state":"asc"}]}`, []string{f.failed, f.pending}, 2},
 		"limit":          {`{"order_by":[{"port":"asc"}],"limit":1}`, []string{f.pending}, 2},
 		"offset":         {`{"order_by":[{"port":"asc"}],"offset":1}`, []string{f.failed}, 2},
 	} {
