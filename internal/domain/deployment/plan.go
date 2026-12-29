@@ -70,6 +70,9 @@ type ScalePlan struct {
 	CreateTarget  int32
 	StopCurrent   int32
 	StopTarget    int32
+	// StopUndeclared is the number of replicas of the current revision to stop among those that
+	// did not declare its ports. StopCurrent then counts the ones that did.
+	StopUndeclared int32
 }
 
 // IsEmpty reports whether the plan changes nothing.
@@ -91,6 +94,45 @@ func PlanScale(in ScaleInput) ScalePlan {
 		p.StopTarget = in.Live.Target - in.Want.Target
 	}
 	return p
+}
+
+// ReplaceInput is what the replacement of the replicas of a revision that did not declare its
+// ports depends on. A replica is live while it is creating or running, and serving while it is
+// running and takes traffic.
+type ReplaceInput struct {
+	// Want is the replica count of the group.
+	Want int32
+	// Surge and Unavailable are the rolling settings as counts for Want.
+	Surge       int32
+	Unavailable int32
+	// Live and Serving count the replicas of the revision; Undeclared and UndeclaredServing are
+	// those of them that did not declare the ports.
+	Live              int32
+	Serving           int32
+	Undeclared        int32
+	UndeclaredServing int32
+}
+
+// PlanReplace returns the next step of the replacement: it stops the undeclared replicas that do
+// not serve, and as many serving ones as leave Want-Unavailable serving, and creates declared
+// ones up to Want, with at most Want+Surge live. When Surge and Unavailable are both 0, as after
+// rounding, Unavailable is 1, as for a Kubernetes Deployment.
+func PlanReplace(in ReplaceInput) ScalePlan {
+	if in.Surge == 0 && in.Unavailable == 0 {
+		in.Unavailable = 1
+	}
+	declared := in.Live - in.Undeclared
+	surplus := max(0, declared-in.Want)
+	declared -= surplus
+	serving := min(in.Serving-in.UndeclaredServing, declared)
+	spare := serving + in.UndeclaredServing - max(0, in.Want-in.Unavailable)
+	stop := in.Undeclared - in.UndeclaredServing + max(0, min(spare, in.UndeclaredServing))
+	room := in.Want + in.Surge - declared - (in.Undeclared - stop)
+	return ScalePlan{
+		CreateCurrent:  max(0, min(room, in.Want-declared)),
+		StopCurrent:    surplus,
+		StopUndeclared: stop,
+	}
 }
 
 // TrafficInput is what the move of the traffic to the target replica group of a blue_green or

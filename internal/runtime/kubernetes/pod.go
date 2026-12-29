@@ -30,6 +30,10 @@ const (
 	entrypointFile = "entrypoint"
 )
 
+// ServicePortName is the name of the first revision port on the Pod of a replica. A Service
+// refers to the port by it, so that it reaches the replicas of every revision.
+const ServicePortName = "bai-app"
+
 // kernelLabels are the management labels of the objects of a kernel.
 func kernelLabels(req session.KernelRequest, kind string) map[string]string {
 	l := map[string]string{
@@ -68,6 +72,37 @@ func scopeLabels(req session.KernelRequest) map[string]string {
 	return l
 }
 
+// declareRevisionPorts declares the revision ports of the request on the kernel container, the
+// first one with ServicePortName, before the preopen ports; a port of both is declared once. It
+// is called after stamp, so that the ports are not in the hash: a CreateKernel that repeats for a
+// Pod made without them still finds the same spec.
+func declareRevisionPorts(spec *corev1.PodSpec, req session.KernelRequest) {
+	if len(req.RevisionPorts) == 0 {
+		return
+	}
+	var ports []corev1.ContainerPort
+	declared := map[int32]bool{}
+	for _, port := range req.RevisionPorts {
+		if !declared[port] {
+			declared[port] = true
+			ports = append(ports, corev1.ContainerPort{ContainerPort: port})
+		}
+	}
+	ports[0].Name = ServicePortName
+	for i := range spec.Containers {
+		c := &spec.Containers[i]
+		if c.Name != containerName {
+			continue
+		}
+		for _, p := range c.Ports {
+			if !declared[p.ContainerPort] {
+				ports = append(ports, p)
+			}
+		}
+		c.Ports = ports
+	}
+}
+
 // isBatch reports whether the kernel runs as a Job: it has a startup command.
 func isBatch(req session.KernelRequest) bool {
 	return req.StartupCommand != nil && *req.StartupCommand != ""
@@ -80,6 +115,7 @@ func (r *Runtime) pod(ctx context.Context, req session.KernelRequest, p plan, ha
 		return nil, err
 	}
 	maps.Copy(pod.Labels, scopeLabels(req))
+	declareRevisionPorts(&pod.Spec, req)
 	if pod.Spec.Affinity, err = r.affinity(ctx, req); err != nil {
 		return nil, err
 	}
@@ -94,6 +130,7 @@ func (r *Runtime) job(ctx context.Context, req session.KernelRequest, p plan, ha
 		return nil, err
 	}
 	maps.Copy(job.Spec.Template.Labels, scopeLabels(req))
+	declareRevisionPorts(&job.Spec.Template.Spec, req)
 	if job.Spec.Template.Spec.Affinity, err = r.affinity(ctx, req); err != nil {
 		return nil, err
 	}
