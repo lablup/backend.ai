@@ -37,7 +37,7 @@
 | ingress group(`ingress_groups`) | 같은 용도의 ingress 묶음. entity | 이름, 용도(`public`, `authenticated`, 변경 불가), 망(`external`, `internal`), 와일드카드 도메인(group 마다 다름), 지정할 수 있는 포트 pool(포트마다 HTTPS 나 TCP), IP 허용 목록, 용도별 기본 group |
 | ingress(`ingresses`) | 외부의 앱 요청이 클러스터로 들어오는 지점. entity | group, 클러스터, 종류(구현 선택), 설정. (group, 클러스터) 고유 |
 | 사용 허용(`entity_ingress_group_relations`) | 도메인이나 프로젝트가 group 을 사용할 수 있음 | group, `entity_type`(`domain`, `project`), `entity_id`. 셋이 PK 이고 뒤의 둘은 `virtual_entities` 의 복합 FK. 새 도메인, 프로젝트는 기본 인증 group 만 자동 연결하고 기본 공개 group 은 관리자가 연결. 연결을 해제해도 기존 ingress frontend 는 유지하고 관리자가 조회해 해제 |
-| ingress backend(`ingress_backends`) | 요청을 받을 쪽. 세션의 앱 하나나 deployment 의 포트 하나이고 주소를 모름. deployment 의 replica 는 worker 가 찾음. 세션, deployment 의 field | `entity_type`(`session`, `deployment`)과 `entity_id`(`virtual_entities` 의 복합 FK), 세션은 앱 이름, deployment 는 `port`(비우면 revision 의 첫 항목). 대상마다 앱 이름이나 포트가 고유 |
+| ingress backend(`ingress_backends`) | 요청을 받을 쪽. 세션의 앱 하나나 deployment 의 포트 하나이고 주소를 모름. deployment 의 replica 는 worker 가 찾음. 세션, deployment 의 field | `entity_type`(`session`, `deployment`)과 `entity_id`(`virtual_entities` 의 복합 FK), 세션은 main 커널의 앱 이름, deployment 는 `port`(비우면 revision 의 첫 항목). 세션의 `preopenPorts` 는 포트마다 HTTP 앱 하나이고 앱 이름은 포트 번호(main 과 같음). 대상마다 앱 이름이나 포트가 고유 |
 | ingress frontend(`ingress_frontends`) | 사용자가 접근할 주소 하나. backend 하나를 ingress group 하나로 공개. 권한은 backend 의 대상을 따름 | backend, group, 이름 `subdomain`, 포트 `port`, 주소 `url`, 상태(반영 대기, 반영됨, 실패, 해제 대기)와 실패 이유, `changed_at`. (group, 이름), 443 을 뺀 (group, 포트), (backend, group) 이 고유 |
 | 접근 토큰(`ingress_access_tokens`) | 프로그램이 frontend 에 접근할 때 쓰는 토큰 | frontend, hash, 만료, 발급한 사용자나 deployment group |
 | 로그인 접근(`ingress_access_logins`) | 브라우저가 로그인으로 frontend 에 접근할 때 쓰는 값 | frontend, 로그인 세션, 코드와 state 와 앱 쿠키의 hash |
@@ -94,9 +94,9 @@ Manager api 는 요청의 host 로 ingress frontend 를 찾고 그 backend 의 �
 |---|---|
 | 주소 | HTTP 앱은 `https://<이름>.<group 도메인>[:<포트>]`, TCP 앱은 `<이름>.<group 도메인>:<포트>`. 사용자가 이름과 포트를 지정할 수 있고, 지정하지 않은 이름은 ingress frontend 의 id 에서 `-` 를 뺀 32자, HTTP 의 포트는 443, TCP 의 포트는 pool 의 빈 포트. worker 가 기록한 뒤 `url` 에 저장 |
 | 이름과 포트의 지정 | 이름은 DNS label 하나(소문자, 숫자, `-`, 63자 이하), 포트는 group 의 pool 안. 형식이 틀리거나 pool 밖이면 400. 이름이 같은 group 에서 사용 중이면 409. 사용 중인 포트는 입력의 `portEnforcement` 를 따라 `strict`(기본)면 409, `preferred` 면 pool 의 같은 protocol 의 빈 포트를 배정하고 빈 포트가 없으면 409. 실제 포트는 `port` 와 `url` 에 저장. 수정해도 ingress frontend 와 토큰을 유지하고, 반영될 때까지 이전 주소가 열려 있음 |
-| 생성 입력 | ingress group 과 선택 값인 이름, 포트의 목록. deployment 는 backend 의 포트마다, 세션은 앱마다 지정. 배포 프리셋과 deployment group component 는 여러 번 쓰이므로 group 만 지정. 지정하지 않으면 기본 인증 group(deployment 는 첫 포트), 빈 목록이면 주소 없음. 세션의 ingress frontend 는 앱을 처음 시작할 때 생성 |
+| 생성 입력 | ingress group 과 선택 값인 이름, 포트의 목록. deployment 는 backend 의 포트마다, 세션은 앱마다 지정. 배포 프리셋, deployment group component, 세션 템플릿, 레시피는 여러 번 쓰이므로 group 만 지정. 지정하지 않으면 기본 인증 group(deployment 는 첫 포트), 빈 목록이면 주소 없음. 세션은 생성할 때 이름이나 포트를 지정한 앱의 ingress frontend 를 같은 트랜잭션에서 생성하고, 이름과 포트를 확보하지 못하면 세션도 생성하지 않음. 그 밖의 앱은 처음 시작할 때, `preopenPorts` 의 포트는 사용자가 요청할 때 생성 |
 | `openToPublic`, `deployments.url` | 조회 전용, 사용 중단. `openToPublic` 은 `public` 용도 group 의 ingress frontend 가 해제 대기를 포함해 하나라도 있으면 true. `url` 은 첫 포트의 주소이고 인증 group, 기본 group 순으로 선택하며 주소가 없으면 null |
-| 포트 | deployment 는 공개할 포트마다 ingress frontend 를 생성. 활성 revision 에 없는 포트는 400, ingress frontend 의 포트가 없는 revision 의 활성화는 409. 포트 없는 revision 은 BEP-1104 그대로 |
+| 포트 | deployment 는 공개할 포트마다 ingress frontend 를 생성. 활성 revision 에 없는 포트는 400, ingress frontend 의 포트가 없는 revision 의 활성화는 409. 포트 없는 revision 은 BEP-1104 그대로. 세션은 이미지의 앱, 내장 앱, `preopenPorts` 에 없는 앱이면 400 이고, 커널이 실행될 때까지 반영 대기이며, 세션이 종료되면 삭제해 이름과 포트를 반환 |
 | group 의 교체 | 같은 backend 에 새 ingress frontend 를 생성해 토큰을 옮기고 이전 ingress frontend 는 해제 대기. 공개 group 에서는 토큰을 유지하고 확인하지 않음. group 을 추가한 ingress frontend 에는 토큰을 따로 발급 |
 | 접근 토큰(`ingress_access_tokens`) | ingress frontend 의 field. `<row id>.<비밀 부분>`, DB 에는 SHA-256 hash, 만료, 발급한 deployment group. 발급은 대상의 UPDATE, purge 는 HARD_DELETE. 만료는 필수이고 기본 90일, 최대는 superadmin 의 전역 값(그 기능이 생기기 전까지 365일). deployment group 이 발급한 토큰은 만료 없음. 대상의 USE 로는 사용자를 기록한 본인용 토큰을 발급하고 WebUI 의 채팅이 사용 |
 
