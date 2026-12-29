@@ -164,7 +164,7 @@ func TestMigrateFollowsTheSlotsOfADomain(t *testing.T) {
 	loadRows(t, pool, tg)
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
-	if err := migrate.UpFS(ctx, db, after0001(t)); err != nil {
+	if err := migrate.UpFS(ctx, db, mustAfter0001(t)); err != nil {
 		t.Fatal(err)
 	}
 

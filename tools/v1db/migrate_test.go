@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
-	"github.com/lablup/backend.ai/migrations"
 )
 
 // TestMigrate makes each v1 database, applies the migrations after 0001 and compares the rows with
@@ -56,7 +54,7 @@ WHERE conname IN ('sharer_user_id', 'ck_permission_fields_ck_permission_fields_p
 
 			db := stdlib.OpenDBFromPool(pool)
 			t.Cleanup(func() { _ = db.Close() })
-			if err := migrate.UpFS(ctx, db, after0001(t)); err != nil {
+			if err := migrate.UpFS(ctx, db, mustAfter0001(t)); err != nil {
 				t.Fatal(err)
 			}
 			for _, a := range areas() {
@@ -141,23 +139,12 @@ func TestRunChecksTheFlags(t *testing.T) {
 	}
 }
 
-// after0001 is the migrations without 0001, which makes what a v1 database already has.
-func after0001(t *testing.T) fs.FS {
+// mustAfter0001 is after0001.
+func mustAfter0001(t *testing.T) fs.FS {
 	t.Helper()
-	names, err := fs.Glob(migrations.Files, "*.sql")
+	files, err := after0001()
 	if err != nil {
 		t.Fatal(err)
-	}
-	files := fstest.MapFS{}
-	for _, name := range names {
-		if strings.HasPrefix(name, "0001_") {
-			continue
-		}
-		data, err := fs.ReadFile(migrations.Files, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[name] = &fstest.MapFile{Data: data}
 	}
 	return files
 }
