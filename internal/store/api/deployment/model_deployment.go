@@ -23,9 +23,9 @@ import (
 )
 
 // CreateModel makes a model deployment and the deployment it owns in one transaction: the
-// deployment as Create makes it, the model deployment of the same id with its permission graph
-// node in the project, the first model revision and the deployment revision made from it. The
-// gate is the CREATE of model deployments in the project, with the references of Create. file is
+// deployment as Create makes it, the model deployment of the same id with no permission graph
+// node of its own, the first model revision and the deployment revision made from it. The
+// gate is the CREATE of deployments in the project, with the references of Create. file is
 // the model definition file the caller read for ModelFileRequest; a runtime variant that reads
 // the file and got none read is a conflict. After the commit it wakes the worker, which deploys
 // the revision.

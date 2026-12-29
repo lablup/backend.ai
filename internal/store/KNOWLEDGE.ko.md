@@ -243,7 +243,7 @@ type Writer[T any] interface {
 - model 동작은 `deployment` 타입과 deployment 의 id 를 지정합니다. 감사 기록, 라벨, share 도 deployment 의 것입니다.
 - `deployment` 를 대상으로 한 share 생성은 deployment 를 `FOR SHARE` 로 잠급니다. 그 deployment 의 purge 는 share 생성의 commit 을 기다린 후 share 와 node 를 함께 삭제합니다.
 - model revision 은 장치 수(`cuda_devices`)도 자신의 column 에 저장합니다. history 한도가 deployment revision 을 삭제해도 값이 남습니다.
-- `0112_model_deployments_as_deployments.sql` 이 `model_deployment` 타입의 node, share, 라벨, field, 감사 기록, 권한 비트를 `deployment` 로 옮겼습니다. 테스트는 `store/common/migrate/model_deployments_as_deployments_test.go` 입니다.
+- `0112_model_deployments_as_deployments.sql` 이 `model_deployment` 타입의 node, share, 라벨, field, 감사 기록, 권한 비트를 `deployment` 로 옮겼습니다. graph 간선은 판단에 쓰던 `model_deployment` node 의 것을 따르고, `deployment` node 에만 있던 간선은 삭제합니다. 테스트는 `store/common/migrate/model_deployments_as_deployments_test.go` 입니다.
 
 ## deployment group 의 row
 

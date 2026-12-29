@@ -12,8 +12,8 @@ type ReadableRefs struct {
 
 // ReadableSQL is the condition that the user holds the bit on the entity, for a statement that
 // filters rows by it. It is the rule of SelectGrantedBits (queries.sql) without the superadmin,
-// whose statement has no condition: change both together (TestReaderOwned compares them). It
-// does not decide a deployment that a model deployment owns. A value is a bind argument; only
+// whose statement has no condition: change both together (TestReaderOwned compares them). A
+// value is a bind argument; only
 // the expressions of r are part of the text.
 func ReadableSQL(r ReadableRefs) string {
 	return fmt.Sprintf(`EXISTS (SELECT 1 FROM virtual_entities AS pn

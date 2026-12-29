@@ -15,8 +15,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// Purge deletes a terminated deployment at once, with the HARD_DELETE of the deployment, which
-// the gate decides as the one of the model deployment for an owned one. A deployment that is not
+// Purge deletes a terminated deployment at once, with the HARD_DELETE of the deployment, an
+// owned one included. A deployment that is not
 // terminated and one of a deployment group that is not terminated are a conflict.
 func (s *Store) Purge(ctx context.Context, id entity.DeploymentID) (deployment.Deployment, error) {
 	return standard.PurgeNow(ctx, s.std, deploymentRows{s: s}, id)
@@ -57,7 +57,7 @@ func (p deploymentPurger) Target() entity.RuntimeID { return p.id.Runtime() }
 func (deploymentPurger) Guards() []row.Guard { return nil }
 
 // deleteDeployment deletes a deployment, which takes its model deployment with it, the session
-// groups of its replica groups and the graph nodes of all three. typ is the entity the errors
+// groups of its replica groups and the graph nodes of the deployment and the session groups. typ is the entity the errors
 // name.
 func (s *Store) deleteDeployment(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, typ entity.Type) (bool, error) {
 	op := errcode.Purge

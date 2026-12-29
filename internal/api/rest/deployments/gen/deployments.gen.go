@@ -2651,7 +2651,7 @@ type ServerInterface interface {
 	// ScopedAggregateDeployments Aggregate the deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/deployments/scoped/aggregate)
 	ScopedAggregateDeployments(w http.ResponseWriter, r *http.Request)
-	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds, the ones nothing owns and the ones a model deployment owns. With no limit the page has 10 deployments.
+	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. A scope shows its deployments, the ones a model deployment owns included. With no limit the page has 10 deployments.
 	// (POST /v2/deployments/scoped/search)
 	ScopedSearchDeployments(w http.ResponseWriter, r *http.Request)
 	// AdminSearchDeployments Search deployments (a superadmin or a monitor). With no limit the page has 10 deployments.
@@ -2690,7 +2690,7 @@ type ServerInterface interface {
 	// SearchDeploymentAutoScalingRules Search the auto scaling rules of one deployment. With no limit the page has 10 rules.
 	// (POST /v2/deployments/{deployment_id}/auto-scaling-rules/search)
 	SearchDeploymentAutoScalingRules(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
-	// PurgeDeployment Delete a terminated deployment at once. It needs the permission to purge the deployment, and that of the model deployment for one a model deployment owns, which goes with it.
+	// PurgeDeployment Delete a terminated deployment at once. It needs the permission to purge the deployment. The model deployment that owns it goes with it.
 	// (POST /v2/deployments/{deployment_id}/purge)
 	PurgeDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
 	// SearchReplicaGroupsOfDeployment Search the replica groups of one deployment. With no limit the page has 10 replica groups.
@@ -5927,7 +5927,7 @@ type StrictServerInterface interface {
 	// ScopedAggregateDeployments Aggregate the deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/deployments/scoped/aggregate)
 	ScopedAggregateDeployments(ctx context.Context, request ScopedAggregateDeploymentsRequestObject) (ScopedAggregateDeploymentsResponseObject, error)
-	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds, the ones nothing owns and the ones a model deployment owns. With no limit the page has 10 deployments.
+	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. A scope shows its deployments, the ones a model deployment owns included. With no limit the page has 10 deployments.
 	// (POST /v2/deployments/scoped/search)
 	ScopedSearchDeployments(ctx context.Context, request ScopedSearchDeploymentsRequestObject) (ScopedSearchDeploymentsResponseObject, error)
 	// AdminSearchDeployments Search deployments (a superadmin or a monitor). With no limit the page has 10 deployments.
@@ -5966,7 +5966,7 @@ type StrictServerInterface interface {
 	// SearchDeploymentAutoScalingRules Search the auto scaling rules of one deployment. With no limit the page has 10 rules.
 	// (POST /v2/deployments/{deployment_id}/auto-scaling-rules/search)
 	SearchDeploymentAutoScalingRules(ctx context.Context, request SearchDeploymentAutoScalingRulesRequestObject) (SearchDeploymentAutoScalingRulesResponseObject, error)
-	// PurgeDeployment Delete a terminated deployment at once. It needs the permission to purge the deployment, and that of the model deployment for one a model deployment owns, which goes with it.
+	// PurgeDeployment Delete a terminated deployment at once. It needs the permission to purge the deployment. The model deployment that owns it goes with it.
 	// (POST /v2/deployments/{deployment_id}/purge)
 	PurgeDeployment(ctx context.Context, request PurgeDeploymentRequestObject) (PurgeDeploymentResponseObject, error)
 	// SearchReplicaGroupsOfDeployment Search the replica groups of one deployment. With no limit the page has 10 replica groups.
