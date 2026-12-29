@@ -203,12 +203,14 @@ func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
 		"query":     `mutation ($input: CreateModelDeploymentInput!) { createModelDeployment(input: $input) { entityId } }`,
 		"variables": map[string]any{"input": map[string]any{"projectId": w.Project, "name": "broken", "recipe": broken}},
 	})
-	require.Contains(t, text(wrong.body), "model-deployment_create_bad-request")
+	require.Contains(t, text(wrong.body), "deployment_create_bad-request")
+	require.NotContains(t, text(wrong.body), "model-deployment_")
 	wrong = post("user", "/admin/gql", map[string]any{
 		"query":     `mutation ($id: UUID!, $input: AddModelRevisionInput!) { addModelRevision(modelDeploymentId: $id, input: $input) { fieldId } }`,
 		"variables": map[string]any{"id": id, "input": map[string]any{"recipe": broken}},
 	})
-	require.Contains(t, text(wrong.body), "model-deployment_update_bad-request")
+	require.Contains(t, text(wrong.body), "deployment_update_bad-request")
+	require.NotContains(t, text(wrong.body), "model-deployment_")
 
 	// A revision takes a combination of the resource group of its deployment only.
 	gpu := made("gpu", "model_deployment", map[string]any{"initialRevision": map[string]any{

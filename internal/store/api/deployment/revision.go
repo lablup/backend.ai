@@ -10,7 +10,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -451,13 +450,12 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 		return out, err
 	}
 	if w.model {
-		model := entity.NewID[modeldeployment.Kind](cur.ID.UUID())
-		number, err := s.q.NextModelRevisionNumber(ctx, tx, model)
+		number, err := s.q.NextModelRevisionNumber(ctx, tx, cur.ID)
 		if err != nil {
 			return out, db.TranslateError(err, typ, op)
 		}
 		out.modelRevision, err = s.insertModelRevision(ctx, tx, modelRevisionRow{
-			op: op, id: model, number: number, deploymentRevision: out.revision, in: w.in, values: rv, started: w.started,
+			op: op, id: cur.ID, number: number, deploymentRevision: out.revision, in: w.in, values: rv, started: w.started,
 		})
 		if err != nil {
 			return out, err

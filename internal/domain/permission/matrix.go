@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -71,7 +70,6 @@ func DeclaredEntityTypes() []string {
 	out := append(EntityTypes(),
 		string(entity.StorageBackendTypeKind{}.Type()), string(datasource.Kind{}.Type()),
 		string(entity.MetricPresetKind{}.Type()), string(entity.MetricPresetCategoryKind{}.Type()),
-		string(modeldeployment.Kind{}.Type()),
 	)
 	sort.Strings(out)
 	return out

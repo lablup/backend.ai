@@ -8,7 +8,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -36,7 +35,7 @@ func (s *Store) initModels() error {
 		return search.ScopeLink{Key: schema.DeploymentsID, Scope: scope}
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
-		Table: schema.ModelDeployments, Entity: modeldeployment.Kind{}.Type(), ID: schema.ModelDeploymentsID,
+		Table: schema.ModelDeployments, Entity: deployment.Type(), ID: schema.ModelDeploymentsID,
 		CreatedAt: schema.ModelDeploymentsCreatedAt,
 		ScopeLinks: map[entity.Type]search.ScopeLink{
 			entity.DomainKind{}.Type():  link(schema.DeploymentsDomainID),
@@ -83,7 +82,7 @@ func (r modelRows) Fill(ctx context.Context, tx pgx.Tx, items []deployment.Model
 	if err != nil {
 		return db.TranslateError(err, r.Type(), errcode.Search)
 	}
-	read := make(map[modeldeployment.ModelDeploymentID]deployment.ModelDeployment, len(rows))
+	read := make(map[entity.DeploymentID]deployment.ModelDeployment, len(rows))
 	for _, row := range rows {
 		m := toModelDeployment(row)
 		read[m.ID] = m
@@ -113,7 +112,7 @@ func (s *Store) ScopedSearchModels(ctx context.Context, scope deployment.Scope, 
 func (s *Store) MySearchModels(ctx context.Context, in deployment.ModelSearchInput) (query.Result[deployment.ModelDeployment], error) {
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok {
-		return query.Result[deployment.ModelDeployment]{}, errcode.NewEntity(modeldeployment.Kind{}.Type(), errcode.Search, errcode.Unauthorized)
+		return query.Result[deployment.ModelDeployment]{}, errcode.NewEntity(deployment.Type(), errcode.Search, errcode.Unauthorized)
 	}
 	return s.ScopedSearchModels(ctx, deployment.Scope{Users: []entity.UserID{actor.ID}}, in)
 }
@@ -159,7 +158,7 @@ func (s *Store) GlobalAggregateModels(ctx context.Context, in deployment.ModelAg
 // does not refuse the others.
 func (s *Store) ScopedAggregateModels(ctx context.Context, scopes []deployment.Scope, in deployment.ModelAggregateInput) ([]deployment.ScopedAggregate, error) {
 	if len(scopes) == 0 || len(scopes) > deployment.MaxBulkItems {
-		return nil, errcode.NewEntity(modeldeployment.Kind{}.Type(), errcode.Search, errcode.InvalidInput).WithMsg("an aggregate takes from 1 to 100 scopes")
+		return nil, errcode.NewEntity(deployment.Type(), errcode.Search, errcode.InvalidInput).WithMsg("an aggregate takes from 1 to 100 scopes")
 	}
 	out := make([]deployment.ScopedAggregate, len(scopes))
 	for i, sc := range scopes {

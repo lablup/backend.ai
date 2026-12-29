@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 const applyAutoScale = `-- name: ApplyAutoScale :execrows
@@ -1231,7 +1230,7 @@ const insertComponentModelDeployment = `-- name: InsertComponentModelDeployment 
 INSERT INTO model_deployments (id) VALUES ($1)
 `
 
-func (q *Queries) InsertComponentModelDeployment(ctx context.Context, db DBTX, id modeldeployment.ModelDeploymentID) error {
+func (q *Queries) InsertComponentModelDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) error {
 	_, err := db.Exec(ctx, insertComponentModelDeployment, id)
 	return err
 }
@@ -1248,7 +1247,7 @@ RETURNING id
 `
 
 type InsertComponentModelRevisionParams struct {
-	ModelDeploymentID       modeldeployment.ModelDeploymentID
+	ModelDeploymentID       entity.DeploymentID
 	DeploymentRevisionID    uuid.NullUUID
 	ImageID                 *entity.ImageID
 	ClusterMode             string

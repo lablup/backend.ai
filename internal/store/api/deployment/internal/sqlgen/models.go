@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
-	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 type AgentDeploymentRelation struct {
@@ -32,6 +31,6 @@ type DeploymentGroup struct {
 }
 
 type ModelDeployment struct {
-	ID        modeldeployment.ModelDeploymentID
+	ID        entity.DeploymentID
 	CreatedAt pgtype.Timestamptz
 }

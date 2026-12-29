@@ -8,7 +8,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -62,9 +61,9 @@ func (modelRevisionScanner) Scan(r search.Row) (deployment.ModelRevision, error)
 
 func (s *Store) initModelRevisions() error {
 	spec, err := search.NewSpec(search.SpecOptions{
-		Table: schema.ModelRevisions, Entity: modeldeployment.Kind{}.Type(), ID: schema.ModelRevisionsID,
+		Table: schema.ModelRevisions, Entity: deployment.Type(), ID: schema.ModelRevisionsID,
 		CreatedAt: schema.ModelRevisionsCreatedAt,
-		Scopes:    map[entity.Type]schema.AnyCol{modeldeployment.Kind{}.Type(): schema.ModelRevisionsModelDeploymentID},
+		Scopes:    map[entity.Type]schema.AnyCol{deployment.Type(): schema.ModelRevisionsModelDeploymentID},
 	})
 	if err != nil {
 		return err
@@ -75,7 +74,7 @@ func (s *Store) initModelRevisions() error {
 
 // SearchModelRevisions reads a page of the model revisions of one model deployment, revision
 // number descending, with the READ of it.
-func (s *Store) SearchModelRevisions(ctx context.Context, id modeldeployment.ModelDeploymentID, page query.Page, skip query.Skip) (query.Result[deployment.ModelRevision], error) {
+func (s *Store) SearchModelRevisions(ctx context.Context, id entity.DeploymentID, page query.Page, skip query.Skip) (query.Result[deployment.ModelRevision], error) {
 	q := search.Query{
 		Order:   []search.OrderBy{{Ref: search.Col(schema.ModelRevisionsRevisionNumber), Direction: query.Desc}},
 		Page:    page,
@@ -83,7 +82,7 @@ func (s *Store) SearchModelRevisions(ctx context.Context, id modeldeployment.Mod
 		Columns: modelRevisionColumns(),
 	}
 	run := s.modelRevisionSearch.scoped([]entity.RuntimeID{id.Runtime()}, q)
-	req := rbac.SingleRequirement{Op: deployment.SearchModelRevisionsOperation(), ID: deploymentOf(id).Runtime()}
+	req := rbac.SingleRequirement{Op: deployment.SearchModelRevisionsOperation(), ID: id.Runtime()}
 	return pipeline.Read(ctx, s.std.Pipeline, childRead[deployment.ModelRevision]{req: req, run: run})
 }
 
@@ -96,16 +95,16 @@ func (s *Store) BulkGetModelRevision(ctx context.Context, ids []deployment.Model
 		owners: func(ctx context.Context, tx pgx.Tx, items []deployment.ModelRevisionID) ([]entity.RuntimeID, error) {
 			rows, err := s.q.ModelRevisionOwners(ctx, tx, uuidsOf(items, uuidOf))
 			if err != nil {
-				return nil, db.TranslateError(err, modeldeployment.Kind{}.Type(), errcode.Read)
+				return nil, db.TranslateError(err, deployment.Type(), errcode.Read)
 			}
-			m := make(map[uuid.UUID]modeldeployment.ModelDeploymentID, len(rows))
+			m := make(map[uuid.UUID]entity.DeploymentID, len(rows))
 			for _, r := range rows {
 				m[r.ID] = r.ModelDeploymentID
 			}
 			out := make([]entity.RuntimeID, len(items))
 			for i, it := range items {
 				if d, ok := m[it.UUID()]; ok {
-					out[i] = deploymentOf(d).Runtime()
+					out[i] = d.Runtime()
 				}
 			}
 			return out, nil
@@ -125,7 +124,7 @@ func (s *Store) loadModelRevisions(ctx context.Context, tx pgx.Tx, ids []deploym
 
 // fillModelRevisions sets the slots, the mounts and the preset values of the model revisions.
 func (s *Store) fillModelRevisions(ctx context.Context, tx pgx.Tx, items []deployment.ModelRevision) error {
-	typ, op := modeldeployment.Kind{}.Type(), errcode.Read
+	typ, op := deployment.Type(), errcode.Read
 	ids := make([]uuid.UUID, len(items))
 	at := make(map[uuid.UUID]int, len(items))
 	for i, v := range items {
