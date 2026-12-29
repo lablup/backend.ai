@@ -52,7 +52,6 @@ const (
 	dpGroupKind
 	dpSessionGroupKind
 	dpRouteKind
-	dpSessionKind
 	dpTokenKind
 	dpRuleKind
 	dpSlotKind
@@ -477,6 +476,13 @@ func (d v1Deployment) revisionRows(i int) []row {
 	if i%2 == 0 {
 		clusterMode, clusterAfter, subpath = "multi-node", "multi-node", "sub/path"
 	}
+	// The replicas of a deployment that rolls out are made again after the upgrade, within the
+	// resource policy of the owner (one kernel) and with names a session takes.
+	size := i
+	if d.deploying() {
+		size, clusterMode, clusterAfter, subpath = 1, "SINGLE_NODE", "single-node", nil
+		environ = values{"MADE_UP": "value"}
+	}
 	var group any = dpResourceID
 	// A revision keeps the name of a resource group that is gone.
 	if d.n == dpDestroyed {
@@ -510,7 +516,7 @@ func (d v1Deployment) revisionRows(i int) []row {
 	}
 	v := values{
 		"id": id, "endpoint": d.id(), "revision_number": i, "image": image, "model": vfolder, "resource_group": groupName,
-		"cluster_mode": clusterMode, "cluster_size": i, "environ": environ, "model_definition": definition,
+		"cluster_mode": clusterMode, "cluster_size": size, "environ": environ, "model_definition": definition,
 		"runtime_variant_id": dpVariant, "extra_mounts": mounts, "preset_values": presets, "vfolder_subpath": subpath,
 		"created_at": dpCreatedAt,
 	}
@@ -534,7 +540,7 @@ func (d v1Deployment) revisionRows(i int) []row {
 			"model_mount_subpath": subpath, "model_mount_permission": permission, "resource_group_id": group,
 			"resource_opts": opts, "model_definition_path": path, "startup_command": startup, "bootstrap_script": bootstrap,
 			"callback_url": callback, "revision_preset_id": revisionPreset,
-			"cluster_mode": clusterAfter, "cluster_size": i, "environ": environ, "model_definition": definition,
+			"cluster_mode": clusterAfter, "cluster_size": size, "environ": environ, "model_definition": definition,
 			"runtime_variant_id": dpVariant, "termination_grace_period": grace,
 		}},
 		{table: "model_revisions", key: values{"deployment_revision_id": id}, values: values{
@@ -546,8 +552,6 @@ func (d v1Deployment) revisionRows(i int) []row {
 		}},
 	}
 	r.want = append(r.want, mountWants...)
-	slot := dpID(dpSlotKind, n)
-	cpu := ref{table: "resource_slot_types", column: "id", key: values{"slot_name": "cpu"}}
 	model := ref{table: "model_revisions", column: "id", key: values{"deployment_revision_id": id}}
 	// 0111 copies the mounts and the preset values of the revision to its model revision.
 	for _, w := range mountWants {
@@ -558,27 +562,37 @@ func (d v1Deployment) revisionRows(i int) []row {
 		}
 		r.want = append(r.want, want{table: table, key: values{"model_revision_id": model}, values: copied})
 	}
-	return []row{r, {
-		name: "slot of " + id, table: "deployment_revision_resource_slots",
-		values: values{"id": slot, "revision_id": id, "slot_name": "cpu", "quantity": 0.5},
-		want: []want{
-			{table: "deployment_revision_resource_slots",
-				key: values{"deployment_revision_id": id, "resource_slot_type_id": cpu}, values: values{"quantity": 0.5}},
-			{table: "model_revision_resource_slots",
-				key: values{"model_revision_id": model, "resource_slot_type_id": cpu}, values: values{"quantity": 0.5}},
-		},
-	}}
+	rows := []row{r}
+	for j, v := range []struct {
+		name     string
+		quantity float64
+	}{{"cpu", 0.5}, {"mem", 1 << 30}} {
+		slotType := ref{table: "resource_slot_types", column: "id", key: values{"slot_name": v.name}}
+		rows = append(rows, row{
+			name: v.name + " slot of " + id, table: "deployment_revision_resource_slots",
+			values: values{"id": dpID(dpSlotKind, n*10+j), "revision_id": id, "slot_name": v.name, "quantity": v.quantity},
+			want: []want{
+				{table: "deployment_revision_resource_slots",
+					key: values{"deployment_revision_id": id, "resource_slot_type_id": slotType}, values: values{"quantity": v.quantity}},
+				{table: "model_revision_resource_slots",
+					key: values{"model_revision_id": model, "resource_slot_type_id": slotType}, values: values{"quantity": v.quantity}},
+			},
+		})
+	}
+	return rows
 }
 
 func dpMountWant(revision string, v values) want {
 	return want{table: "deployment_revision_mounts", key: values{"deployment_revision_id": revision}, values: v}
 }
 
-// dpRouteRows are the routes of v1 and the sessions that served them, which the operator ended
-// before the upgrade (0015 stops otherwise).
+// dpRouteRows are the routes of v1. They point at ended sessions of the sessions area: the operator
+// ends the sessions of the replicas before the upgrade (0015 stops otherwise).
 func dpRouteRows() []row {
 	deployments := v1Deployments()
 	var rows []row
+	// Two routes of one deployment have two sessions.
+	ended, used := []int{3, 9, 12}, map[int]int{}
 	for i, c := range []struct {
 		deployment                     int
 		status, sub, traffic           string
@@ -610,8 +624,8 @@ func dpRouteRows() []row {
 			revision, revisionAfter = dpPurgedOwner, nil
 		}
 		if c.session {
-			session = dpID(dpSessionKind, i+1)
-			rows = append(rows, dpSessionRows(dpID(dpSessionKind, i+1), d.owner)...)
+			session = sessionTestID(ended[used[c.deployment]])
+			used[c.deployment]++
 		}
 		after := want{table: "replicas", key: values{"id": id}, values: values{
 			"deployment_id": d.id(), "replica_group_id": dpID(dpGroupKind, d.n), "revision_id": revisionAfter,
@@ -629,18 +643,6 @@ func dpRouteRows() []row {
 		})
 	}
 	return rows
-}
-
-func dpSessionRows(id, owner string) []row {
-	rows := []row{{
-		name: "session " + id, table: "sessions",
-		values: values{"id": id, "name": "dp-" + id, "session_type": "inference", "priority": 10, "cluster_size": 1,
-			"options": values{}, "resource_group_id": dpResourceID, "scaling_group_name": "dp-group", "domain_name": "dp-domain",
-			"domain_id": dpDomainID, "group_id": dpProject, "user_uuid": owner, "use_host_network": false,
-			"status": "TERMINATED", "terminated_at": dpDestroyedAt, "created_at": dpCreatedAt},
-		want: []want{{table: "sessions", key: values{"id": id}, values: values{"state": "terminated"}}},
-	}}
-	return append(rows, entityRows("session "+id, "session", id, dpProject, owner)...)
 }
 
 // dpTokenRows are access tokens: one that does not expire, one valid, one expired and one of another
