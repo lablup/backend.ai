@@ -80,6 +80,17 @@ linters:
           - forbidigo
         text: only through store/api/pipeline
         path: (_test\.go$|^internal/store/api/pipeline/|test/[^/]+\.go$)
+      # An API server store runs its queries in store/api/pipeline, so it takes no pool from db.Pools.
+      # The assembly (internal/manager) takes pools at start-up and is out of the rule, and depguard
+      # keeps internal/api from the database package.
+      - linters:
+          - forbidigo
+        text: takes no pool
+        path-except: ^internal/store/api/
+      - linters:
+          - forbidigo
+        text: takes no pool
+        path: (_test\.go$|^internal/store/api/pipeline/|test/[^/]+\.go$)
       # A switch of tools/ handles some members of an enum of an external library.
       - linters:
           - exhaustive
@@ -125,6 +136,9 @@ linters:
         - pattern: ^pgx\.(BeginFunc|BeginTxFunc)$
           pkg: ^github.com/jackc/pgx/v5$
           msg: the API server reaches the database only through store/api/pipeline
+        - pattern: ^db\.Pools\.(Primary|Standby|Pick)$
+          pkg: ^github.com/lablup/backend.ai/internal/store/common/db$
+          msg: an API server store takes no pool from db.Pools; run the query in store/api/pipeline
         - pattern: ^pgxpool\.Pool\.(Begin|BeginTx|Exec|Query|QueryRow|SendBatch|CopyFrom|Acquire|AcquireFunc)$
           pkg: ^github.com/jackc/pgx/v5/pgxpool$
           msg: the API server reaches the database only through store/api/pipeline
