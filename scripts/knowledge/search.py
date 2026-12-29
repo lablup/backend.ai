@@ -37,7 +37,10 @@ def matches(terms: list[str], relative_path: str, document: KnowledgeDocument) -
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("terms", nargs="*", help="terms that must all match")
     parser.add_argument(
         "--root",

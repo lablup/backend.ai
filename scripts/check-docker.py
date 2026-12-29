@@ -105,8 +105,15 @@ def fail_with_compose_install_request():
 
 
 async def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--get-preferred-pants-local-exec-root", action="store_true", default=False)
+    parser = argparse.ArgumentParser(
+        description="Check that Docker and Docker Compose v2 are installed."
+    )
+    parser.add_argument(
+        "--get-preferred-pants-local-exec-root",
+        action="store_true",
+        default=False,
+        help="only print the pants local execution root suited to the Docker installation",
+    )
     args = parser.parse_args()
 
     if args.get_preferred_pants_local_exec_root:

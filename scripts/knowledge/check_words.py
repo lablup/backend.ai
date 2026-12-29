@@ -276,8 +276,16 @@ def check_file(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path.cwd(),
+        help="repository root to check under (default: current directory)",
+    )
     parser.add_argument("--base", help="check the lines added since this git ref")
     parser.add_argument("paths", nargs="*", help="check these whole files")
     args = parser.parse_args()
