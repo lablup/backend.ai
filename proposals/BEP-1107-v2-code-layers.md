@@ -25,6 +25,7 @@ Split the v2 Go code into five layers (assembly, entry, operation, implementatio
 
 - Measuring migration time and verifying against the staging DB: a separate Epic handles it.
 - A migration that rewrites a large table only once: decided after the time measurement.
+- Moving the old history: BEP-1095 covers it.
 - Common entity parts such as the resource quantity check: work outside this BEP.
 - Caching the result of a client call in the DB: not covered.
 - Layers of the Storage Proxy: they follow BEP-1100 and do not change.
@@ -39,9 +40,9 @@ Split the v2 Go code into five layers (assembly, entry, operation, implementatio
 
 | Layer and what it does | API server | worker | May import |
 |---|---|---|---|
-| Assembly: creates implementations and passes them into ports | `apiserver/app` (now `manager/app`), `manager/roleseed` | `worker/app` | Every layer. For store, its own server's and `store/common` |
+| Assembly: creates implementations, passes them into ports, and starts and stops the server (listener, `http.Server`, mounting the handlers of the entry layer) | `apiserver/app` (now `manager/app`), `manager/roleseed`. Executable `cmd/manager-api` | `worker/app`. Executable `cmd/manager-worker` | Every layer. For store, its own server's and `store/common` |
 | Entry: receives a request, a lease or a wake-up and calls an operation | `api/middleware`, `api/rest/<tag>` (with `gen`), `api/graphql` (with `resolver` and `gen`) | `reconcile.Worker` | Entry, operation and shared. `reconcile` imports shared |
-| Operation: defines one operation and its ports | `api/<entity>api` | `worker/machines/<entity>`, `worker/periodic/<name>` | Shared. A Machine and a periodic job also import the contract of `reconcile` |
+| Operation: defines one operation and its ports | `api/<entity>api` | `worker/machines/<entity>`: the next Step of one entity that received a wake-up. `worker/periodic/<name>`: run once per interval by the one worker that holds the lease, with no state per entity | Shared. A Machine and a periodic job also import the contract of `reconcile` |
 | Implementation: implements the ports | `store/api`, `store/common`, `clients`, `providers/<capability>/<impl>` | `store/worker`, `store/common`, `clients`, `providers/<capability>/<impl>` | `store`: shared, `store/common`, the shared stores of its server (API server: `pipeline`, `search`, `standard`, `rbac`, `audit`, `writepos`; worker: `lease`, `listen`, `history`). `clients`: `domain`, `routine`, call libraries. `providers`: shared, packages of the same capability, `clients` (assembly passes the values). `providers/runtime` also `reconcile` (Clock, LeasedSet). `clients` and `providers` do not import store |
 | Shared: types, contracts and utilities that several layers use | `domain`, `specbuilder`, `routine`, the contract of `providers/<capability>` (with `providers/auth/classify`), `api/rest/problem`, `api/restfilter`, `api/validate`, `api/graphql/scalar`, `api/pageinput`, `api/httpctx`, `api/compat` | `domain`, `specbuilder`, `routine`, the contract of `providers/<capability>` | `domain`: `domain`. `routine`: nothing. `specbuilder`: `domain`, format libraries. Contract: `domain`, `routine`, contracts of the same capability. `api` utilities: `domain`, `api` utilities |
 | Test tools: helpers that tests use | `dbtest`, `api/frametest`, packages whose name ends in `test` such as `*plugintest`, `*apitest` and `*storetest`, `example` | Same | No limit. Test files import these packages |
@@ -64,7 +65,7 @@ The entity groups and relations of the architecture guide do not change. The "Co
 | client (new package) | What it does | Server that uses it | Current code |
 |---|---|---|---|
 | `clients/kubernetes` | Runs and watches kernels and networks and writes HTTPRoutes through the kube API | worker | `runtime/kubernetes` |
-| `clients/storageproxy` | vfolder operations, file reads, file token signing | API server, worker | `worker/storageproxyclient`, `service/vfolder` |
+| `clients/storageproxy` | Signing a file token: the API server signs it with the key of each Storage Proxy and gives it to the client, which sends the request (format and keys as in BEP-1093 and BEP-1100). Reading one file: the API server puts a short-lived file token that allows only that path in the `Authorization` header and receives the file from `GET /v1/files/content` of the listener for users. vfolder operations, usage and reading a file: the worker sends them with the authentication of BEP-1100 | API server, worker | `worker/storageproxyclient`, `service/vfolder` |
 | `clients/containerregistry` | HTTP, SigV4 signing | API server, worker | `service/containerregistry` |
 | `clients/prometheus` | Prometheus HTTP | API server, worker | `datasourceplugin/prometheus` |
 | `clients/ldap` | LDAP requests | API server, worker | `service/ldapclient` |
@@ -82,12 +83,7 @@ The entity groups and relations of the architecture guide do not change. The "Co
 
 `clients/<system>` only sends a request and receives the response and imports `domain`, `routine` and call libraries, while `providers` select an implementation by the kind of the row and convert the result into domain values, with the contract in the capability directory and the implementations registered by assembly. `providers/runtime/registry` does not import `kubernetes` or `fake` and receives the Factory that assembly creates, and `clients/kubernetes` and `providers/runtime` are for the worker only, so no package of the API server imports them. The IdP HTTP of auth is called through the `Env` of BEP-1101 and does not move to `clients`.
 
-### Periodic runs of the worker and server names
-
-| Kind | When it runs | Package | Registration |
-|---|---|---|---|
-| Machine | The next Step of one entity, when its state changes and a wake-up arrives | `worker/machines/<entity>` | `reconcile.Register` |
-| periodic | One pass per interval by the one worker that holds the lease. No state per entity | `worker/periodic/<name>` (new path) | `reconcile.Worker.RegisterPeriodic` (now `RegisterRoutine`) |
+### Switch of an alembic DB to goose
 
 | DB state | `migrate up` |
 |---|---|
@@ -95,7 +91,7 @@ The entity groups and relations of the architecture guide do not change. The "Co
 | No goose record and `alembic_version` is another value | Stops with a message to upgrade to the latest 26.10 with alembic |
 | Empty DB | Runs from `0001` |
 
-The executables become `cmd/manager-api` and `cmd/manager-worker`, the assembly of the API server becomes `internal/apiserver/app`, and manager is used as the product name. The switch to goose is a deployment with downtime after upgrading to the latest 26.10 with alembic, and CI compares the resulting schema of a 26.10 DB and an empty DB. A migration, not the worker, moves the old history, and the method is decided after the time measurement.
+The switch to goose is a deployment with downtime after upgrading to the latest 26.10 with alembic, and CI compares the resulting schema of a 26.10 DB and an empty DB.
 
 ### Structure check
 
@@ -123,16 +119,15 @@ Each rule is written in one place, and an allow list is not extended to pass the
 - Deployment: scripts and documents change for the executable names and the downtime deployment after alembic 26.10.
 - Open PRs: the steps that move packages cause path conflicts.
 - BEP-1085: changes the `service`, `runtime` and test rules, and drops `assembly` and `contract`.
-- BEP-1095: replaces the worker copy in design, done criteria and order with the rejected migration copy.
 - BEP-1096: the per-kind interfaces that `providers` implement are not placed in domain.
-- BEP-1099, 1100: changes the design where Manager api sends no request to the Storage Proxy.
+- BEP-1099, 1100: reading one file is allowed as a request from Manager api to the Storage Proxy.
 - BEP-1097, 1099, 1101, 1103: sets the package places of data source, runtime, auth and log.
 
 ## Implementation Order
 
 1. Rules and check (BAI-3116): structure diagrams, first rules, test cleanup, audit, store entry lint
 2. Move ports, `clients`, `providers` and `specbuilder` (after 1): meets the external call goal
-3. Switch an alembic DB to goose (after 1), migrate history (after measurement): meets the alembic DB goal
+3. Switch an alembic DB to goose (after 1): meets the alembic DB goal
 4. Move composition and login to `<entity>api` (after 2): `siblingimport` checks imports between Ops
 5. Remove service and rename the servers, periodic and `providers/runtime` (after 4)
 

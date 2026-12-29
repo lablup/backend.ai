@@ -16,6 +16,7 @@ v2 Go 코드를 조립, 진입, 동작, 구현, 공용의 다섯 층과 포트�
 
 - migration 시간 측정과 스테이징 DB 검증: 별도 Epic 에서 다룹니다.
 - 큰 테이블을 한 번만 재작성하는 migration: 시간 측정 후 정합니다.
+- 예전 history 의 이관: BEP-1095 에서 다룹니다.
 - 자원 수량 검사 같은 엔티티 공통 부품: 이 BEP 밖의 작업입니다.
 - client 호출 결과의 DB 캐싱: 다루지 않습니다.
 - Storage Proxy 의 층: BEP-1100 을 따르고 변경하지 않습니다.
@@ -30,9 +31,9 @@ v2 Go 코드를 조립, 진입, 동작, 구현, 공용의 다섯 층과 포트�
 
 | 층과 하는 일 | API 서버 | worker | import 할 수 있는 곳 |
 |---|---|---|---|
-| 조립: 구현을 만들어 포트에 넣음 | `apiserver/app`(지금 `manager/app`), `manager/roleseed` | `worker/app` | 모든 층. store 는 자기 서버의 것과 `store/common` |
+| 조립: 구현을 만들어 포트에 넣고 서버를 시작, 종료(listener, `http.Server`, 진입 층의 handler 연결) | `apiserver/app`(지금 `manager/app`), `manager/roleseed`. 실행 파일 `cmd/manager-api` | `worker/app`. 실행 파일 `cmd/manager-worker` | 모든 층. store 는 자기 서버의 것과 `store/common` |
 | 진입: 요청, lease, wake-up 을 받아 동작을 호출 | `api/middleware`, `api/rest/<tag>`(`gen` 포함), `api/graphql`(`resolver`, `gen` 포함) | `reconcile.Worker` | 진입, 동작, 공용. `reconcile` 은 공용 |
-| 동작: 동작 하나를 정하고 포트를 정의 | `api/<entity>api` | `worker/machines/<entity>`, `worker/periodic/<이름>` | 공용. Machine 과 periodic 은 `reconcile` 의 계약도 |
+| 동작: 동작 하나를 정하고 포트를 정의 | `api/<entity>api` | `worker/machines/<entity>`: wake-up 을 받은 엔티티 하나의 다음 Step. `worker/periodic/<이름>`: 주기마다 lease 를 가진 worker 하나가 실행하고 엔티티별 상태가 없음 | 공용. Machine 과 periodic 은 `reconcile` 의 계약도 |
 | 구현: 포트를 구현 | `store/api`, `store/common`, `clients`, `providers/<능력>/<구현>` | `store/worker`, `store/common`, `clients`, `providers/<능력>/<구현>` | `store`: 공용, `store/common`, 자기 서버의 공유 store(API 서버는 `pipeline`, `search`, `standard`, `rbac`, `audit`, `writepos`, worker 는 `lease`, `listen`, `history`). `clients`: `domain`, `routine`, 호출 라이브러리. `providers`: 공용, 같은 능력의 패키지, `clients`(값은 조립이 넣음). `providers/runtime` 은 `reconcile`(Clock, LeasedSet)도. `clients`, `providers` 는 store 를 import 하지 않음 |
 | 공용: 여러 층이 사용하는 타입, 계약, 도구 | `domain`, `specbuilder`, `routine`, `providers/<능력>` 의 계약(`providers/auth/classify` 포함), `api/rest/problem`, `api/restfilter`, `api/validate`, `api/graphql/scalar`, `api/pageinput`, `api/httpctx`, `api/compat` | `domain`, `specbuilder`, `routine`, `providers/<능력>` 의 계약 | `domain`: `domain`. `routine`: 없음. `specbuilder`: `domain`, 형식 라이브러리. 계약: `domain`, `routine`, 같은 능력의 계약. `api` 도구: `domain`, `api` 도구 |
 | 테스트 도구: 테스트가 사용하는 helper | `dbtest`, `api/frametest`, `*plugintest`, `*apitest`, `*storetest` 처럼 이름이 `test` 로 끝나는 패키지, `example` | 같음 | 제한 없음. 테스트 파일이 이 패키지를 import |
@@ -55,7 +56,7 @@ v2 Go 코드를 조립, 진입, 동작, 구현, 공용의 다섯 층과 포트�
 | client(새 패키지) | 하는 일 | 사용하는 서버 | 지금 코드 |
 |---|---|---|---|
 | `clients/kubernetes` | kube API 로 kernel, network 실행과 감시, HTTPRoute 기록 | worker | `runtime/kubernetes` |
-| `clients/storageproxy` | vfolder 동작, 파일 읽기, 파일 토큰 서명 | API 서버, worker | `worker/storageproxyclient`, `service/vfolder` |
+| `clients/storageproxy` | 파일 토큰 서명: API 서버가 Storage Proxy 별 키로 서명해 client 에 주고 client 가 요청(형식과 키는 BEP-1093, BEP-1100 그대로). 파일 하나 읽기: API 서버가 그 경로만 허용하는 짧은 파일 토큰을 `Authorization` 헤더에 넣어 사용자용 listener 의 `GET /v1/files/content` 로 받음. vfolder 동작, 사용량, 파일 읽기: worker 가 BEP-1100 의 인증으로 요청 | API 서버, worker | `worker/storageproxyclient`, `service/vfolder` |
 | `clients/containerregistry` | HTTP, SigV4 서명 | API 서버, worker | `service/containerregistry` |
 | `clients/prometheus` | Prometheus HTTP | API 서버, worker | `datasourceplugin/prometheus` |
 | `clients/ldap` | LDAP 요청 | API 서버, worker | `service/ldapclient` |
@@ -73,12 +74,7 @@ v2 Go 코드를 조립, 진입, 동작, 구현, 공용의 다섯 층과 포트�
 
 `clients/<시스템>` 은 요청을 보내고 응답을 받는 일만 하며 `domain`, `routine`, 호출 라이브러리를 import 하고, `providers` 는 row 의 종류로 구현을 골라 결과를 domain 값으로 변환하며 계약은 능력 디렉터리에 두고 구현은 조립이 등록합니다. `providers/runtime/registry` 는 `kubernetes`, `fake` 를 import 하지 않고 조립이 만든 Factory 를 받으며, `clients/kubernetes` 와 `providers/runtime` 은 worker 전용이라 API 서버의 패키지는 import 하지 않습니다. auth 의 IdP HTTP 는 BEP-1101 의 `Env` 로 호출하고 `clients` 로 이동하지 않습니다.
 
-### worker 의 주기 실행과 서버 이름
-
-| 종류 | 실행되는 때 | 패키지 | 등록 |
-|---|---|---|---|
-| Machine | 엔티티 하나의 상태가 변경되어 wake-up 을 받을 때 그 엔티티의 다음 Step | `worker/machines/<entity>` | `reconcile.Register` |
-| periodic | 주기마다 lease 를 가진 worker 하나가 한 바퀴. 엔티티별 상태 없음 | `worker/periodic/<이름>`(새 경로) | `reconcile.Worker.RegisterPeriodic`(지금 `RegisterRoutine`) |
+### alembic DB 의 goose 전환
 
 | DB 상태 | `migrate up` |
 |---|---|
@@ -86,7 +82,7 @@ v2 Go 코드를 조립, 진입, 동작, 구현, 공용의 다섯 층과 포트�
 | goose 기록이 없고 `alembic_version` 이 다른 값 | 26.10 최신까지 alembic 으로 올리라는 안내와 함께 멈춤 |
 | 빈 DB | `0001` 부터 실행 |
 
-실행 파일은 `cmd/manager-api`, `cmd/manager-worker`, API 서버의 조립은 `internal/apiserver/app` 으로 변경하고 manager 는 제품 이름으로 사용합니다. goose 전환은 26.10 최신까지 alembic 으로 올린 후의 중단 배포이며, CI 는 26.10 DB 와 빈 DB 의 결과 schema 를 비교합니다. 예전 history 는 worker 가 아니라 migration 이 이관하고 방식은 시간 측정 후 정합니다.
+goose 전환은 26.10 최신까지 alembic 으로 올린 후의 중단 배포이며, CI 는 26.10 DB 와 빈 DB 의 결과 schema 를 비교합니다.
 
 ### 구조 검사
 
@@ -114,16 +110,15 @@ v2 Go 코드를 조립, 진입, 동작, 구현, 공용의 다섯 층과 포트�
 - 배포: 실행 파일 이름과 alembic 26.10 뒤 중단 배포에 맞춰 스크립트와 문서를 변경합니다.
 - 열린 PR: 패키지를 이동하는 단계에서 경로 충돌이 생깁니다.
 - BEP-1085: `service`, `runtime`, 테스트 규칙을 변경하고 `assembly`, `contract` 는 뺍니다.
-- BEP-1095: 설계, 완료 기준, 순서의 worker 복사를 기각안인 migration 복사로 대체합니다.
 - BEP-1096: `providers` 가 구현하는 종류별 interface 는 domain 에 두지 않습니다.
-- BEP-1099, 1100: Manager api 가 Storage Proxy 에 요청하지 않는 설계를 변경합니다.
+- BEP-1099, 1100: Manager api 가 Storage Proxy 에 보내는 요청으로 파일 하나 읽기를 허용합니다.
 - BEP-1097, 1099, 1101, 1103: data source, runtime, auth, log 패키지 위치를 정합니다.
 
 ## 구현 순서
 
 1. 규칙과 검사(BAI-3116): 구조도, 첫 단계 규칙, 테스트 정리, audit, store 입구 lint
 2. 포트와 `clients`, `providers`, `specbuilder` 이동(1 이후): 외부 호출 목표 해소
-3. alembic DB 의 goose 전환(1 이후), history migration(측정 이후): alembic DB 목표 해소
+3. alembic DB 의 goose 전환(1 이후): alembic DB 목표 해소
 4. 합성과 login 을 `<entity>api` 로 이동(2 이후): `siblingimport` 가 Ops 사이 import 검사
 5. service 삭제와 서버, periodic, `providers/runtime` 이름 변경(4 이후)
 

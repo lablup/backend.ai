@@ -39,10 +39,10 @@
 <text x="828" y="2870" font-size="16" fill="#0f172a" font-weight="700">domain, 공용 계약과 도구</text>
 <rect x="48" y="826" width="324" height="104" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
 <text x="60" y="854" font-size="16" fill="#0f172a" font-weight="700">worker/machines</text>
-<text x="60" y="876" font-size="14" fill="#0f172a">Machine 18개</text>
+<text x="60" y="876" font-size="14" fill="#0f172a">엔티티별 Machine</text>
 <rect x="552" y="826" width="984" height="104" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
 <text x="564" y="854" font-size="16" fill="#7c2d12" font-weight="700">worker/periodic</text>
-<text x="564" y="876" font-size="14" fill="#7c2d12">주기 실행 9개</text>
+<text x="564" y="876" font-size="14" fill="#7c2d12">주기 실행</text>
 <rect x="48" y="1186" width="312" height="128" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
 <text x="60" y="1214" font-size="16" fill="#0f172a" font-weight="700">store/worker</text>
 <text x="60" y="1236" font-size="14" fill="#0f172a">Store 구현</text>
