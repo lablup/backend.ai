@@ -207,9 +207,9 @@ func TestPlanReplace(t *testing.T) {
 			deployment.ReplaceInput{Live: 2, Serving: 2, Undeclared: 2, UndeclaredServing: 2},
 			deployment.ScalePlan{StopUndeclared: 2},
 		},
-		"no room without surge and unavailable": {
-			deployment.ReplaceInput{Want: 2, Live: 2, Serving: 2, Undeclared: 2, UndeclaredServing: 2},
-			deployment.ScalePlan{},
+		"both counts 0 take an unavailable of 1": {
+			deployment.ReplaceInput{Want: 1, Live: 1, Serving: 1, Undeclared: 1, UndeclaredServing: 1},
+			deployment.ScalePlan{CreateCurrent: 1, StopUndeclared: 1},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

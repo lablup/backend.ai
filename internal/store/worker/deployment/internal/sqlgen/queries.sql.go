@@ -703,7 +703,8 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
             AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id)))
     )
     AND ($2::uuid[] IS NULL OR g.id = ANY($2::uuid[]))
-    AND ($3::uuid[] IS NULL OR NOT g.id = ANY($3::uuid[]))
+    AND ($3::uuid IS NULL OR g.id > $3::uuid)
+    AND ($4::uuid[] IS NULL OR NOT g.id = ANY($4::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -715,15 +716,16 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
     )
 ORDER BY g.id
-LIMIT $7
+LIMIT $8
 `
 
 type GroupScaleTargetsParams struct {
 	FromState   string
 	Ids         []uuid.UUID
+	After       uuid.NullUUID
 	Skip        []uuid.UUID
 	BaseSeconds float64
 	MaxExponent int32
@@ -735,6 +737,7 @@ func (q *Queries) GroupScaleTargets(ctx context.Context, db DBTX, arg GroupScale
 	rows, err := db.Query(ctx, groupScaleTargets,
 		arg.FromState,
 		arg.Ids,
+		arg.After,
 		arg.Skip,
 		arg.BaseSeconds,
 		arg.MaxExponent,

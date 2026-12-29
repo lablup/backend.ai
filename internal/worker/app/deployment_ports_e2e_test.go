@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -49,6 +50,39 @@ func TestReplicasWithoutPortsAreReplacedOnceTheRevisionHasThem(t *testing.T) {
 			h.fillRevisions()
 			h.replaces(d.current, 3, 3-c.unavailable, 3+c.surge)
 		})
+	}
+}
+
+// Surge and unavailable that both round to 0 replace one replica at a time.
+func TestAReplacementEndsWhenSurgeAndUnavailableRoundToZero(t *testing.T) {
+	h := newHarness(t)
+	d := h.newDeployed(deployment.StrategyRolling, `{"max_surge":{"count":0},"max_unavailable":{"percent":0.5}}`, 1)
+	h.migrated(`{"models":[{"service":{"port":8000}}]}`, d.current)
+	h.fillRevisions()
+	h.replaces(d.current, 1, 0, 1)
+}
+
+// A group that waits for its new replica to serve does not take the place of a later group in
+// the scale candidates.
+func TestAWaitingReplacementDoesNotHoldTheScaleCandidates(t *testing.T) {
+	h := newHarness(t)
+	const settings = `{"max_surge":{"count":1},"max_unavailable":{"count":0}}`
+	waiting := h.newDeployed(deployment.StrategyRolling, settings, 1)
+	h.migrated(`{"models":[{"service":{"port":8000}}]}`, waiting.current)
+	h.fillRevisions()
+	// The new replica stays creating: its session does not run.
+	for range 3 {
+		h.round(false)
+	}
+	later := h.newDeployed(deployment.StrategyRolling, `{}`, 1)
+	h.exec(`UPDATE replicas SET state = 'terminated', traffic = 'inactive' WHERE revision_id = $1`, later.current)
+	got, err := h.store.ScaleCandidates(h.ctx, deployment.GroupReady, deployment.Scan[deployment.ReplicaGroupKind]{
+		Backoff: deployment.Backoff{Base: time.Second, Max: time.Minute}, Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].UUID() != later.group {
+		t.Fatalf("candidates = %v, want the later group %s and not the waiting one %s", got, later.group, waiting.group)
 	}
 }
 

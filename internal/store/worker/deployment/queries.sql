@@ -816,6 +816,7 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
             AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id)))
     )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(after)::uuid IS NULL OR g.id > sqlc.narg(after)::uuid)
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
     AND NOT EXISTS (
         SELECT 1

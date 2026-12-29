@@ -115,8 +115,12 @@ type ReplaceInput struct {
 
 // PlanReplace returns the next step of the replacement: it stops the undeclared replicas that do
 // not serve, and as many serving ones as leave Want-Unavailable serving, and creates declared
-// ones up to Want, with at most Want+Surge live.
+// ones up to Want, with at most Want+Surge live. When Surge and Unavailable are both 0, as after
+// rounding, Unavailable is 1, as for a Kubernetes Deployment.
 func PlanReplace(in ReplaceInput) ScalePlan {
+	if in.Surge == 0 && in.Unavailable == 0 {
+		in.Unavailable = 1
+	}
 	declared := in.Live - in.Undeclared
 	surplus := max(0, declared-in.Want)
 	declared -= surplus

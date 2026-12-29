@@ -26,7 +26,8 @@
 //     live replicas that did not and whose revision has ports are replaced while the group has no
 //     target revision (deployment.PlanReplace): by the rolling settings of the deployment, the
 //     default ones for another strategy, so that the serving replicas stay at the count less
-//     max_unavailable or more. Both counts of 0 after rounding leave the replicas as they are.
+//     max_unavailable or more. When both counts are 0 after rounding, max_unavailable is 1.
+//     A group that waits for the new replicas is not a scale candidate.
 //   - A replica of the current revision that is lost while the group deploys is not made again.
 //     The next rolling step counts it as gone and goes on from the live replicas.
 //   - The session of a replica takes the environment variables of its revision without the names

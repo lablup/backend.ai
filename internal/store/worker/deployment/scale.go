@@ -19,24 +19,64 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
 
-// ScaleCandidates returns at most limit replica groups in from whose live replicas differ
-// from their counts.
+// ScaleCandidates returns at most limit replica groups in from that have a replica to create or
+// to end now. A group that waits for the new replicas of a replacement is left out, and the scan
+// goes on past it, so that it does not take the place of a later group.
 func (s *Store) ScaleCandidates(ctx context.Context, from deployment.GroupState, in deployment.Scan[deployment.ReplicaGroupKind]) ([]deployment.ReplicaGroupID, error) {
-	ids, err := s.scaleScan(ctx, s.pool, from, candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit))
-	if err != nil {
-		return nil, fmt.Errorf("find the replica groups to scale: %w", err)
+	sc := candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit)
+	var out []uuid.UUID
+	for {
+		page, err := s.scalePage(ctx, from, sc)
+		if err != nil {
+			return nil, fmt.Errorf("find the replica groups to scale: %w", err)
+		}
+		out = append(out, page.work...)
+		if len(out) >= in.Limit || page.read < in.Limit {
+			return groupIDs(out[:min(len(out), in.Limit)]), nil
+		}
+		sc.after = uuid.NullUUID{UUID: page.last, Valid: true}
 	}
-	return groupIDs(ids), nil
+}
+
+// scalePage is one page of the scale query: the groups of it that have work, the number of
+// groups it read and the last of them.
+type scalePage struct {
+	work []uuid.UUID
+	read int
+	last uuid.UUID
+}
+
+func (s *Store) scalePage(ctx context.Context, from deployment.GroupState, sc scan) (scalePage, error) {
+	ids, err := s.scaleScan(ctx, s.pool, from, sc)
+	if err != nil || len(ids) == 0 {
+		return scalePage{}, err
+	}
+	facts, err := s.q.GroupScaleFacts(ctx, s.pool, sqlgen.GroupScaleFactsParams{Ids: ids, FromState: string(from)})
+	if err != nil {
+		return scalePage{}, err
+	}
+	plans, err := plansOf(facts)
+	if err != nil {
+		return scalePage{}, err
+	}
+	out := scalePage{read: len(ids), last: ids[len(ids)-1]}
+	for i, f := range facts {
+		if !plans[i].IsEmpty() {
+			out.work = append(out.work, f.ID)
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) scaleScan(ctx context.Context, db sqlgen.DBTX, from deployment.GroupState, sc scan) ([]uuid.UUID, error) {
 	return s.q.GroupScaleTargets(ctx, db, sqlgen.GroupScaleTargetsParams{
-		FromState: string(from), Ids: sc.ids, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
+		FromState: string(from), Ids: sc.ids, After: sc.after, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 }
 
-// ScaleGroups brings the replicas of the replica groups of ids in from to their counts. It
-// makes a replica and its session for each missing one, and ends the surplus ones: the
-// replicas that are still creating first, then the oldest running. A refusal of the session
+// ScaleGroups brings the replicas of the replica groups of ids in from to their counts, or takes
+// the next step of the replacement of the replicas without ports. It makes a replica and its
+// session for each missing one, and ends the surplus ones: those that do not serve (not running
+// with traffic) first, the oldest first, then the oldest serving. A refusal of the session
 // creation stops the group and writes its failure row.
 func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID) (deployment.Scaled, error) {
 	var out deployment.Scaled
