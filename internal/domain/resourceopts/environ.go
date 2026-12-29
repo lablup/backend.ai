@@ -47,3 +47,26 @@ func EnvironRefusal(raw []byte) string {
 	}
 	return ""
 }
+
+// SplitEnviron returns the JSON object raw without the names EnvironNameRefusal refuses, and
+// those names in order. raw with no refused name, or that is no object, is returned as it is.
+func SplitEnviron(raw []byte) (kept []byte, refused []string) {
+	var environ map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &environ); err != nil {
+		return raw, nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(environ)) {
+		if EnvironNameRefusal(name) != "" {
+			refused = append(refused, name)
+			delete(environ, name)
+		}
+	}
+	if len(refused) == 0 {
+		return raw, nil
+	}
+	kept, err := json.Marshal(environ)
+	if err != nil {
+		return raw, nil
+	}
+	return kept, refused
+}
