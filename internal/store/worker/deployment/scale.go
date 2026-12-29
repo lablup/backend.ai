@@ -121,8 +121,16 @@ func (s *Store) lockCreators(ctx context.Context, tx pgx.Tx, facts []sqlgen.Grou
 
 // planOf is the scale plan of a replica group.
 func planOf(f sqlgen.GroupScaleFactsRow) deployment.ScalePlan {
+	want := deployment.Counts{Current: f.DesiredCurrentReplicaCount, Target: f.DesiredTargetReplicaCount}
+	// An unfilled revision keeps the replicas it has and gets no new one.
+	if f.CurrentUnfilled {
+		want.Current = min(want.Current, f.LiveCurrent)
+	}
+	if f.TargetUnfilled {
+		want.Target = min(want.Target, f.LiveTarget)
+	}
 	return deployment.PlanScale(deployment.ScaleInput{
-		Want:        deployment.Counts{Current: f.DesiredCurrentReplicaCount, Target: f.DesiredTargetReplicaCount},
+		Want:        want,
 		Live:        deployment.Counts{Current: f.LiveCurrent, Target: f.LiveTarget},
 		FillCurrent: f.State == string(deployment.GroupReady) || !f.TargetRevisionID.Valid,
 		HasTarget:   f.TargetRevisionID.Valid,
@@ -309,11 +317,6 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 	}
 	for _, sl := range slots {
 		in.Resources = append(in.Resources, deployment.Slot{TypeID: sl.ResourceSlotTypeID, Quantity: sl.Quantity})
-	}
-	if rev.ModelVfolderID != nil {
-		dest := rev.ModelMountDestination
-		in.Mounts = append(in.Mounts, deployment.Mount{
-			VFolderID: rev.ModelVfolderID, Destination: &dest, Subpath: textPointer(rev.ModelMountSubpath), Permission: rev.ModelMountPermission})
 	}
 	for _, m := range mounts {
 		in.Mounts = append(in.Mounts, deployment.Mount{

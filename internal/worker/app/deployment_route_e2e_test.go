@@ -31,6 +31,13 @@ func (h *harness) ports(revision uuid.UUID, ports ...int32) {
 	}
 }
 
+// namesModel makes the revisions model revisions main made, with no port yet.
+func (h *harness) namesModel(revisions ...uuid.UUID) {
+	for _, id := range revisions {
+		h.exec(`UPDATE deployment_revisions SET runtime_variant_id = gen_random_uuid() WHERE id = $1`, id)
+	}
+}
+
 // Each replica of a route takes the port of its own revision: the chosen port when the revision
 // has it, else the first one; a model revision with no port yet leaves it unknown.
 func TestARouteHoldsThePortOfTheRevisionOfEachReplica(t *testing.T) {
@@ -40,6 +47,7 @@ func TestARouteHoldsThePortOfTheRevisionOfEachReplica(t *testing.T) {
 	id := entity.NewID[entity.DeploymentKind](d.id)
 	second := h.revision(d.id, 2)
 	h.serving(d.id, d.group, second)
+	h.namesModel(d.current, second)
 
 	served := func() []int32 {
 		t.Helper()
@@ -95,6 +103,7 @@ func TestAFilledRevisionWithoutTheChosenPortKeepsItsReplicasInTheRoute(t *testin
 	h.exec(`UPDATE deployments SET route_port = 8001 WHERE id = $1`, d.id)
 	next := h.activate(d.id, 2, "rolling", `{}`)
 	h.exec(`UPDATE replicas SET revision_id = $2 WHERE deployment_id = $1`, d.id, next)
+	h.namesModel(next)
 	put := func() *deployment.Port {
 		t.Helper()
 		ids, err := h.store.PutRoutes(h.ctx, []entity.DeploymentID{id})

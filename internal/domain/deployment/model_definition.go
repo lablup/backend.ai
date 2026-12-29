@@ -21,6 +21,43 @@ type PortlessRevision struct {
 	ReadsFiles bool
 	// Folder is where the model definition file is.
 	Folder ModelFolder
+	// ServedName, DeploymentName, VariantName, Metrics, Startup, Bootstrap, Environ, Destination
+	// and Values are what ServeModel takes beside the definitions (ModelSources).
+	ServedName, DeploymentName, VariantName string
+	Metrics                                 *MetricsEndpoint
+	Startup, Bootstrap                      *string
+	Environ                                 json.RawMessage
+	Destination                             string
+	Values                                  []PresetValue
+}
+
+// Serve returns what the revision serves from the layers of its definitions, computed as the
+// deployment revision of a new model revision is (ServeModel). A revision ServeModel refuses is
+// served with its ports and health check alone, and Refused says why. There is no port for
+// layers that name none.
+func (r PortlessRevision) Serve(layers []DefinitionLayer) (Serving, error) {
+	out, err := ServingOf(layers...)
+	if err != nil || len(out.Ports) == 0 {
+		return out, err
+	}
+	definitions := make([]json.RawMessage, len(layers))
+	for i, l := range layers {
+		definitions[i] = l.Raw
+	}
+	model, err := ServeModel(errcode.Update, ModelSources{
+		ServedName: r.ServedName, DeploymentName: r.DeploymentName, VariantName: r.VariantName, Definitions: definitions,
+		Metrics: r.Metrics, Startup: r.Startup, Bootstrap: r.Bootstrap, Values: r.Values, Environ: r.Environ, Destination: &r.Destination,
+	})
+	if err != nil {
+		out.Refused = err
+		return out, nil
+	}
+	served := Serving{Ports: model.Ports, Model: &model}
+	if model.HealthCheck != nil {
+		check := model.HealthCheck.Resolve()
+		served.HealthCheck = &check
+	}
+	return served, nil
 }
 
 // NeedsFile reports a revision whose definition can be in the model folder only: a runtime
@@ -57,6 +94,11 @@ type DefinitionLayer struct {
 type Serving struct {
 	Ports       []Port
 	HealthCheck *HealthCheck
+	// Model holds the command, the bootstrap script, the environment, the metrics endpoint and
+	// the mount destination of the model folder; nil for none.
+	Model *ModelServing
+	// Refused is why Model is nil for a revision PortlessRevision.Serve was asked for.
+	Refused error
 }
 
 // ServingOf merges the layers, from the lowest priority to the highest, as the model

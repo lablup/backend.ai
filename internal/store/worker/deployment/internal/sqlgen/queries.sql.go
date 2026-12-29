@@ -589,7 +589,10 @@ const groupScaleFacts = `-- name: GroupScaleFacts :many
 SELECT g.id, g.deployment_id, g.state, g.current_revision_id, g.target_revision_id,
     g.desired_current_replica_count, g.desired_target_replica_count, g.session_group_id,
     d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy,
-    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)::int AS live_target
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)::int AS live_target,
+    -- A model revision main made gets no replica until the worker fills its ports and its command.
+    EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)) AS current_unfilled,
+    EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)) AS target_unfilled
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.id = ANY($1::uuid[]) AND g.state = $2::text AND d.desired_state = 'ready'
@@ -617,6 +620,8 @@ type GroupScaleFactsRow struct {
 	AgentSelectionPolicy       string
 	LiveCurrent                int32
 	LiveTarget                 int32
+	CurrentUnfilled            bool
+	TargetUnfilled             bool
 }
 
 func (q *Queries) GroupScaleFacts(ctx context.Context, db DBTX, arg GroupScaleFactsParams) ([]GroupScaleFactsRow, error) {
@@ -644,6 +649,8 @@ func (q *Queries) GroupScaleFacts(ctx context.Context, db DBTX, arg GroupScaleFa
 			&i.AgentSelectionPolicy,
 			&i.LiveCurrent,
 			&i.LiveTarget,
+			&i.CurrentUnfilled,
+			&i.TargetUnfilled,
 		); err != nil {
 			return nil, err
 		}
@@ -662,9 +669,13 @@ JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_state = 'ready'
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (
-        ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <> g.desired_current_replica_count)
+        ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <>
+            CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
+                THEN LEAST(g.desired_current_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)) ELSE g.desired_current_replica_count END)
         OR (g.state = 'deploying' AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) > g.desired_current_replica_count)
-        OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <> g.desired_target_replica_count)
+        OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <>
+            CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
+                THEN LEAST(g.desired_target_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)) ELSE g.desired_target_replica_count END)
     )
     AND ($2::uuid[] IS NULL OR g.id = ANY($2::uuid[]))
     AND ($3::uuid[] IS NULL OR NOT g.id = ANY($3::uuid[]))
@@ -2591,28 +2602,23 @@ func (q *Queries) RetargetGroup(ctx context.Context, db DBTX, arg RetargetGroupP
 
 const revisionForSession = `-- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission,
-    v.device_model_id, v.cuda_devices
+    v.callback_url, v.device_model_id, v.cuda_devices
 FROM deployment_revisions v
 WHERE v.id = $1
 `
 
 type RevisionForSessionRow struct {
-	ID                    uuid.UUID
-	ImageID               *entity.ImageID
-	ClusterMode           string
-	ClusterSize           int32
-	Environ               []byte
-	ResourceOpts          []byte
-	StartupCommand        pgtype.Text
-	BootstrapScript       pgtype.Text
-	CallbackUrl           pgtype.Text
-	ModelVfolderID        *entity.VFolderID
-	ModelMountDestination string
-	ModelMountSubpath     pgtype.Text
-	ModelMountPermission  string
-	DeviceModelID         *devicemodel.DeviceModelID
-	CudaDevices           int32
+	ID              uuid.UUID
+	ImageID         *entity.ImageID
+	ClusterMode     string
+	ClusterSize     int32
+	Environ         []byte
+	ResourceOpts    []byte
+	StartupCommand  pgtype.Text
+	BootstrapScript pgtype.Text
+	CallbackUrl     pgtype.Text
+	DeviceModelID   *devicemodel.DeviceModelID
+	CudaDevices     int32
 }
 
 func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID) (RevisionForSessionRow, error) {
@@ -2628,10 +2634,6 @@ func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID)
 		&i.StartupCommand,
 		&i.BootstrapScript,
 		&i.CallbackUrl,
-		&i.ModelVfolderID,
-		&i.ModelMountDestination,
-		&i.ModelMountSubpath,
-		&i.ModelMountPermission,
 		&i.DeviceModelID,
 		&i.CudaDevices,
 	)
