@@ -1,4 +1,4 @@
-package datasourceplugin_test
+package datasourceplugintest_test
 
 import (
 	"context"

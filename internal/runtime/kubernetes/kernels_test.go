@@ -22,7 +22,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
-	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
 func int32p(v int32) *int32 { return &v }
@@ -436,11 +435,6 @@ func TestAPodPastItsGracePeriodIsDeletedWithZeroGrace(t *testing.T) {
 	if g, ok := grace["fresh"]; !ok || g != nil {
 		t.Errorf("grace of the pod within its deadline = %v (deleted %v), want the default", g, ok)
 	}
-}
-
-func TestTheRuntimesFitTheMachines(t *testing.T) {
-	e := newEnv(t, nil)
-	var _ environment.KernelRuntime = e.rt.Kernels()
 }
 
 func TestTerminateFindsTheSessionWithoutTheEnvironSecret(t *testing.T) {

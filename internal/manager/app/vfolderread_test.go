@@ -1,4 +1,4 @@
-package vfolderservice_test
+package app_test
 
 import (
 	"context"
@@ -14,15 +14,17 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
-	service "github.com/lablup/backend.ai/internal/service/vfolder"
+	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	"github.com/lablup/backend.ai/internal/storageproxy/clientserver"
 	proxyvolume "github.com/lablup/backend.ai/internal/storageproxy/volume"
 )
 
 // readEnv is a Storage Proxy of one volume with one vfolder, and the Reader of it.
 type readEnv struct {
-	reader *service.Reader
+	reader *vfolderservice.Reader
 	folder vfolder.Folder
 	root   string
 	url    string
@@ -31,15 +33,15 @@ type readEnv struct {
 	ctx    context.Context
 }
 
-func newReader(t *testing.T, address, key string, o service.ReaderOptions) *service.Reader {
+func newReader(t *testing.T, address, key string, o vfolderservice.ReaderOptions) *vfolderservice.Reader {
 	t.Helper()
-	proxies, err := service.NewRegistry(service.Config{Proxies: map[string]service.Proxy{
+	proxies, err := vfolderservice.NewRegistry(vfolderservice.Config{Proxies: map[string]vfolderservice.Proxy{
 		"p": {ClientAPI: address, Volumes: []string{"vol", "other"}, ActiveKID: "k", Keys: map[string]string{"k": key}},
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := service.NewReader(service.ReaderDeps{Proxies: proxies}, o)
+	r, err := vfolderservice.NewReader(vfolderservice.ReaderDeps{Proxies: proxies}, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +52,8 @@ func newReadEnv(t *testing.T) *readEnv {
 	t.Helper()
 	secret := []byte(strings.Repeat("s", vfolder.MinFileTokenKeyBytes))
 	e := &readEnv{root: t.TempDir()}
-	_, user := ids()
-	e.ctx = userCtx(user)
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.User}
+	e.ctx = requestctx.WithActor(context.Background(), requestctx.UserActor(u, u))
 	handler, err := clientserver.New(clientserver.Options{
 		Volumes: []proxyvolume.Location{{Name: "vol", Root: e.root}},
 		Keys:    vfolder.FileTokenKeys{Name: "p", Keys: map[string][]byte{"k": secret}},
@@ -69,7 +71,7 @@ func newReadEnv(t *testing.T) *readEnv {
 	}))
 	t.Cleanup(server.Close)
 	e.url = server.URL
-	e.reader = newReader(t, server.URL, base64.StdEncoding.EncodeToString(secret), service.ReaderOptions{MaxBytes: 16})
+	e.reader = newReader(t, server.URL, base64.StdEncoding.EncodeToString(secret), vfolderservice.ReaderOptions{MaxBytes: 16})
 	scope := uuid.Must(uuid.NewV7())
 	e.folder = vfolder.Folder{
 		VolumeName: "vol", QuotaScopeID: "user:" + scope.String(), VFolderID: entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7())),
@@ -162,9 +164,9 @@ func TestReaderFailsWhenTheProxyCannotServe(t *testing.T) {
 	t.Cleanup(func() { close(stopped) })
 	elsewhereServer := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(elsewhereServer.Close)
-	short := service.ReaderOptions{Timeout: 50 * time.Millisecond}
+	short := vfolderservice.ReaderOptions{Timeout: 50 * time.Millisecond}
 	for name, c := range map[string]struct {
-		reader *service.Reader
+		reader *vfolderservice.Reader
 		folder vfolder.Folder
 	}{
 		"no proxy of the volume":      {e.reader, elsewhere},
