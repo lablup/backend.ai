@@ -7,13 +7,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lablup/backend.ai/internal/api/deploymentapi"
-	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
-	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -31,17 +28,6 @@ const (
 // modelStore is the create of a model deployment of the deployment store.
 type modelStore interface {
 	CreateModel(ctx context.Context, in deployment.CreateInput, file deployment.ModelFile) (deployment.ModelDeployment, error)
-}
-
-// modelCreator is the model deployment create of the API server over the store, which is given
-// no model definition file.
-type modelCreator struct {
-	deploymentapi.Ops
-	store modelStore
-}
-
-func (c modelCreator) CreateModel(ctx context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error) {
-	return c.store.CreateModel(ctx, in, deployment.ModelFile{Asked: true})
 }
 
 // modelEnv is env with a member that creates and updates model deployments in the group.
@@ -100,87 +86,6 @@ func (e modelEnv) recipeOf(t *testing.T, r modelRecipe) recipe.Recipe {
 	})
 	require.NoError(t, err)
 	return made
-}
-
-// create is createModelDeployment naming the recipe, with the model folder and the values.
-func (e modelEnv) create(made recipe.Recipe, values ...deployment.PresetValueInput) error {
-	api := recipeapi.WithModelRecipes(modelCreator{store: e.deployments}, e.store)
-	_, err := api.CreateModel(e.member, deployment.CreateInput{
-		ProjectID: e.project, Name: "m-" + uuid.Must(uuid.NewV7()).String(),
-		Recipe: &recipeentity.Request{RecipeID: made.ID},
-		Revision: deployment.RevisionInput{
-			PresetValues: values,
-			ModelMount:   &deployment.ModelMountInput{VFolderID: entity.NewID[entity.VFolderKind](e.vfolder)},
-		},
-	})
-	return err
-}
-
-func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
-	e := newModelEnv(t)
-	value := func(preset uuid.UUID, v string) string {
-		return `"presetValues":[{"runtimeVariantPresetId":"` + preset.String() + `","value":"` + v + `"}],`
-	}
-	input := func(preset uuid.UUID, required bool) []recipe.Input {
-		return []recipe.Input{{
-			Name: "arg", Type: recipe.InputText, Required: required,
-			Target: recipe.Target{RuntimeVariantPresetID: new(recipe.NewReference(preset))},
-		}}
-	}
-	withPort, withoutPort, command, noCommand := e.variant(t, served, false), e.variant(t, noPort, false),
-		e.variant(t, served, false), e.variant(t, portOnly, false)
-	args, argsOfCommand := e.preset(t, noCommand, "args", "str"), e.preset(t, command, "args", "str")
-	env, flag := e.preset(t, noCommand, "env", "str"), e.preset(t, noCommand, "args", "flag")
-	badName := e.preset(t, noCommand, "env", "str")
-	e.exec(t, `UPDATE runtime_variant_presets SET key = 'A=B' WHERE id = $1`, badName)
-	cases := map[string]struct {
-		recipe modelRecipe
-		// refused is why the create refuses the recipe, empty when it takes it.
-		refused string
-		values  []deployment.PresetValueInput
-	}{
-		"a route port of the definition": {recipe: modelRecipe{variant: withPort, top: `"routePort":8000,`}},
-		"a route port the definition lacks": {
-			recipe: modelRecipe{variant: withPort, top: `"routePort":9000,`}, refused: "routePort 9000",
-		},
-		"no port": {recipe: modelRecipe{variant: withoutPort}, refused: "service.port is needed"},
-		"a port of the definition of the recipe": {
-			recipe: modelRecipe{variant: withoutPort, extra: `"modelDefinition":` + ownPort + `,`},
-		},
-		"an argument with a start command": {recipe: modelRecipe{variant: command, extra: value(argsOfCommand, "v")}},
-		"an argument without a start command": {
-			recipe: modelRecipe{variant: noCommand, extra: value(args, "v")}, refused: "needs a start command",
-		},
-		"an environment variable without a start command": {recipe: modelRecipe{variant: noCommand, extra: value(env, "v")}},
-		"a flag set off without a start command":          {recipe: modelRecipe{variant: noCommand, extra: value(flag, "false")}},
-		"an environment variable no kernel takes": {
-			recipe: modelRecipe{variant: noCommand, extra: value(badName, "v")}, refused: `"A=B" is not a valid name`,
-		},
-		"an optional argument input without a start command": {recipe: modelRecipe{variant: noCommand, inputs: input(args, false)}},
-		"a required argument input without a start command": {
-			recipe: modelRecipe{variant: noCommand, inputs: input(args, true)}, refused: "needs a start command",
-			values: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](args), Value: "v"}},
-		},
-		"a required flag input, which may be off": {
-			recipe: modelRecipe{variant: noCommand, inputs: input(flag, true)},
-			values: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](flag), Value: "false"}},
-		},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			made := e.recipeOf(t, c.recipe)
-			got := e.suggest(t, made)
-			err := e.create(made, c.values...)
-			if c.refused == "" {
-				require.NotEmpty(t, got.Suggested)
-				require.NoError(t, err)
-				return
-			}
-			require.Empty(t, got.Suggestions)
-			require.ErrorIs(t, err, errcode.InvalidInput)
-			require.ErrorContains(t, err, c.refused)
-		})
-	}
 }
 
 // The create of the store refuses what the suggestions leave out, so the rule is one.

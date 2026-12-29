@@ -11,7 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	workerscan "github.com/lablup/backend.ai/internal/store/worker/containerregistrynamespacescan"
-	scanmachine "github.com/lablup/backend.ai/internal/worker/machines/containerregistrynamespacescan"
 )
 
 func plainSecrets(t *testing.T) *secret.Pool {
@@ -57,7 +56,7 @@ func TestTargetsCarryTheLoginOfTheNamespace(t *testing.T) {
 	}
 	current := func() registryclient.Credential {
 		t.Helper()
-		targets, err := store.Targets(t.Context(), []scanmachine.ID{entity.NewFieldID[entity.ContainerRegistryNamespaceScanKind](f.scan)})
+		targets, err := store.Targets(t.Context(), []entity.ContainerRegistryNamespaceScanID{entity.NewFieldID[entity.ContainerRegistryNamespaceScanKind](f.scan)})
 		if err != nil || len(targets) != 1 {
 			t.Fatalf("targets = %+v, err = %v", targets, err)
 		}

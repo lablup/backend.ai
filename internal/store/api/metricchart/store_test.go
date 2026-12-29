@@ -2,6 +2,7 @@ package metricchartstore_test
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"strings"
 	"sync"
@@ -20,7 +21,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	metricchartservice "github.com/lablup/backend.ai/internal/service/metricchart"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricchartstore "github.com/lablup/backend.ai/internal/store/api/metricchart"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -39,6 +39,19 @@ func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 		t.Fatalf("%s: %v", sql, err)
 	}
 }
+
+// fakeQueries stands for the PromQL parser: it takes the query of the charts of the tests and
+// refuses any other.
+type fakeQueries struct{}
+
+func (fakeQueries) CheckQuery(q string) error {
+	if q != chartQuery {
+		return errors.New("parse error: not the query of the tests")
+	}
+	return nil
+}
+
+const chartQuery = "sum(backendai_container_utilization)"
 
 // keepAudit keeps the descriptions of the entries.
 type keepAudit struct{ descriptions *[]string }
@@ -61,7 +74,7 @@ func newAuditedStore(t *testing.T, pool *pgxpool.Pool, limit int, recorder audit
 	}
 	s, err := metricchartstore.New(metricchartstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: recorder, Positions: writepos.New(), Queries: metricchartservice.Checker{},
+		Audit: recorder, Positions: writepos.New(), Queries: fakeQueries{},
 	}, metricchartstore.Options{MaxPerUser: limit})
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +150,7 @@ func grant(t *testing.T, pool *pgxpool.Pool, h holding, p rbac.Permission) {
 func input(user entity.UserID, name string, rank int) metricchart.CreateInput {
 	return metricchart.CreateInput{
 		UserID: user, TargetType: metricchart.TargetSession, Source: metricchart.SourceSessionMetric,
-		Name: name, Query: "sum(backendai_container_utilization)", Rank: &rank,
+		Name: name, Query: chartQuery, Rank: &rank,
 	}
 }
 
