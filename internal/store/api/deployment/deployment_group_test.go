@@ -699,6 +699,9 @@ func TestADependencyOnADeployedComponentTakesThePortsOfItsActiveRevisions(t *tes
 func TestTerminationOfAGroupNeedsTheSoftDeleteOfTheKindsWithNoDeployment(t *testing.T) {
 	e := newEnv(t)
 	group := e.createGroup(t, e.groupOf(t, "svc", e.plainComponent(t, "db", nil), e.modelComponent(t, "model")), modelFiles("model"))
+	if n := e.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_type = 'model_deployment'`); n != 0 {
+		t.Fatalf("model_deployment nodes = %d", n)
+	}
 	all := map[entity.Type]rbac.Permission{
 		deploymentgroup.Kind{}.Type(): rbac.PermissionSoftDelete, deployment.Type(): rbac.PermissionSoftDelete,
 	}

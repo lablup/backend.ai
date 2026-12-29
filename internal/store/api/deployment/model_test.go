@@ -155,6 +155,10 @@ func TestModelDeploymentPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if n := e.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_type = 'model_deployment'`); n != 0 {
+		t.Fatalf("model_deployment nodes = %d", n)
+	}
+
 	id := entity.NewID[entity.DeploymentKind](got.ID.UUID())
 	page, err := e.store.SearchModelRevisions(e.admin, got.ID, query.Page{}, query.Skip{})
 	if err != nil {

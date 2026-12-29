@@ -150,7 +150,7 @@ func TestSearchModelsPermissions(t *testing.T) {
 		t.Fatalf("names = %v", got)
 	}
 
-	other := e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionRead})
+	other := e.grantedUser(t, map[entity.Type]rbac.Permission{entity.SessionKind{}.Type(): rbac.PermissionRead})
 	_, err := e.store.ScopedSearchModels(other, scope, deployment.ModelSearchInput{})
 	wantKind(t, err, errcode.Forbidden)
 	agg, err := e.store.ScopedAggregateModels(other, []deployment.Scope{scope}, deployment.ModelAggregateInput{})
