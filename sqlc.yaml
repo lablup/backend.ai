@@ -125,6 +125,7 @@ overrides:
       - {column: ingresses.execution_environment_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ExecutionEnvironmentID}}
       - {column: ingresses.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingress, type: IngressID}}
       - {column: ingresses.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: ingresses.settings, go_type: {import: github.com/lablup/backend.ai/internal/domain/entityext, type: Settings}}
       - {column: model_deployments.id, go_type: *deployment_id}
       - {column: model_revision_mounts.vfolder_id, go_type: *v_folder_id_ptr}
       - {column: model_revision_preset_values.runtime_variant_preset_id, go_type: *runtime_variant_preset_id_ptr}
@@ -726,6 +727,8 @@ sql:
   - {<<: *store, queries: internal/store/api/ingressfrontend/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingressfrontend/internal/sqlgen}}}
   # kernelgroup
   - {<<: *store, queries: internal/store/api/kernelgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernelgroup/internal/sqlgen}}}
+  # ingress
+  - {<<: *store, queries: internal/store/api/ingress/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingress/internal/sqlgen}}}
   # ingressgroup
   - {<<: *store, queries: internal/store/api/ingressgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingressgroup/internal/sqlgen}}}
   # kernel
