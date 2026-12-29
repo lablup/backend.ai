@@ -45,21 +45,9 @@ func (r computeRead) Requirement() rbac.Requirement {
 func (computeRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r computeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]session.KernelFit, error) {
-	res, err := r.compute(ctx, tx)
-	return res.kernels, err
-}
-
-// computation is the answer of a schedule computation and the outcomes of the fit behind it.
-type computation struct {
-	kernels  []session.KernelFit
-	outcomes []session.FitOutcome
-}
-
-func (r computeRead) compute(ctx context.Context, tx pgx.Tx) (computation, error) {
-	var none computation
 	user, ok := requestctx.ActingUser(ctx)
 	if !ok {
-		return none, errcode.NewEntity(session.Type(), errcode.Read, errcode.Unauthorized)
+		return nil, errcode.NewEntity(session.Type(), errcode.Read, errcode.Unauthorized)
 	}
 	groups := make([]session.KernelGroupInput, len(r.in.Kernels))
 	for i, k := range r.in.Kernels {
@@ -73,17 +61,17 @@ func (r computeRead) compute(ctx context.Context, tx pgx.Tx) (computation, error
 		ResourceGroupID: &r.in.ResourceGroupID, AgentSelectionPolicy: r.in.AgentSelectionPolicy,
 	}})
 	if err != nil {
-		return none, asRead(err)
+		return nil, asRead(err)
 	}
 	if err := r.s.checkDeviceModels(ctx, tx, c); err != nil {
-		return none, asRead(err)
+		return nil, asRead(err)
 	}
 	if err := r.s.checkDesignated(ctx, tx, r.in); err != nil {
-		return none, err
+		return nil, err
 	}
 	placement, err := r.s.placement(ctx, tx, r.in)
 	if err != nil {
-		return none, err
+		return nil, err
 	}
 	kernels := make([]session.FitKernel, len(c.plan.Groups))
 	out := make([]session.KernelFit, len(c.plan.Groups))
@@ -92,7 +80,7 @@ func (r computeRead) compute(ctx context.Context, tx pgx.Tx) (computation, error
 		for _, slot := range g.Resources {
 			q, ok := new(big.Rat).SetString(slot.Quantity)
 			if !ok {
-				return none, errcode.NewEntity(session.Type(), errcode.Read, errcode.InvalidInput).WithMsg(fmt.Sprintf("the quantity of %s is not a decimal number", slot.SlotName))
+				return nil, errcode.NewEntity(session.Type(), errcode.Read, errcode.InvalidInput).WithMsg(fmt.Sprintf("the quantity of %s is not a decimal number", slot.SlotName))
 			}
 			demand[slot.SlotName] = roundToScale(q)
 		}
@@ -103,14 +91,14 @@ func (r computeRead) compute(ctx context.Context, tx pgx.Tx) (computation, error
 	only := c.plan.AgentSelectionPolicy == session.AgentStrict && len(r.in.DesignatedAgents) > 0
 	fits, err := session.Fit(placement, r.in.ClusterMode, only, kernels)
 	if err != nil {
-		return none, err
+		return nil, err
 	}
 	for i, f := range fits {
 		out[i].Success = f.Success
 		out[i].DeviceModelID, out[i].RequiredDeviceReduction = f.DeviceModelID, f.DeviceShort
 		out[i].RequiredReduction = slotOrder(c.plan.Groups[i].Resources, f.Shortfall)
 	}
-	return computation{kernels: out, outcomes: fits}, nil
+	return out, nil
 }
 
 // slotOrder lists the shortfall in the order of the slots the kernel asked.
