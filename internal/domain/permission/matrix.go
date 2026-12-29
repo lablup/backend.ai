@@ -18,8 +18,8 @@ import (
 const ScopeAdmin = "scope_admin"
 
 // entityKinds are the entity kinds declared in the entity packages that a label or a share may
-// name: every kind but `storage_backend_type`, `metric_preset` and `metric_preset_category`. A
-// field kind is not in the list.
+// name: every kind but `storage_backend_type`, `metric_preset`, `metric_preset_category` and
+// `model_deployment`, which the permission on `deployment` decides. A field kind is not in the list.
 func entityKinds() []entity.Kind {
 	return []entity.Kind{
 		entity.AgentKind{}, entity.AppConfigAllowListItemKind{}, entity.AppConfigDefinitionKind{},
@@ -31,7 +31,7 @@ func entityKinds() []entity.Kind {
 		entity.DeploymentPresetKind{}, devicemodel.Kind{}, entity.DomainKind{}, entity.EntityShareKind{},
 		entity.ExecutionEnvironmentKind{}, entity.IdleCheckerKind{}, entity.ImageKind{},
 		entity.LoginClientTypeKind{},
-		entity.ModelCardKind{}, modeldeployment.Kind{}, entity.NetworkKind{}, entity.NotificationChannelKind{},
+		entity.ModelCardKind{}, entity.NetworkKind{}, entity.NotificationChannelKind{},
 		entity.NotificationRuleKind{}, entity.ProjectKind{}, recipe.Kind{}, entity.ResourceGroupKind{},
 		entity.ResourcePolicyKind{}, entity.ResourcePresetKind{}, entity.ResourceSlotTypeKind{},
 		entity.RetentionPolicyKind{}, entity.RoleKind{}, entity.RolePresetKind{},
@@ -69,6 +69,7 @@ func DeclaredEntityTypes() []string {
 	out := append(EntityTypes(),
 		string(entity.StorageBackendTypeKind{}.Type()), string(datasource.Kind{}.Type()),
 		string(entity.MetricPresetKind{}.Type()), string(entity.MetricPresetCategoryKind{}.Type()),
+		string(modeldeployment.Kind{}.Type()),
 	)
 	sort.Strings(out)
 	return out

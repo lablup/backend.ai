@@ -710,10 +710,6 @@ func (l *linker) opCheck(req *value, ids []*value) check {
 		if !ok {
 			return unknownCheck(reasonStatic)
 		}
-		// A deployment that a model deployment owns is decided as model_deployment.
-		if name == "deployment" {
-			return unknownCheck(reasonStatic)
-		}
 		entities = append(entities, name)
 	}
 	on, scopeType := l.requiredOn(req)

@@ -8,11 +8,9 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -55,11 +53,10 @@ func newDeploymentSearch() (deploymentSearch, error) {
 }
 
 // SearchDeployments searches the deployments of a project, the list field under a parent. The
-// gate is the READ of deployments or of model deployments in the project, which shows the
-// deployments of the READ (deploymentHeldCond), but a project in which the acting user
-// lacks both has an empty page, not an error. A read records no audit entry.
+// gate is the READ of deployments in the project, but a project in which the acting user
+// lacks it has an empty page, not an error. A read records no audit entry.
 func (s *Store) SearchDeployments(ctx context.Context, id entity.ProjectID, in deployment.SearchInput) (query.Result[deployment.Deployment], error) {
-	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: project.SearchDeploymentsOperation(), Also: []rbac.ScopeOp{deployment.OwnedOperation(project.SearchDeploymentsOperation())}, Parents: []entity.RuntimeID{id.Runtime()}}, deploymentsRead{s: s, id: id, in: in})
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: project.SearchDeploymentsOperation(), Parents: []entity.RuntimeID{id.Runtime()}}, deploymentsRead{s: s, id: id, in: in})
 }
 
 type deploymentsRead struct {
@@ -76,7 +73,7 @@ func (r deploymentsRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted
 	if err != nil {
 		return query.Result[deployment.Deployment]{}, err
 	}
-	q := search.Query{Where: search.And(deploymentCond(r.in.Filter), deploymentHeldCond(g.Held)), Order: order, Page: r.in.Page, Columns: deploymentColumns(), Skip: r.in.Skip}
+	q := search.Query{Where: deploymentCond(r.in.Filter), Order: order, Page: r.in.Page, Columns: deploymentColumns(), Skip: r.in.Skip}
 	res, err := d.searcher.Scoped(ctx, tx, g.Scopes, q)
 	if err != nil {
 		return query.Result[deployment.Deployment]{}, err
@@ -102,21 +99,6 @@ func (r deploymentsRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted
 		}
 	}
 	return res, nil
-}
-
-// deploymentHeldCond holds for the deployments the granted READs show: the ones nothing owns
-// for the READ of deployments, and the owned ones for the READ of model deployments. Owned is
-// having a model_deployments row, as in the deployment store.
-func deploymentHeldCond(held map[entity.Type][]entity.RuntimeID) search.Cond {
-	owned := search.Reach([]search.Link{{Child: schema.ModelDeploymentsID, Parent: schema.DeploymentsID}}, search.Cond{})
-	var cs []search.Cond
-	if len(held[entity.DeploymentKind{}.Type()]) > 0 {
-		cs = append(cs, search.Not(owned))
-	}
-	if len(held[modeldeployment.Kind{}.Type()]) > 0 {
-		cs = append(cs, owned)
-	}
-	return search.Or(cs...)
 }
 
 // deploymentCond turns a filter into a condition: the conditions that are set apply together.

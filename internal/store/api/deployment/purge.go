@@ -8,7 +8,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
@@ -71,8 +70,7 @@ func (s *Store) deleteDeployment(ctx context.Context, tx pgx.Tx, id entity.Deplo
 		return false, db.TranslateError(err, typ, op)
 	}
 	ids := make([]uuid.UUID, len(groups))
-	// A deployment with no owner has no node of a model deployment, which the teardown passes over.
-	nodes := []entity.RuntimeID{id.Runtime(), entity.NewID[modeldeployment.Kind](id.UUID()).Runtime()}
+	nodes := []entity.RuntimeID{id.Runtime()}
 	for i, g := range groups {
 		ids[i] = g.UUID()
 		nodes = append(nodes, g.Runtime())
