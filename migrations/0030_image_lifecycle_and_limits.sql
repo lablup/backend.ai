@@ -58,11 +58,13 @@ $$;
 
 -- The limits as numbers. A value is a number or a size (a number and a unit k, m, g, t, p, e, z or
 -- y, with an optional `i`, `b`, `ib`, `byte` or `bytes`), as main reads it. A number may have an
--- exponent (`1e+9`).
+-- exponent (`1e+9`). A maximum of `Infinity` is no maximum.
 CREATE TEMPORARY TABLE staged_image_limits ON COMMIT DROP AS
 WITH raw AS (
     SELECT i.id AS image_id, i.name AS image_name, e.key AS slot_name,
-           NULLIF(e.value ->> 'min', '') AS min_raw, NULLIF(e.value ->> 'max', '') AS max_raw
+           NULLIF(e.value ->> 'min', '') AS min_raw,
+           CASE WHEN lower(btrim(e.value ->> 'max')) NOT IN ('inf', '+inf', 'infinity', '+infinity')
+                THEN NULLIF(e.value ->> 'max', '') END AS max_raw
     FROM public.images i
     CROSS JOIN LATERAL jsonb_each(i.resources) e(key, value)
 ), tokens AS (

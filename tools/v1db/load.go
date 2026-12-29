@@ -64,6 +64,9 @@ func areas() []area {
 	return []area{
 		resourcePolicyArea(),
 		domainArea(),
+		registryArea(),
+		imageArea(),
+		artifactArea(),
 	}
 }
 
