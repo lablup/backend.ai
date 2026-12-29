@@ -64,8 +64,10 @@ func TestVerifyPasswordGivesBcryptToTheAssemblysCheck(t *testing.T) {
 
 func TestBcryptStoresAgainOnlyAPasswordItReadWhole(t *testing.T) {
 	stored := "$2b$04$" + v1Body[:53]
-	if !login.NeedsRehash(stored, strings.Repeat("p", 72)) || login.NeedsRehash(stored, strings.Repeat("p", 73)) {
-		t.Error("the limit is not 72 bytes")
+	for length, want := range map[int]bool{71: true, 72: false, 73: false} {
+		if got := login.NeedsRehash(stored, strings.Repeat("p", length)); got != want {
+			t.Errorf("%d bytes: got %v", length, got)
+		}
 	}
 	if !login.NeedsRehash(v1Values()["sha256"], strings.Repeat("p", 73)) {
 		t.Error("a sha256 value reads the whole password")

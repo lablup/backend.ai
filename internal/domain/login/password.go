@@ -72,11 +72,11 @@ func VerifyPassword(stored, plain string, bc Bcrypt) bool {
 }
 
 // NeedsRehash reports whether a stored value that plain verified against is stored again in the
-// scheme v2 writes. bcrypt reads the first 72 bytes: a longer plain may differ past them from
-// the password, so it is not stored.
+// scheme v2 writes. bcrypt reads the first 72 bytes: a plain of 72 bytes or more may be the start
+// of a longer password, or differ past them from it, so it is not stored.
 func NeedsRehash(stored, plain string) bool {
 	if strings.HasPrefix(stored, bcryptPrefix) {
-		return len(plain) <= bcryptPasswordBytes
+		return len(plain) < bcryptPasswordBytes
 	}
 	return !strings.HasPrefix(stored, schemePBKDF2SHA256+"$")
 }
