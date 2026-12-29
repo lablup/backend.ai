@@ -76,6 +76,9 @@ func areas() []area {
 		projectArea(),
 		keypairArea(),
 		roleArea(),
+		sessionOwnerArea(),
+		resourceGroupArea(),
+		sessionArea(),
 	}
 }
 
