@@ -46,7 +46,7 @@ def ping(cli_ctx: CLIContext, agent_id: str, alembic_config: str, timeout: float
     Ping the agent with AGENT_ID to check whether it responds to an RPC call.
 
     It uses AgentRPCCache to make the actual RPC call, which reads the agent address and public key
-    from the PostgreSQL database.  If the target agent have changed its address or public key while
+    from the PostgreSQL database.  If the target agent has changed its address or public key while
     the manager is *not* running, it may fail even when the agent is alive.
 
     This command temporarily enables the DEBUG-level logging for ai.backend.manager.agent_cache

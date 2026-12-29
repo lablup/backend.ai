@@ -150,7 +150,7 @@ async def upgrade_2_to_3(
                     )
                     quota_scope_map[row["id"]] = row["quota_scope_id"]
 
-                log.info("checking {} ...".format(", ".join(map(str, folder_ids))))
+                log.info("checking {} ...", ", ".join(map(str, folder_ids)))
 
             for folder_id in folder_ids:
                 try:
@@ -340,8 +340,8 @@ async def check_and_upgrade(
     is_flag=True,
     help=(
         "Also scan size of the folder residing in FSOp solution without fast folder size scan"
-        " (CAP_FAST_SIZE) capability."
-        "WARNING: Enabling this option can slow down whole total migration process a lot!"
+        " (CAP_FAST_SIZE) capability. "
+        "WARNING: Enabling this option can slow down the whole migration process a lot!"
     ),
 )
 @click.option(
