@@ -47,7 +47,7 @@ jobs:
     - name: Check out the revision
       uses: actions/checkout@v6
     - name: Git LFS Pull
-      run: git lfs pull
+      run: git lfs pull --exclude=""
     - name: Extract Python version from pants.toml
       shell: bash
       run: |
