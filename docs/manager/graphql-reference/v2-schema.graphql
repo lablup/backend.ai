@@ -12665,7 +12665,7 @@ type ObjectStorage implements Node {
   region: String!
 
   """The namespaces of this entity."""
-  namespaces(before: String, after: String, first: Int, last: Int, limit: Int, offset: Int): StorageNamespaceConnection
+  namespaces(before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): StorageNamespaceConnection
 }
 
 """
