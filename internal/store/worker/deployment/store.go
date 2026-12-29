@@ -100,6 +100,8 @@ type scan struct {
 	base float64
 	max  float64
 	lim  int32
+	// after starts a scan past this id, for a query that is read in pages.
+	after uuid.NullUUID
 }
 
 func candidates(ids []uuid.UUID, skip []uuid.UUID, b deployment.Backoff, limit int) scan {
