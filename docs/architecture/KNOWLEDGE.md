@@ -259,3 +259,4 @@ Go through the row of the part you change from the left: whether it differs from
 | The SVG of a new figure is not committed, or the SVG of a removed one stays | Compare the files of the PR in review |
 | A new relation, or an entity in the REST API only, is in no figure | Compare with the API of the PR in review |
 | The order of a flow or a text differs from the code | Compare with the code in review |
+| A "Current" cell of the goal table of BEP-1107 differs from the code | Compare with the code in review |

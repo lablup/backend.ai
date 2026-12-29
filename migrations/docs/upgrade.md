@@ -2,6 +2,20 @@
 
 What an operator needs to know that the header comment of the SQL file does not say. Read the header comment of each file that is applied too.
 
+## Upgrading a database of `main`
+
+`manager migrate up` takes over a database that alembic made only at the revision `c4f8a1d27e63`, the head of 26.10.3. It records `0001` as applied and runs `0002` onwards. At any other `alembic_version` it stops and changes nothing.
+
+1. Read "Data that stops a migration" and "Conversions that cannot be undone" below.
+2. Stop the manager and every other process of `main` that uses the database.
+3. Back up the database. There is no way back to `main` but this backup.
+4. Upgrade the schema with 26.10.3: run `alembic upgrade head`.
+5. Check that `SELECT version_num FROM alembic_version;` returns `c4f8a1d27e63`.
+6. Run `manager migrate up`. When it stops, the files before the one that stopped stay applied: fix what it names and run it again.
+7. Start the processes of `v2`.
+
+A database with tables but neither `alembic_version` nor a goose record is not taken over: `migrate up` fails at `0001`.
+
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
