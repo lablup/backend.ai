@@ -109,12 +109,11 @@ func TestPurgeNeedsTheHardDeleteOfTheOwner(t *testing.T) {
 	e.wantGone(t, s.owned)
 }
 
-func TestPurgeAModelDeploymentThatIsNotMigrated(t *testing.T) {
+func TestPurgeAModelDeploymentThroughTheDeploymentAPI(t *testing.T) {
 	e := newEnv(t)
-	m := e.unmigratedModel(t)
+	m := e.servedModel(t)
 	_, err := e.store.Purge(e.admin, m.dep)
 	wantKind(t, err, errcode.Conflict)
-	e.wantMigrated(t, m.dep, false)
 
 	e.terminateNow(t, m.dep)
 	if _, err := e.store.Purge(e.admin, m.dep); err != nil {

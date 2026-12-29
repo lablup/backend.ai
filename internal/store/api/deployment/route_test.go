@@ -87,24 +87,30 @@ func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
 	}
 }
 
-// A model revision made before revisions held ports is activated and opened as it is.
+// A model revision made before revisions held ports is activated and opened as it is, through
+// the deployment API and the model deployment API.
 func TestAModelRevisionWithNoPortYetIsOpenedAndActivated(t *testing.T) {
 	e := newEnv(t)
-	id := e.insert(t, fixture{name: "web"})
-	current := e.revision(t, id, 1)
-	next := e.revision(t, id, 2)
-	// A revision of main names a runtime variant; the activation migrates the deployment.
-	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = $2 WHERE deployment_id = $1`, id.UUID(), e.variant)
-	e.provisionIn(t, id.Runtime(), entity.NewID[entity.ProjectKind](e.project).Runtime())
-	group := e.replicaGroup(t, id, current)
-	e.exec(t, `UPDATE deployments SET primary_replica_group_id = $2, target_revision_id = $3 WHERE id = $1`, id.UUID(), group, current)
-	if _, err := e.store.Update(e.admin, id, deployment.UpdateInput{OpenToPublic: patch.Set(true)}); err != nil {
+	m := e.servedModel(t)
+	added, err := e.store.AddModelRevision(e.admin, m.revisionInput(false), noFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := e.targetRevision(t, m.dep)
+	e.exec(t, `DELETE FROM deployment_revision_ports WHERE deployment_revision_id IN
+		(SELECT id FROM deployment_revisions WHERE deployment_id = $1)`, m.dep.UUID())
+	// A revision of main names a runtime variant.
+	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = $2 WHERE deployment_id = $1`, m.dep.UUID(), e.variant)
+	if _, err := e.store.Update(e.admin, m.dep, deployment.UpdateInput{OpenToPublic: patch.Set(true)}); err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	_, err := e.store.Update(e.admin, id, deployment.UpdateInput{RoutePort: patch.Set(int32(8000))})
+	_, err = e.store.Update(e.admin, m.dep, deployment.UpdateInput{RoutePort: patch.Set(int32(8000))})
 	wantKind(t, err, errcode.InvalidInput)
-	if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: id, RevisionID: entity.NewFieldID[deployment.RevisionKind](next)}); err != nil {
-		t.Fatalf("activate: %v", err)
+	if _, err := e.store.ActivateModelRevision(e.admin, deployment.ActivateModelInput{ModelDeploymentID: m.id, RevisionID: added.ID}); err != nil {
+		t.Fatalf("activate the model revision: %v", err)
+	}
+	if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: m.dep, RevisionID: first}); err != nil {
+		t.Fatalf("activate the revision: %v", err)
 	}
 }
 

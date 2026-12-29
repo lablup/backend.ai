@@ -3,6 +3,7 @@ package migrate_test
 import (
 	"database/sql"
 	"io/fs"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,10 +16,6 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
-	"github.com/lablup/backend.ai/internal/store/common/graph"
-	"github.com/lablup/backend.ai/internal/store/common/modelmigration"
 	"github.com/lablup/backend.ai/migrations"
 )
 
@@ -173,7 +170,10 @@ func dumpRows(t *testing.T, db *sql.DB, since time.Time) []string {
 			JOIN node s ON s.id = m.virtual_entity_id JOIN node e ON e.id = m.member_entity_id),
 		cap AS (SELECT c.id, 'cap(' || m.k || ':' || c.permission || ')' AS k FROM public.entity_membership_caps c JOIN member m ON m.id = c.membership_id)
 		SELECT id::text, k FROM node UNION ALL SELECT id::text, k FROM member UNION ALL SELECT id::text, k FROM cap
-		UNION ALL SELECT id::text, 'modelrev(' || deployment_revision_id || ')' FROM public.model_revisions`) {
+		UNION ALL SELECT id::text, 'modelrev(' || deployment_revision_id || ')' FROM public.model_revisions
+		UNION ALL SELECT id::text, 'mount(' || deployment_revision_id || ':' || vfolder_id || ')' FROM public.deployment_revision_mounts
+		UNION ALL SELECT id::text, 'presetvalue(' || deployment_revision_id || ':' || key || ':' || value || ')'
+			FROM public.deployment_revision_runtime_variant_preset_values`) {
 		pairs = append(pairs, r[0], r[1])
 	}
 	ids := strings.NewReplacer(pairs...)
@@ -222,40 +222,46 @@ func wantSameRows(t *testing.T, got, want []string) {
 	}
 }
 
-// The migration file and modelmigration.Migrate give the same rows in every table, and neither
-// leaves anything for the other.
-func TestModelValuesMoveAsTheModelMigrationMovesThem(t *testing.T) {
-	t.Parallel()
-	first := openModelValues(t)
-	bySQL, since := first.db, first.since
-	mustUpThrough(t, bySQL, modelValuesStep)
+// modelValuesChanges are the rows of after that before does not have, marked "+", and the rows of
+// before that after does not have, marked "-".
+func modelValuesChanges(before, after []string) []string {
+	var out []string
+	for _, row := range before {
+		if !slices.Contains(after, row) {
+			out = append(out, "- "+row)
+		}
+	}
+	for _, row := range after {
+		if !slices.Contains(before, row) {
+			out = append(out, "+ "+row)
+		}
+	}
+	return out
+}
 
-	second := openModelValues(t)
-	pool, byGo := second.pool, second.db
-	addResolvedColumn(t, byGo)
-	migrator := modelmigration.New(graph.New())
-	left, err := migrator.Unmigrated(t.Context(), pool, entity.DeploymentID{}, 100)
+// The migration changes the rows of testdata/model_values_changes.txt and no other row of any
+// table, and a second run of its data statements changes none.
+func TestModelValuesMoveIntoTheModelDeployment(t *testing.T) {
+	t.Parallel()
+	v := openModelValues(t)
+	pool, db := v.pool, v.db
+	// The rows name fixed times of January 2026, so a later time is one the database gave.
+	since := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	before := dumpRows(t, db, since)
+	mustUpThrough(t, db, modelValuesStep)
+	migrated := dumpRows(t, db, since)
+	want, err := os.ReadFile("testdata/model_values_changes.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range left {
-		err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-			_, err := migrator.Migrate(t.Context(), tx, entity.NewID[modeldeployment.Kind](id.UUID()).Runtime())
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	migrated := dumpRows(t, byGo, since)
-	wantSameRows(t, dumpRows(t, bySQL, since), migrated)
+	wantSameRows(t, modelValuesChanges(before, migrated), strings.Split(strings.TrimSuffix(string(want), "\n"), "\n"))
 
 	// The model revisions migrated before the column existed take the mark, and then a database whose
 	// deployments are all migrated changes no row.
-	mustExec(t, byGo, `UPDATE public.model_revisions SET model_definition_resolved = false`)
+	mustExec(t, db, `UPDATE public.model_revisions SET model_definition_resolved = false`)
 	for _, marked := range []string{"2", "0"} {
 		notices := runModelValuesBlock(t, pool)
-		wantSameRows(t, dumpRows(t, byGo, since), migrated)
+		wantSameRows(t, dumpRows(t, db, since), migrated)
 		for _, want := range []string{
 			"marked the model definition of " + marked + " model revisions migrated before as resolved",
 			"migrated 0 model deployments with 0 model revisions",
@@ -265,24 +271,24 @@ func TestModelValuesMoveAsTheModelMigrationMovesThem(t *testing.T) {
 			}
 		}
 	}
-	wantText(t, byGo, "false,false", withIDs(`SELECT string_agg(model_definition_resolved::text, ',')
+	wantText(t, db, "false,false", withIDs(`SELECT string_agg(model_definition_resolved::text, ',')
 		FROM public.model_revisions WHERE model_deployment_id = '{e7}'`))
 
-	wantText(t, bySQL, withIDs("{e1},{e2},{e3},{e5},{e7}"), `SELECT string_agg(id::text, ',' ORDER BY id::text) FROM public.model_deployments`)
+	wantText(t, db, withIDs("{e1},{e2},{e3},{e5},{e7}"), `SELECT string_agg(id::text, ',' ORDER BY id::text) FROM public.model_deployments`)
 	// A complete definition of main is resolved; an override, a JSON null and no definition are not.
-	wantText(t, bySQL, "1:true,2:true,3:false", withIDs(`SELECT string_agg(revision_number || ':' || model_definition_resolved, ',' ORDER BY revision_number)
+	wantText(t, db, "1:true,2:true,3:false", withIDs(`SELECT string_agg(revision_number || ':' || model_definition_resolved, ',' ORDER BY revision_number)
 		FROM public.model_revisions WHERE model_deployment_id = '{e1}'`))
-	wantText(t, bySQL, "false,false,false", withIDs(`SELECT string_agg(model_definition_resolved::text, ',')
+	wantText(t, db, "false,false,false", withIDs(`SELECT string_agg(model_definition_resolved::text, ',')
 		FROM public.model_revisions WHERE model_deployment_id IN ('{e2}', '{e3}', '{e5}')`))
-	wantText(t, bySQL, withIDs("{vf}|/models|weights|rw|{rv}|model.yaml|3|3|2"), withIDs(`SELECT concat_ws('|', r.model_vfolder_id,
+	wantText(t, db, withIDs("{vf}|/models|weights|rw|{rv}|model.yaml|3|3|2"), withIDs(`SELECT concat_ws('|', r.model_vfolder_id,
 		r.model_mount_destination, r.model_mount_subpath, r.model_mount_permission, r.runtime_variant_id, r.model_definition_path,
 		(SELECT count(*) FROM public.model_revision_mounts m WHERE m.model_revision_id = r.id),
 		(SELECT count(*) FROM public.model_revision_preset_values p WHERE p.model_revision_id = r.id) + 1,
 		(SELECT count(*) FROM public.model_revision_resource_slots s WHERE s.model_revision_id = r.id))
 		FROM public.model_revisions r WHERE r.deployment_revision_id = '{r1}'`))
-	wantText(t, bySQL, "model_deployment:accepted,model_deployment:pending,model_deployment:rejected,model_deployment:revoked",
+	wantText(t, db, "model_deployment:accepted,model_deployment:pending,model_deployment:rejected,model_deployment:revoked",
 		`SELECT string_agg(target_entity_type || ':' || status, ',' ORDER BY status) FROM public.entity_shares`)
-	wantText(t, bySQL, "model_deployment 1 name", `SELECT string_agg(concat_ws(' ', d.entity_type, c.permission, f.path), ',')
+	wantText(t, db, "model_deployment 1 name", `SELECT string_agg(concat_ws(' ', d.entity_type, c.permission, f.path), ',')
 		FROM public.entity_memberships m JOIN public.virtual_entities d ON d.id = m.member_entity_id
 		JOIN public.entity_membership_caps c ON c.membership_id = m.id JOIN public.entity_membership_fields f ON f.cap_id = c.id
 		WHERE m.capped`)
