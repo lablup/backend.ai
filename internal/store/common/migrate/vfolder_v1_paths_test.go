@@ -20,6 +20,9 @@ const (
 	vpV2Create = "0192a1b2-0600-7000-8000-000000000004"
 	vpV2Clone  = "0192a1b2-0600-7000-8000-000000000005"
 	vpV2Path   = "0192a1b2-0600-7000-8000-000000000006"
+	// The vfolders whose operation ids are the ones v2 first recorded.
+	vpV2OldCreate = "0192a1b2-0600-7000-8000-000000000007"
+	vpV2OldClone  = "0192a1b2-0600-7000-8000-000000000008"
 )
 
 type vpFolder struct {
@@ -64,11 +67,17 @@ func vpDB(t *testing.T) *sql.DB {
 	upOK(t, db, "kernel_group_environ_key")
 
 	// The folders v2 made: the runtime object of the create or clone tells them.
-	for id, name := range map[string]string{vpV2Create: "v2-create", vpV2Clone: "v2-clone", vpV2Path: "v2-path"} {
+	for id, name := range map[string]string{
+		vpV2Create: "v2-create", vpV2Clone: "v2-clone", vpV2Path: "v2-path",
+		vpV2OldCreate: "v2-old-create", vpV2OldClone: "v2-old-clone",
+	} {
 		exec(t, db, `INSERT INTO public.vfolders (id, project_id, name, quota_scope_id, storage_volume_id, state, usage_mode, default_mount_permission, cloneable)
 			SELECT $1, project_id, $2, quota_scope_id, storage_volume_id, 'ready', 'general', 'rw', false FROM public.vfolders WHERE id = $3`, id, name, vpProject)
 	}
-	for _, op := range []string{"create_folder:" + vpV2Create, "clone_folder:" + vpV2Clone, "create_folder:" + vpV2Path} {
+	for _, op := range []string{
+		"create_folder:" + vpV2Create, "clone_folder:" + vpV2Clone, "create_folder:" + vpV2Path,
+		"create:" + vpV2OldCreate, "clone:" + vpV2OldClone,
+	} {
 		exec(t, db, `INSERT INTO public.runtime_objects (external_kind, external_id, target_type, target_id) VALUES ('storage_operation', $1, 'vfolder', $2)`, op, op[len(op)-36:])
 	}
 	exec(t, db, `UPDATE public.vfolders SET relative_path = 'project/kept' WHERE id = $1`, vpV2Path)
@@ -95,10 +104,24 @@ func TestVFolderV1PathsAreFilled(t *testing.T) {
 		"user ready 0192a1b2010070008000000000000011/7f/3a/9c1e4b2d4f6a8e0b1c2d3e4f5a6b none",
 		"v2-clone ready none none",
 		"v2-create ready none none",
+		"v2-old-clone ready none none",
+		"v2-old-create ready none none",
 		"v2-path ready project/kept none",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("vfolders =\n%q\nwant\n%q", got, want)
+	}
+}
+
+// A row that is not filled does not stop the run for its quota scope.
+func TestVFolderV1PathsIgnoreTheQuotaScopeOfRowsNotFilled(t *testing.T) {
+	t.Parallel()
+	db := vpDB(t)
+	exec(t, db, `UPDATE public.vfolders SET quota_scope_id = 'bad' WHERE id IN ('`+vpUnman+`', '`+vpV2Create+`', '`+vpCreating+`')`)
+	upOK(t, db, "vfolder_v1_paths")
+
+	if n := count(t, db, `SELECT count(*) FROM public.vfolders WHERE quota_scope_id = 'bad' AND relative_path IS NULL`); n != 3 {
+		t.Errorf("rows left with no path = %d, want 3", n)
 	}
 }
 
@@ -117,7 +140,7 @@ func TestVFolderV1PathsStopOnAMalformedQuotaScope(t *testing.T) {
 			t.Parallel()
 			db := vpDB(t)
 			exec(t, db, `UPDATE public.vfolders SET quota_scope_id = $1 WHERE id = $2`, scope, vpUser)
-			upFails(t, db, "vfolder_v1_paths", "quota_scope_id", vpUser)
+			upFails(t, db, "vfolder_v1_paths", "quota_scope_id", "lowercase, with hyphens", vpUser)
 
 			// No row changes.
 			if n := count(t, db, `SELECT count(*) FROM public.vfolders WHERE relative_path IS NOT NULL AND id <> '`+vpV2Path+`'`); n != 0 {

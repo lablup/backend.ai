@@ -1,7 +1,8 @@
 -- The path of the folder of each vfolder main made, so v2 reads the folder main wrote: `relative_path`
 -- is `<scope id>/<2>/<2>/<rest>` of the hex of the quota scope id and of the vfolder id
 -- (`mangle_vfpath` of main). A vfolder v2 made has the runtime object of its create or clone and keeps
--- its path. A quota scope id that is not `user:<uuid>` or `project:<uuid>` stops the run.
+-- its path. A quota scope id that is not `user:<uuid>` or `project:<uuid>`, the uuid lowercase and
+-- with hyphens, stops the run.
 
 -- +goose Up
 
@@ -20,7 +21,8 @@ BEGIN
         AND NOT EXISTS (
             SELECT 1 FROM public.runtime_objects o
             WHERE o.external_kind = 'storage_operation'
-                AND o.external_id IN ('create_folder:' || v.id::text, 'clone_folder:' || v.id::text));
+                AND o.external_id IN ('create_folder:' || v.id::text, 'clone_folder:' || v.id::text,
+                    'create:' || v.id::text, 'clone:' || v.id::text));
 
     SELECT count(*), string_agg(format('%s (%L)', b.id, b.quota_scope_id), ', ') FILTER (WHERE b.n <= 20)
     INTO bad_count, bad_rows
@@ -30,7 +32,7 @@ BEGIN
         WHERE quota_scope_id !~ '^(user|project):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     ) b;
     IF bad_count > 0 THEN
-        RAISE EXCEPTION 'vfolders with a quota_scope_id that is not user:<uuid> or project:<uuid>: % rows, %', bad_count, bad_rows;
+        RAISE EXCEPTION 'vfolders with a quota_scope_id that is not user:<uuid> or project:<uuid> (lowercase, with hyphens): % rows, %', bad_count, bad_rows;
     END IF;
 
     UPDATE public.vfolders v
