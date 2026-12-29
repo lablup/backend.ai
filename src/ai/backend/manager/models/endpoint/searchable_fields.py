@@ -186,7 +186,7 @@ class _DeploymentOwnFields(RowDataConverter[EndpointRow, ModelDeploymentData]):
             metadata=ModelDeploymentMetadataInfo(
                 name=self.name.read(row),
                 status=ModelDeploymentStatus.from_lifecycle(self.lifecycle_stage.read(row)),
-                tags=[tag] if tag else [],
+                tags=tag.split(",") if tag else [],
                 project_id=self.project.read(row),
                 domain_name=self.domain.read(row),
                 resource_group_name=self.resource_group.read(row),

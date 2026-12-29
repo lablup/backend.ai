@@ -204,7 +204,7 @@ def _convert_deployment_info_to_data(info: DeploymentInfo) -> ModelDeploymentDat
         metadata=ModelDeploymentMetadataInfo(
             name=info.metadata.name,
             status=ModelDeploymentStatus.from_lifecycle(info.state.lifecycle),
-            tags=[info.metadata.tag] if info.metadata.tag else [],
+            tags=info.metadata.tag.split(",") if info.metadata.tag else [],
             project_id=info.metadata.project,
             domain_name=info.metadata.domain,
             resource_group_name=info.metadata.resource_group,

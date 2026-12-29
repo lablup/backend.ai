@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast, override
 from unittest.mock import AsyncMock, MagicMock
@@ -612,6 +613,13 @@ class TestCreateAccessToken(DeploymentServiceBaseFixtures):
         assert creator.token == sample_coordinator_jwt
 
 
+@dataclass(frozen=True)
+class _StoredTagCase:
+    name: str
+    stored_tag: str | None
+    expected_tags: list[str]
+
+
 class TestConvertDeploymentInfoToData:
     """Regression test for ``_convert_deployment_info_to_data`` (BA-5963)."""
 
@@ -699,6 +707,49 @@ class TestConvertDeploymentInfoToData:
         legacy_data = _convert_deployment_info_to_legacy_data(deployment_info)
         assert legacy_data.revision is not None
         assert legacy_data.revision.id == current_data.id
+
+    @pytest.fixture
+    def tagged_deployment_info(self, case: _StoredTagCase) -> DeploymentInfo:
+        return DeploymentInfo(
+            primary_replica_group_id=ReplicaGroupID(uuid.uuid4()),
+            id=DeploymentID(uuid.uuid4()),
+            metadata=DeploymentMetadata(
+                name="test-deployment",
+                domain="default",
+                project=uuid.uuid4(),
+                resource_group="default",
+                created_user=uuid.uuid4(),
+                session_owner=uuid.uuid4(),
+                created_at=datetime(2024, 1, 1, tzinfo=UTC),
+                revision_history_limit=10,
+                tag=case.stored_tag,
+            ),
+            state=DeploymentState(
+                lifecycle=EndpointLifecycle.CREATED,
+                scaling_state=ScalingState.STABLE,
+                retry_count=0,
+            ),
+            replica=ReplicaData(replica_count=1, desired_replica_count=None),
+            network=DeploymentNetworkData(
+                open_to_public=False, access_token_ids=None, url=None, preferred_domain_name=None
+            ),
+            options=DeploymentOptions(),
+        )
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _StoredTagCase(name="no-tag", stored_tag=None, expected_tags=[]),
+            _StoredTagCase(name="several-tags", stored_tag="a,b,c", expected_tags=["a", "b", "c"]),
+        ],
+        ids=lambda case: case.name,
+    )
+    def test_each_stored_tag_is_returned(
+        self, tagged_deployment_info: DeploymentInfo, case: _StoredTagCase
+    ) -> None:
+        deployment_data = _convert_deployment_info_to_data(tagged_deployment_info)
+
+        assert deployment_data.metadata.tags == case.expected_tags
 
 
 class TestUpdateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
