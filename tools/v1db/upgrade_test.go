@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -48,12 +49,55 @@ func TestMigrate(t *testing.T) {
 				}
 			}
 			if err := u.run(t.Context()); err != nil {
-				t.Fatal(err)
+				t.Fatalf("%v\n%s", err, printable(out.String()))
 			}
 			checkReport(t, out.String(), kind)
 			checkQuery(t, admin, "0", fmt.Sprintf("SELECT count(*)::text FROM pg_catalog.pg_database WHERE datname = 'v1db_%s_%s'", u.id, kind))
 		})
 	}
+	t.Run("canceled", func(t *testing.T) {
+		t.Parallel()
+		checkCanceled(t, admin, m)
+	})
+}
+
+// checkCanceled interrupts a run after the logins of the first schema and checks that the run fails
+// for the schema it left out and drops its database.
+func checkCanceled(t *testing.T, admin *pgxpool.Pool, m manager) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var out bytes.Buffer
+	o, err := parseUpgradeOptions([]string{"-schema-dir", "schema"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := upgrader{
+		options: o, server: dbtest.URL(t, admin), id: admin.Config().ConnConfig.Database[len("test_"):] + "c",
+		kinds: []schemaKind{freshSchema, upgradedSchema}, manager: m, areas: areas(), now: time.Now(), out: &out,
+	}
+	u.checked = func(schemaKind, *pgxpool.Pool) { defer cancel() }
+	err = u.run(ctx)
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "upgraded was not run") {
+		t.Fatalf("run: %v, want upgraded left out by the interrupt\n%s", err, printable(out.String()))
+	}
+	if !strings.Contains(out.String(), "result: failed") {
+		t.Errorf("the report does not say failed:\n%s", printable(out.String()))
+	}
+	checkQuery(t, admin, "0", fmt.Sprintf("SELECT count(*)::text FROM pg_catalog.pg_database WHERE datname LIKE 'v1db\\_%s\\_%%'", u.id))
+}
+
+// printable is report, or a note in place of a report that holds a secret.
+func printable(report string) string {
+	if holdsSecret(report) {
+		return "the report holds a secret and is not printed"
+	}
+	return report
+}
+
+func holdsSecret(report string) bool {
+	secrets := []string{testPassword, bcryptHash, sha256Hash, sha3Hash, pbkdf2Hash, pbkdf2S3Hash}
+	return slices.ContainsFunc(secrets, func(s string) bool { return strings.Contains(report, s) })
 }
 
 // checkLoaded checks the v1 database before the migrations.
@@ -86,13 +130,11 @@ func checkReport(t *testing.T, got string, kind schemaKind) {
 		"logins: 11, 0 not as wanted", "totp\t200 second_factor_required", "result: passed",
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("no %q in the report:\n%s", want, got)
+			t.Errorf("no %q in the report:\n%s", want, printable(got))
 		}
 	}
-	for _, secret := range []string{testPassword, bcryptHash, pbkdf2Hash} {
-		if strings.Contains(got, secret) {
-			t.Error("the report holds a secret")
-		}
+	if holdsSecret(got) {
+		t.Error("the report holds a secret")
 	}
 }
 
@@ -155,9 +197,19 @@ func TestUpgradeFailsOnADifference(t *testing.T) {
 
 func TestTheURLOfADatabaseOfARun(t *testing.T) {
 	t.Parallel()
-	d := database{server: "postgres://u:p@127.0.0.1:1/postgres?sslmode=disable", name: "v1db_abc_fresh"}
+	d := database{server: "postgres://u:p@127.0.0.1:1/postgres?dbname=other&database=other&sslmode=disable", name: "v1db_abc_fresh"}
 	got, err := d.url()
 	if err != nil || got != "postgres://u:p@127.0.0.1:1/v1db_abc_fresh?sslmode=disable" {
 		t.Errorf("url = %q, %v", got, err)
+	}
+	for _, server := range []string{
+		"postgres://u:made%zzup@127.0.0.1:1/postgres",
+		"postgres://u:made/up@127.0.0.1:1/postgres",
+		"host=127.0.0.1 password=made-up",
+	} {
+		_, err := database{server: server, name: "v1db_abc_fresh"}.url()
+		if !errors.Is(err, ErrDatabaseURL) || strings.Contains(err.Error(), "made") {
+			t.Errorf("url of an unreadable server: %v, want ErrDatabaseURL with no part of it", err)
+		}
 	}
 }

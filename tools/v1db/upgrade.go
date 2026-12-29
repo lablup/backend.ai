@@ -80,19 +80,21 @@ type upgrader struct {
 }
 
 // run upgrades the schemas of kinds, prints the result and returns what failed. A schema that fails to
-// migrate or is not as wanted does not stop the other one.
+// migrate or is not as wanted does not stop the other one. An interrupt does, and a run it leaves a
+// schema out of fails.
 func (u upgrader) run(ctx context.Context) error {
 	report := strings.Builder{}
 	var errs []error
 	for _, kind := range u.kinds {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, fmt.Errorf("%s was not run: %w", kind, err))
+			break
+		}
 		r := schemaReport{kind: kind}
 		err := u.upgrade(ctx, &r)
 		r.write(&report, err)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", kind, err))
-		}
-		if ctx.Err() != nil {
-			break
 		}
 	}
 	err := errors.Join(errs...)
@@ -123,8 +125,12 @@ func (u upgrader) upgrade(ctx context.Context, r *schemaReport) (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, d.drop()) }()
+	// A database that was not made, such as one whose name is taken, is not dropped.
 	if err := d.create(ctx); err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, d.drop()) }()
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	pool, err := pgxpool.New(ctx, url)
@@ -172,7 +178,8 @@ func (u upgrader) load(ctx context.Context, pool *pgxpool.Pool, ddl string, kind
 	return addData(ctx, conn, t, u.out)
 }
 
-// migrate runs `manager migrate up` on the database of url.
+// migrate runs `manager migrate up` on the database of url. Every failure of the command, also
+// of its connection or its lock wait, is ErrMigrationFailed.
 func (u upgrader) migrate(ctx context.Context, url string, kind schemaKind) error {
 	if err := u.step(kind, "running manager migrate up"); err != nil {
 		return err

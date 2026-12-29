@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os/exec"
@@ -42,24 +43,37 @@ func output(cmd *exec.Cmd) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// ErrDatabaseURL is a server URL that is not a PostgreSQL URL. It holds nothing of the URL: even
+// the reason a parser gives can quote a part of the password.
+var ErrDatabaseURL = errors.New("the database URL is not a postgres:// URL that can be read")
+
 // database is a database of one run on a server.
 type database struct{ server, name string }
 
 // url is the URL of the database.
 func (d database) url() (string, error) {
 	u, err := url.Parse(d.server)
-	if err != nil {
-		return "", fmt.Errorf("parse the database URL: %w", err)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return "", ErrDatabaseURL
 	}
 	u.Path = "/" + d.name
+	// A database named in the query would be used in place of the one of the path.
+	query := u.Query()
+	query.Del("dbname")
+	query.Del("database")
+	u.RawQuery = query.Encode()
 	return u.String(), nil
 }
 
+// create makes the database. An interrupt does not cut it: the server could make the database
+// after the statement was given up, and it would stay.
 func (d database) create(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
 	return d.exec(ctx, "CREATE DATABASE "+pgx.Identifier{d.name}.Sanitize())
 }
 
-// drop drops the database, when it was made. It goes on after an interrupt.
+// drop drops the database. It goes on after an interrupt.
 func (d database) drop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
 	defer cancel()

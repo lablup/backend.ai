@@ -36,11 +36,15 @@ func main() {
 	}
 }
 
-// dispatch runs the command of args until it ends or the process gets SIGINT or SIGTERM.
+// dispatch runs the command of args. The upgrade command ends on SIGINT, SIGTERM and SIGHUP and
+// removes what it made.
 func dispatch(args []string) error {
 	if len(args) > 0 && args[0] == upgradeCommand {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		defer stop()
+		// A write to a closed output is then an error that ends the run, not a signal that ends
+		// the process before it removed anything.
+		signal.Ignore(syscall.SIGPIPE)
 		return runUpgrade(ctx, args[1:], os.Stdout, time.Now())
 	}
 	return run(context.Background(), args, os.Stdout, time.Now())
