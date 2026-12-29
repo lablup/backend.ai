@@ -115,10 +115,21 @@ def test_passes_the_id(registry: MagicMock, command: str) -> None:
 )
 def test_shows_a_server_error_and_fails(registry: MagicMock, args: list[str]) -> None:
     getattr(registry.model_deployment, args[0]).side_effect = BackendAPIError(
-        404, "Not Found", {"title": "no such model deployment"}
+        404, "Not Found", {"title": "Not Found", "msg": "no such model deployment"}
     )
 
     result = CliRunner().invoke(model_deployment, args)
 
     assert result.exit_code == 1
-    assert "no such model deployment" in result.output
+    assert "Error (404): Not Found: no such model deployment" in result.output
+
+
+def test_shows_the_title_of_an_error_without_a_reason(registry: MagicMock) -> None:
+    registry.model_deployment.get.side_effect = BackendAPIError(
+        500, "Internal Server Error", {"title": "Internal Server Error"}
+    )
+
+    result = CliRunner().invoke(model_deployment, ["get", _ID])
+
+    assert result.exit_code == 1
+    assert result.output == "Error (500): Internal Server Error\n"

@@ -308,7 +308,8 @@ def run_async(coro_fn: Callable[[], Awaitable[None]]) -> None:
         title = data.get("title", "") if isinstance(data, dict) else ""
         msg = data.get("msg", "") if isinstance(data, dict) else ""
         status = e.args[0] if e.args else "?"
-        detail = title or msg or str(e)
+        # A v2 problem has the HTTP status text as its title and the reason in msg.
+        detail = f"{title}: {msg}" if title and msg and title != msg else title or msg or str(e)
         click.echo(f"Error ({status}): {detail}", err=True)
         sys.exit(1)
 
