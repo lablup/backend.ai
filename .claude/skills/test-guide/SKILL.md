@@ -187,7 +187,7 @@ BAI-SCENARIO {"scenario":"deployment.scale","protocol":"graphql","test":"TestDep
 - `go test -json` splits a long line into several `output` events. Join the `Output` of the events before splitting into lines.
 
 ```
-go test -tags integration -count=1 -timeout 90m -json ./tests/integration/... | jq -j 'select(.Action=="output").Output' | grep '^BAI-SCENARIO '
+go test -tags integration -count=1 -timeout 4h -json ./tests/integration/... | jq -j 'select(.Action=="output").Output' | grep '^BAI-SCENARIO '
 ```
 
 - With parallel tests the `Test` of the event may name another test. Use the `test` of the line.
@@ -252,8 +252,8 @@ Run only the tests you changed or added.
 | All unit tests | `go test -short ./...` |
 | One package, one test | `go test -short -run <test name> ./<package>/` |
 | With the database | `TEST_DATABASE_URL=<postgres URL> go test -race ./<package>/` |
-| Integration | `INTEGRATION_ENDPOINT=<server address> INTEGRATION_TOKEN=<token> TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -timeout 90m -v ./tests/integration/...` |
-| API scenarios | `INTEGRATION_ENDPOINT=<server address> INTEGRATION_TOKEN=<token> go test -tags integration -count=1 -timeout 90m -v ./tests/integration/...` |
+| Integration | `INTEGRATION_ENDPOINT=<server address> INTEGRATION_TOKEN=<token> TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -timeout 4h -v ./tests/integration/...` |
+| API scenarios | `INTEGRATION_ENDPOINT=<server address> INTEGRATION_TOKEN=<token> go test -tags integration -count=1 -timeout 4h -v ./tests/integration/...` |
 
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
 - The PR checks of CI are lint, build, `go test -short ./...`, `test-db`, the generated code diff and `sql-check` (the SQL test against PostgreSQL 16).
