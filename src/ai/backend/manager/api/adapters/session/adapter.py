@@ -81,6 +81,8 @@ from ai.backend.common.dto.manager.v2.kernel_group.types import (
 from ai.backend.common.dto.manager.v2.resource_slot.types import (
     ResourceOptsEntryInfoDTO,
     ResourceOptsInfoDTO,
+    ServicePortEntryInfoDTO,
+    ServicePortsInfoDTO,
 )
 from ai.backend.common.dto.manager.v2.scheduler.request import ComputeScheduleInput
 from ai.backend.common.dto.manager.v2.scheduler.response import (
@@ -1810,6 +1812,22 @@ class SessionAdapter(BaseAdapter):
             if info.resource.resource_opts
             else None
         )
+        service_ports = (
+            ServicePortsInfoDTO(
+                entries=[
+                    ServicePortEntryInfoDTO(
+                        name=port["name"],
+                        protocol=port["protocol"],
+                        container_ports=port["container_ports"],
+                        host_ports=port["host_ports"],
+                        is_inference=port.get("is_inference", False),
+                    )
+                    for port in info.network.service_ports
+                ]
+            )
+            if info.network.service_ports is not None
+            else None
+        )
         return KernelNode(
             id=info.id,
             field_id=info.id,
@@ -1829,7 +1847,7 @@ class SessionAdapter(BaseAdapter):
                 group_id=info.user_permission.group_id,
             ),
             network=KernelNetworkInfoGQLDTO(
-                service_ports=None,
+                service_ports=service_ports,
                 preopen_ports=info.network.preopen_ports,
             ),
             cluster=KernelClusterInfoGQLDTO(
