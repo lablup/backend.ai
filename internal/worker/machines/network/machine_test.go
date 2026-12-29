@@ -247,7 +247,6 @@ func actionOf(t *testing.T, m *networkmachine.Machine, phase string) reconcile.A
 	return nil
 }
 
-// newRouter returns the network router on a registry of two fake environments and the default.
 func TestAnActionWaitsBeforeTheRegistryIsLoaded(t *testing.T) {
 	id := newNetwork()
 	s := &fakeStore{reqs: []network.Request{{ID: id}}}

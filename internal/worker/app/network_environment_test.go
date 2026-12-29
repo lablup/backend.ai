@@ -74,6 +74,7 @@ func resultKinds(rs []reconcile.Result) []reconcile.ResultKind {
 	return out
 }
 
+// newRouter returns the network router on a registry of two fake environments and the default.
 func newRouter(t *testing.T, withDefault bool) (*environment.NetworkRouter, []*environment.FakeEnvironment) {
 	t.Helper()
 	var def environment.Environment
