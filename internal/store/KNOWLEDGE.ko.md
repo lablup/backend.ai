@@ -411,4 +411,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 ## main 의 DB 를 이어받는 판정은 goose 앞에서 실행
 
 - goose 는 version 표를 session 잠금 밖에서 만들므로(`HasPending`), `store/common/migrate` 가 같은 잠금을 잡고 goose 를 호출하기 전에 판정합니다. 거부한 실행은 goose 표를 남기지 않습니다.
-- 이어받기와 goose 가 각각 잠금을 잡습니다. 두 대기의 합이 `--lock-wait` 를 넘지 않습니다.
+- 이어받기와 goose 가 각각 잠금을 잡습니다. 두 대기가 `--lock-wait` 를 나눠 사용합니다. 잠금을 5초마다 다시 시도하므로 합이 `--lock-wait` 를 5초까지, 5초의 배수가 아닌 값은 10초 미만까지 넘을 수 있습니다.

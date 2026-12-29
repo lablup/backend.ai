@@ -42,8 +42,8 @@ type migrateProcess struct {
 // the same flags: it applies the migration files that are not applied to the database of the
 // configured URL (`-postgres-listen-url`, else `-postgres-url`, which is a direct connection),
 // in the order of their versions, and prints the files it applied. It holds a session advisory
-// lock of the database, so two runs at once apply in turn: a run waits for the lock at most --lock-wait (default 30m) and
-// fails when it is still held. A database that is up to date is not
+// lock of the database, so two runs at once apply in turn: a run waits for the lock for --lock-wait (default 30m, which the
+// tries every 5 s can exceed, `migrate.UpApplied`) and fails when it is still held. A database that is up to date is not
 // changed, so a second run applies nothing. A database that alembic made is taken over at the
 // head of 26.10, from 0002; at any other alembic_version the run fails (`store/common/migrate`). Some migrations need the manager and the worker
 // stopped (`migrations/AGENTS.md`); stop them before the run.
@@ -55,7 +55,7 @@ func runMigrate(ctx context.Context, args []string, p migrateProcess) int {
 	}
 	var lockWait time.Duration
 	parsed, err := parseOptionsWith(args[1:], p.getenv, stderr, commandFlags{usage: migrateUsage, extra: func(fs *flag.FlagSet) {
-		fs.DurationVar(&lockWait, "lock-wait", defaultMigrateLockWait, "longest time to wait for another migrate run to release the database lock")
+		fs.DurationVar(&lockWait, "lock-wait", defaultMigrateLockWait, "time to wait for another migrate run to release the database lock; the lock is tried every 5s, so the wait can be a few seconds longer")
 	}})
 	if errors.Is(err, flag.ErrHelp) {
 		return 0

@@ -411,4 +411,4 @@ The purge of an entity with no `state` (the resource group) follows the `Immedia
 ## The takeover of a database of main runs before goose
 
 - goose creates its version table outside its session lock (`HasPending`), so `store/common/migrate` takes the same lock and decides before it calls goose. A rejected run creates no goose table.
-- The takeover and goose each take the lock. `--lock-wait` bounds the two waits together.
+- The takeover and goose each take the lock. The two waits share `--lock-wait`. The lock is tried every 5 s, so together they can exceed it by 5 s, and by less than 10 s when it is not a multiple of 5 s.

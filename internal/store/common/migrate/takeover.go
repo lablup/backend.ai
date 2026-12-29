@@ -49,9 +49,10 @@ func takeover(ctx context.Context, db *sql.DB, lockWait time.Duration) (waited t
 	return waited, takeoverLocked(ctx, conn)
 }
 
-// remainingWait is what is left of lockWait after waited, so the waits of takeover and of goose are
-// at most lockWait together, up to the period between two tries. A lockWait of zero is the default
-// wait of goose. The result is never zero, which would be that default again.
+// remainingWait is what is left of lockWait after waited, which goose waits after takeover. Each
+// wait ends on a try of the lock, so the two can exceed lockWait by the rounding to the period
+// between two tries (`UpApplied`). A lockWait of zero is the default wait of goose. The result is
+// never zero, which would be that default again.
 func remainingWait(lockWait, waited time.Duration) time.Duration {
 	if lockWait == 0 {
 		lockWait = gooseLockWait

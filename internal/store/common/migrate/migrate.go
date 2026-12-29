@@ -42,8 +42,9 @@ func UpFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 
 // UpApplied is Up that returns the file names it applied, in the order it applied them. It holds a
 // session advisory lock of the database while it applies, so two runs at once apply in turn and
-// the second applies what the first left. A run waits for the lock at most lockWait in total (the
-// takeover and the apply each take it), and fails when the lock is still held then. A lockWait of zero is the default wait of goose (5 minutes).
+// the second applies what the first left. The takeover and the apply each take the lock and share
+// lockWait; a run fails when the lock is still held then. The lock is tried every 5 s, so the two
+// waits can exceed lockWait by 5 s, and by less than 10 s when lockWait is not a multiple of 5 s. A lockWait of zero is the default wait of goose (5 minutes).
 func UpApplied(ctx context.Context, db *sql.DB, lockWait time.Duration) ([]string, error) {
 	waited, err := takeover(ctx, db, lockWait)
 	if err != nil {
