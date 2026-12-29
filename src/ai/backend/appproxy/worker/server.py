@@ -1082,7 +1082,8 @@ async def server_main_logwrapper(
     type=Path,
     default=None,
     help=(
-        "The config file path. (default: ./proxy-worker.toml and /etc/backend.ai/proxy-worker.toml)"
+        "The config file path. (default: ./app-proxy-worker.toml and"
+        " /etc/backend.ai/app-proxy-worker.toml)"
     ),
 )
 @click.option(
