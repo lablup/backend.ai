@@ -1047,7 +1047,9 @@ FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
     AND NOT (g.desired_current_replica_count = 0 AND g.desired_target_replica_count = COALESCE(d.desired_replica_count, d.replica_count))
-    AND g.desired_current_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
+    -- A lost replica of the current revision is not made again: the step counts it as gone.
+    AND g.desired_current_replica_count >= (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)
+    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
     AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id)
     AND d.state IN ('deploying')
     AND ($1::uuid[] IS NULL OR g.id = ANY($1::uuid[]))

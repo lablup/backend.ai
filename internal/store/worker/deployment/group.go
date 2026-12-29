@@ -141,8 +141,9 @@ func (s *Store) finishGroups(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 	return moved, nil
 }
 
-// StepCandidates returns at most limit deploying replica groups that settled at their counts
-// and have a next step of the rolling deployment.
+// StepCandidates returns at most limit deploying replica groups that have a next step of the
+// rolling deployment: the target revision settled at its count, and the current one has no more
+// replicas than its count.
 func (s *Store) StepCandidates(ctx context.Context, in deployment.Scan[deployment.ReplicaGroupKind]) ([]deployment.ReplicaGroupID, error) {
 	rows, err := s.stepScan(ctx, s.pool, candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit))
 	if err != nil {

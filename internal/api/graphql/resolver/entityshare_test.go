@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/appconfigapi"
 	"github.com/lablup/backend.ai/internal/api/clientipmaskingapi"
 	"github.com/lablup/backend.ai/internal/api/compat"
-	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/deploymentrevisionpresetapi"
 	"github.com/lablup/backend.ai/internal/api/entityshareapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
@@ -21,13 +20,11 @@ import (
 	"github.com/lablup/backend.ai/internal/api/vfolderautomountapi"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
-	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/permission"
@@ -147,15 +144,6 @@ func (f presetBulkGet) BulkGet(context.Context, []entity.DeploymentPresetID) (qu
 	return query.Partial[entity.DeploymentPresetID, deploymentrevisionpreset.Preset]{Successes: f.rows}, nil
 }
 
-type modelBulkGet struct {
-	deploymentapi.Ops
-	rows []deployment.ModelDeployment
-}
-
-func (f modelBulkGet) BulkGetModel(context.Context, []modeldeployment.ModelDeploymentID) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error) {
-	return query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment]{Successes: f.rows}, nil
-}
-
 // entityNodeCases are the entity types whose node was not found under the CamelCase of the
 // type: the resolver of each is set with a read that answers a row (found) or none.
 func entityNodeCases(id uuid.UUID) []struct {
@@ -203,13 +191,6 @@ func entityNodeCases(id uuid.UUID) []struct {
 				f.rows = []deploymentrevisionpreset.Preset{{ID: entity.NewID[entity.DeploymentPresetKind](id)}}
 			}
 			r.UseDeploymentRevisionPresets(f)
-		}},
-		{modeldeployment.Kind{}.Type(), (*gen.ModelDeployment)(nil), func(r *Resolver, found bool) {
-			f := modelBulkGet{}
-			if found {
-				f.rows = []deployment.ModelDeployment{{ID: entity.NewID[modeldeployment.Kind](id)}}
-			}
-			r.UseDeployments(f)
 		}},
 	}
 }

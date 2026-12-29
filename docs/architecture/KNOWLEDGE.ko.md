@@ -99,6 +99,7 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 
 `roles` 는 기본 역할마다 엔티티별 권한 비트다. 역할 프리셋 seed(`seeds/manager/role_preset/`)의 값이며, 권한 타입이 있는 엔티티에는 `superadmin` 은 모든 비트, `monitor` 는 READ 를 넣는다.
 비트가 없는 쌍은 내지 않는다. 권한 타입이 아닌 seed 의 타입은 `unclassified` 에 낸다.
+model deployment 는 권한 타입이 없고 `deployment` 의 비트로 판단한다.
 `domain_admin` 과 `project_admin` 은 `scope_admin` 의 UPDATE 를 가지며, 이것이 그 scope 의 관리자임을 나타낸다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)).
 
 `operations` 의 `permissions` 는 모든 요청에서 검사하는 `<엔티티 타입>:<비트 이름>` 이다. 비트 이름은 `read`, `update`, `create`, `soft_delete`, `hard_delete` 다.

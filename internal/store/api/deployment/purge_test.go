@@ -5,7 +5,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -94,16 +93,14 @@ func TestPurgeNeedsTheHardDeleteOfTheOwner(t *testing.T) {
 	softDelete := e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionSoftDelete})
 	_, err := store.Purge(softDelete, s.generic)
 	records.refused(t, err)
-	_, err = store.Purge(e.projectUser(t, deployment.Type()), s.owned)
-	records.refused(t, err)
-	_, err = store.Purge(e.projectUser(t, modeldeployment.Kind{}.Type()), s.generic)
+	_, err = store.Purge(softDelete, s.owned)
 	records.refused(t, err)
 
 	if _, err := store.Purge(e.projectUser(t, deployment.Type()), s.generic); err != nil {
 		t.Fatal(err)
 	}
 	e.wantGone(t, s.generic)
-	if _, err := store.Purge(e.projectUser(t, modeldeployment.Kind{}.Type()), s.owned); err != nil {
+	if _, err := store.Purge(e.projectUser(t, deployment.Type()), s.owned); err != nil {
 		t.Fatal(err)
 	}
 	e.wantGone(t, s.owned)

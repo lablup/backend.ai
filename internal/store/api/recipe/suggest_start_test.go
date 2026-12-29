@@ -13,7 +13,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -449,9 +448,6 @@ func TestSuggestLeavesOutWhatOneProfileMakesUnstartable(t *testing.T) {
 func TestSuggestNeedsAnImage(t *testing.T) {
 	e := newEnv(t)
 	e.deployer(t)
-	seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
-		{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionCreate},
-	}})
 	h := e.group(t, "h", e.h100, nil)
 	e.profile(t, h, 1)
 	e.exec(t, `UPDATE session_profiles SET kernel_image_id = NULL`)

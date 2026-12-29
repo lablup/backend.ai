@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -443,7 +442,7 @@ func TestSessionPagesCoverEveryState(t *testing.T) {
 }
 
 // A deployment with a model_deployments row is owned: its scope is decided by the READ of the
-// model deployment of the same id, not by the READ of the deployment.
+// deployment, as that of one nothing owns.
 func TestAuthorizeAnOwnedDeployment(t *testing.T) {
 	e := newEnv(t)
 	project := entity.NewID[entity.ProjectKind](e.project).Runtime()
@@ -456,7 +455,6 @@ func TestAuthorizeAnOwnedDeployment(t *testing.T) {
 		return err
 	})
 	e.provision(entity.NewID[entity.DeploymentKind](id).Runtime(), project)
-	e.provision(entity.NewID[modeldeployment.Kind](id).Runtime(), project)
 	req := sessionmetric.Request{Scope: sessionmetric.Scope{Kind: sessionmetric.ScopeDeployment, ID: id}}
 	reader := e.as(e.owner, rbac.User)
 	grant := func(entityType entity.Type) {
@@ -465,11 +463,10 @@ func TestAuthorizeAnOwnedDeployment(t *testing.T) {
 		e.scan(`INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2) RETURNING role_id`, e.owner, role)
 	}
 
-	grant(entity.DeploymentKind{}.Type())
 	_, err := e.authorize(reader, req)
 	wantKind(t, err, errcode.Forbidden)
 
-	grant(modeldeployment.Kind{}.Type())
+	grant(entity.DeploymentKind{}.Type())
 	if got, err := e.authorize(reader, req); err != nil || got.DataSource.UUID() != e.source {
 		t.Fatalf("got = %+v, %v", got, err)
 	}

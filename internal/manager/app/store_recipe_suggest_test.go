@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -94,8 +93,7 @@ func newStoreModelEnv(t *testing.T) storeModelEnv {
 	seed.Join(t, pool, seed.Membership{Project: project, User: user})
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{user}, Grants: []seed.Grant{
 		{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead},
-		{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionCreate},
-		{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionUpdate},
+		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
 	}})
 	seed.NewRole(t, pool, seed.Role{Scope: singletons.Public, Users: []entity.UserID{user}, Grants: []seed.Grant{

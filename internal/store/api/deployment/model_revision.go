@@ -83,7 +83,7 @@ func (s *Store) SearchModelRevisions(ctx context.Context, id modeldeployment.Mod
 		Columns: modelRevisionColumns(),
 	}
 	run := s.modelRevisionSearch.scoped([]entity.RuntimeID{id.Runtime()}, q)
-	req := rbac.SingleRequirement{Op: deployment.SearchModelRevisionsOperation(), ID: id.Runtime()}
+	req := rbac.SingleRequirement{Op: deployment.SearchModelRevisionsOperation(), ID: deploymentOf(id).Runtime()}
 	return pipeline.Read(ctx, s.std.Pipeline, childRead[deployment.ModelRevision]{req: req, run: run})
 }
 
@@ -105,7 +105,7 @@ func (s *Store) BulkGetModelRevision(ctx context.Context, ids []deployment.Model
 			out := make([]entity.RuntimeID, len(items))
 			for i, it := range items {
 				if d, ok := m[it.UUID()]; ok {
-					out[i] = d.Runtime()
+					out[i] = deploymentOf(d).Runtime()
 				}
 			}
 			return out, nil

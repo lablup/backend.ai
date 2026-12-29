@@ -19,7 +19,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -38,6 +38,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 - `0108`: stop the manager and the worker. An old one does not read the device count of a stored deployment group component, so it makes, or rewrites in a device model merge, a component with no GPU. Start only the new ones after the run.
 - `0111`: stop the manager and the worker. An old one does not write `model_revisions.model_definition_resolved`. Start only the new ones after the run.
 - `0112`: stop the manager and the worker. An old worker mounts the model folder from the column and from the new mount, so twice. Start only the new ones after the run.
+- `0114`: stop the manager and the worker. An old one decides a model deployment by the `model_deployment` node and makes that node for a new one. Start only the new ones after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run
@@ -90,6 +91,8 @@ The list is not complete. A migration that stops names what it found.
 | `0096` | An execution environment whose resource group or node pool label differs from the cluster of the resource group | See below |
 | `0110` | A vfolder of main whose `quota_scope_id` is not `user:<uuid>` or `project:<uuid>`, the uuid lowercase and with hyphens (the ids) | Correct the value and run it again |
 | `0111` | A model deployment with no node in the permission graph | Add its `deployment` node, self own and govern rows, and the own and govern rows of its project and owner. With the node alone it passes, but both lose their permissions |
+| `0114` | A `model_deployment` node with no `deployment` node of the same id (the ids) | Add the `deployment` node, self own and govern rows, and the own and govern rows of its project and owner |
+| `0114` | A recipient with a pending or accepted entity share of both `deployment` and `model_deployment` of one id (the id and the two share ids) | Cancel or revoke one of the two shares and run it again |
 
 For `0079`, do one of these and run it again:
 
@@ -185,7 +188,8 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0045`, `0046` | A fragment with no owner scope, a label with no entity node and a notification rule with no channel are deleted |
 | `0046` | `audit_logs.lookup_kind`, `lookup_key` and `error_logs.is_read` are dropped, and a `triggered_by` that is not a UUID becomes NULL |
 | `0047` to `0051` | A row the spec drops goes with its node, the roles scoped to it, its shares and its labels (`NOTICE`) |
-| `0051` | Every access token is deleted, and a `NOTICE` gives the number of them. Issue them again |
+| `0051` | An access token of main (JWT) is deleted. `v1_access_token_hashes` keeps its deployment, the SHA-256 hash of the whole token and its `exp` (NULL without one), for a later migration. The token itself is not stored |
+| `0051` | No hash is kept, and a `NOTICE` gives the number for each reason, of a token that is expired, is not a JWT signed with HS256, is signed with an example `jwt_secret` (`some_jwt_secret`, `JWT_SECRET`), repeats another, or belongs to a deployment `0051` deletes. Issue a new token for it |
 | `0051` | A destroyed deployment whose owner is not a user is deleted with its revisions, replicas and auto scaling rules (`NOTICE`) |
 | `0051` | A finished replica without a replica group is deleted (`NOTICE`) |
 | `0051` | An auto scaling rule is moved when it is a `kernel` rule of `cpu_util`, `mem` or `cuda_util` or a `prometheus` rule with a preset. The others are deleted (`NOTICE`) |
@@ -199,6 +203,10 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0096` | `execution_environments.resource_group_id` and `node_pool_label` are dropped |
 | `0103` | `agent_resources.device_count`, `device_memory` and `device_shareable` are dropped. `agent_devices` holds the devices |
 | `0111` | The entity shares of a model deployment move to `model_deployment` |
+| `0114` | The `model_deployment` node, edges, shares, labels, fields and audit records move to `deployment` of the same id |
+| `0114` | The permissions of `deployment` and `model_deployment` in a role or a role preset are merged as a union, so a role or a preset may become wider (`NOTICE`) |
+| `0114` | A `deployment` label whose key the model deployment holds too is dropped (`NOTICE`) |
+| `0114` | A model deployment keeps the graph edges of its `model_deployment` node only. An edge only its `deployment` node held is removed, the owning edge of a project or user included, and one both held with another cap takes that of the `model_deployment` node (`NOTICE` with the numbers, and the ids of the deployments left with no owning scope) |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 
@@ -209,3 +217,9 @@ After `0112` the worker fills the ports and the command of each model revision m
 - A definition a new revision cannot hold gets its ports and health check only, with no start command and no preset value, and the worker logs why.
   Such a definition has, for example, a `write_tempfile` action, or preset values of the args target and no start command.
   The deployment needs a new revision after the upgrade.
+- A revision whose definition names no port gets no replica. The deployment needs a new revision with a port after the upgrade.
+  - A deployment that was rolling out such a revision rolls back after its deploying timeout, counted from the upgrade.
+  - When the revision it served before has no port either, or there was none, it ends `ready` with no replica.
+- A replica leaves out an environment variable of a revision whose name does not match `[-._a-zA-Z][-._a-zA-Z0-9]*`,
+  is `.`, starts with `..`, is longer than 253 characters or is `bootstrap.sh`. Kubernetes does not take it, and main set it
+  in a Docker container. The revision keeps it, and the worker logs the names without their values.

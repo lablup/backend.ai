@@ -623,10 +623,12 @@ func TestDeploymentRevisionFailures(t *testing.T) {
 	runFailures(t, cases)
 }
 
-func TestAccessTokensAreDropped(t *testing.T) {
+// The token of the seed is not a JWT: nothing of it moves.
+func TestAccessTokensTakeHashes(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT count(*)::text FROM public.deployment_access_tokens`, [][]string{{"0"}})
+	expectRows(t, db, `SELECT count(*)::text FROM public.v1_access_token_hashes`, [][]string{{"0"}})
 	if _, err := db.ExecContext(t.Context(), withIDs(`INSERT INTO public.deployment_access_tokens (deployment_id, token_hash) VALUES ('{e1}', decode(repeat('01', 32), 'hex')), ('{e1}', decode(repeat('02', 32), 'hex'))`)); err != nil {
 		t.Fatal(err)
 	}

@@ -125,6 +125,7 @@ An operation is linked to an entity and an action by its name, and one outside t
 An aggregate is a `search`, and enable and disable are an `update`.
 
 Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit for `superadmin` and READ for `monitor`.
+A model deployment has no permission type: the bits of `deployment` decide it.
 A pair without a bit is left out. A type of a seed that is no permission type is listed in `unclassified`.
 `domain_admin` and `project_admin` hold UPDATE on `scope_admin`, which says that the role is the administrator of its scope ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)).
 

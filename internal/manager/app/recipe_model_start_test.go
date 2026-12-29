@@ -10,7 +10,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/manager/app"
@@ -29,13 +28,13 @@ func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
 			return graph.New().ProvisionIn(t.Context(), tx, id, []entity.RuntimeID{project.Runtime()})
 		}))
 	}
-	model := modeldeployment.Kind{}.Type()
+	model := entity.DeploymentKind{}.Type()
 	var user uuid.UUID
 	w.Scan(t, &user, `SELECT id FROM users WHERE id = @id`, pgx.NamedArgs{"id": w.User})
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](user)}, Grants: []seed.Grant{
 		{On: model, Perm: rbac.PermissionCreate}, {On: model, Perm: rbac.PermissionRead},
 		{On: model, Perm: rbac.PermissionUpdate}, {On: model, Perm: rbac.PermissionSoftDelete},
-		{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead}, {On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
+		{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead},
 	}})
 	var variant, folder uuid.UUID
 	w.Scan(t, &variant, `INSERT INTO runtime_variants (name, default_model_definition) VALUES ('rv', @d) RETURNING id`, pgx.NamedArgs{
@@ -142,7 +141,7 @@ func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
 	// recipe is.
 	records := func() (of, all int) {
 		require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE action_name = 'add_model_revision'
-			AND entity_type = 'model_deployment' AND entity_id = $1), count(*) FROM audit_logs WHERE status <> 'success'`, id).Scan(&of, &all))
+			AND entity_type = 'deployment' AND entity_id = $1), count(*) FROM audit_logs WHERE status <> 'success'`, id).Scan(&of, &all))
 		return of, all
 	}
 	revoke := func(on entity.Type, p rbac.Permission) func() {

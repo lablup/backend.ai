@@ -91,7 +91,7 @@ func ValidateModelBulkIDs(op errcode.Operation, ids []modeldeployment.ModelDeplo
 }
 
 func modelOperation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
-	return rbac.Operation{EntityType: modeldeployment.Kind{}.Type(), Permission: p, ActionName: action, CodeOperation: code}
+	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }
 
 // CreateModelOperation is the create of a model deployment in a project.

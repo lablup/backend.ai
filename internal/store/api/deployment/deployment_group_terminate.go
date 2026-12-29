@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -58,11 +57,7 @@ func (c componentRef) kindReference(project entity.ProjectID) rbac.Requirement {
 
 // reference is the SOFT_DELETE of the deployment of the component.
 func (c componentRef) reference() rbac.Requirement {
-	id := c.deployment.Runtime()
-	if c.kind == deployment.ComponentModelDeployment {
-		id = entity.NewID[modeldeployment.Kind](c.deployment.UUID()).Runtime()
-	}
-	return rbac.SingleRequirement{Op: deployment.ComponentTerminateOperation(c.kind), ID: id}
+	return rbac.SingleRequirement{Op: deployment.ComponentTerminateOperation(c.kind), ID: c.deployment.Runtime()}
 }
 
 func (s *Store) componentRefs(ctx context.Context, tx pgx.Tx, id deploymentgroup.DeploymentGroupID) ([]componentRef, error) {

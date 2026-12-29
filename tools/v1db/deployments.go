@@ -1,6 +1,11 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
@@ -311,7 +316,11 @@ func (d v1Deployment) rows() []row {
 	}}}
 	if d.revisions > 0 {
 		rows[0].want = append(rows[0].want, want{table: "model_deployments", key: key})
-		node := ref{table: "virtual_entities", column: "id", key: values{"entity_type": "model_deployment", "entity_id": id}}
+		rows[0].want = append(rows[0].want, want{
+			table: "virtual_entities", key: values{"entity_type": "model_deployment", "entity_id": id},
+			gone: "0114 leaves the deployment node as the only node of a model deployment",
+		})
+		node := ref{table: "virtual_entities", column: "id", key: values{"entity_type": "deployment", "entity_id": id}}
 		for _, owner := range []string{nodeID(dpProject), nodeID(d.owner)} {
 			rows[0].want = append(rows[0].want,
 				want{table: "entity_memberships", key: values{"virtual_entity_id": owner, "member_entity_id": node}, values: values{"capped": false}},
@@ -657,21 +666,78 @@ func dpRouteRows() []row {
 	return rows
 }
 
-// dpTokenRows are access tokens: one that does not expire, one valid, one expired and one of another
-// deployment. 0051 drops all of them.
+// dpJWT is a compact JWS of claims signed with HMAC and the hash of alg.
+type dpJWT struct {
+	alg    string
+	secret string
+	claims values
+}
+
+func (j dpJWT) String() string {
+	part := func(v values) string {
+		b, err := json.Marshal(v)
+		if err != nil {
+			panic(err)
+		}
+		return base64.RawURLEncoding.EncodeToString(b)
+	}
+	signed := part(values{"alg": j.alg, "typ": "JWT"}) + "." + part(j.claims)
+	newHash := sha256.New
+	if j.alg == "HS512" {
+		newHash = sha512.New
+	}
+	mac := hmac.New(newHash, []byte(j.secret))
+	mac.Write([]byte(signed))
+	return signed + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// dpTokenRows are access tokens of main, signed with a made-up key. 0051 keeps the hash
+// and expiry of the ones the App Proxy of main accepts, and none signed with an example jwt_secret.
 func dpTokenRows() []row {
+	// The same key every time: the rows are made once to load and once to check.
+	const key = "made-up-jwt-key"
+	valid := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+	expired := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	token := func(alg, secret string, n int, exp any) string {
+		claims := values{"id": dpID(dpTokenKind, 900), "jti": dpID(dpTokenKind, 900+n)}
+		if t, ok := exp.(time.Time); ok {
+			claims["exp"] = t.Unix()
+		}
+		return dpJWT{alg: alg, secret: secret, claims: claims}.String()
+	}
+	kept := token("HS256", key, 1, valid)
 	var rows []row
 	deployments := v1Deployments()
 	for i, c := range []struct {
 		deployment int
-		expires    any
-	}{{dpReady, nil}, {dpReady, ago(-24 * time.Hour)}, {dpReady, ago(time.Hour)}, {dpBlueGreenDeploying, nil}, {dpPurged, nil}} {
+		token      string
+		// expiry is the expiry 0051 stores, and gone why it stores nothing.
+		expiry any
+		gone   string
+	}{
+		{deployment: dpReady, token: kept, expiry: valid},
+		{deployment: dpReady, token: kept, expiry: valid},
+		{deployment: dpReady, token: token("HS256", key, 2, nil)},
+		{deployment: dpReady, token: token("HS256", key, 3, expired), gone: "0051 leaves out an expired token"},
+		{deployment: dpReady, token: token("HS256", "some_jwt_secret", 4, valid), gone: "0051 leaves out an example secret"},
+		{deployment: dpReady, token: token("HS256", "JWT_SECRET", 5, valid), gone: "0051 leaves out an example secret"},
+		{deployment: dpReady, token: token("HS512", key, 6, valid), gone: "0051 leaves out another algorithm"},
+		{deployment: dpReady, token: "made-up-token", gone: "0051 leaves out a value that is not a JWT"},
+		{deployment: dpReady, token: "e.e.e", gone: "0051 leaves out a value that is not a JWT"},
+		{deployment: dpBlueGreenDeploying, token: token("HS256", key, 7, valid), expiry: valid},
+		{deployment: dpPurged, token: token("HS256", key, 8, valid), gone: "0051 deletes the deployment"},
+	} {
 		d := deployments[c.deployment-1]
+		hash := sha256.Sum256([]byte(c.token))
+		kept := want{table: "v1_access_token_hashes", key: values{"deployment_id": d.id(), "token_hash": hash[:]}, gone: c.gone}
+		if c.gone == "" {
+			kept.values = values{"expires_at": c.expiry}
+		}
 		rows = append(rows, row{
 			name: fmt.Sprintf("token %d", i+1), table: "endpoint_tokens", secrets: []string{"token"},
-			values: values{"id": dpID(dpTokenKind, i+1), "token": fmt.Sprintf("made-up-token-%d", i+1), "endpoint": d.id(),
-				"session_owner": d.owner, "domain": "dp-domain", "project": dpProject, "expires_at": c.expires},
-			want: []want{{table: "deployment_access_tokens", key: values{"deployment_id": d.id()}, gone: "0051 drops the access tokens"}},
+			values: values{"id": dpID(dpTokenKind, i+1), "token": c.token, "endpoint": d.id(),
+				"session_owner": d.owner, "domain": "dp-domain", "project": dpProject},
+			want: []want{kept},
 		})
 	}
 	return rows
