@@ -9,8 +9,19 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
+
+const clearStartupCommand = `-- name: ClearStartupCommand :exec
+UPDATE deployment_revisions SET startup_command = NULL WHERE id = $1
+`
+
+// A revision main made did not run its startup command for a model deployment.
+func (q *Queries) ClearStartupCommand(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, clearStartupCommand, id)
+	return err
+}
 
 const insertPort = `-- name: InsertPort :exec
 INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
@@ -39,8 +50,11 @@ SELECT v.id, COALESCE(CASE WHEN m.model_definition_resolved THEN m.model_definit
     v.model_definition_override, r.default_model_definition, r.reads_vfolder_config_files,
     v.model_vfolder_id, COALESCE(v.model_definition_path, '')::text AS model_definition_path,
     COALESCE(f.quota_scope_id, '')::text AS quota_scope_id, COALESCE(f.relative_path, '')::text AS relative_path,
-    COALESCE(sv.name, '')::text AS volume_name
+    COALESCE(sv.name, '')::text AS volume_name,
+    d.id::text AS served_name, d.name::text AS deployment_name, r.name AS variant_name, r.metrics_port, r.metrics_path,
+    v.bootstrap_script, v.environ, v.model_mount_destination
 FROM deployment_revisions v
+JOIN deployments d ON d.id = v.deployment_id
 JOIN runtime_variants r ON r.id = v.runtime_variant_id
 LEFT JOIN model_revisions m ON m.deployment_revision_id = v.id
 LEFT JOIN vfolders f ON f.id = v.model_vfolder_id AND f.state = 'ready' AND f.unmanaged_path IS NULL
@@ -67,6 +81,14 @@ type ListPortlessRevisionsRow struct {
 	QuotaScopeID            string
 	RelativePath            string
 	VolumeName              string
+	ServedName              string
+	DeploymentName          string
+	VariantName             string
+	MetricsPort             pgtype.Int4
+	MetricsPath             pgtype.Text
+	BootstrapScript         pgtype.Text
+	Environ                 []byte
+	ModelMountDestination   string
 }
 
 // The model revisions with no port after @after, in the order of their ids.
@@ -92,6 +114,58 @@ func (q *Queries) ListPortlessRevisions(ctx context.Context, db DBTX, arg ListPo
 			&i.QuotaScopeID,
 			&i.RelativePath,
 			&i.VolumeName,
+			&i.ServedName,
+			&i.DeploymentName,
+			&i.VariantName,
+			&i.MetricsPort,
+			&i.MetricsPath,
+			&i.BootstrapScript,
+			&i.Environ,
+			&i.ModelMountDestination,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPresetValues = `-- name: ListPresetValues :many
+SELECT m.deployment_revision_id, p.runtime_variant_preset_id, p.preset_target, p.value_type, p.key, p.value
+FROM model_revision_preset_values p
+JOIN model_revisions m ON m.id = p.model_revision_id
+WHERE m.deployment_revision_id = ANY($1::uuid[])
+`
+
+type ListPresetValuesRow struct {
+	DeploymentRevisionID   uuid.NullUUID
+	RuntimeVariantPresetID *entity.RuntimeVariantPresetID
+	PresetTarget           string
+	ValueType              string
+	Key                    string
+	Value                  string
+}
+
+// The preset values of the model revisions of the deployment revisions.
+func (q *Queries) ListPresetValues(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListPresetValuesRow, error) {
+	rows, err := db.Query(ctx, listPresetValues, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPresetValuesRow{}
+	for rows.Next() {
+		var i ListPresetValuesRow
+		if err := rows.Scan(
+			&i.DeploymentRevisionID,
+			&i.RuntimeVariantPresetID,
+			&i.PresetTarget,
+			&i.ValueType,
+			&i.Key,
+			&i.Value,
 		); err != nil {
 			return nil, err
 		}
@@ -179,6 +253,34 @@ func (q *Queries) RevisionHasPorts(ctx context.Context, db DBTX, revisionID uuid
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const setCommand = `-- name: SetCommand :exec
+UPDATE deployment_revisions
+SET startup_command = $1, bootstrap_script = $2, environ = $3::jsonb,
+    metrics_port = $4, metrics_path = $5
+WHERE id = $6
+`
+
+type SetCommandParams struct {
+	StartupCommand  pgtype.Text
+	BootstrapScript pgtype.Text
+	Environ         []byte
+	MetricsPort     pgtype.Int4
+	MetricsPath     pgtype.Text
+	ID              uuid.UUID
+}
+
+func (q *Queries) SetCommand(ctx context.Context, db DBTX, arg SetCommandParams) error {
+	_, err := db.Exec(ctx, setCommand,
+		arg.StartupCommand,
+		arg.BootstrapScript,
+		arg.Environ,
+		arg.MetricsPort,
+		arg.MetricsPath,
+		arg.ID,
+	)
+	return err
 }
 
 const setHealthCheck = `-- name: SetHealthCheck :exec
