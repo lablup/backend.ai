@@ -1,6 +1,8 @@
 import asyncio
 import uuid
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from ai.backend.agent.agent import AbstractAgent
 from ai.backend.agent.types import ContainerLifecycleEvent, LifecycleEvent
@@ -12,6 +14,7 @@ from ai.backend.common.types import KernelId, SessionId
 class TestModelServiceFailure:
     async def test_failure_survives_kernel_cleanup(self) -> None:
         kernel = MagicMock()
+        kernel.model_service_error = None
         kernel.kernel_id = KernelId(uuid.uuid4())
         kernel.session_id = SessionId(uuid.uuid4())
         kernel.runner = None
@@ -46,3 +49,41 @@ class TestModelServiceFailure:
         received = KernelTerminatedAnycastEvent.from_message(event.to_message())
         assert received.reason == reason
         assert received.model_service_error == error
+
+    @pytest.mark.parametrize("later_error", ["cancelled", "timeout"])
+    async def test_concurrent_starts_keep_first_failure(self, later_error: str) -> None:
+        kernel = MagicMock()
+        kernel.model_service_error = None
+        kernel.kernel_id = KernelId(uuid.uuid4())
+        kernel.session_id = SessionId(uuid.uuid4())
+        first_error = "missing model directory"
+        kernel.start_model_service = AsyncMock(
+            side_effect=[
+                {"status": "failed", "error": first_error},
+                {"status": "failed", "error": later_error},
+            ]
+        )
+        agent = MagicMock()
+
+        async def destroy(*args: object) -> None:
+            # Let the other service finish while the first failure is being handled.
+            await asyncio.sleep(0)
+
+        agent.inject_container_lifecycle_event = AsyncMock(side_effect=destroy)
+        first, second = MagicMock(), MagicMock()
+        first.name, second.name = "primary", "secondary"
+
+        with patch("ai.backend.agent.agent.log") as log:
+            await asyncio.gather(
+                AbstractAgent.start_model_service_and_handle_failure(agent, kernel, first),
+                AbstractAgent.start_model_service_and_handle_failure(agent, kernel, second),
+            )
+
+        assert kernel.model_service_error == first_error
+        log.warning.assert_not_called()
+        log.trace.assert_called_with(
+            "model service start failed",
+            model_name=second.name,
+            kernel_id=kernel.kernel_id,
+            error=later_error,
+        )

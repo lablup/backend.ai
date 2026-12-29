@@ -3541,12 +3541,15 @@ class AbstractAgent[
         log.debug("model service starting", model_name=model.name)
         result = await kernel_obj.start_model_service(model.model_dump(mode="json"))
         if result["status"] == "failed":
-            kernel_obj.model_service_error = result.get("error") or "service failed to start"
-            log.warning(
+            error = result.get("error") or "service failed to start"
+            # Sibling services may time out or be cancelled during kernel cleanup.
+            if kernel_obj.model_service_error is None:
+                kernel_obj.model_service_error = error
+            log.trace(
                 "model service start failed",
                 model_name=model.name,
                 kernel_id=kernel_obj.kernel_id,
-                error=kernel_obj.model_service_error,
+                error=error,
             )
             await self.inject_container_lifecycle_event(
                 kernel_obj.kernel_id,
