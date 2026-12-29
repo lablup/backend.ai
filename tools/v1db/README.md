@@ -39,6 +39,7 @@ for tag in 26.10.3 26.4.23; do
 done
 
 docker run -d --name v1db-pg -e POSTGRES_PASSWORD=v1db -p 127.0.0.1:15499:5432 postgres:16.3-alpine
+until docker exec v1db-pg pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done
 docker exec v1db-pg psql -U postgres -c 'CREATE DATABASE fresh' -c 'CREATE DATABASE upgraded'
 
 # Writes the alembic.ini of a tag for a database and prints its path.
