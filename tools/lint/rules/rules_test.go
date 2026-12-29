@@ -503,6 +503,8 @@ boxes:
   - {id: upper, label: {en: a, ko: a}, packages: ["upper/**"], imports: [lower], calls: [port]}
   - {id: lower, label: {en: a, ko: a}, packages: ["lower/**"]}
   - {id: port, label: {en: a, ko: a}, packages: [port]}
+  - {id: left, label: {en: a, ko: a}, packages: ["twin/**"]}
+  - {id: right, label: {en: a, ko: a}, packages: ["twin/**"]}
 `
 	const tools = `title: {en: a, ko: a}
 layer: testtool
@@ -542,6 +544,8 @@ boxes:
 		{name: "test tool target", file: "internal/upper/a/a.go", src: src("internal/lower/btest"),
 			stubs: with(stubs, "internal/lower/btest/b.go", "package btest\n"),
 			want:  refused("upper/a", "upper", "lower/btest", "testtool")},
+		{name: "package in two boxes", file: "internal/twin/a/a.go", src: "package a\n", stubs: stubs,
+			want: []want{{1, "package internal/twin/a is in 2 boxes [left right] of docs/architecture/code, want 1"}}},
 		{name: "target in no box", file: "internal/upper/a/a.go", src: src("internal/lost"), stubs: stubs},
 		{name: "package internal", file: "internal/a.go", src: "package a\n", stubs: stubs},
 		{name: "outside internal", file: "cmd/a/a.go", src: src("internal/upper/b"), stubs: stubs},

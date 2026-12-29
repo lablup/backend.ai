@@ -9,6 +9,9 @@ import (
 	"testing"
 )
 
+// docPackage is internal itself. It only documents the tree, so it is in no box.
+const docPackage = "."
+
 // packages are the directories under dir that have a Go file.
 func packages(t *testing.T, dir string) []string {
 	t.Helper()
@@ -55,7 +58,7 @@ func TestEveryPackageIsInOneBox(t *testing.T) {
 	}
 	used := make(map[string]bool)
 	for _, pkg := range packages(t, filepath.Join(root, "internal")) {
-		if pkg == DocPackage {
+		if pkg == docPackage {
 			continue
 		}
 		boxes := m.Of(pkg)

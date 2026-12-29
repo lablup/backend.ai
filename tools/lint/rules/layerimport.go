@@ -13,13 +13,12 @@ import (
 	"github.com/lablup/backend.ai/tools/internal/codemap"
 )
 
-// codemapDir holds the data of the code structure figures, relative to the module root.
-const codemapDir = "docs/architecture/code"
-
-// LayerImport checks the packages under internal/ against the boxes of codemapDir: each package
+// LayerImport checks the packages under internal/ against the boxes of codemap.Dir: each package
 // is in exactly one box, and an import of the module stays in the box or follows a solid line
 // (`imports`). A dotted line (`calls`) allows no import. The packages of the test tool layer have
-// no import limit (BEP-1107). Test files are not checked.
+// no import limit (BEP-1107). Test files and generated files are not checked;
+// TestEveryPackageIsInOneBox of tools/internal/codemap finds the box of every package, one with
+// generated files only included.
 func LayerImport() *analysis.Analyzer {
 	// The data is read once a run; its place is known only from the files of a package.
 	var (
@@ -28,7 +27,7 @@ func LayerImport() *analysis.Analyzer {
 		fail error
 	)
 	load := func(root string) (*codemap.Map, error) {
-		once.Do(func() { data, fail = codemap.Load(filepath.Join(root, filepath.FromSlash(codemapDir))) })
+		once.Do(func() { data, fail = codemap.Load(filepath.Join(root, filepath.FromSlash(codemap.Dir))) })
 		return data, fail
 	}
 	return &analysis.Analyzer{
@@ -55,10 +54,10 @@ func LayerImport() *analysis.Analyzer {
 }
 
 // internalPackage returns the path under internal/ of a directory or import path relative to the
-// root, or false outside internal/ and for package internal itself.
+// root, or false outside internal/, package internal itself included.
 func internalPackage(dir string) (string, bool) {
 	rel, found := strings.CutPrefix(dir, "internal/")
-	return rel, found && rel != codemap.DocPackage
+	return rel, found
 }
 
 func moduleRoot(pass *analysis.Pass, file *ast.File) (string, error) {
@@ -74,7 +73,7 @@ func layerFindings(m *codemap.Map, own string, checked []*ast.File) []finding {
 	ownBoxes := m.Of(own)
 	if len(ownBoxes) != 1 {
 		return []finding{{checked[0].Name.Pos(), fmt.Sprintf(
-			"package internal/%s is in %d boxes %v of %s, want 1", own, len(ownBoxes), ownBoxes, codemapDir)}}
+			"package internal/%s is in %d boxes %v of %s, want 1", own, len(ownBoxes), ownBoxes, codemap.Dir)}}
 	}
 	from, _ := m.Box(ownBoxes[0])
 	if from.Layer == codemap.TestTool {
@@ -95,7 +94,7 @@ func layerFindings(m *codemap.Map, own string, checked []*ast.File) []finding {
 			}
 			found = append(found, finding{spec.Pos(), fmt.Sprintf(
 				"internal/%s (box %s) imports internal/%s (box %s): no solid line in %s",
-				own, from.ID, other, to[0], codemapDir)})
+				own, from.ID, other, to[0], codemap.Dir)})
 		}
 	}
 	return found

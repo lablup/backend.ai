@@ -11,7 +11,7 @@
 
 | Path | Content |
 |---|---|
-| `main.go` | Registers `bai` and runs the golangci-lint commands |
+| `main.go` | Registers `bai` and runs the golangci-lint commands. A change of `docs/architecture/code/` changes the reported version, so the cache is not reused |
 | `bai/` | The plugin: returns `rules.All()` |
 | `rules/` | One file per analyzer, with its constructor and the data of the rule. A large exception list goes in `<name>_exceptions.go` |
 | `rules/rules_test.go` | `analysistest` cases of the analyzers |
