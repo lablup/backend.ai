@@ -113,24 +113,16 @@ func TestAddedRevisionsOfAModelDeploymentTakeTheFile(t *testing.T) {
 	e := newEnv(t)
 	m := e.servedModel(t)
 	e.readsFiles(t, true)
-	image, folder := *m.in.Revision.ImageID, m.in.Revision.ModelMount.VFolderID
+	folder := m.in.Revision.ModelMount.VFolderID
 	// The request gives no port, so the port of the file shows.
 	model := m.revisionInput(false)
 	model.Revision.ModelDefinition = []byte(`{"models":[{"service":{"start_command":"from-request"}}]}`)
-	owned := deployment.AddRevisionInput{DeploymentID: m.dep, Revision: model.Revision}
-	for name, read := range map[string]func() (deployment.ModelFileRequest, error){
-		"a model revision":                   func() (deployment.ModelFileRequest, error) { return e.store.ModelRevisionFileRequest(e.admin, model) },
-		"a revision of the owned deployment": func() (deployment.ModelFileRequest, error) { return e.store.RevisionFileRequest(e.admin, owned) },
-	} {
-		if got, err := read(); err != nil || !got.Needed || got.Folder.VFolderID != folder {
-			t.Errorf("%s: request = %+v, %v", name, got, err)
-		}
+	if got, err := e.store.ModelRevisionFileRequest(e.admin, model); err != nil || !got.Needed || got.Folder.VFolderID != folder {
+		t.Errorf("request = %+v, %v", got, err)
 	}
 	// No permission, no file.
 	reader := e.grantedUser(t, map[entity.Type]rbac.Permission{modeldeployment.Kind{}.Type(): rbac.PermissionRead})
 	_, err := e.store.ModelRevisionFileRequest(reader, model)
-	wantKind(t, err, errcode.Forbidden)
-	_, err = e.store.RevisionFileRequest(reader, owned)
 	wantKind(t, err, errcode.Forbidden)
 
 	file := func(port string) deployment.ModelFile {
@@ -142,8 +134,6 @@ func TestAddedRevisionsOfAModelDeploymentTakeTheFile(t *testing.T) {
 		kind errcode.Kind
 	}{{deployment.ModelFile{}, errcode.Conflict}, {deployment.ModelFile{Asked: true, Err: refused}, errcode.Unavailable}} {
 		_, err := e.store.AddModelRevision(e.admin, model, c.file)
-		wantKind(t, err, c.kind)
-		_, err = e.store.AddRevision(e.admin, owned, c.file)
 		wantKind(t, err, c.kind)
 	}
 	if n := len(e.modelRevisions(t, m.id)); n != 1 {
@@ -157,20 +147,4 @@ func TestAddedRevisionsOfAModelDeploymentTakeTheFile(t *testing.T) {
 	if err != nil || !slices.ContainsFunc(rev.Ports, func(p deployment.Port) bool { return p.Port == 8123 }) {
 		t.Fatalf("revision = %v, %v", rev.Ports, err)
 	}
-	rev, err = e.store.AddRevision(e.admin, owned, file("8124"))
-	if err != nil || !slices.ContainsFunc(rev.Ports, func(p deployment.Port) bool { return p.Port == 8124 }) {
-		t.Fatalf("owned revision = %v, %v", rev.Ports, err)
-	}
-
-	// A model deployment that is not migrated asks for the file: the add migrates it first. The
-	// request migrates nothing.
-	legacy := e.oldModel(t, deployment.CreateInput{
-		ProjectID: m.in.ProjectID, ResourceGroupID: m.in.ResourceGroupID, Name: "legacy",
-		Revision: deployment.RevisionInput{ImageID: &image},
-	}, folder)
-	got, err := e.store.RevisionFileRequest(e.admin, deployment.AddRevisionInput{DeploymentID: legacy.ID, Revision: e.revisionInput(t, image, folder)})
-	if err != nil || !got.Needed {
-		t.Fatalf("legacy request = %+v, %v", got, err)
-	}
-	e.wantMigrated(t, legacy.ID, false)
 }

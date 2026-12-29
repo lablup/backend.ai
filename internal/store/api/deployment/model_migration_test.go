@@ -58,7 +58,7 @@ func (e *env) unmigratedModel(t *testing.T) unmigratedModel {
 // columns a model deployment that is not migrated has.
 func (e *env) oldModel(t *testing.T, in deployment.CreateInput, folder entity.VFolderID) deployment.Deployment {
 	t.Helper()
-	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	got, err := e.store.Create(e.admin, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,13 +259,7 @@ func TestAMigratedRevisionWithNoPortYetIsActivated(t *testing.T) {
 // writesThatMigrate are the writes of the deployment API that migrate a model deployment first.
 func (e *env) writesThatMigrate(t *testing.T) map[string]func(context.Context, unmigratedModel) error {
 	t.Helper()
-	image, folder := e.image(t), e.modelFolder(t)
-	in := e.revisionInput(t, image, folder)
 	return map[string]func(context.Context, unmigratedModel) error{
-		"add revision": func(ctx context.Context, m unmigratedModel) error {
-			_, err := e.store.AddRevision(ctx, deployment.AddRevisionInput{DeploymentID: m.dep, Revision: in}, noFile())
-			return err
-		},
 		"activate": func(ctx context.Context, m unmigratedModel) error {
 			_, err := e.store.ActivateRevision(ctx, deployment.ActivateInput{DeploymentID: m.dep, RevisionID: m.third})
 			return err
@@ -296,12 +290,8 @@ func TestAWriteOfTheDeploymentAPIMigratesFirst(t *testing.T) {
 				t.Fatal(err)
 			}
 			e.wantMigrated(t, m.dep, true)
-			want := 3
-			if name == "add revision" {
-				want = 4
-			}
-			if n := e.count(t, `SELECT count(*) FROM model_revisions WHERE model_deployment_id = $1`, m.dep.UUID()); n != want {
-				t.Fatalf("model revisions = %d, want %d", n, want)
+			if n := e.count(t, `SELECT count(*) FROM model_revisions WHERE model_deployment_id = $1`, m.dep.UUID()); n != 3 {
+				t.Fatalf("model revisions = %d, want 3", n)
 			}
 		})
 	}
@@ -328,14 +318,13 @@ func TestTheJobAndTheAPIMigrateOnce(t *testing.T) {
 	e := newEnv(t)
 	m := e.unmigratedModel(t)
 	store := e.migrationStore(t)
-	image, folder := e.image(t), e.modelFolder(t)
-	in := deployment.AddRevisionInput{DeploymentID: m.dep, Revision: e.revisionInput(t, image, folder)}
+	in := deployment.ActivateInput{DeploymentID: m.dep, RevisionID: m.third}
 	var wg sync.WaitGroup
 	errs := make([]error, 5)
 	for i := range 4 {
 		wg.Go(func() { _, errs[i] = store.Migrate(t.Context(), m.dep) })
 	}
-	wg.Go(func() { _, errs[4] = e.store.AddRevision(e.admin, in, noFile()) })
+	wg.Go(func() { _, errs[4] = e.store.ActivateRevision(e.admin, in) })
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
@@ -343,7 +332,7 @@ func TestTheJobAndTheAPIMigrateOnce(t *testing.T) {
 		}
 	}
 	e.wantMigrated(t, m.dep, true)
-	if n := e.count(t, `SELECT count(*) FROM model_revisions WHERE model_deployment_id = $1`, m.dep.UUID()); n != 4 {
-		t.Fatalf("model revisions = %d, want 4", n)
+	if n := e.count(t, `SELECT count(*) FROM model_revisions WHERE model_deployment_id = $1`, m.dep.UUID()); n != 3 {
+		t.Fatalf("model revisions = %d, want 3", n)
 	}
 }

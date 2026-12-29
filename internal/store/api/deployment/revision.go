@@ -442,9 +442,12 @@ func (s *Store) fillModelValues(ctx context.Context, tx pgx.Tx, items []deployme
 // AddRevision adds a revision to a deployment. The gate is the UPDATE of the deployment with
 // the READ of the image and the folders. With Activate the revision becomes the target
 // revision, and the worker is woken after the commit. The revisions past revision_history_limit
-// are removed, the target revision and the revisions in use kept. file is what the read of
-// RevisionFileRequest gave.
-func (s *Store) AddRevision(ctx context.Context, in deployment.AddRevisionInput, file deployment.ModelFile) (deployment.Revision, error) {
+// are removed, the target revision and the revisions in use kept. A deployment a model deployment
+// owns is a conflict.
+func (s *Store) AddRevision(ctx context.Context, in deployment.AddRevisionInput) (deployment.Revision, error) {
+	if err := checkNoModel(errcode.Update, in.Revision); err != nil {
+		return deployment.Revision{}, err
+	}
 	if err := in.Validate(); err != nil {
 		return deployment.Revision{}, err
 	}
@@ -452,7 +455,7 @@ func (s *Store) AddRevision(ctx context.Context, in deployment.AddRevisionInput,
 	if err != nil {
 		return deployment.Revision{}, err
 	}
-	res, err := pipeline.Write(ctx, s.std.Pipeline, addRevisionWrite{s: s, in: in, images: images, file: file})
+	res, err := pipeline.Write(ctx, s.std.Pipeline, addRevisionWrite{s: s, in: in, images: images})
 	if err != nil {
 		return deployment.Revision{}, err
 	}
@@ -471,7 +474,6 @@ type addRevisionWrite struct {
 	s      *Store
 	in     deployment.AddRevisionInput
 	images presetImages
-	file   deployment.ModelFile
 }
 
 func (w addRevisionWrite) Requirement() rbac.Requirement {
@@ -492,27 +494,10 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	if err := s.lockStartRecipe(ctx, tx, op, w.in.Started); err != nil {
 		return addedRevision{}, err
 	}
-	// A deployment a model deployment owns takes a model revision only. A model deployment that
-	// is not migrated is migrated first, and then takes it as one a model deployment owns. A
-	// general deployment takes no model.
-	owned, namesModel := cur.ManagedBy.Valid, w.in.Revision.NamesModel()
-	if !owned && namesModel {
-		if owned, err = s.migrateModel(ctx, tx, w.in.DeploymentID); err != nil {
-			return addedRevision{}, err
-		}
-		if !owned {
-			return addedRevision{}, deployment.Conflict(op, "a general deployment takes no model: create a model deployment")
-		}
+	if cur.ManagedBy.Valid {
+		return addedRevision{}, deployment.Conflict(op, "the deployment belongs to a model deployment: add a model revision with the model deployment API")
 	}
-	switch {
-	case owned && !namesModel:
-		return addedRevision{}, deployment.Conflict(op, "the deployment belongs to a model deployment: a revision of it names a model")
-	case owned:
-		if err := w.in.Revision.ValidateModelRevision(op); err != nil {
-			return addedRevision{}, err
-		}
-	}
-	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, images: w.images, model: owned, file: w.file, started: w.in.Started})
+	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, images: w.images, started: w.in.Started})
 	if err != nil {
 		return addedRevision{}, err
 	}

@@ -1214,22 +1214,6 @@ func (q *Queries) GetRuntimeVariantDefinition(ctx context.Context, db DBTX, id e
 	return i, err
 }
 
-const hasModelColumnRevision = `-- name: HasModelColumnRevision :one
-SELECT EXISTS (
-    SELECT 1 FROM deployment_revisions v
-    WHERE v.deployment_id = $1
-        AND (v.runtime_variant_id IS NOT NULL OR v.model_vfolder_id IS NOT NULL OR v.model_definition IS NOT NULL)
-) AS found
-`
-
-// Whether a revision of the deployment has a model column: a model deployment that is not migrated yet.
-func (q *Queries) HasModelColumnRevision(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) (bool, error) {
-	row := db.QueryRow(ctx, hasModelColumnRevision, deploymentID)
-	var found bool
-	err := row.Scan(&found)
-	return found, err
-}
-
 const imageExists = `-- name: ImageExists :one
 SELECT EXISTS (SELECT 1 FROM images i WHERE i.id = $1 AND i.state = 'ready') AS found
 `

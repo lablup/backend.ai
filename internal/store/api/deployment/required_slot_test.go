@@ -32,7 +32,7 @@ func TestRevisionRefusesZeroOfARequiredSlot(t *testing.T) {
 		Revision: revisionOfPorts(e.image(t)),
 	}
 	in.Revision.Slots = zero
-	_, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	_, err := e.store.Create(e.admin, in)
 	refused(err)
 
 	model := e.modelInput(t)
@@ -41,14 +41,14 @@ func TestRevisionRefusesZeroOfARequiredSlot(t *testing.T) {
 	refused(err)
 
 	in.Revision.Slots = nil
-	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	got, err := e.store.Create(e.admin, in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	next := in.Revision
 	next.Slots = zero
 	add := func() (deployment.Revision, error) {
-		return e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next}, deployment.ModelFile{})
+		return e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next})
 	}
 	_, err = add()
 	refused(err)
@@ -80,7 +80,7 @@ func TestActivationGoesBackToTheServedRevisionThatRequestsZero(t *testing.T) {
 		Revision: revisionOfPorts(e.image(t)),
 	}
 	in.Revision.Slots = []deployment.SlotInput{{SlotName: "cpu", Quantity: "0"}}
-	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	got, err := e.store.Create(e.admin, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestActivationGoesBackToTheServedRevisionThatRequestsZero(t *testing.T) {
 	add := func(cpu string) deployment.Revision {
 		next := in.Revision
 		next.Slots = []deployment.SlotInput{{SlotName: "cpu", Quantity: cpu}}
-		r, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next}, deployment.ModelFile{})
+		r, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,14 +119,14 @@ func TestActivationTakesZeroThatIsNotJudged(t *testing.T) {
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
 		Revision: revisionOfPorts(e.image(t)),
 	}
-	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	got, err := e.store.Create(e.admin, in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	add := func(slots ...deployment.SlotInput) (deployment.Revision, error) {
 		next := in.Revision
 		next.Slots = slots
-		return e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next}, deployment.ModelFile{})
+		return e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next})
 	}
 	activate := func(r deployment.Revision) error {
 		_, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: got.ID, RevisionID: entity.NewFieldID[deployment.RevisionKind](r.ID.UUID())})
@@ -169,14 +169,14 @@ func TestRevisionRefusesAGPUOfZeroBesideOtherSlots(t *testing.T) {
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
 		Revision: revisionOfPorts(e.image(t)),
 	}
-	got, err := e.store.Create(e.admin, in, deployment.ModelFile{})
+	got, err := e.store.Create(e.admin, in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	add := func(gpu ...deployment.SlotInput) error {
 		next := in.Revision
 		next.Slots = append([]deployment.SlotInput{{SlotName: "cpu", Quantity: "1"}, {SlotName: "mem", Quantity: "1073741824"}}, gpu...)
-		_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next}, deployment.ModelFile{})
+		_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: got.ID, Revision: next})
 		return err
 	}
 	slot := func(name, quantity string) deployment.SlotInput {

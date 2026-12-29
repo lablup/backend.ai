@@ -109,14 +109,6 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 		StartupCommand: b.StartupCommand, BootstrapScript: b.BootstrapScript, CallbackURL: b.CallbackUrl,
 	}
 	var err error
-	if b.RevisionPresetId != nil {
-		id := entity.NewID[entity.DeploymentPresetKind](*b.RevisionPresetId)
-		in.PresetID = &id
-	}
-	if b.RuntimeVariantId != nil {
-		id := entity.NewID[entity.RuntimeVariantKind](*b.RuntimeVariantId)
-		in.RuntimeVariantID = &id
-	}
 	if b.ImageId != nil {
 		id := entity.NewID[entity.ImageKind](*b.ImageId)
 		in.ImageID = &id
@@ -146,34 +138,15 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 			in.Slots = append(in.Slots, deployment.SlotInput{SlotName: s.SlotName, Quantity: s.Quantity})
 		}
 	}
-	if b.PresetValues != nil {
-		in.PresetValues = make([]deployment.PresetValueInput, 0, len(*b.PresetValues))
-		for _, v := range *b.PresetValues {
-			in.PresetValues = append(in.PresetValues, deployment.PresetValueInput{
-				RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](v.RuntimeVariantPresetId), Value: v.Value,
-			})
-		}
-	}
 	for field, e := range map[string]struct {
 		src *gen.JSON
 		dst *json.RawMessage
-	}{"resource_opts": {b.ResourceOpts, &in.ResourceOpts}, "environ": {b.Environ, &in.Environ}, "model_definition": {b.ModelDefinition, &in.ModelDefinition}} {
+	}{"resource_opts": {b.ResourceOpts, &in.ResourceOpts}, "environ": {b.Environ, &in.Environ}} {
 		if e.src != nil {
 			if *e.dst, err = rawJSON(op, field, *e.src); err != nil {
 				return in, err
 			}
 		}
-	}
-	if m := b.ModelMountConfig; m != nil {
-		mount := deployment.ModelMountInput{
-			VFolderID: entity.NewID[entity.VFolderKind](m.VfolderId), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
-		}
-		if m.Permission != nil {
-			if mount.Permission, err = deploymentapi.MountPermission(op, string(*m.Permission)); err != nil {
-				return in, err
-			}
-		}
-		in.ModelMount = &mount
 	}
 	if err = setServing(op, b, &in); err != nil {
 		return in, err

@@ -5,11 +5,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // migrateModel migrates a model deployment that is not migrated in the transaction of a write of
@@ -25,17 +22,4 @@ func (s *Store) migrateAndTerminate(ctx context.Context, tx pgx.Tx, id entity.De
 		return terminated{}, err
 	}
 	return s.terminate(ctx, tx, id, force)
-}
-
-// isModel reports whether a deployment takes a model revision: a model deployment owns it, or it
-// is a model deployment that is not migrated, which the write migrates.
-func (s *Store) isModel(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, owned bool) (bool, error) {
-	if owned {
-		return true, nil
-	}
-	legacy, err := s.q.HasModelColumnRevision(ctx, tx, id)
-	if err != nil {
-		return false, db.TranslateError(err, deployment.Type(), errcode.Update)
-	}
-	return legacy, nil
 }

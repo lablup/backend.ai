@@ -277,9 +277,12 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 		t.Fatalf("auto scaling rule: %v", err)
 	}
 
-	add := deployment.AddRevisionInput{DeploymentID: m.dep, Revision: m.in.Revision}
-	add.Revision.Activate = true
-	rev, err := e.store.AddRevision(e.admin, add, noFile())
+	add := m.revisionInput(true)
+	added, err := e.store.AddModelRevision(e.admin, add, noFile())
+	if err != nil || added.DeploymentRevisionID == nil {
+		t.Fatalf("revision = %+v, %v", added, err)
+	}
+	rev, err := e.store.GetRevision(e.admin, *added.DeploymentRevisionID)
 	if err != nil || rev.RevisionNumber != 2 || rev.ModelMount == nil || e.targetRevision(t, m.dep) != rev.ID {
 		t.Fatalf("revision = %+v, %v", rev, err)
 	}
@@ -288,7 +291,7 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 		t.Fatalf("model revisions = %+v", items)
 	}
 	image := *m.in.Revision.ImageID
-	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: m.dep, Revision: deployment.RevisionInput{ImageID: &image}}, noFile())
+	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: m.dep, Revision: deployment.RevisionInput{ImageID: &image}})
 	wantKind(t, err, errcode.Conflict)
 
 	first := *items[1].DeploymentRevisionID
@@ -306,11 +309,12 @@ func TestAGeneralDeploymentTakesNoModel(t *testing.T) {
 	general, err := e.store.Create(e.admin, deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
 		Revision: deployment.RevisionInput{ImageID: &image},
-	}, deployment.ModelFile{})
+	})
+
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: general.ID, Revision: e.revisionInput(t, image, folder)}, noFile())
-	wantKind(t, err, errcode.Conflict)
+	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: general.ID, Revision: e.revisionInput(t, image, folder)})
+	wantKind(t, err, errcode.InvalidInput)
 	e.wantMigrated(t, general.ID, false)
 }

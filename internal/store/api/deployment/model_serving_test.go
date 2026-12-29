@@ -53,36 +53,45 @@ func (e *env) fullModelInput(t *testing.T) deployment.CreateInput {
 	return in
 }
 
-func TestCreateWithAModelMakesTheModelDeploymentOfTheModelDeploymentAPI(t *testing.T) {
+// createModel creates the model deployment of in and answers the deployment it owns.
+func (e *env) createModel(t *testing.T, in deployment.CreateInput) deployment.Deployment {
+	t.Helper()
+	m, err := e.store.CreateModel(e.admin, in, noFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.store.Get(e.admin, entity.NewID[entity.DeploymentKind](m.ID.UUID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestTheDeploymentAPITakesNoModel(t *testing.T) {
 	e := newEnv(t)
+	owned := e.createModel(t, e.modelInput(t))
 	in := e.fullModelInput(t)
-	got, err := e.store.Create(e.admin, in, noFile())
-	if err != nil {
-		t.Fatal(err)
+	in.Name = "refused"
+	tables := []string{"deployments", "model_deployments", "model_revisions", "deployment_revisions", "replica_groups", "session_groups"}
+	before := map[string]int{}
+	for _, table := range tables {
+		before[table] = e.count(t, `SELECT count(*) FROM `+table)
 	}
-	want, err := e.store.CreateModel(e.admin, in, noFile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.ManagedBy == nil || *got.ManagedBy != deployment.ManagerModelDeployment || got.TargetRevisionID == nil {
-		t.Fatalf("deployment = %+v", got)
-	}
-	if _, err := e.store.GetModel(e.admin, entity.NewID[modeldeployment.Kind](got.ID.UUID())); err != nil {
-		t.Fatal(err)
-	}
-	a, b := e.rowsOf(t, got.ID), e.rowsOf(t, entity.NewID[entity.DeploymentKind](want.ID.UUID()))
-	if a != b {
-		t.Fatalf("rows differ\n got %s\nwant %s", a, b)
+	_, err := e.store.Create(e.admin, in)
+	wantKind(t, err, errcode.InvalidInput)
+	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: owned.ID, Revision: in.Revision})
+	wantKind(t, err, errcode.InvalidInput)
+	for _, table := range tables {
+		if n := e.count(t, `SELECT count(*) FROM `+table); n != before[table] {
+			t.Errorf("%s has %d rows, want %d", table, n, before[table])
+		}
 	}
 }
 
 func TestTheDeploymentAPIAnswersTheModelValues(t *testing.T) {
 	e := newEnv(t)
 	in := e.fullModelInput(t)
-	owned, err := e.store.Create(e.admin, in, noFile())
-	if err != nil {
-		t.Fatal(err)
-	}
+	owned := e.createModel(t, in)
 	old := e.oldModel(t, deployment.CreateInput{
 		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, Name: "old",
 		Revision: deployment.RevisionInput{ImageID: in.Revision.ImageID},
@@ -135,12 +144,10 @@ func TestTheDeploymentAPIAnswersTheModelValues(t *testing.T) {
 func TestTheRevisionListReadsInAConstantNumberOfStatements(t *testing.T) {
 	e := newEnv(t)
 	in := e.fullModelInput(t)
-	d, err := e.store.Create(e.admin, in, noFile())
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := e.createModel(t, in)
+	model := entity.NewID[modeldeployment.Kind](d.ID.UUID())
 	for range 2 {
-		if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in.Revision}, noFile()); err != nil {
+		if _, err := e.store.AddModelRevision(e.admin, deployment.AddModelRevisionInput{ModelDeploymentID: model, Revision: in.Revision}, noFile()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -176,7 +183,7 @@ func TestTheRevisionListReadsInAConstantNumberOfStatements(t *testing.T) {
 	}
 }
 
-func TestCreateWithAModelNeedsTheCreateOfModelDeployments(t *testing.T) {
+func TestCreateModelNeedsTheCreateOfModelDeployments(t *testing.T) {
 	e := newEnv(t)
 	in := e.modelInput(t)
 	project := in.ProjectID.Runtime()
@@ -185,7 +192,7 @@ func TestCreateWithAModelNeedsTheCreateOfModelDeployments(t *testing.T) {
 	user := e.grantedUser(t, map[entity.Type]rbac.Permission{
 		deployment.Type(): rbac.PermissionCreate, entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead,
 	})
-	_, err := e.store.Create(user, in, noFile())
+	_, err := e.store.CreateModel(user, in, noFile())
 	wantKind(t, err, errcode.Forbidden)
 	for _, table := range []string{"deployments", "model_deployments", "model_revisions", "deployment_revisions", "replica_groups", "session_groups"} {
 		if n := e.count(t, `SELECT count(*) FROM `+table); n != 0 {
@@ -194,7 +201,7 @@ func TestCreateWithAModelNeedsTheCreateOfModelDeployments(t *testing.T) {
 	}
 }
 
-func TestCreateWithAModelRefusesWhatTheModelDeploymentDoesNotTake(t *testing.T) {
+func TestCreateModelRefusesWhatTheModelDeploymentDoesNotTake(t *testing.T) {
 	e := newEnv(t)
 	command := "my-command"
 	for name, c := range map[string]struct {
@@ -222,7 +229,7 @@ func TestCreateWithAModelRefusesWhatTheModelDeploymentDoesNotTake(t *testing.T) 
 			e.exec(t, `UPDATE runtime_variants SET default_model_definition = '{}' WHERE id = $1`, e.variant)
 		}
 		c.change(&in.Revision)
-		_, err := e.store.Create(e.admin, in, noFile())
+		_, err := e.store.CreateModel(e.admin, in, noFile())
 		wantKind(t, err, errcode.InvalidInput)
 		if !strings.Contains(err.Error(), c.reason) {
 			t.Errorf("%s: %v", name, err)
@@ -238,10 +245,7 @@ func TestCreateWithAModelRefusesWhatTheModelDeploymentDoesNotTake(t *testing.T) 
 func TestAModelFilterAnswersOwnedAndNotMigratedRevisionsAlike(t *testing.T) {
 	e := newEnv(t)
 	in := e.modelInput(t)
-	owned, err := e.store.Create(e.admin, in, noFile())
-	if err != nil {
-		t.Fatal(err)
-	}
+	owned := e.createModel(t, in)
 	old := e.oldModel(t, deployment.CreateInput{
 		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, Name: "old",
 		Revision: deployment.RevisionInput{ImageID: in.Revision.ImageID},

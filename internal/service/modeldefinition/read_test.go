@@ -128,27 +128,13 @@ func (s *creatorStore) CreateModel(_ context.Context, _ deployment.CreateInput, 
 	return deployment.ModelDeployment{}, nil
 }
 
-func (s *creatorStore) Create(ctx context.Context, in deployment.CreateInput, file deployment.ModelFile) (deployment.Deployment, error) {
-	_, err := s.CreateModel(ctx, in, file)
-	return deployment.Deployment{}, err
-}
-
 func (s *creatorStore) ModelRevisionFileRequest(ctx context.Context, _ deployment.AddModelRevisionInput) (deployment.ModelFileRequest, error) {
-	return s.ModelFileRequest(ctx, deployment.CreateInput{})
-}
-
-func (s *creatorStore) RevisionFileRequest(ctx context.Context, _ deployment.AddRevisionInput) (deployment.ModelFileRequest, error) {
 	return s.ModelFileRequest(ctx, deployment.CreateInput{})
 }
 
 func (s *creatorStore) AddModelRevision(ctx context.Context, _ deployment.AddModelRevisionInput, file deployment.ModelFile) (deployment.ModelRevision, error) {
 	_, err := s.CreateModel(ctx, deployment.CreateInput{}, file)
 	return deployment.ModelRevision{}, err
-}
-
-func (s *creatorStore) AddRevision(ctx context.Context, _ deployment.AddRevisionInput, file deployment.ModelFile) (deployment.Revision, error) {
-	_, err := s.CreateModel(ctx, deployment.CreateInput{}, file)
-	return deployment.Revision{}, err
 }
 
 func TestAddsReadBetweenTheRequestAndTheWrite(t *testing.T) {
@@ -159,26 +145,10 @@ func TestAddsReadBetweenTheRequestAndTheWrite(t *testing.T) {
 		add   func(w *modeldefinitionservice.Writer) error
 		calls []string
 	}{
-		{"deployment with a model", func(w *modeldefinitionservice.Writer) error {
-			_, err := w.Create(t.Context(), deployment.CreateInput{Name: "m", Revision: model})
-			return err
-		}, []string{"request", "read", "create"}},
-		{"deployment with no model", func(w *modeldefinitionservice.Writer) error {
-			_, err := w.Create(t.Context(), deployment.CreateInput{})
-			return err
-		}, []string{"create"}},
 		{"model revision", func(w *modeldefinitionservice.Writer) error {
 			_, err := w.AddModelRevision(t.Context(), deployment.AddModelRevisionInput{Revision: model})
 			return err
 		}, []string{"request", "read", "create"}},
-		{"revision with a model", func(w *modeldefinitionservice.Writer) error {
-			_, err := w.AddRevision(t.Context(), deployment.AddRevisionInput{Revision: model})
-			return err
-		}, []string{"request", "read", "create"}},
-		{"revision with no model", func(w *modeldefinitionservice.Writer) error {
-			_, err := w.AddRevision(t.Context(), deployment.AddRevisionInput{})
-			return err
-		}, []string{"create"}},
 	} {
 		f := &files{}
 		s := &creatorStore{request: deployment.ModelFileRequest{Needed: true, Folder: deployment.ModelFolder{VolumeName: "v"}}, files: f}

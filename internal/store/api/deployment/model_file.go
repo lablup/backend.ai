@@ -62,45 +62,6 @@ func (r modelRevisionFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.G
 	return r.add.s.modelFileOf(ctx, tx, errcode.Update, r.add.in.Revision)
 }
 
-// RevisionFileRequest is ModelFileRequest for AddRevision. A revision of a deployment a model
-// deployment owns reads a file, and so does one of a model deployment that is not migrated,
-// which AddRevision migrates first.
-func (s *Store) RevisionFileRequest(ctx context.Context, in deployment.AddRevisionInput) (deployment.ModelFileRequest, error) {
-	images, err := s.presetImages(ctx, errcode.Update, in.Revision)
-	if err != nil {
-		return deployment.ModelFileRequest{}, err
-	}
-	return pipeline.Read(ctx, s.std.Pipeline, revisionFileRead{add: addRevisionWrite{s: s, in: in, images: images}})
-}
-
-// revisionFileRead is the read of RevisionFileRequest.
-type revisionFileRead struct {
-	add addRevisionWrite
-}
-
-func (r revisionFileRead) Requirement() rbac.Requirement { return r.add.Requirement() }
-
-func (r revisionFileRead) References() []rbac.Requirement { return r.add.References() }
-
-func (revisionFileRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
-
-func (r revisionFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelFileRequest, error) {
-	s, in := r.add.s, r.add.in
-	var none deployment.ModelFileRequest
-	cur, found, err := db.Optional(s.q.GetDeployment(ctx, tx, in.DeploymentID))
-	switch {
-	case err != nil:
-		return none, db.TranslateError(err, deployment.Type(), errcode.Update)
-	case !found || in.Revision.ValidateModelRevision(errcode.Update) != nil:
-		return none, nil
-	}
-	model, err := s.isModel(ctx, tx, in.DeploymentID, cur.ManagedBy.Valid)
-	if err != nil || !model {
-		return none, err
-	}
-	return s.modelFileOf(ctx, tx, errcode.Update, in.Revision)
-}
-
 // modelFileOf is the model definition file a revision of the request reads, with the operation
 // of the request for its errors. A preset, a runtime
 // variant or a folder that cannot be used needs no file here: the write refuses the request.

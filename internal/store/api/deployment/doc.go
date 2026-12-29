@@ -75,14 +75,12 @@
 //     definition (deployment.ServeModel) and keeps no model column. The caller reads the model
 //     definition file of the model folder with no transaction open: ModelFileRequest decides the
 //     permission of CreateModel and returns what to read, and CreateModel takes what was read.
-//     AddModelRevision does the same after ModelRevisionFileRequest, and AddRevision after
-//     RevisionFileRequest for a revision of an owned deployment.
+//     AddModelRevision does the same after ModelRevisionFileRequest.
 //     The file goes between the definition of the preset and the one of the request, in the
 //     deployment revision only. Its error answers the request when the runtime variant read in
 //     the write reads the file, and a variant that does with no file read is a conflict.
-//   - Create of a request that names a model is CreateModel that returns the deployment: the same
-//     writes, the same gate and the same errors. No path writes a model column of
-//     deployment_revisions.
+//   - Create and AddRevision refuse a request that names a model (InvalidInput): the deployment
+//     API has no model field. No path writes a model column of deployment_revisions.
 //   - A read of a revision made from a model revision answers its runtime variant, model mount,
 //     model definition override, revision preset and preset values, and a filter on them matches
 //     those. A revision with no model revision answers its own columns.
@@ -104,19 +102,16 @@
 //     the deployment name.
 //   - Through the deployment methods, a deployment a model deployment owns refuses an update of
 //     its name, strategy, strategy settings, revision history limit and deploying timeout
-//     (deployment.CheckOwnedUpdate) and a revision that names no model; a revision that names
-//     one adds a model revision. Its activation and termination are the same as those of the
-//     model deployment. A general deployment refuses a revision that names a model.
+//     (deployment.CheckOwnedUpdate) and every new revision: AddModelRevision adds one. Its
+//     activation and termination are the same as those of the model deployment.
 //   - A model deployment that is not migrated is a deployment with no owner that has a revision
-//     with a model column (runtime variant, model folder or model definition). AddRevision of a
-//     revision that names a model, ActivateRevision, Terminate, PartialBulkTerminate and Purge
-//     migrate it first in their transaction (internal/store/common/modelmigration) and then run as for a
+//     with a model column (runtime variant, model folder or model definition). ActivateRevision,
+//     Terminate, PartialBulkTerminate and Purge migrate it first in their transaction (internal/store/common/modelmigration) and then run as for a
 //     deployment a model deployment owns, so a failure leaves it as it was. The gate decides
 //     before the migration, with the permissions of the deployment; the migration gives the
 //     model deployment the same ones, and a role has the same bits of both (migration 0090). A
-//     request the gate refuses migrates nothing. RevisionFileRequest asks for the model
-//     definition file of such a deployment as for an owned one. Every other write and every read
-//     leave it as it is until the worker job migrates it (internal/worker/modelmigration).
+//     request the gate refuses migrates nothing. Every other write (AddRevision included) and
+//     every read leave it as it is until the worker job migrates it (internal/worker/modelmigration).
 //   - GetModel, BulkGetModel, SearchModelRevisions and BulkGetModelRevision are the READ of
 //     model deployments. The current model revision of a model deployment is the one the
 //     current deployment revision of the primary replica group was made from.

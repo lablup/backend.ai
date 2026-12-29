@@ -24,9 +24,9 @@ func (h *Handler) AddDeploymentRevision(ctx context.Context, req gen.AddDeployme
 	b := req.Body
 	rev, err := revisionInput(errcode.Update, gen.InitialDeploymentRevisionInput{
 		BootstrapScript: b.BootstrapScript, CallbackUrl: b.CallbackUrl, ClusterMode: b.ClusterMode, ClusterSize: b.ClusterSize,
-		DeviceModelId: b.DeviceModelId, Environ: b.Environ, ImageId: b.ImageId, ModelDefinition: b.ModelDefinition, ModelMountConfig: b.ModelMountConfig,
-		Mounts: b.Mounts, PresetValues: b.PresetValues, ResourceOpts: b.ResourceOpts, ResourceSlots: b.ResourceSlots,
-		RevisionPresetId: b.RevisionPresetId, RuntimeVariantId: b.RuntimeVariantId, StartupCommand: b.StartupCommand,
+		DeviceModelId: b.DeviceModelId, Environ: b.Environ, ImageId: b.ImageId,
+		Mounts: b.Mounts, ResourceOpts: b.ResourceOpts, ResourceSlots: b.ResourceSlots,
+		StartupCommand:         b.StartupCommand,
 		TerminationGracePeriod: b.TerminationGracePeriod,
 		Ports:                  b.Ports, HealthCheck: b.HealthCheck, MetricsEndpoint: b.MetricsEndpoint,
 	})

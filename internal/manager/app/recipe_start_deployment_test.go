@@ -135,9 +135,6 @@ func TestServerStartsADeploymentFromARecipe(t *testing.T) {
 	refused("too-large", http.StatusBadRequest, map[string]any{
 		"recipe": using(plain), "initial_revision": map[string]any{"resource_slots": []any{map[string]any{"slot_name": "cpu", "quantity": "1000"}}},
 	}, "over-node")
-	refused("preset", http.StatusBadRequest, map[string]any{
-		"recipe": using(plain), "initial_revision": map[string]any{"revision_preset_id": uuid.Must(uuid.NewV7())},
-	}, "preset")
 	session := made("session", "session", map[string]any{"imageId": w.Image}, []any{}, configuration("cpu", cpu, map[string]any{}))
 	refused("kind", http.StatusBadRequest, map[string]any{"recipe": using(session)}, "kind")
 	bare := made("bare", "deployment", map[string]any{"initialRevision": map[string]any{"resourceSlots": []any{slot("cpu", "1")}}}, []any{},
