@@ -157,6 +157,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0018` | An environment variable name that is not valid, a mount of no folder or of a used destination and a persistent network that does not exist are left out (`NOTICE`) |
 | `0018` | `kernel_groups.requested_starts_at` and `batch_timeout_sec` are dropped. The session keeps its own |
 | `0021` | The document of a session template is dropped. An image, resource group, slot, folder or agent it names that does not exist, and git credentials, are left out (`NOTICE`) |
+| `0021` | A mount of a folder that is being purged or failed to be purged, or that the owner cannot reach, of a path that leaves its folder, or at a destination another mount took is left out (`NOTICE`) |
 | `0025` | `object_storage` and `vfs_storage` become `artifact_storage` in the graph, the permissions and the presets. The audit log keeps the old names |
 | `0027` | The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry |
 | `0028` | A `delete-complete` vfolder is deleted with its auto mounts, mount policies, shares and roles (`NOTICE`) |

@@ -30,7 +30,10 @@ type testTemplateGroup struct {
 	environ            map[string]string
 	slots              map[string]int
 	mounts             []values
-	agents             []string
+	agent              string
+	// droppedMounts and droppedSlots are the destinations and the quantities that no row holds.
+	droppedMounts []string
+	droppedSlots  []int
 }
 
 // templateImage is the image of the image area that a template names.
@@ -45,8 +48,8 @@ func templateImage() (string, string) {
 
 func testTemplates() []testTemplate {
 	image, arch := templateImage()
-	gitBootstrap := "CWD=$(pwd)\ngit clone 'https://example.com/made-up/repo' -b 'main' 'repo'\n" +
-		"cd 'repo'\ngit checkout 'abc123'\ncd \"$CWD\"\necho hi"
+	gitBootstrap := "echo hi\nCWD=$(pwd)\ngit clone 'https://example.com/made-up/repo' -b 'main' 'repo'\n" +
+		"cd 'repo'\ngit checkout 'abc123'\ncd \"$CWD\""
 	full := values{
 		"api_version": "6.0", "kind": "task_template", "metadata": values{"name": "tpl-data", "tag": "made-up"},
 		"spec": values{
@@ -87,7 +90,10 @@ func testTemplates() []testTemplate {
 					{"vfolder_id": vfID(vfFolderKind, vfData), "subpath": "raw/x", "mount_destination": "/home/work/input"},
 					{"vfolder_id": vfID(vfFolderKind, 7), "subpath": ".", "mount_destination": "/bin-trash"},
 				},
-				agents: []string{agentTestID(1)},
+				agent: agentTestID(1),
+				// The path that leaves its folder, the folder the owner cannot reach and the slot that does
+				// not exist, whose quantity is 1.
+				droppedMounts: []string{"/home/work/data", "/home/work/gone"}, droppedSlots: []int{1},
 			}}},
 		// No name, no project and no key that was not set, as an earlier version wrote it.
 		{n: 2, kind: "TASK", user: seedUserID, domain: seedDomain, active: nil,
@@ -162,9 +168,18 @@ func templateGroupWants(template string, g testTemplateGroup) []want {
 		wants = append(wants, want{table: "session_template_kernel_group_vfolder_mounts",
 			key: values{"kernel_group_id": group, "mount_destination": m["mount_destination"]}, values: m})
 	}
-	for _, a := range g.agents {
+	for _, destination := range g.droppedMounts {
+		wants = append(wants, want{table: "session_template_kernel_group_vfolder_mounts",
+			key: values{"kernel_group_id": group, "mount_destination": destination}, gone: "0021 leaves the mount out"})
+	}
+	for _, quantity := range g.droppedSlots {
+		wants = append(wants, want{table: "session_template_kernel_group_resource_slots",
+			key: values{"kernel_group_id": group, "quantity": quantity}, gone: "0021 leaves a slot that does not exist out"})
+	}
+	if g.agent != "" {
+		// The one relation of the template, so the agent that does not exist has none.
 		wants = append(wants, want{table: "session_template_agent_relations",
-			key: values{"session_template_id": template, "agent_id": a}})
+			key: values{"session_template_id": template}, values: values{"agent_id": g.agent}})
 	}
 	return wants
 }

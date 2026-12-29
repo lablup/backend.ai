@@ -161,7 +161,7 @@ BEGIN
         IF jsonb_typeof(git -> 'credential') = 'object' THEN
             RAISE NOTICE 'the template % had git credentials: they are not carried over', label;
         END IF;
-        bootstrap := clone || CASE WHEN bootstrap IS NOT NULL THEN E'\n' || bootstrap ELSE '' END;
+        bootstrap := CASE WHEN bootstrap IS NOT NULL THEN bootstrap || E'\n' ELSE '' END || clone;
     END IF;
 
     INSERT INTO public.session_template_kernel_groups (session_template_id, role, replica_count, image_id, shmem, startup_command, bootstrap_script)

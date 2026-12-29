@@ -22,7 +22,9 @@ const (
 	usageGoneDomain    = "s-gone-domain"
 	// removedSlot is a slot of an old usage that resource_slot_types no longer has.
 	removedSlot = "made.shares"
-	usageDay    = "2026-03-01"
+	// usageDay is the day of the buckets, long after the domain of the data was made.
+	usageDay      = daysAgo(30)
+	lookbackStart = daysAgo(44)
 )
 
 func usageArea() area {
@@ -102,7 +104,7 @@ func bucketRows() []row {
 		id := usageTestID(b.n)
 		day := usageDay
 		if b.n == 15 {
-			day = "2026-03-02"
+			day = daysAgo(29)
 		}
 		usage, capacity := values{}, values{}
 		v := values{
@@ -194,12 +196,12 @@ func fairShareRows() []row {
 		v := values{
 			"id": id, "resource_group": s.groupName, "resource_group_id": s.group, "domain_name": s.domain, "weight": s.weight,
 			"fair_share_factor": "0.5", "normalized_usage": "0.25", "total_decayed_usage": s.usage, "resource_weights": s.weights,
-			"last_calculated_at": made, "lookback_start": "2026-02-01", "lookback_end": usageDay,
+			"last_calculated_at": made, "lookback_start": lookbackStart, "lookback_end": usageDay,
 			"half_life_days": 3, "lookback_days": 14, "decay_unit_days": 7,
 		}
 		after := values{
 			"resource_group_id": s.group, "weight": s.weight, "fair_share_factor": "0.5", "normalized_usage": "0.25",
-			"last_calculated_at": made, "lookback_start": "2026-02-01", "lookback_end": usageDay,
+			"last_calculated_at": made, "lookback_start": lookbackStart, "lookback_end": usageDay,
 		}
 		switch s.level {
 		case "domain":
