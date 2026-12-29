@@ -57,7 +57,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <text class="s" x="609" y="606">의존: 외부</text>
 <g id="resource_group"><rect class="box exists" x="607" y="616" width="342" height="91" rx="7"/><text class="t" x="617" y="637">자원 그룹</text><text class="s" x="617" y="654">클러스터 하나의 노드를 묶음</text><text class="s" x="617" y="671">참조: 클러스터, agent</text><rect class="exists" x="617" y="678" width="80" height="20" rx="0"/><text x="625" y="692">fair share</text><rect class="exists" x="703" y="678" width="84" height="20" rx="0"/><rect class="bar" x="703" y="678" width="4" height="20"/><text x="711" y="692">기간별 사용량</text></g>
 <g id="storage_group"><rect class="box exists" x="607" y="723" width="342" height="50" rx="7"/><text class="t" x="617" y="744">스토리지 그룹</text><text class="s" x="617" y="761">볼륨을 묶음</text></g>
-<g id="ingress_group"><rect class="box planned" x="607" y="789" width="342" height="50" rx="7"/><text class="t" x="617" y="810">ingress group (예정)</text><text class="s" x="617" y="827">같은 용도의 ingress 를 묶음. 클러스터마다 하나까지</text></g>
+<g id="ingress_group"><rect class="box exists" x="607" y="789" width="342" height="50" rx="7"/><text class="t" x="617" y="810">ingress group</text><text class="s" x="617" y="827">같은 용도의 ingress 를 묶음. 클러스터마다 하나까지</text></g>
 <rect class="zone" x="599" y="873" width="370" height="300" rx="8"/>
 <text class="t" x="609" y="892">외부</text>
 <text class="s" x="609" y="909">외부에 있고 등록해서 사용</text>

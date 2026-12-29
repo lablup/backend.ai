@@ -222,6 +222,7 @@ type MutationResolver interface {
 	RemoveImageAlias(ctx context.Context, id uuid.UUID) (*RemovedImageAlias, error)
 	ScanImage(ctx context.Context, id uuid.UUID) (*ContainerRegistryNamespaceScan, error)
 	PurgeAgentImages(ctx context.Context, id uuid.UUID, input PurgeAgentImagesInput) (*Agent, error)
+	AdminCreateIngressGroup(ctx context.Context, input CreateIngressGroupInput) (*IngressGroup, error)
 	AdminCreateLoginClientType(ctx context.Context, input CreateLoginClientTypeInput) (*LoginClientType, error)
 	UpdateLoginClientType(ctx context.Context, id uuid.UUID, input UpdateLoginClientTypeInput) (*LoginClientType, error)
 	PartialBulkUpdateLoginClientType(ctx context.Context, input PartialBulkUpdateLoginClientTypeInput) (*PartialBulkLoginClientTypePayload, error)
@@ -988,6 +989,20 @@ func (ec *executionContext) field_Mutation_adminCreateIdleChecker_args(ctx conte
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (CreateIdleCheckerInput, error) {
 			return ec.unmarshalNCreateIdleCheckerInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIdleCheckerInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_adminCreateIngressGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (CreateIngressGroupInput, error) {
+			return ec.unmarshalNCreateIngressGroupInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressGroupInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -17958,6 +17973,50 @@ func (ec *executionContext) fieldContext_Mutation_purgeAgentImages(ctx context.C
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_adminCreateIngressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_adminCreateIngressGroup(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AdminCreateIngressGroup(ctx, fc.Args["input"].(CreateIngressGroupInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGroup) graphql.Marshaler {
+			return ec.marshalNIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroup(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_adminCreateIngressGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressGroup(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_adminCreateIngressGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_adminCreateLoginClientType(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -33423,6 +33482,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "purgeAgentImages":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_purgeAgentImages(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "adminCreateIngressGroup":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_adminCreateIngressGroup(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

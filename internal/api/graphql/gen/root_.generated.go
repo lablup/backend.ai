@@ -1668,6 +1668,21 @@ type ComplexityRoot struct {
 		Successes func(childComplexity int) int
 	}
 
+	IngressGroup struct {
+		AllowedClientIps func(childComplexity int) int
+		CreatedAt        func(childComplexity int) int
+		EntityID         func(childComplexity int) int
+		HTTPSPorts       func(childComplexity int) int
+		ID               func(childComplexity int) int
+		IsDefault        func(childComplexity int) int
+		Name             func(childComplexity int) int
+		Network          func(childComplexity int) int
+		Purpose          func(childComplexity int) int
+		TCPPorts         func(childComplexity int) int
+		UpdatedAt        func(childComplexity int) int
+		WildcardDomain   func(childComplexity int) int
+	}
+
 	IssueContainerRegistryNamespaceWebhookSecretPayload struct {
 		Namespace   func(childComplexity int) int
 		NamespaceID func(childComplexity int) int
@@ -2087,6 +2102,7 @@ type ComplexityRoot struct {
 		AdminCreateDomain                            func(childComplexity int, input CreateDomainInput) int
 		AdminCreateExecutionEnvironment              func(childComplexity int, input CreateExecutionEnvironmentInput) int
 		AdminCreateIdleChecker                       func(childComplexity int, input CreateIdleCheckerInput) int
+		AdminCreateIngressGroup                      func(childComplexity int, input CreateIngressGroupInput) int
 		AdminCreateLoginClientType                   func(childComplexity int, input CreateLoginClientTypeInput) int
 		AdminCreateMetricPreset                      func(childComplexity int, input CreateMetricPresetInput) int
 		AdminCreateMetricPresetCategory              func(childComplexity int, input CreateMetricPresetCategoryInput) int
@@ -3592,6 +3608,7 @@ type ComplexityRoot struct {
 		IdleChecker                              func(childComplexity int, id uuid.UUID) int
 		IdleCheckerTypes                         func(childComplexity int) int
 		Image                                    func(childComplexity int, id uuid.UUID) int
+		IngressGroup                             func(childComplexity int, id uuid.UUID) int
 		Kernel                                   func(childComplexity int, id uuid.UUID) int
 		LoginClientType                          func(childComplexity int, id uuid.UUID) int
 		ManagerVersion                           func(childComplexity int) int
@@ -11639,6 +11656,79 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IncludeSessionIdleChecksPayload.Successes(childComplexity), true
 
+	case "IngressGroup.allowedClientIps":
+		if e.ComplexityRoot.IngressGroup.AllowedClientIps == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.AllowedClientIps(childComplexity), true
+	case "IngressGroup.createdAt":
+		if e.ComplexityRoot.IngressGroup.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.CreatedAt(childComplexity), true
+	case "IngressGroup.entityId":
+		if e.ComplexityRoot.IngressGroup.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.EntityID(childComplexity), true
+	case "IngressGroup.httpsPorts":
+		if e.ComplexityRoot.IngressGroup.HTTPSPorts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.HTTPSPorts(childComplexity), true
+	case "IngressGroup.id":
+		if e.ComplexityRoot.IngressGroup.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.ID(childComplexity), true
+	case "IngressGroup.isDefault":
+		if e.ComplexityRoot.IngressGroup.IsDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.IsDefault(childComplexity), true
+	case "IngressGroup.name":
+		if e.ComplexityRoot.IngressGroup.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.Name(childComplexity), true
+	case "IngressGroup.network":
+		if e.ComplexityRoot.IngressGroup.Network == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.Network(childComplexity), true
+	case "IngressGroup.purpose":
+		if e.ComplexityRoot.IngressGroup.Purpose == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.Purpose(childComplexity), true
+	case "IngressGroup.tcpPorts":
+		if e.ComplexityRoot.IngressGroup.TCPPorts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.TCPPorts(childComplexity), true
+	case "IngressGroup.updatedAt":
+		if e.ComplexityRoot.IngressGroup.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.UpdatedAt(childComplexity), true
+	case "IngressGroup.wildcardDomain":
+		if e.ComplexityRoot.IngressGroup.WildcardDomain == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroup.WildcardDomain(childComplexity), true
+
 	case "IssueContainerRegistryNamespaceWebhookSecretPayload.namespace":
 		if e.ComplexityRoot.IssueContainerRegistryNamespaceWebhookSecretPayload.Namespace == nil {
 			break
@@ -13564,6 +13654,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AdminCreateIdleChecker(childComplexity, args["input"].(CreateIdleCheckerInput)), true
+	case "Mutation.adminCreateIngressGroup":
+		if e.ComplexityRoot.Mutation.AdminCreateIngressGroup == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminCreateIngressGroup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminCreateIngressGroup(childComplexity, args["input"].(CreateIngressGroupInput)), true
 	case "Mutation.adminCreateLoginClientType":
 		if e.ComplexityRoot.Mutation.AdminCreateLoginClientType == nil {
 			break
@@ -23164,6 +23265,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Image(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.ingressGroup":
+		if e.ComplexityRoot.Query.IngressGroup == nil {
+			break
+		}
+
+		args, err := ec.field_Query_ingressGroup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.IngressGroup(childComplexity, args["id"].(uuid.UUID)), true
 
 	case "Query.kernel":
 		if e.ComplexityRoot.Query.Kernel == nil {
@@ -31790,6 +31902,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateErrorLogInput", ec.unmarshalInputCreateErrorLogInput),
 			graphql.NewInputUnmarshaler("CreateExecutionEnvironmentInput", ec.unmarshalInputCreateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("CreateIdleCheckerInput", ec.unmarshalInputCreateIdleCheckerInput),
+			graphql.NewInputUnmarshaler("CreateIngressGroupInput", ec.unmarshalInputCreateIngressGroupInput),
 			graphql.NewInputUnmarshaler("CreateLoginClientTypeInput", ec.unmarshalInputCreateLoginClientTypeInput),
 			graphql.NewInputUnmarshaler("CreateMetricChartInput", ec.unmarshalInputCreateMetricChartInput),
 			graphql.NewInputUnmarshaler("CreateMetricPresetCategoryInput", ec.unmarshalInputCreateMetricPresetCategoryInput),
@@ -47331,6 +47444,128 @@ type ImageAggregate {
   The groups, in the order requested. Empty with no ` + "`" + `groupBy` + "`" + `.
   """
   groups: [ImageAggregateGroup!]!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/ingress-group.graphqls", Input: `"""
+Added in 27.01.0. How the requests of the apps of an ingress group are admitted. It does not change after the create.
+"""
+enum IngressGroupPurpose {
+  PUBLIC
+  AUTHENTICATED
+}
+
+"""
+Added in 27.01.0. The network the addresses of an ingress group are reached from.
+"""
+enum IngressGroupNetwork {
+  EXTERNAL
+  INTERNAL
+}
+
+"""
+Added in 27.01.0. The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
+"""
+type IngressGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the ingress group.
+  """
+  entityId: UUID!
+  """
+  Name, 1 to 64 characters, unique.
+  """
+  name: String!
+  """
+  How the requests of the apps of the group are admitted.
+  """
+  purpose: IngressGroupPurpose!
+  """
+  The network the addresses of the group are reached from.
+  """
+  network: IngressGroupNetwork!
+  """
+  The domain the addresses of the group are under, without ` + "`" + `*.` + "`" + `. null until it is set, and no address is made while it is.
+  """
+  wildcardDomain: String
+  """
+  The ports of the pool whose listener takes HTTPS.
+  """
+  httpsPorts: [Int!]!
+  """
+  The ports of the pool whose listener takes TCP.
+  """
+  tcpPorts: [Int!]!
+  """
+  The client networks the group admits, in CIDR notation. Empty admits every address. The list is only saved here: it applies in port mode.
+  """
+  allowedClientIps: [String!]!
+  """
+  Whether the group is the default of its purpose.
+  """
+  isDefault: Boolean!
+  """
+  Time the ingress group was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the ingress group was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. Input for creating an ingress group. ` + "`" + `httpsPorts` + "`" + ` and ` + "`" + `tcpPorts` + "`" + ` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
+"""
+input CreateIngressGroupInput {
+  """
+  Name, 1 to 64 characters, unique. A taken name answers a conflict.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  How the requests of the apps of the group are admitted.
+  """
+  purpose: IngressGroupPurpose!
+  """
+  The network the addresses of the group are reached from.
+  """
+  network: IngressGroupNetwork!
+  """
+  The domain the addresses of the group are under, without ` + "`" + `*.` + "`" + `: two or more DNS labels in lower case, at most 189 characters. The domain of another group answers a conflict.
+  """
+  wildcardDomain: String = null @goTag(key: "validate", value: "omitnil,max=189")
+  """
+  The ports of the pool whose listener takes HTTPS. Left out, none.
+  """
+  httpsPorts: [Int!] = null
+  """
+  The ports of the pool whose listener takes TCP. Left out, none.
+  """
+  tcpPorts: [Int!] = null
+  """
+  The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. Left out, every address is admitted. The list is only saved here: it applies in port mode.
+  """
+  allowedClientIps: [String!] = null
+  """
+  Whether the group becomes the default of its purpose. The previous default of the purpose stops being one.
+  """
+  isDefault: Boolean! = false
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an ingress group by its UUID. The caller needs the read permission on the ingress group.
+  """
+  ingressGroup(id: UUID!): IngressGroup
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress group (a superadmin, or a role with the global create permission).
+  """
+  adminCreateIngressGroup(input: CreateIngressGroupInput!): IngressGroup!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/kernel-device.graphqls", Input: `"""
@@ -72715,6 +72950,36 @@ func (ec *executionContext) childFields_IncludeSessionIdleChecksPayload(ctx cont
 		return ec.fieldContext_IncludeSessionIdleChecksPayload_failed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IncludeSessionIdleChecksPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_IngressGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_IngressGroup_id(ctx, field)
+	case "entityId":
+		return ec.fieldContext_IngressGroup_entityId(ctx, field)
+	case "name":
+		return ec.fieldContext_IngressGroup_name(ctx, field)
+	case "purpose":
+		return ec.fieldContext_IngressGroup_purpose(ctx, field)
+	case "network":
+		return ec.fieldContext_IngressGroup_network(ctx, field)
+	case "wildcardDomain":
+		return ec.fieldContext_IngressGroup_wildcardDomain(ctx, field)
+	case "httpsPorts":
+		return ec.fieldContext_IngressGroup_httpsPorts(ctx, field)
+	case "tcpPorts":
+		return ec.fieldContext_IngressGroup_tcpPorts(ctx, field)
+	case "allowedClientIps":
+		return ec.fieldContext_IngressGroup_allowedClientIps(ctx, field)
+	case "isDefault":
+		return ec.fieldContext_IngressGroup_isDefault(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_IngressGroup_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_IngressGroup_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressGroup", field.Name)
 }
 
 func (ec *executionContext) childFields_IssueContainerRegistryNamespaceWebhookSecretPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
