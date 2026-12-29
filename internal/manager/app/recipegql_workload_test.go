@@ -139,7 +139,6 @@ func newWorkloadEnv(t *testing.T) *workloadEnv {
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{e.reader, e.other}, Grants: []seed.Grant{
 		{On: session.Type(), Perm: rbac.PermissionRead},
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
-		{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionRead},
 	}})
 	seed.NewRole(t, pool, seed.Role{Scope: recipeProject.Runtime(), Users: []entity.UserID{e.reader}, Grants: []seed.Grant{{On: recipe.Type(), Perm: rbac.PermissionRead}}})
 
@@ -178,7 +177,7 @@ func newWorkloadEnv(t *testing.T) *workloadEnv {
 	// Revisions of one deployment of each kind, with no other row of the deployment.
 	e.deploymentID, e.modelID = entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7())), entity.NewID[modeldeployment.Kind](uuid.Must(uuid.NewV7()))
 	f.Provision(e.deploymentID.Runtime(), project.Runtime())
-	f.Provision(e.modelID.Runtime(), project.Runtime())
+	f.Provision(entity.NewID[entity.DeploymentKind](e.modelID.UUID()).Runtime(), project.Runtime())
 	require.NoError(t, pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
 			return err

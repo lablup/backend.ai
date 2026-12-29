@@ -108,14 +108,14 @@ func TestTheRevisionListReadsInAConstantNumberOfStatements(t *testing.T) {
 	}
 }
 
-func TestCreateModelNeedsTheCreateOfModelDeployments(t *testing.T) {
+func TestCreateModelNeedsTheCreateOfDeployments(t *testing.T) {
 	e := newEnv(t)
 	in := e.modelInput(t)
 	project := in.ProjectID.Runtime()
 	e.provisionIn(t, in.Revision.ImageID.Runtime(), project)
 	e.provisionIn(t, in.Revision.ModelMount.VFolderID.Runtime(), project)
 	user := e.grantedUser(t, map[entity.Type]rbac.Permission{
-		deployment.Type(): rbac.PermissionCreate, entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead,
+		deployment.Type(): rbac.PermissionRead, entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead,
 	})
 	_, err := e.store.CreateModel(user, in, noFile())
 	wantKind(t, err, errcode.Forbidden)

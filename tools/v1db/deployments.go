@@ -316,7 +316,11 @@ func (d v1Deployment) rows() []row {
 	}}}
 	if d.revisions > 0 {
 		rows[0].want = append(rows[0].want, want{table: "model_deployments", key: key})
-		node := ref{table: "virtual_entities", column: "id", key: values{"entity_type": "model_deployment", "entity_id": id}}
+		rows[0].want = append(rows[0].want, want{
+			table: "virtual_entities", key: values{"entity_type": "model_deployment", "entity_id": id},
+			gone: "0114 leaves the deployment node as the only node of a model deployment",
+		})
+		node := ref{table: "virtual_entities", column: "id", key: values{"entity_type": "deployment", "entity_id": id}}
 		for _, owner := range []string{nodeID(dpProject), nodeID(d.owner)} {
 			rows[0].want = append(rows[0].want,
 				want{table: "entity_memberships", key: values{"virtual_entity_id": owner, "member_entity_id": node}, values: values{"capped": false}},

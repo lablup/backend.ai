@@ -104,7 +104,7 @@ func (s *Store) GlobalSearchModels(ctx context.Context, in deployment.ModelSearc
 
 // ScopedSearchModels searches the model deployments of the domains, projects and users of the
 // scope. A user scope is the model deployments whose deployment the user owns. The caller needs
-// the READ of model deployments in every scope: one scope without it refuses the whole request.
+// the READ of deployments in every scope: one scope without it refuses the whole request.
 func (s *Store) ScopedSearchModels(ctx context.Context, scope deployment.Scope, in deployment.ModelSearchInput) (query.Result[deployment.ModelDeployment], error) {
 	return pipeline.Read(ctx, s.std.Pipeline, scopedModelSearchRead{rows: modelRows{s: s}, scopes: scope.Runtime(), in: in})
 }

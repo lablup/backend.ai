@@ -10,10 +10,10 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // group is a resource group the project and the domain use, in the project, or in another one
@@ -278,8 +278,6 @@ func (e *env) deployed(t *testing.T, group entity.ResourceGroupID, kind recipe.K
 	e.node(t, id.Runtime(), e.project)
 	if kind == recipe.KindModelDeployment {
 		e.exec(t, `INSERT INTO model_deployments (id) VALUES ($1)`, id)
-		// An owned deployment is decided as its model deployment, which has a node of its own.
-		e.node(t, entity.NewID[modeldeployment.Kind](id.UUID()).Runtime(), e.project)
 	}
 	var variant string
 	var inputs []recipe.Input
@@ -303,19 +301,17 @@ func (e *env) deployed(t *testing.T, group entity.ResourceGroupID, kind recipe.K
 	return made, id
 }
 
-func TestSuggestAsksTheUpdateOfTheKindOfTheRecipe(t *testing.T) {
-	deployments, models := entity.DeploymentKind{}.Type(), modeldeployment.Kind{}.Type()
+func TestSuggestAsksTheUpdateOfDeploymentsForBothKindsOfRecipe(t *testing.T) {
+	deployments := entity.DeploymentKind{}.Type()
 	cases := map[string]struct {
 		kind    recipe.Kind
 		granted entity.Type
 		refused bool
 	}{
-		"a deployment with its own":       {kind: recipe.KindDeployment, granted: deployments},
-		"a deployment with the other":     {kind: recipe.KindDeployment, granted: models, refused: true},
-		"a model deployment with its own": {kind: recipe.KindModelDeployment, granted: models},
-		"a model deployment with the other": {
-			kind: recipe.KindModelDeployment, granted: deployments, refused: true,
-		},
+		"a deployment with it":          {kind: recipe.KindDeployment, granted: deployments},
+		"a deployment without it":       {kind: recipe.KindDeployment, granted: session.Type(), refused: true},
+		"a model deployment with it":    {kind: recipe.KindModelDeployment, granted: deployments},
+		"a model deployment without it": {kind: recipe.KindModelDeployment, granted: session.Type(), refused: true},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -351,7 +347,6 @@ func TestSuggestForADeployment(t *testing.T) {
 			seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
 				{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
 				{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
-				{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionUpdate},
 			}})
 			got, err := e.store.Suggest(e.member, in)
 			require.NoError(t, err)

@@ -2900,7 +2900,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission in a scope named.
-      summary: Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds, the ones nothing owns and the ones a model deployment owns. With no limit the page has 10 deployments.
+      summary: Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. A scope shows its deployments, the ones a model deployment owns included. With no limit the page has 10 deployments.
       tags:
       - deployments
   /v2/deployments/search:
@@ -3421,7 +3421,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The deployment is not terminated, or it is a component of a deployment group that is not terminated.
-      summary: 'Delete a terminated deployment at once. It needs the permission to purge the deployment, and that of the model deployment for one a model deployment owns, which goes with it.'
+      summary: 'Delete a terminated deployment at once. It needs the permission to purge the deployment. The model deployment that owns it goes with it.'
       tags:
       - deployments
   /v2/deployments/{deployment_id}/replica-groups/search:

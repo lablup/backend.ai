@@ -23,9 +23,9 @@ import (
 )
 
 // CreateModel makes a model deployment and the deployment it owns in one transaction: the
-// deployment as Create makes it, the model deployment of the same id with its permission graph
-// node in the project, the first model revision and the deployment revision made from it. The
-// gate is the CREATE of model deployments in the project, with the references of Create. file is
+// deployment as Create makes it, the model deployment of the same id with no permission graph
+// node of its own, the first model revision and the deployment revision made from it. The
+// gate is the CREATE of deployments in the project, with the references of Create. file is
 // the model definition file the caller read for ModelFileRequest; a runtime variant that reads
 // the file and got none read is a conflict. After the commit it wakes the worker, which deploys
 // the revision.
@@ -89,12 +89,12 @@ func (w createModelWrite) create(ctx context.Context, tx pgx.Tx) (createdModel, 
 		return none, err
 	}
 	id := entity.NewID[modeldeployment.Kind](d.ID.UUID())
-	m, err := row.Create(ctx, s.std.Graph, tx, modelSpec{s: s, in: in, user: user, id: id, owned: owned})
+	m, err := modelSpec{s: s, in: in, id: id, owned: owned}.Insert(ctx, tx)
 	return createdModel{deployment: d, model: m}, err
 }
 
 func (createModelWrite) AuditTargets(m deployment.ModelDeployment) []entity.RuntimeID {
-	return []entity.RuntimeID{m.ID.Runtime()}
+	return []entity.RuntimeID{deploymentOf(m.ID).Runtime()}
 }
 
 // ownedRevision is what the model revision keeps of the deployment its model deployment owns:
@@ -107,11 +107,11 @@ type ownedRevision struct {
 	deploymentRevision uuid.UUID
 }
 
-// modelSpec is the row.EntityCreator of a model deployment with its first model revision.
+// modelSpec writes a model deployment with its first model revision. It has no node: the
+// permission on the deployment decides it.
 type modelSpec struct {
 	s     *Store
 	in    deployment.CreateInput
-	user  entity.UserID
 	id    modeldeployment.ModelDeploymentID
 	owned *ownedRevision
 }
@@ -129,14 +129,6 @@ func (c modelSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.ModelDeplo
 	}
 	return deployment.ModelDeployment{ID: got.ID, CreatedAt: got.CreatedAt.Time}, nil
 }
-
-func (modelSpec) Target(m deployment.ModelDeployment) entity.RuntimeID { return m.ID.Runtime() }
-
-func (c modelSpec) CreatedIn(deployment.ModelDeployment) []entity.RuntimeID {
-	return []entity.RuntimeID{c.in.ProjectID.Runtime(), c.user.Runtime()}
-}
-
-func (modelSpec) Preconditions() []row.Precondition { return nil }
 
 // modelRevisionRow is a model revision to write.
 type modelRevisionRow struct {
@@ -270,7 +262,8 @@ func (s *Store) serveModel(ctx context.Context, tx pgx.Tx, op errcode.Operation,
 }
 
 // modelRows is the model_deployments table as the standard operations see it: standard.Rows,
-// standard.Edit and standard.Immediate. woke is set by an update that changed a value the
+// standard.Edit and standard.Immediate. A row is named by the id of its deployment, which the gate
+// decides. woke is set by an update that changed a value the
 // worker reads.
 type modelRows struct {
 	s    *Store
@@ -287,11 +280,11 @@ func (modelRows) Ops() standard.Ops {
 	}
 }
 
-func (modelRows) ValidateIDs(op errcode.Operation, ids []modeldeployment.ModelDeploymentID) error {
-	return deployment.ValidateModelBulkIDs(op, ids)
+func (modelRows) ValidateIDs(op errcode.Operation, ids []entity.DeploymentID) error {
+	return deployment.ValidateModelBulkIDs(op, modelIDs(ids))
 }
 
-func (r modelRows) Read(ctx context.Context, tx pgx.Tx, id modeldeployment.ModelDeploymentID, op errcode.Operation) (deployment.ModelDeployment, error) {
+func (r modelRows) Read(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, op errcode.Operation) (deployment.ModelDeployment, error) {
 	rows, err := r.s.q.GetModelDeployments(ctx, tx, []uuid.UUID{id.UUID()})
 	if err != nil {
 		return deployment.ModelDeployment{}, db.TranslateError(err, r.Type(), op)
@@ -303,7 +296,7 @@ func (r modelRows) Read(ctx context.Context, tx pgx.Tx, id modeldeployment.Model
 }
 
 // ReadMany is Read of several rows in one statement, the read of BulkGet.
-func (r modelRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []modeldeployment.ModelDeploymentID, op errcode.Operation) (map[modeldeployment.ModelDeploymentID]deployment.ModelDeployment, error) {
+func (r modelRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []entity.DeploymentID, op errcode.Operation) (map[entity.DeploymentID]deployment.ModelDeployment, error) {
 	list := make([]uuid.UUID, len(ids))
 	for i, id := range ids {
 		list[i] = id.UUID()
@@ -312,10 +305,10 @@ func (r modelRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []modeldeploymen
 	if err != nil {
 		return nil, db.TranslateError(err, r.Type(), op)
 	}
-	out := make(map[modeldeployment.ModelDeploymentID]deployment.ModelDeployment, len(rows))
+	out := make(map[entity.DeploymentID]deployment.ModelDeployment, len(rows))
 	for _, row := range rows {
 		m := toModelDeployment(row)
-		out[m.ID] = m
+		out[deploymentOf(m.ID)] = m
 	}
 	return out, nil
 }
@@ -332,11 +325,12 @@ func toModelDeployment(r sqlgen.GetModelDeploymentsRow) deployment.ModelDeployme
 // GetModel returns a model deployment with the READ of it, read from the primary. A read
 // records no audit entry.
 func (s *Store) GetModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error) {
-	return standard.Get(ctx, s.std, modelRows{s: s}, id)
+	return standard.Get(ctx, s.std, modelRows{s: s}, deploymentOf(id))
 }
 
 // BulkGetModel reads each model deployment of ids. One the acting user cannot read or that does
 // not exist is in Failed.
 func (s *Store) BulkGetModel(ctx context.Context, ids []modeldeployment.ModelDeploymentID) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error) {
-	return standard.BulkGet(ctx, s.std, modelRows{s: s}, ids)
+	res, err := standard.BulkGet(ctx, s.std, modelRows{s: s}, deploymentsOf(ids))
+	return modelPartial(res), err
 }

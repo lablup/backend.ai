@@ -237,17 +237,14 @@ type Writer[T any] interface {
 
 - 목록 statement 가 session 을 요청자의 READ 로 거를 때는 `search.ReadableSession` 조건(`rbacstore.ReadableSQL`)을 씁니다. 모든 session 을 읽는 사용자(`Gate.Unrestricted`)는 조건이 없습니다.
 - 권한 규칙은 `SelectGrantedBits` 와 `ReadableSQL`(`store/api/rbac/readable.go`) 두 곳에 있습니다. sqlc query 는 검색 틀의 조건에 넣을 수 없어서이며 둘은 함께 수정합니다. `TestReaderOwned` 가 모든 case 에서 두 결과를 대조합니다.
-- `ReadableSQL` 은 model deployment 소유 deployment 의 치환을 하지 않으므로 deployment 에는 쓰지 않습니다.
 
-## 소유된 deployment 는 model deployment 로 판단한다
+## 소유된 deployment 는 `deployment` 의 권한으로 판단한다
 
-- `model_deployments` row 가 있는 `deployment` key 는 같은 id 의 `model_deployment` 로 판단합니다(BEP-1104). node, 권한 타입, share cap 모두 model deployment 의 것입니다.
-- 규칙은 `SelectGrantedBits`(`store/api/rbac/queries.sql`)에 있고 operation 에는 없습니다. deployment 나 그 field 를 판단하는 모든 경로(단건, bulk, field owner, relation)가 변경 없이 따르며, 그 query 에 primary key 조회 하나가 늘 뿐 query 수는 늘지 않습니다. 다른 entity 의 store 가 이 규칙을 따르는지의 검사는 `store/api/rbac/owned_deployment_test.go` 에 있습니다. store 테스트는 다른 entity 의 store 를 import 하지 않습니다. history 검색은 거부한 target 도 없는 target 과 같이 `InvalidInput` 으로 답하며 검사는 이를 기대합니다.
+- model deployment 는 자신의 graph node 와 권한 타입이 없습니다(BEP-1104). node, 권한 타입, share cap 은 같은 id 의 `deployment` 것이므로 deployment 나 그 field 를 판단하는 경로에 소유자를 위한 규칙이 필요 없습니다.
+- model 동작은 `deployment` 타입과 deployment 의 id 를 지정합니다. 감사 기록, 라벨, share 도 deployment 의 것입니다.
 - `deployment` 를 대상으로 한 share 생성은 deployment 를 `FOR SHARE` 로 잠급니다. 그 deployment 의 purge 는 share 생성의 commit 을 기다린 후 share 와 node 를 함께 삭제합니다.
-- model revision 은 장치 수(`cuda_devices`)도 자신의 column 에 저장합니다. history 한도가 deployment revision 을 삭제해도 값이 남습니다. 사용자가 만든 역할과 프리셋의 비트는 `0090_model_deployment_permissions.sql` 이 복사합니다. 시험은 `store/common/migrate/model_values_test.go` 와 `store/common/migrate/model_deployment_permissions_test.go` 입니다.
-- deployment 목록은 row 가 없는 scope 로 판단합니다. `deployment` 와 `model_deployment` 의 READ 를 각각 query 하나로 확인하고(`ScopeRequirement`, `ScopeEachRequirement` 의 `Also`), 각 scope 가 가진 비트의 row 를 보여 줍니다. 목록도 단건 조회처럼 소유된 deployment 를 `managed_by` 가 아니라 `model_deployments` row 로 구분합니다.
-- 예외: 전체 table 의 검색과 집계(deployment, revision, replica)는 `deployment` 의 전역 READ 만 확인하고 소유된 deployment 도 반환합니다. superadmin 과 monitor 를 위한 API 입니다.
-- model deployment 가 own 하는 `deployment` 의 entity share 는 거부합니다.
+- model revision 은 장치 수(`cuda_devices`)도 자신의 column 에 저장합니다. history 한도가 deployment revision 을 삭제해도 값이 남습니다.
+- `0114_model_deployments_as_deployments.sql` 이 `model_deployment` 타입의 node, share, 라벨, field, 감사 기록, 권한 비트를 `deployment` 로 옮겼습니다. graph 간선은 판단에 쓰던 `model_deployment` node 의 것을 따르고, `deployment` node 에만 있던 간선은 삭제합니다. 테스트는 `store/common/migrate/model_deployments_as_deployments_test.go` 입니다.
 
 ## deployment group 의 row
 

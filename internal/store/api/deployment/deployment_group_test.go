@@ -429,9 +429,9 @@ func TestDeploymentGroupPermissions(t *testing.T) {
 	e.provisionIn(t, plain.Create.Revision.ImageID.Runtime(), project)
 	e.provisionIn(t, model.Create.Revision.ModelMount.VFolderID.Runtime(), project)
 
-	groupType, imageType, folderType, modelType := deploymentgroup.Kind{}.Type(), entity.ImageKind{}.Type(), entity.VFolderKind{}.Type(), modeldeployment.Kind{}.Type()
+	groupType, imageType, folderType := deploymentgroup.Kind{}.Type(), entity.ImageKind{}.Type(), entity.VFolderKind{}.Type()
 	all := map[entity.Type]rbac.Permission{
-		groupType: rbac.PermissionCreate, deployment.Type(): rbac.PermissionCreate, modelType: rbac.PermissionCreate,
+		groupType: rbac.PermissionCreate, deployment.Type(): rbac.PermissionCreate,
 		imageType: rbac.PermissionRead, folderType: rbac.PermissionRead,
 	}
 	without := func(typ entity.Type) context.Context {
@@ -699,11 +699,13 @@ func TestADependencyOnADeployedComponentTakesThePortsOfItsActiveRevisions(t *tes
 func TestTerminationOfAGroupNeedsTheSoftDeleteOfTheKindsWithNoDeployment(t *testing.T) {
 	e := newEnv(t)
 	group := e.createGroup(t, e.groupOf(t, "svc", e.plainComponent(t, "db", nil), e.modelComponent(t, "model")), modelFiles("model"))
+	if n := e.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_type = 'model_deployment'`); n != 0 {
+		t.Fatalf("model_deployment nodes = %d", n)
+	}
 	all := map[entity.Type]rbac.Permission{
 		deploymentgroup.Kind{}.Type(): rbac.PermissionSoftDelete, deployment.Type(): rbac.PermissionSoftDelete,
-		modeldeployment.Kind{}.Type(): rbac.PermissionSoftDelete,
 	}
-	for _, typ := range []entity.Type{deployment.Type(), modeldeployment.Kind{}.Type()} {
+	for _, typ := range []entity.Type{deployment.Type(), deploymentgroup.Kind{}.Type()} {
 		grants := maps.Clone(all)
 		delete(grants, typ)
 		_, err := e.store.TerminateDeploymentGroup(e.grantedUser(t, grants), group.ID)

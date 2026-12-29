@@ -48,7 +48,7 @@ func (c *ComponentDeployments) Create(ctx context.Context, tx pgx.Tx, id entity.
 	if spec.ModelRevision == nil {
 		return "", nil
 	}
-	if _, err := row.Create(ctx, c.graph, tx, componentModel{w}); err != nil {
+	if _, err := (componentModel{w}).Insert(ctx, tx); err != nil {
 		return "", fmt.Errorf("create the model deployment %s: %w", id, err)
 	}
 	return "", nil
@@ -237,8 +237,8 @@ func (w *componentDeployment) CreatedIn(entity.DeploymentID) []entity.RuntimeID 
 
 func (*componentDeployment) Preconditions() []row.Precondition { return nil }
 
-// componentModel is the row.EntityCreator of the model deployment of a component, with its
-// first model revision.
+// componentModel writes the model deployment of a component, with its first model revision. It
+// has no node: the permission on the deployment decides it.
 type componentModel struct{ w *componentDeployment }
 
 func (m componentModel) Insert(ctx context.Context, tx pgx.Tx) (modeldeployment.ModelDeploymentID, error) {
@@ -287,16 +287,6 @@ func (m componentModel) Insert(ctx context.Context, tx pgx.Tx) (modeldeployment.
 	}
 	return id, nil
 }
-
-func (componentModel) Target(id modeldeployment.ModelDeploymentID) entity.RuntimeID {
-	return id.Runtime()
-}
-
-func (m componentModel) CreatedIn(modeldeployment.ModelDeploymentID) []entity.RuntimeID {
-	return m.w.CreatedIn(m.w.id)
-}
-
-func (componentModel) Preconditions() []row.Precondition { return nil }
 
 func optional(p *string) pgtype.Text {
 	if p == nil {

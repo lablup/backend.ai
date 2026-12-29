@@ -145,12 +145,12 @@ func TestSearchModelsPermissions(t *testing.T) {
 	e.insert(t, fixture{name: "generic"})
 	scope := e.projectScope()
 
-	reader := e.grantedUser(t, map[entity.Type]rbac.Permission{modeldeployment.Kind{}.Type(): rbac.PermissionRead})
+	reader := e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionRead})
 	if got := e.searchModels(t, reader, deployment.ModelSearchInput{}); !slices.Equal(got, []string{"shared"}) {
 		t.Fatalf("names = %v", got)
 	}
 
-	other := e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionRead})
+	other := e.grantedUser(t, map[entity.Type]rbac.Permission{entity.SessionKind{}.Type(): rbac.PermissionRead})
 	_, err := e.store.ScopedSearchModels(other, scope, deployment.ModelSearchInput{})
 	wantKind(t, err, errcode.Forbidden)
 	agg, err := e.store.ScopedAggregateModels(other, []deployment.Scope{scope}, deployment.ModelAggregateInput{})
@@ -174,14 +174,14 @@ func TestSearchModelsPermissions(t *testing.T) {
 	userID := e.newUser(t)
 	own := entity.NewID[entity.UserKind](userID).Runtime()
 	e.provision(t, own)
-	user := e.userWithRole(t, userID, roleGrant{ScopeType: own.Type, ScopeID: userID, On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionRead})
+	user := e.userWithRole(t, userID, roleGrant{ScopeType: own.Type, ScopeID: userID, On: deployment.Type(), Perm: rbac.PermissionRead})
 	res, err := e.store.MySearchModels(user, deployment.ModelSearchInput{})
 	if err != nil || res.Total != 0 {
 		t.Fatalf("before the share = %+v, %v", res, err)
 	}
 	membership := e.scan(t, `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
 		SELECT sc.id, m.id, true FROM virtual_entities AS sc, virtual_entities AS m
-		WHERE sc.entity_type = 'user' AND sc.entity_id = $1 AND m.entity_type = 'model_deployment' AND m.entity_id = $2
+		WHERE sc.entity_type = 'user' AND sc.entity_id = $1 AND m.entity_type = 'deployment' AND m.entity_id = $2
 		RETURNING id`, userID, ids[0].UUID())
 	e.exec(t, `INSERT INTO entity_membership_caps (membership_id, permission, all_fields) VALUES ($1, $2, true)`, membership, int16(rbac.PermissionRead))
 	if _, err := e.store.GetModel(user, entity.NewID[modeldeployment.Kind](ids[0].UUID())); err != nil {

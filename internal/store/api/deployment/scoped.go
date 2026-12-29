@@ -7,7 +7,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -19,9 +18,8 @@ import (
 )
 
 // ScopedSearch searches the deployments of the domains, projects and users of the scope. A
-// user scope is the deployments the user owns. The caller needs the READ of deployments or of
-// model deployments in every scope: one scope with neither refuses the whole request. A scope
-// shows the deployments of the READ it holds (heldCond). It reads from the standby when
+// user scope is the deployments the user owns. The caller needs the READ of deployments in
+// every scope: one scope without it refuses the whole request. It reads from the standby when
 // the standby replayed the write positions of the request and fills the current revision.
 func (s *Store) ScopedSearch(ctx context.Context, scope deployment.Scope, in deployment.SearchInput) (query.Result[deployment.Deployment], error) {
 	return pipeline.Read(ctx, s.std.Pipeline, scopedSearchRead{s: s, scopes: scope.Runtime(), in: in})
@@ -44,7 +42,7 @@ type scopedSearchRead struct {
 }
 
 func (r scopedSearchRead) Requirement() rbac.Requirement {
-	return scopedRequirement(deployment.ScopedSearchOperation(), r.scopes)
+	return rbac.ScopeRequirement{Op: deployment.ScopedSearchOperation(), Scopes: r.scopes}
 }
 
 func (scopedSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
@@ -54,7 +52,6 @@ func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Grante
 	if err != nil {
 		return query.Result[deployment.Deployment]{}, err
 	}
-	q.Where = search.And(q.Where, heldCond(g.Held))
 	res, err := r.s.searcher.Scoped(ctx, tx, r.scopes, q)
 	if err != nil {
 		return query.Result[deployment.Deployment]{}, err
@@ -84,7 +81,7 @@ func (s *Store) ScopedAggregate(ctx context.Context, scopes []deployment.Scope, 
 	}
 	out := make([]deployment.ScopedAggregate, len(scopes))
 	for i, sc := range scopes {
-		run := aggregateRead{s: s, in: in, scopes: sc.Runtime(), req: scopedRequirement(deployment.ScopedAggregateOperation(), sc.Runtime())}
+		run := aggregateRead{s: s, in: in, scopes: sc.Runtime(), req: rbac.ScopeRequirement{Op: deployment.ScopedAggregateOperation(), Scopes: sc.Runtime()}}
 		res, err := pipeline.Read(ctx, s.std.Pipeline, run)
 		out[i] = deployment.ScopedAggregate{Scope: sc, Result: res, Err: err}
 	}
@@ -114,7 +111,7 @@ func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) 
 	}
 	where := filterCond(r.in.Filter)
 	if r.scopes != nil {
-		where = search.And(where, heldCond(g.Held))
+		where = search.And(where, scopeCond(r.scopes))
 	}
 	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{Where: where, Groups: groups, Order: order, Limit: r.in.Limit})
 }
@@ -195,31 +192,6 @@ func aggregateOrder(in deployment.AggregateInput) ([]query.AggregateOrder, error
 		out[i] = ao
 	}
 	return out, nil
-}
-
-// scopedRequirement passes a scope with the READ of deployments or of model deployments.
-func scopedRequirement(op rbac.ScopeOp, scopes []entity.RuntimeID) rbac.ScopeRequirement {
-	return rbac.ScopeRequirement{Op: op, Also: []rbac.ScopeOp{deployment.OwnedOperation(op)}, Scopes: scopes}
-}
-
-// heldCond holds for the deployments the granted scopes show: a deployment nothing owns in a
-// scope with the READ of deployments, and one a model deployment owns in a scope with the READ
-// of model deployments. A deployment is owned when it has a model_deployments row, as the
-// decision of one deployment reads it.
-func heldCond(held map[entity.Type][]entity.RuntimeID) search.Cond {
-	var cs []search.Cond
-	if scopes := held[deployment.Type()]; len(scopes) > 0 {
-		cs = append(cs, search.And(search.Not(ownedCond()), scopeCond(scopes)))
-	}
-	if scopes := held[modeldeployment.Kind{}.Type()]; len(scopes) > 0 {
-		cs = append(cs, search.And(ownedCond(), scopeCond(scopes)))
-	}
-	return search.Or(cs...)
-}
-
-// ownedCond holds for a deployment a model deployment owns: a semi join on the primary key.
-func ownedCond() search.Cond {
-	return search.Reach([]search.Link{{Child: schema.ModelDeploymentsID, Parent: schema.DeploymentsID}}, search.Cond{})
 }
 
 // scopeCond holds for the deployments of any of the scopes: the domain, the project or the

@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -223,7 +222,6 @@ func entityNodeTypes() map[entity.Type]string {
 		entity.CredentialKind{}.Type():                 credentialTypeName,
 		entity.DeploymentPresetKind{}.Type():           deploymentRevisionPresetTypeName,
 		entity.DeploymentKind{}.Type():                 deploymentTypeName,
-		modeldeployment.Kind{}.Type():                  modelDeploymentTypeName,
 		entity.DomainKind{}.Type():                     domainTypeName,
 		entity.EntityShareKind{}.Type():                entityShareTypeName,
 		entity.ExecutionEnvironmentKind{}.Type():       executionEnvironmentTypeName,
