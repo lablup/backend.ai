@@ -375,7 +375,7 @@ class ImageV2GQL(PydanticNodeMixin[ImageNode]):
         pydantic_filter = filter.to_pydantic() if filter else None
         pydantic_orders = [o.to_pydantic() for o in order_by] if order_by else None
         payload = await info.context.adapters.image.scoped_search_aliases(
-            ImageID(self.id),
+            ImageID(self.entity_id),
             SearchImageAliasesInput(
                 filter=pydantic_filter,
                 order=pydantic_orders,
