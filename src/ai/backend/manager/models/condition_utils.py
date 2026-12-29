@@ -10,7 +10,6 @@ import sqlalchemy.orm
 
 from ai.backend.common.data.filter_specs import StringInMatchSpec, StringMatchSpec
 from ai.backend.manager.models.clauses import QueryCondition
-from ai.backend.manager.models.specs.conditions.string import escape_like_pattern
 
 type StringColumn = sa.orm.InstrumentedAttribute[Any] | sa.sql.expression.ColumnElement[Any]
 
@@ -94,23 +93,35 @@ class StringConditions:
     def __init__(self, column: StringColumn) -> None:
         self._column = column  # ty: ignore[invalid-assignment]
 
-    def _like(self, pattern: str, spec: StringMatchSpec) -> QueryCondition:
+    def contains(self, spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
-            condition = (
-                self._column.ilike(pattern) if spec.case_insensitive else self._column.like(pattern)
-            )
+            if spec.case_insensitive:
+                condition = self._column.icontains(spec.value, autoescape=True)
+            else:
+                condition = self._column.contains(spec.value, autoescape=True)
             return sa.not_(condition) if spec.negated else condition
 
         return inner
 
-    def contains(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"%{escape_like_pattern(spec.value)}%", spec)
-
     def starts_with(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"{escape_like_pattern(spec.value)}%", spec)
+        def inner() -> sa.sql.expression.ColumnElement[bool]:
+            if spec.case_insensitive:
+                condition = self._column.istartswith(spec.value, autoescape=True)
+            else:
+                condition = self._column.startswith(spec.value, autoescape=True)
+            return sa.not_(condition) if spec.negated else condition
+
+        return inner
 
     def ends_with(self, spec: StringMatchSpec) -> QueryCondition:
-        return self._like(f"%{escape_like_pattern(spec.value)}", spec)
+        def inner() -> sa.sql.expression.ColumnElement[bool]:
+            if spec.case_insensitive:
+                condition = self._column.iendswith(spec.value, autoescape=True)
+            else:
+                condition = self._column.endswith(spec.value, autoescape=True)
+            return sa.not_(condition) if spec.negated else condition
+
+        return inner
 
     def equals(self, spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
