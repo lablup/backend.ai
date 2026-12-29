@@ -168,7 +168,11 @@ async def create_system_session_environ(
     input: CreateSystemSessionEnvironInputGQL,
 ) -> CreateSystemSessionEnvironPayloadGQL | None:
     payload = await info.context.adapters.system_session_environ.create(input.to_pydantic())
-    return CreateSystemSessionEnvironPayloadGQL.from_pydantic(payload)
+    return CreateSystemSessionEnvironPayloadGQL(
+        system_session_environ=SystemSessionEnvironGQL.from_pydantic(
+            payload.system_session_environ, id_field="entity_id"
+        )
+    )
 
 
 @gql_mutation(
@@ -187,7 +191,11 @@ async def update_system_session_environ(
     payload = await info.context.adapters.system_session_environ.update(
         SystemSessionEnvironID(id), input.to_pydantic()
     )
-    return UpdateSystemSessionEnvironPayloadGQL.from_pydantic(payload)
+    return UpdateSystemSessionEnvironPayloadGQL(
+        system_session_environ=SystemSessionEnvironGQL.from_pydantic(
+            payload.system_session_environ, id_field="entity_id"
+        )
+    )
 
 
 @gql_mutation(
@@ -201,7 +209,11 @@ async def delete_system_session_environ(
     id: UUID,
 ) -> DeleteSystemSessionEnvironPayloadGQL | None:
     payload = await info.context.adapters.system_session_environ.delete(SystemSessionEnvironID(id))
-    return DeleteSystemSessionEnvironPayloadGQL.from_pydantic(payload)
+    return DeleteSystemSessionEnvironPayloadGQL(
+        system_session_environ=SystemSessionEnvironGQL.from_pydantic(
+            payload.system_session_environ, id_field="entity_id"
+        )
+    )
 
 
 @gql_mutation(
@@ -215,7 +227,11 @@ async def restore_system_session_environ(
     id: UUID,
 ) -> RestoreSystemSessionEnvironPayloadGQL | None:
     payload = await info.context.adapters.system_session_environ.restore(SystemSessionEnvironID(id))
-    return RestoreSystemSessionEnvironPayloadGQL.from_pydantic(payload)
+    return RestoreSystemSessionEnvironPayloadGQL(
+        system_session_environ=SystemSessionEnvironGQL.from_pydantic(
+            payload.system_session_environ, id_field="entity_id"
+        )
+    )
 
 
 @gql_mutation(
