@@ -170,6 +170,8 @@ linters:
           deny:
             - pkg: k8s.io
               desc: the Kubernetes client packages are imported only in internal/runtime/kubernetes (BEP-1099)
+            - pkg: github.com/envoyproxy/gateway
+              desc: the Envoy Gateway API is imported only in internal/runtime/kubernetes (BEP-1092)
             - pkg: sigs.k8s.io
               desc: the Kubernetes client packages are imported only in internal/runtime/kubernetes (BEP-1099)
         routine:

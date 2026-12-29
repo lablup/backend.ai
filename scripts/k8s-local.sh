@@ -11,7 +11,9 @@
 # of 80Gi memory with allowMultipleAllocations, as the driver and the DeviceClass gpu.example.com
 # (an execution environment sets it as its GPU driver and DeviceClass). A session that asks
 # `cuda.mem` runs on it without a GPU. `up` pulls the driver image
-# registry.k8s.io/dra-example-driver/dra-example-driver.
+# registry.k8s.io/dra-example-driver/dra-example-driver. It also installs Envoy Gateway (the
+# pinned release manifest, with the Gateway API CRDs, checked by its SHA-256) and the
+# GatewayClass `eg` (deploy/k8s/local/envoy-gateway.yaml).
 #
 # Subcommands:
 #   up          create the cluster and install the manifests
@@ -35,7 +37,7 @@
 # and BAI_STORAGE_VOLUME_NAME, _ID, _DIR (the host directory of the volume root) and
 # BAI_STORAGE_DATA_GID. The output goes to stdout only; never commit it.
 #
-# Requires docker (or OrbStack), kind and kubectl. Run from any directory.
+# Requires docker (or OrbStack), kind, kubectl and curl. Run from any directory.
 #
 # The script does not touch ~/.kube/config. It uses its own kubeconfig file,
 # <state dir>/kubeconfig. For manual kubectl use:
@@ -78,6 +80,9 @@ token_ttl=${BAI_K8S_TOKEN_TTL:-1h}
 namespace=bai-kernel
 service_account=bai-manager-worker
 marker=.bai-local-k8s
+# The checksum is of this version: change both together.
+envoy_gateway_version=v1.10.1
+envoy_gateway_sha256=fee298f4b50aecf1e61a356ca89df7efa12b07e897ed1e1a86f57e9fbe0ffb70
 
 cache_root=${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s
 state_dir=$cache_root/$cluster
@@ -178,8 +183,25 @@ wait_gpu_slice() {
 	die "the fake GPU driver published no ResourceSlice of $cluster-control-plane"
 }
 
+# install_envoy_gateway applies the release manifest of Envoy Gateway, which holds the Gateway
+# API CRDs, once its checksum is the pinned one.
+install_envoy_gateway() {
+	local file=$work/envoy-gateway.yaml sum
+	curl -fsSL -o "$file" "https://github.com/envoyproxy/gateway/releases/download/$envoy_gateway_version/install.yaml"
+	if command -v sha256sum >/dev/null 2>&1; then
+		sum=$(sha256sum "$file")
+	else
+		sum=$(shasum -a 256 "$file")
+	fi
+	[ "${sum%% *}" = "$envoy_gateway_sha256" ] || die "the manifest of Envoy Gateway $envoy_gateway_version has an unexpected checksum"
+	kc apply --server-side -f "$file"
+	kc wait --for=condition=Available deployment/envoy-gateway -n envoy-gateway-system --timeout=300s
+	kc apply -f "$manifests/local/envoy-gateway.yaml"
+}
+
 up() {
 	require docker
+	require curl
 	require kind
 	require kubectl
 	validate
@@ -204,6 +226,7 @@ up() {
 	kc apply -f "$manifests/local/dra-example-driver.yaml"
 	kc rollout status daemonset/dra-example-driver-kubeletplugin -n dra-example-driver --timeout=180s
 	wait_gpu_slice
+	install_envoy_gateway
 	# After the DRA driver is up: NoSchedule does not evict its Pod on the node.
 	kc taint nodes "$cluster-worker" backend.ai/node-pool=kernel-b:NoSchedule
 	echo "cluster $cluster is up. Print the Manager worker settings with: $0 env"

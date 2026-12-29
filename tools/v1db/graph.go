@@ -9,7 +9,8 @@ import "fmt"
 // user in their domain and the global scope, a role in its scope. A member of a project is an own
 // edge under the cap READ, in projects.go. models/global_entity/seed.py makes the global and the
 // public node, which nothing owns; 0005 finds them and leaves them. The data leaves out the edges
-// of a shared resource policy and the edges from the public scope.
+// of a shared resource policy, the edges from the public scope, and the global edges of a registry,
+// an artifact, a storage and a namespace.
 
 // The kinds of testID.
 const (

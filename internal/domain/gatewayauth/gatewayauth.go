@@ -1,0 +1,56 @@
+package gatewayauth
+
+import "log/slog"
+
+// TokenHeader is the header of the ext_authz request that carries the component token.
+const TokenHeader = "x-backendai-component-token"
+
+// redacted is what a Token prints as.
+const redacted = "[redacted]"
+
+// Token is the component token Envoy sends to the Manager api. It never prints its value;
+// convert it with string to use it.
+type Token string
+
+// String implements fmt.Stringer.
+func (Token) String() string { return redacted }
+
+// GoString implements fmt.GoStringer.
+func (Token) GoString() string { return redacted }
+
+// LogValue implements slog.LogValuer.
+func (Token) LogValue() slog.Value { return slog.StringValue(redacted) }
+
+// MarshalText implements encoding.TextMarshaler, so that an encoded value has no token.
+func (Token) MarshalText() ([]byte, error) { return []byte(redacted), nil }
+
+// Auth is the settings of one Gateway.
+type Auth struct {
+	// Gateway is the name of the Gateway in the kernel namespace.
+	Gateway string
+	// Service and Port name the Service of the Manager api in the kernel namespace.
+	Service string
+	Port    int32
+	// Path is put before the path of the request in the ext_authz request.
+	Path string
+	// Token is the component token, of at least 16 characters of A-Z, a-z, 0-9 and `._~+/=-`.
+	Token Token
+	// AllowedOrigins are the origins of the WebUI whose CORS preflights the Gateway answers,
+	// each `scheme://host[:port]`. Empty sets no CORS.
+	AllowedOrigins []string
+}
+
+// Status is what the cluster says about the settings of a Gateway.
+type Status struct {
+	// Applied is true when the Gateway enforces the settings.
+	Applied bool
+	// Reason says why they are not applied.
+	Reason string
+}
+
+// Reply is the reply of the request that writes the settings. A rejected one is not repeated.
+type Reply struct {
+	Rejected bool
+	Code     string
+	Message  string
+}

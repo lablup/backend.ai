@@ -148,7 +148,7 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 |---|---|
 | Kubernetes | 1.37 or later. Multi-kernel sessions enable the PodGroup API (`scheduling.k8s.io/v1beta1`, feature gate `GenericWorkload`) and gang scheduling in kube-scheduler |
 | DRA | `resource.k8s.io/v1` and the vendor DRA driver, otherwise a device plugin (BEP-1091) |
-| App access | Gateway API CRDs, Envoy Gateway and a Gateway object (BEP-1092). The Manager worker issues the component token of ext_authz, writes it to a Secret and a SecurityPolicy, and rotates it |
+| App access | Gateway API CRDs, Envoy Gateway and a Gateway object (BEP-1092). The Manager worker issues the component token of ext_authz, writes it in clear text to a ClientTrafficPolicy, and rotates it |
 | Storage | A ReadWriteMany PVC per volume. NFS with numeric ids |
 | Nodes | On the nodes that run kernels, the label value the resource group selects and a taint of the same value |
 | Network | Reachable from the Manager worker to kube-apiserver, and from Envoy to the Manager api (ext_authz). The isolation of the kernel Pods needs a CNI that enforces NetworkPolicy |
@@ -156,7 +156,7 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 
 | Permission | Resources |
 |---|---|
-| Namespace-scoped, read and write | pods, pods/exec, pods/status (readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, networkpolicies, secrets. `deletecollection` except secrets |
+| Namespace-scoped, read and write | pods, pods/exec, pods/status (readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, clienttrafficpolicies, networkpolicies, secrets. `deletecollection` except secrets and clienttrafficpolicies. clienttrafficpolicies get, create, update, delete |
 | Namespace-scoped, read | pods/log, replicasets, persistentvolumeclaims, events, gateways |
 | Cluster-scoped, read | nodes, resourceslices, deviceclasses |
 | Cluster-scoped, write | patch on nodes (label, BEP-1097) |
