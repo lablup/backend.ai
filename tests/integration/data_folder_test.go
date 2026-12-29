@@ -108,10 +108,19 @@ func TestDataPurge(t *testing.T) {
 			t.Fatal(err)
 		}
 		api := vfolderAPI{c: s.Call(PhaseScenario), protocol: protocol}
+		match := map[string]any{"name": map[string]any{"equals": name}}
+		// The list shows the trashed folder, so that its absence later tells of the purge.
+		trashed, err := api.list(t.Context(), match)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(trashed) != 1 {
+			t.Fatalf("vfolders before the purge = %+v, want the trashed one", trashed)
+		}
 		if err := api.purge(t.Context(), id); err != nil {
 			t.Fatal(err)
 		}
-		if err := api.waitGone(t.Context(), map[string]any{"name": map[string]any{"equals": name}}); err != nil {
+		if err := api.waitGone(t.Context(), match); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -133,7 +142,7 @@ func createScenarioVFolder(t *testing.T, s *Scenario, api vfolderAPI, name strin
 	t.Helper()
 	volume, err := s.Call(PhaseSetup).idByName(t.Context(), "/v2/storage-volumes/search", cmp.Or(os.Getenv(envVFolderVolume), defaultVFolderVolume))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("storage volume (set %s to its name): %v", envVFolderVolume, err)
 	}
 	api.volume = volume
 	var id string
@@ -349,8 +358,11 @@ func (a vfolderAPI) removeOne(ctx context.Context, folder scenarioVFolder) error
 		defer cancel()
 		err := Wait(ctx, func(ctx context.Context) (bool, error) {
 			got, err := a.read(ctx, folder.ID)
+			if err != nil {
+				return false, err
+			}
 			folder.State = got.State
-			return got.State != vfolderCreating, err
+			return got.State != vfolderCreating, nil
 		})
 		if err != nil {
 			return fmt.Errorf("vfolder %s, last state %q: %w", folder.ID, folder.State, err)
