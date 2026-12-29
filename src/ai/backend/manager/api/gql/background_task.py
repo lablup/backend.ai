@@ -13,7 +13,9 @@ from ai.backend.common.dto.manager.v2.background_task import (
     BgtaskEventTypeDTO,
 )
 from ai.backend.common.events.event_types.bgtask.broadcast import (
-    BaseBgtaskDoneEvent,
+    BgtaskCancelledEvent,
+    BgtaskDoneEvent,
+    BgtaskFailedEvent,
     BgtaskUpdatedEvent,
 )
 from ai.backend.common.events.hub.propagators.cache import WithCachePropagator
@@ -111,6 +113,10 @@ async def background_task_events(
         cache_id = EventCacheDomain.BGTASK.cache_id(str(task_uuid))
         # Stream events from propagator
         async for event in propagator.receive(cache_id):
+            # Convert event to payload
+            dto: BackgroundTaskEventPayloadNode | None = None
+            is_close_event = False
+
             if isinstance(event, BgtaskUpdatedEvent):
                 dto = BackgroundTaskEventPayloadNode(
                     task_id=str(event.task_id),
@@ -119,12 +125,27 @@ async def background_task_events(
                     current_progress=event.current_progress,
                     total_progress=event.total_progress,
                 )
-            elif isinstance(event, BaseBgtaskDoneEvent):
+            elif isinstance(event, BgtaskDoneEvent):
                 dto = BackgroundTaskEventPayloadNode(
                     task_id=str(event.task_id),
-                    event_type=BgtaskEventTypeDTO[event.status().name],
+                    event_type=BgtaskEventTypeDTO.DONE,
                     message=event.message or "",
                 )
+                is_close_event = True
+            elif isinstance(event, BgtaskCancelledEvent):
+                dto = BackgroundTaskEventPayloadNode(
+                    task_id=str(event.task_id),
+                    event_type=BgtaskEventTypeDTO.CANCELLED,
+                    message=event.message or "",
+                )
+                is_close_event = True
+            elif isinstance(event, BgtaskFailedEvent):
+                dto = BackgroundTaskEventPayloadNode(
+                    task_id=str(event.task_id),
+                    event_type=BgtaskEventTypeDTO.FAILED,
+                    message=event.message or "",
+                )
+                is_close_event = True
             else:
                 log.warning(
                     "unknown background task event type",
@@ -132,10 +153,11 @@ async def background_task_events(
                 )
                 continue
 
-            yield BackgroundTaskEventPayloadGQL.from_pydantic(dto)  # ty: ignore[missing-attribute]
+            if dto is not None:
+                yield BackgroundTaskEventPayloadGQL.from_pydantic(dto)  # ty: ignore[missing-attribute]
 
             # End subscription on close events
-            if isinstance(event, BaseBgtaskDoneEvent):
+            if is_close_event:
                 log.trace("background task close event received", event_name=event.event_name())
                 break
 
