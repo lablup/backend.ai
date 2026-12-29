@@ -14,6 +14,32 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// hidden is printed in place of a secret, such as a password, a hash or a key.
+const hidden = "<hidden>"
+
+// isSecret reports whether a value of column, or a JSON value that holds text, is a secret that
+// is not written to a log.
+func isSecret(column, text string) bool {
+	for _, word := range []string{"password", "secret", "token", "private_key", "totp_key", "_hash"} {
+		if strings.Contains(column, word) || strings.Contains(text, `"`+word) {
+			return true
+		}
+	}
+	return false
+}
+
+// shown is key with the values of its secrets hidden.
+func shown(key values) values {
+	out := make(values, len(key))
+	for column, v := range key {
+		out[column] = v
+		if isSecret(column, "") {
+			out[column] = hidden
+		}
+	}
+	return out
+}
+
 // checker compares the wants of a row with the database. now is the time of the run that added it.
 type checker struct {
 	pool    *pgxpool.Pool
@@ -51,7 +77,7 @@ func (c checker) check(ctx context.Context, w want) error {
 		wantN = 0
 	}
 	if f.n != wantN {
-		return fmt.Errorf("%d rows of %s with %v, want %d", f.n, w.table, w.key, wantN)
+		return fmt.Errorf("%d rows of %s with %v, want %d", f.n, w.table, shown(w.key), wantN)
 	}
 	var errs []error
 	for _, column := range slices.Sorted(maps.Keys(w.values)) {
@@ -73,8 +99,8 @@ func (c checker) check(ctx context.Context, w want) error {
 		}
 		if !same {
 			// A secret is not written to a log, not even one of a test.
-			if slices.Contains(c.secrets, column) {
-				got, value = "<hidden>", "<hidden>"
+			if slices.Contains(c.secrets, column) || isSecret(column, got+fmt.Sprint(value)) {
+				got, value = hidden, hidden
 			}
 			errs = append(errs, fmt.Errorf("%s.%s = %s, want %v", w.table, column, got, value))
 		}
@@ -117,7 +143,7 @@ func (c checker) resolve(ctx context.Context, v any) (any, error) {
 		return nil, err
 	}
 	if f.n != 1 {
-		return nil, fmt.Errorf("%d rows of %s with %v, want 1", f.n, r.table, r.key)
+		return nil, fmt.Errorf("%d rows of %s with %v, want 1", f.n, r.table, shown(r.key))
 	}
 	var s *string
 	query := fmt.Sprintf("SELECT %s::text %s", pgx.Identifier{r.column}.Sanitize(), f.from)
@@ -125,7 +151,7 @@ func (c checker) resolve(ctx context.Context, v any) (any, error) {
 		return nil, fmt.Errorf("%s.%s: %w", r.table, r.column, err)
 	}
 	if s == nil {
-		return nil, fmt.Errorf("%s.%s with %v is NULL", r.table, r.column, r.key)
+		return nil, fmt.Errorf("%s.%s with %v is NULL", r.table, r.column, shown(r.key))
 	}
 	return *s, nil
 }

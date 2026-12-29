@@ -45,10 +45,28 @@ go build -o "$BIN/v1db" ./tools/v1db
 |---|---|
 | 0 | every migration applied within the limits |
 | 1 | another error, such as of the connection or the migration lock before a file starts |
-| 2 | every migration applied and one is over a limit |
+| 2 | every migration applied and one file or the whole run is over its limit |
 | 3 | a migration failed; the report has the times of the files before it and the failed file |
 
 `go run` exits with 1 for every failure, so read the code from a built binary.
+
+## Run the whole upgrade
+
+```bash
+TEST_DATABASE_URL=... go run ./tools/v1db upgrade
+```
+
+For the fresh and then the upgraded schema, it makes a v1 database with the data of every area, applies the migrations with a built `manager migrate up`, checks the values, starts the built `manager` and logs in with the v1 password. Run it from the repository root.
+
+It creates databases of its own on the server of `TEST_DATABASE_URL` and drops them, also on SIGINT, SIGTERM or a failure. SIGKILL does not let it: the databases are named `v1db_<id>_<schema>`.
+
+It prints the values that differ and the logins. A password, a hash or a key is not written. `-bulk` and the flags of the bulk size are the ones above. The exit codes are the ones above, and:
+
+| Exit code | Meaning |
+|---|---|
+| 4 | every migration applied and a value or a login is not as wanted |
+
+`go test ./tools/v1db` runs the upgrade without bulk rows.
 
 ## Add an area
 

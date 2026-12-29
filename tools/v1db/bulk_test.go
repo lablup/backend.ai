@@ -44,6 +44,16 @@ func TestBulkMigrate(t *testing.T) {
 	} {
 		checkQuery(t, pool, want, query)
 	}
+	// A bulk folder is in the personal project of its user and, as a folder of v1, not in the
+	// scope of the user.
+	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.entity_memberships e
+JOIN public.virtual_entities o ON o.id = e.virtual_entity_id
+JOIN public.virtual_entities m ON m.id = e.member_entity_id
+WHERE o.entity_type = 'user' AND m.entity_type = 'vfolder' AND m.entity_id::text LIKE '33520000-%'`)
+	checkQuery(t, pool, "7", `SELECT count(*)::text FROM public.entity_memberships e
+JOIN public.virtual_entities o ON o.id = e.virtual_entity_id
+JOIN public.virtual_entities m ON m.id = e.member_entity_id
+WHERE o.entity_type = 'project' AND m.entity_type = 'vfolder' AND m.entity_id::text LIKE '33520000-%'`)
 	// The mounts of the bulk kernels name folders that 0018 finds.
 	checkQuery(t, pool, "true", "SELECT (count(*) > 0)::text FROM public.kernel_group_vfolder_mounts WHERE mount_destination = '/home/work/bulk'")
 	// Every bulk audit log names a session and a user that were added.
@@ -127,8 +137,6 @@ func TestRunRejectsTheFlagsOfTheBulkSizeAndTheTimes(t *testing.T) {
 		"rows without bulk":        {"-bulk-users", "1"},
 		"limit without migrate":    {"-max-file", "1s"},
 		"report without migrate":   {"-report", "unused"},
-		"negative file limit":      {"-migrate", "-max-file", "-1s"},
-		"negative total limit":     {"-migrate", "-max-total", "-1s"},
 		"negative rows":            {"-bulk", "-bulk-users", "-1"},
 		"sessions without users":   {"-bulk", "-bulk-users", "0"},
 		"kernels without sessions": {"-bulk", "-bulk-sessions", "0"},
@@ -136,6 +144,15 @@ func TestRunRejectsTheFlagsOfTheBulkSizeAndTheTimes(t *testing.T) {
 		all := append([]string{"-schema", "fresh", "-database-url", "postgres://unused"}, args...)
 		if err := run(t.Context(), all, io.Discard, time.Now()); err == nil {
 			t.Errorf("%s: no error", name)
+		}
+	}
+	for _, flag := range []string{"-max-file", "-max-total"} {
+		base := []string{"-schema", "fresh", "-database-url", "postgres://unused", "-migrate", flag}
+		if _, err := parseOptions(append(base, "-1s")); err == nil {
+			t.Errorf("%s -1s: no error", flag)
+		}
+		if _, err := parseOptions(append(base, "0s")); err != nil {
+			t.Errorf("%s 0s: %v", flag, err)
 		}
 	}
 }

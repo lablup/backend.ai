@@ -37,7 +37,7 @@ const bulkEnviron = `'{"LANG": "en_US.UTF-8", "BACKEND_MODEL_NAME": "made-up", "
 
 // bulkInterpolation is the interpolation of a session and the service_interpolation of its
 // kernels, the default of its resource group (common/config.py, ServiceArgumentInterpolation).
-const bulkInterpolation = `'{"delimiters": [{"start": "{{", "end": "}}"}]}'::jsonb`
+const bulkInterpolation = `'{"delimiters": [{"start": "${{", "end": "}}"}]}'::jsonb`
 
 // bulkKernelGroup is one element of options.kernel_groups, from the SQL of its role, its number
 // of replicas, the image id and the mounts.
