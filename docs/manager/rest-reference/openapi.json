@@ -58705,7 +58705,7 @@
             }
           }
         ],
-        "description": "Update an existing HuggingFace registry.\n\n**Preconditions:**\n* Superadmin privilege required.\n"
+        "description": "Update an existing HuggingFace registry. The path ID wins over the ID in the body.\n\n**Preconditions:**\n* Superadmin privilege required.\n"
       },
       "delete": {
         "operationId": "v2/huggingface-registries.purge",
@@ -64146,7 +64146,7 @@
             }
           }
         ],
-        "description": "Update an existing Reservoir registry.\n\n**Preconditions:**\n* Superadmin privilege required.\n"
+        "description": "Update an existing Reservoir registry. The path ID wins over the ID in the body.\n\n**Preconditions:**\n* Superadmin privilege required.\n"
       },
       "delete": {
         "operationId": "v2/reservoir-registries.purge",
