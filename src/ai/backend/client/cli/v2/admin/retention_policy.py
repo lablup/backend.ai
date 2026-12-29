@@ -198,7 +198,7 @@ def update(
 @retention_policy.command()
 @click.argument("policy_id", type=click.UUID)
 def delete(policy_id: uuid.UUID) -> None:
-    """Delete a retention policy by ID (superadmin only)."""
+    """Delete a retention policy by ID (superadmin only). Same as 'purge'."""
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
