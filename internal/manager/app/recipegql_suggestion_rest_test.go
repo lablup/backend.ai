@@ -1,4 +1,4 @@
-package resolver_test
+package app_test
 
 import (
 	"context"

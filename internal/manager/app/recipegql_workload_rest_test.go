@@ -1,4 +1,4 @@
-package resolver_test
+package app_test
 
 import (
 	"context"
@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -86,13 +87,13 @@ func (e *workloadEnv) rest() http.Handler {
 
 // call answers the workloads of a response, one or a page, to the user by their ids, and the
 // number of statements that read a recipe table.
-func (e *workloadEnv) call(t *testing.T, user entity.UserID, role rbac.SystemRole, method, path string) (map[uuid.UUID]shown, int64) {
+func (e *workloadEnv) call(t *testing.T, as requestctx.ActorUser, method, path string) (map[uuid.UUID]shown, int64) {
 	t.Helper()
 	body := ""
 	if method == http.MethodPost {
 		body = `{}`
 	}
-	req := httptest.NewRequestWithContext(actorContext(t.Context(), user, role), method, path, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(actorContext(t.Context(), as.ID, as.Role), method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	e.statements.n.Store(0)
@@ -115,7 +116,7 @@ func (e *workloadEnv) call(t *testing.T, user entity.UserID, role rbac.SystemRol
 }
 
 // graphql answers what GraphQL shows of the workload of a node id, in the form of REST.
-func (e *workloadEnv) graphql(t *testing.T, user entity.UserID, role rbac.SystemRole, nodeID string, id uuid.UUID) shown {
+func (e *workloadEnv) graphql(t *testing.T, as requestctx.ActorUser, nodeID string, id uuid.UUID) shown {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{"query": `{ node(id: "` + nodeID + `") {
 		... on Session { ...s } ... on DeploymentRevision { ...d } ... on ModelRevision { ...m } } }
@@ -123,7 +124,7 @@ func (e *workloadEnv) graphql(t *testing.T, user entity.UserID, role rbac.System
 		fragment d on DeploymentRevision { recipe { entityId } recipeRevision { fieldId } recipeConfiguration { fieldId } recipeChangedFields }
 		fragment m on ModelRevision { recipe { entityId } recipeRevision { fieldId } recipeConfiguration { fieldId } recipeChangedFields }`})
 	require.NoError(t, err)
-	got := e.post(t, user, role, string(body))
+	got := e.post(t, as.ID, as.Role, string(body))
 	var res struct {
 		Data struct {
 			Node struct {
@@ -166,19 +167,20 @@ func TestRESTShowsTheRecipeOfAWorkloadAsGraphQL(t *testing.T) {
 		// reads is whether the user has the READ of the recipes.
 		reads bool
 	}{{e.reader, rbac.User, true}, {e.other, rbac.User, false}} {
+		as := requestctx.ActorUser{ID: c.user, Role: c.role}
 		want := map[uuid.UUID]shown{}
 		for i := range e.recipes {
 			sid, did, mid := e.sessionIDs[i].UUID(), e.revisionIDs[i], e.modelRevisionIDs[i]
-			want[sid] = e.graphql(t, c.user, c.role, e.sessions[i], sid)
-			want[did] = e.graphql(t, c.user, c.role, compat.EncodeRelayID("DeploymentRevision", did), did)
-			want[mid] = e.graphql(t, c.user, c.role, compat.EncodeRelayID("ModelRevision", mid), mid)
+			want[sid] = e.graphql(t, as, e.sessions[i], sid)
+			want[did] = e.graphql(t, as, compat.EncodeRelayID("DeploymentRevision", did), did)
+			want[mid] = e.graphql(t, as, compat.EncodeRelayID("ModelRevision", mid), mid)
 			require.Equal(t, c.reads, want[sid].RecipeID != nil)
 			require.Equal(t, c.reads, want[did].ConfigurationID != nil)
 			require.Equal(t, c.reads, want[mid].RevisionID != nil)
 		}
 		seen := map[uuid.UUID]bool{}
 		check := func(method, path string) int64 {
-			got, statements := e.call(t, c.user, c.role, method, path)
+			got, statements := e.call(t, as, method, path)
 			require.NotEmpty(t, got)
 			for id, v := range got {
 				if w, ok := want[id]; ok {
@@ -198,9 +200,10 @@ func TestRESTShowsTheRecipeOfAWorkloadAsGraphQL(t *testing.T) {
 	}
 
 	// The searches of every row, for a user that reads every recipe, read the recipes once.
+	super := requestctx.ActorUser{ID: e.reader, Role: rbac.Superadmin}
 	for one, all := range map[string]string{session: "/v2/sessions/search", revision: "/v2/deployment-revisions/search"} {
-		_, want := e.call(t, e.reader, rbac.Superadmin, http.MethodGet, one)
-		got, statements := e.call(t, e.reader, rbac.Superadmin, http.MethodPost, all)
+		_, want := e.call(t, super, http.MethodGet, one)
+		got, statements := e.call(t, super, http.MethodPost, all)
 		require.Equal(t, want, statements, all)
 		var with int
 		for _, v := range got {
@@ -211,7 +214,7 @@ func TestRESTShowsTheRecipeOfAWorkloadAsGraphQL(t *testing.T) {
 		require.Equal(t, len(e.recipes), with, all)
 	}
 
-	got, statements := e.call(t, e.reader, rbac.User, http.MethodGet, "/v2/sessions/"+e.bareID.String())
+	got, statements := e.call(t, requestctx.ActorUser{ID: e.reader, Role: rbac.User}, http.MethodGet, "/v2/sessions/"+e.bareID.String())
 	require.Equal(t, shown{ID: e.bareID.UUID(), ChangedFields: []string{}}, got[e.bareID.UUID()])
 	require.Zero(t, statements)
 }
