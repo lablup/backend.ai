@@ -24,7 +24,7 @@ _LOG_LEVELS = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "TRACE", "NOTSET
         path_type=pathlib.Path,
     ),
     default=None,
-    help="The config file path. (default: ./manager.conf and /etc/backend.ai/manager.conf)",
+    help="The config file path. (default: ./agent.toml and /etc/backend.ai/agent.toml)",
 )
 @click.option(
     "--debug",
