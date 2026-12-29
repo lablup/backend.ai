@@ -7,13 +7,13 @@ Linux/macOS
 We recommend using `uv <https://docs.astral.sh/uv/>`_ to manage your Python
 versions and virtual environments to avoid conflicts with other Python applications.
 
-Create a new virtual environment (Python 3.6 or higher) and activate it on your
+Create a new virtual environment (Python 3.13) and activate it on your
 shell.  Then run the following commands:
 
 .. code-block:: sh
 
   pip install -U pip setuptools
-  pip install -U backend.ai-client-py
+  pip install -U backend.ai-client
 
 Create a shell script ``my-backendai-env.sh`` like:
 
@@ -37,13 +37,13 @@ Windows
 We recommend using `the Anaconda Navigator <https://www.anaconda.com/download/>`_ to
 manage your Python environments with a slick GUI app.
 
-Create a new environment (Python 3.6 or higher) and launch a terminal (command
+Create a new environment (Python 3.13) and launch a terminal (command
 prompt).  Then run the following commands:
 
 .. code-block:: bat
 
   python -m pip install -U pip setuptools
-  python -m pip install -U backend.ai-client-py
+  python -m pip install -U backend.ai-client
 
 Create a batch file ``my-backendai-env.bat`` like:
 

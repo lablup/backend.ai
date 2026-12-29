@@ -109,7 +109,8 @@ event_types/
 
 #### Agent Events
 - `AgentHeartbeatEvent`: Agent heartbeat
-- `AgentStatusChangedEvent`: Agent status change
+- `AgentStartedEvent`: Agent start
+- `AgentTerminatedEvent`: Agent termination
 
 ## Component Usage Examples
 
@@ -156,4 +157,4 @@ Automatic retry is configured at message queue level:
 
 - [Background task system](../bgtask/README.md) - Long-running task processing
 - [Message queue](../message_queue/) - Message queue interface and implementation
-- [Manager Event Stream API](../../manager/api/events.py) - SSE-based event streaming
+- [Manager Event Stream API](../../manager/api/rest/events/handler.py) - SSE-based event streaming

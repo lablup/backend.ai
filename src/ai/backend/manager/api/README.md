@@ -344,4 +344,4 @@ The Error Handling Middleware converts exceptions from each layer to HTTP respon
 - [Repositories Layer](../repositories/README.md) - Querier pattern and data access
 - [Actions Layer](../actions/README.md) - Action Processor details
 - [Services Layer](../services/README.md) - Business logic
-- [Event Stream API](./events.py) - Server-Sent Events
+- [Event Stream API](./rest/events/handler.py) - Server-Sent Events

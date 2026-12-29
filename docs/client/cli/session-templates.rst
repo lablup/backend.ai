@@ -57,7 +57,7 @@ session:
 
 .. code-block:: console
 
-  $ backend.ai start-template <templateId>
+  $ backend.ai start-from-template <templateId>
 
 with substituting ``<templateId>`` to your template ID.
 

@@ -485,7 +485,7 @@ Do not catch exceptions to transform or log them. Exceptions propagate directly 
 Service logic is tested with mock repositories.
 
 ```python
-# tests/manager/services/test_session_service.py
+# tests/unit/manager/services/test_session_service.py
 async def test_create_session(
     mock_session_repository: Mock,
     mock_vfolder_repository: Mock,

@@ -225,4 +225,4 @@ Use `--json` flag for machine-readable output:
 - `./backend.ai fair-share domain list`: View domain fair share factors
 - `./backend.ai fair-share user list`: View user fair share factors
 - `./backend.ai session list`: View current and past sessions
-- `./backend.ai scaling-group list`: List available resource groups
+- `./backend.ai admin scaling-group list`: List available resource groups

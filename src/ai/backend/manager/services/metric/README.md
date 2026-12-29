@@ -117,10 +117,7 @@ The service includes comprehensive unit tests covering:
 ### Running Tests
 ```bash
 # Run metric service tests
-pytest tests/services/metric/test_container_metric.py
-
-# Run with coverage
-pytest --cov=ai.backend.manager.services.metric tests/services/metric/
+pants test tests/unit/manager/services/metric::
 ```
 
 ## Performance Considerations
