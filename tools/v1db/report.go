@@ -1,14 +1,29 @@
 package main
 
 import (
+	"cmp"
+	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // schemaReport is the result of the upgrade of one schema.
 type schemaReport struct {
 	kind schemaKind
+	// times is the times of the migration files, longest first.
+	times timing
+	// empty is the v1 tables with no row before the migrations.
+	empty []string
+	// tables is the rows of each table after the migrations.
+	tables []tableCount
 	// rows is the number of rows of the data whose wants were checked.
 	rows       int
 	mismatches []string
@@ -29,8 +44,22 @@ func (r schemaReport) failedLogins() int {
 }
 
 // write adds the text of r to b. err is what ended the upgrade of the schema.
-func (r schemaReport) write(b *strings.Builder, err error) {
+func (r schemaReport) write(b *strings.Builder, l limits, err error) {
 	fmt.Fprintf(b, "\n# schema %s\n", r.kind)
+	if r.times.total > 0 {
+		b.WriteString("\n## migration times, by file\n")
+		byName := r.times
+		byName.files = slices.SortedFunc(slices.Values(r.times.files), func(x, y fileTime) int { return cmp.Compare(x.name, y.name) })
+		b.WriteString(strings.TrimPrefix(byName.report(l), timingHeading))
+	}
+	fmt.Fprintf(b, "\n## v1 tables with no row (%d)\n", len(r.empty))
+	for _, t := range r.empty {
+		fmt.Fprintln(b, t)
+	}
+	b.WriteString("\n## rows of each table after the migrations\n")
+	for _, t := range r.tables {
+		fmt.Fprintf(b, "%s\t%d\n", t.table, t.rows)
+	}
 	fmt.Fprintf(b, "\n## values: %d rows checked, %d differences\n", r.rows, len(r.mismatches))
 	for _, m := range r.mismatches {
 		fmt.Fprintln(b, m)
@@ -50,4 +79,83 @@ func (r schemaReport) write(b *strings.Builder, err error) {
 
 func answer(c loginCase) string {
 	return strings.TrimSpace(strconv.Itoa(c.status) + " " + c.step)
+}
+
+// migrationTimes is the times of the files `manager migrate up` applied to the database of pool.
+// A file ends where the next one begins, and the last one now. With failed, the file after the
+// last applied one is the failed one, and the time of the last applied one includes it. A run that
+// failed before goose made its table has no times.
+func migrationTimes(ctx context.Context, pool *pgxpool.Pool, failed bool) (timing, error) {
+	files, err := after0001()
+	if err != nil {
+		return timing{}, err
+	}
+	names, err := fs.Glob(files, "*.sql")
+	if err != nil {
+		return timing{}, err
+	}
+	rows, err := pool.Query(ctx, `SELECT version_id, tstamp, now()::timestamp FROM public.goose_db_version
+WHERE version_id > 1 ORDER BY id`)
+	if err != nil {
+		return timing{}, fmt.Errorf("read the applied migrations: %w", err)
+	}
+	applied, err := pgx.CollectRows(rows, pgx.RowToStructByPos[appliedFile])
+	if err != nil {
+		if failed {
+			return timing{}, nil
+		}
+		return timing{}, fmt.Errorf("read the applied migrations: %w", err)
+	}
+	var t timing
+	for i, a := range applied {
+		end := a.Now
+		if i+1 < len(applied) {
+			end = applied[i+1].Began
+		}
+		name, ok := fileOfVersion(names, a.Version)
+		if !ok {
+			return timing{}, errors.New("an applied migration has no file")
+		}
+		t.files = append(t.files, fileTime{name: name, took: end.Sub(a.Began)})
+	}
+	if failed && len(applied) < len(names) {
+		t.failed = fileTime{name: names[len(applied)]}
+	}
+	slices.SortStableFunc(t.files, func(a, b fileTime) int { return cmp.Compare(b.took, a.took) })
+	return t, nil
+}
+
+// appliedFile is a row of the record of goose.
+type appliedFile struct {
+	Version    int64
+	Began, Now time.Time
+}
+
+func fileOfVersion(names []string, version int64) (string, bool) {
+	prefix := fmt.Sprintf("%04d_", version)
+	i := slices.IndexFunc(names, func(n string) bool { return strings.HasPrefix(n, prefix) })
+	if i < 0 {
+		return "", false
+	}
+	return names[i], true
+}
+
+// hideConnection cuts from text what the messages of pgx say about a server and its user. A
+// message ends with its line and the indented lines after it.
+func hideConnection(text string) string {
+	var lines []string
+	var cut bool
+	for line := range strings.SplitSeq(text, "\n") {
+		if cut && strings.HasPrefix(line, "\t") {
+			continue
+		}
+		cut = false
+		for _, begin := range []string{"failed to connect to `", "cannot parse `"} {
+			if before, _, ok := strings.Cut(line, begin); ok {
+				line, cut = before+"the connection to the server failed", true
+			}
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
 }

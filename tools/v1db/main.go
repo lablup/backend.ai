@@ -31,16 +31,20 @@ const (
 
 func main() {
 	if err := dispatch(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "v1db:", err)
+		fmt.Fprintln(os.Stderr, "v1db:", hideConnection(err.Error()))
 		os.Exit(exitCode(err))
 	}
 }
 
 // dispatch runs the command of args. The upgrade command ends on SIGINT, SIGTERM and SIGHUP and
-// removes what it made.
+// removes what it made. A SIGHUP that was ignored, as under nohup, stays ignored.
 func dispatch(args []string) error {
 	if len(args) > 0 && args[0] == upgradeCommand {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+		if !signal.Ignored(syscall.SIGHUP) {
+			signals = append(signals, syscall.SIGHUP)
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), signals...)
 		defer stop()
 		// A write to a closed output is then an error that ends the run, not a signal that ends
 		// the process before it removed anything.
@@ -77,10 +81,8 @@ func parseOptions(args []string) (options, error) {
 	flags.StringVar(&o.schema, "schema", "", "schema to make: fresh (new install) or upgraded (from 26.4)")
 	flags.StringVar(&o.url, "database-url", "", "URL of an empty database")
 	flags.StringVar(&o.dir, "schema-dir", "tools/v1db/schema", "directory of the schema files")
-	bulkFlags(flags, &o)
+	sharedFlags(flags, &o)
 	flags.BoolVar(&o.migrate, "migrate", false, "apply the migrations and time each file")
-	flags.DurationVar(&o.limits.total, "max-total", defaultMaxTotal, "longest the migrations may take, with -migrate")
-	flags.DurationVar(&o.limits.file, "max-file", defaultMaxFile, "longest one migration file may take, with -migrate")
 	flags.StringVar(&o.report, "report", "tmp/v1db-times.txt", "file the times are kept in, with -migrate")
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
@@ -100,8 +102,8 @@ func parseOptions(args []string) (options, error) {
 	return o.checked(flags)
 }
 
-// bulkFlags adds the flags of the bulk rows.
-func bulkFlags(flags *flag.FlagSet, o *options) {
+// sharedFlags adds the flags of the bulk rows and the time limits.
+func sharedFlags(flags *flag.FlagSet, o *options) {
 	flags.BoolVar(&o.bulk, "bulk", false, "add the generated rows of the bulk size")
 	flags.IntVar(&o.size.users, "bulk-users", o.size.users, "bulk users, with -bulk")
 	flags.IntVar(&o.size.sessions, "bulk-sessions", o.size.sessions, "bulk sessions, with -bulk")
@@ -109,9 +111,11 @@ func bulkFlags(flags *flag.FlagSet, o *options) {
 	flags.IntVar(&o.size.histories, "bulk-session-histories", o.size.histories, "bulk session histories, with -bulk")
 	flags.IntVar(&o.size.auditLogs, "bulk-audit-logs", o.size.auditLogs, "bulk audit logs, with -bulk")
 	flags.IntVar(&o.size.vfolders, "bulk-vfolders", o.size.vfolders, "bulk vfolders, with -bulk")
+	flags.DurationVar(&o.limits.total, "max-total", defaultMaxTotal, "longest the migrations may take")
+	flags.DurationVar(&o.limits.file, "max-file", defaultMaxFile, "longest one migration file may take")
 }
 
-// checked is the parsed options of flags with the values of the bulk and limit flags checked.
+// checked is the parsed options of flags with the values of the shared flags checked.
 func (o options) checked(flags *flag.FlagSet) (options, error) {
 	var unused string
 	flags.Visit(func(f *flag.Flag) {
