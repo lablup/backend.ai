@@ -1,5 +1,6 @@
 // Package ingressfrontend holds the field kinds and IDs of the address of an app and the means to
-// access it. Their owner is the session or the deployment of the backend.
+// access it. Their owner is the session or the deployment of the backend, and sqlc.yaml types the
+// columns with them.
 package ingressfrontend
 
 import "github.com/lablup/backend.ai/internal/domain/entity"

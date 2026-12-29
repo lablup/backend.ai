@@ -105,11 +105,20 @@ overrides:
       - {column: deployment_revisions.revision_preset_id, go_type: &deployment_preset_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentPresetID, pointer: true}}
       - {column: deployment_revisions.runtime_variant_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantID, pointer: true}}
       - {column: entity_ingress_group_relations.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: ingress_access_logins.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: AccessLoginID}}
+      - {column: ingress_access_logins.ingress_frontend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
       - {column: ingress_access_tokens.deployment_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup, type: DeploymentGroupID, package: deploymentgroup, pointer: true}}
+      - {column: ingress_access_tokens.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: AccessTokenID}}
+      - {column: ingress_access_tokens.ingress_frontend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
       - {column: ingress_access_tokens.user_id, go_type: *user_id_ptr}
+      - {column: ingress_backends.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: BackendID}}
       - {column: ingress_component_tokens.ingress_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingress, type: IngressID}}
+      - {column: ingress_frontend_ports.ingress_frontend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
       - {column: ingress_frontend_ports.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: ingress_frontend_subdomains.ingress_frontend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
       - {column: ingress_frontend_subdomains.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: ingress_frontends.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
+      - {column: ingress_frontends.ingress_backend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: BackendID}}
       - {column: ingress_frontends.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
       - {column: ingress_frontends.previous_ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID, pointer: true}}
       - {column: ingress_groups.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}

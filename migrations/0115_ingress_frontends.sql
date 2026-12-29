@@ -86,6 +86,7 @@ ALTER TABLE public.ingress_frontends
 
 -- A token of a program for a frontend, kept as its SHA-256. user_id is the user of a personal
 -- token, and deployment_group_id the group that issued it, whose tokens alone do not expire.
+-- A token issued with UPDATE on the target, and one moved from an earlier version, has neither.
 CREATE TABLE public.ingress_access_tokens (
     id uuid DEFAULT public.uuid_generate_v7() NOT NULL,
     ingress_frontend_id uuid NOT NULL,
