@@ -195,7 +195,7 @@ Agree in a BEP before a PR breaks one of these.
 
 ## Connections in are points, connections out are policies
 
-Creating and getting an ingress group are in the API; the rest of this structure is planned. BEPs decide the details.
+Creating and getting an ingress group and reading ingress frontends are in the API; the rest of this structure is planned. BEPs decide the details.
 
 | Name | Group | Decides |
 |---|---|---|
