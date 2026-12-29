@@ -21,8 +21,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// GetFrontend reads one frontend with the READ of its target. It reads from the standby when the
-// standby replayed the write positions of the request and records no audit entry.
+// GetFrontend reads one frontend with the READ of its target. It reads from the primary and
+// records no audit entry.
 func (s *Store) GetFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error) {
 	return pipeline.Read(ctx, s.env, getRead{s: s, id: id})
 }
@@ -36,23 +36,23 @@ func (getRead) Requirement() rbac.Requirement {
 	return rbac.FieldOwnerRequirement{Op: ingressfrontend.GetOperation()}
 }
 
-func (getRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+func (getRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r getRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
 	row, err := r.s.q.GetIngressFrontendTarget(ctx, tx, r.id)
 	if err != nil {
-		return nil, db.TranslateError(err, entity.DeploymentKind{}.Type(), errcode.Read)
+		return nil, db.TranslateError(err, ingressfrontendid.Kind{}.FieldType(), errcode.Read)
 	}
 	return []entity.RuntimeID{{Type: entity.Type(row.EntityType), UUID: row.EntityID}}, nil
 }
 
 func (r getRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.FrontendInfo, error) {
-	items, err := r.s.byID(ctx, tx, entity.DeploymentKind{}.Type(), []ingressfrontendid.FrontendID{r.id})
+	items, err := r.s.byID(ctx, tx, ingressfrontendid.Kind{}.FieldType(), []ingressfrontendid.FrontendID{r.id})
 	if err != nil {
 		return ingressfrontend.FrontendInfo{}, err
 	}
 	if len(items) == 0 {
-		return ingressfrontend.FrontendInfo{}, errcode.NewField(entity.DeploymentKind{}.Type(), "ingress_frontend", errcode.Read, errcode.NotFound)
+		return ingressfrontend.FrontendInfo{}, errcode.NewEntity(ingressfrontendid.Kind{}.FieldType(), errcode.Read, errcode.NotFound)
 	}
 	return items[0], nil
 }
@@ -130,12 +130,12 @@ func (r groupRead) Read(ctx context.Context, tx pgx.Tx, _ []ingressgroup.Ingress
 	typ := ingressgroup.Kind{}.Type()
 	where := search.Eq(schema.IngressFrontendsIngressGroupID, r.group)
 	if !readable.All {
-		targets := make([]uuid.UUID, len(readable.IDs))
+		types, targets := make([]string, len(readable.IDs)), make([]uuid.UUID, len(readable.IDs))
 		for i, id := range readable.IDs {
-			targets[i] = id.UUID
+			types[i], targets[i] = string(id.Type), id.UUID
 		}
 		ids, err := r.s.q.ListIngressFrontendsOfGroupTargets(ctx, tx, sqlgen.ListIngressFrontendsOfGroupTargetsParams{
-			IngressGroupID: r.group, EntityIds: targets,
+			IngressGroupID: r.group, EntityTypes: types, EntityIds: targets,
 		})
 		if err != nil {
 			return nil, db.TranslateError(err, typ, errcode.Search)

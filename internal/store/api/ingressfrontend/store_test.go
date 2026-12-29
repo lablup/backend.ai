@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -185,8 +186,8 @@ func TestReadsAreRefusedWithoutTheReadOfTheTarget(t *testing.T) {
 	absent := entity.NewFieldID[ingressfrontendid.Kind](uuid.Must(uuid.NewV7()))
 	_, refused := e.store.GetFrontend(e.user, e.other)
 	_, miss := e.store.GetFrontend(e.user, absent)
-	if !errors.Is(refused, errcode.InvalidInput) || !errors.Is(miss, errcode.InvalidInput) || refused.Error() != miss.Error() {
-		t.Fatalf("GetFrontend unreadable = %v, missing = %v; want the same invalid input", refused, miss)
+	if !errors.Is(refused, errcode.InvalidInput) || !errors.Is(miss, errcode.InvalidInput) || refused.Error() != miss.Error() || !strings.Contains(refused.Error(), "ingress_frontend") {
+		t.Fatalf("GetFrontend unreadable = %v, missing = %v; want the same invalid input of the frontend", refused, miss)
 	}
 	if _, err := e.store.GetFrontend(e.admin, absent); !errors.Is(err, errcode.NotFound) {
 		t.Fatalf("GetFrontend of a missing id as a superadmin = %v, want not found", err)
@@ -223,8 +224,8 @@ func TestOrdersAreServedByAnIndex(t *testing.T) {
 
 // sessionFrontend makes the permission graph node of a session of the project and a frontend of one of
 // its apps in the public group.
-func (e *env) sessionFrontend(project entity.ProjectID) ingressfrontendid.FrontendID {
-	target := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
+func (e *env) sessionFrontend(project entity.ProjectID, session uuid.UUID) ingressfrontendid.FrontendID {
+	target := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: session}
 	e.f.Provision(target, project.Runtime())
 	backend := entity.NewFieldID[ingressfrontendid.BackendKind](uuid.Must(uuid.NewV7()))
 	e.exec(`INSERT INTO ingress_backends (id, entity_type, entity_id, app_name) VALUES (@id, @type, @entity, 'jupyter')`,
@@ -234,10 +235,11 @@ func (e *env) sessionFrontend(project entity.ProjectID) ingressfrontendid.Fronte
 
 var bySubdomain = []query.Order[ingressfrontend.OrderField]{{Field: ingressfrontend.OrderSubdomain, Direction: query.Asc}}
 
+// The session has the id of the readable deployment, so the type of a target decides as well.
 func TestSearchOfGroupDecidesSessionsBySessionRead(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	session := e.sessionFrontend(e.project)
+	session := e.sessionFrontend(e.project, e.mine.UUID)
 	e.allowGroup(e.public)
 	res, err := e.store.SearchOfGroup(e.user, e.public, ingressfrontend.SearchInput{})
 	if err != nil || res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != e.pending {

@@ -2,6 +2,7 @@ package ingressfrontend
 
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -11,11 +12,11 @@ import (
 // deployment of its backend, so the READ of that target decides.
 
 // GetOperation is the get of one frontend by id. The type of the target is not known before the
-// row is read, so the operation names the deployment; the gate decides the READ of the target
+// row is read, so the operation names the field type; the gate decides the READ of the target
 // whatever its type is.
 func GetOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{
-		EntityType: entity.DeploymentKind{}.Type(), Permission: rbac.PermissionRead,
+		EntityType: ingressfrontendid.Kind{}.FieldType(), Permission: rbac.PermissionRead,
 		ActionName: "get_ingress_frontend", CodeOperation: errcode.Read,
 	}}
 }

@@ -166,16 +166,19 @@ const listIngressFrontendsOfGroupTargets = `-- name: ListIngressFrontendsOfGroup
 SELECT f.id
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.id = f.ingress_backend_id
-WHERE f.ingress_group_id = $1 AND b.entity_id = ANY($2::uuid[])
+JOIN unnest($1::text[]) WITH ORDINALITY AS t(entity_type, n) ON t.entity_type = b.entity_type
+JOIN unnest($2::uuid[]) WITH ORDINALITY AS i(entity_id, n) ON i.entity_id = b.entity_id AND i.n = t.n
+WHERE f.ingress_group_id = $3
 `
 
 type ListIngressFrontendsOfGroupTargetsParams struct {
-	IngressGroupID ingressgroup.IngressGroupID
+	EntityTypes    []string
 	EntityIds      []uuid.UUID
+	IngressGroupID ingressgroup.IngressGroupID
 }
 
 func (q *Queries) ListIngressFrontendsOfGroupTargets(ctx context.Context, db DBTX, arg ListIngressFrontendsOfGroupTargetsParams) ([]ingressfrontend.FrontendID, error) {
-	rows, err := db.Query(ctx, listIngressFrontendsOfGroupTargets, arg.IngressGroupID, arg.EntityIds)
+	rows, err := db.Query(ctx, listIngressFrontendsOfGroupTargets, arg.EntityTypes, arg.EntityIds, arg.IngressGroupID)
 	if err != nil {
 		return nil, err
 	}

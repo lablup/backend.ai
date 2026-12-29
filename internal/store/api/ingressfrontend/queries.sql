@@ -26,4 +26,6 @@ WHERE f.ingress_group_id = @ingress_group_id;
 SELECT f.id
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.id = f.ingress_backend_id
-WHERE f.ingress_group_id = @ingress_group_id AND b.entity_id = ANY(@entity_ids::uuid[]);
+JOIN unnest(@entity_types::text[]) WITH ORDINALITY AS t(entity_type, n) ON t.entity_type = b.entity_type
+JOIN unnest(@entity_ids::uuid[]) WITH ORDINALITY AS i(entity_id, n) ON i.entity_id = b.entity_id AND i.n = t.n
+WHERE f.ingress_group_id = @ingress_group_id;
