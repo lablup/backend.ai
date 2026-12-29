@@ -82,7 +82,7 @@ func (r targetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	if err != nil {
 		return query.Result[ingressfrontend.FrontendInfo]{}, db.TranslateError(err, r.target.Type, errcode.Search)
 	}
-	return r.s.page(ctx, tx, r.target.Type, r.in, search.In(schema.IngressFrontendsIngressBackendID, backends))
+	return r.s.page(ctx, tx, pageOf{owner: r.target.Type, in: r.in, parent: search.In(schema.IngressFrontendsIngressBackendID, backends)})
 }
 
 // SearchOfGroup reads one page of the frontends of an ingress group, with the READ of the group.
@@ -142,22 +142,30 @@ func (r groupRead) Read(ctx context.Context, tx pgx.Tx, _ []ingressgroup.Ingress
 		}
 		where = search.And(where, search.In(schema.IngressFrontendsID, ids))
 	}
-	res, err := r.s.page(ctx, tx, typ, r.in, where)
+	res, err := r.s.page(ctx, tx, pageOf{owner: typ, in: r.in, parent: where})
 	if err != nil {
 		return nil, err
 	}
 	return []query.Result[ingressfrontend.FrontendInfo]{res}, nil
 }
 
+// pageOf is a page of the frontends under the condition of the parent. owner is the entity type
+// an error names.
+type pageOf struct {
+	owner  entity.Type
+	in     ingressfrontend.SearchInput
+	parent search.Cond
+}
+
 // page reads one page under the filter and the condition of the parent, then reads the rest of
-// each row. owner names the entity type of an error.
-func (s *Store) page(ctx context.Context, tx pgx.Tx, owner entity.Type, in ingressfrontend.SearchInput, parent search.Cond) (query.Result[ingressfrontend.FrontendInfo], error) {
-	order, err := search.Resolve(s.spec, s.orders, in.Order)
+// each row.
+func (s *Store) page(ctx context.Context, tx pgx.Tx, p pageOf) (query.Result[ingressfrontend.FrontendInfo], error) {
+	order, err := search.Resolve(s.spec, s.orders, p.in.Order)
 	if err != nil {
 		return query.Result[ingressfrontend.FrontendInfo]{}, err
 	}
 	ids, err := s.searcher.Global(ctx, tx, search.Query{
-		Where: search.And(s.filters.Cond(in.Filter), parent), Order: order, Page: in.Page, Skip: in.Skip,
+		Where: search.And(s.filters.Cond(p.in.Filter), p.parent), Order: order, Page: p.in.Page, Skip: p.in.Skip,
 		Columns: []schema.AnyCol{schema.IngressFrontendsID},
 	})
 	if err != nil {
@@ -167,7 +175,7 @@ func (s *Store) page(ctx context.Context, tx pgx.Tx, owner entity.Type, in ingre
 	if len(ids.Items) == 0 {
 		return out, nil
 	}
-	items, err := s.byID(ctx, tx, owner, ids.Items)
+	items, err := s.byID(ctx, tx, p.owner, ids.Items)
 	if err != nil {
 		return query.Result[ingressfrontend.FrontendInfo]{}, err
 	}

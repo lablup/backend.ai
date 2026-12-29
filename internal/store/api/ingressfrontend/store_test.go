@@ -143,12 +143,14 @@ func ids(res query.Result[ingressfrontend.FrontendInfo]) []ingressfrontendid.Fro
 	return out
 }
 
-var byPort = []query.Order[ingressfrontend.OrderField]{{Field: ingressfrontend.OrderPort, Direction: query.Asc}}
+func byPort() []query.Order[ingressfrontend.OrderField] {
+	return []query.Order[ingressfrontend.OrderField]{{Field: ingressfrontend.OrderPort, Direction: query.Asc}}
+}
 
 func TestReadsOfTheTarget(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	res, err := e.store.SearchOfTarget(e.user, e.mine, ingressfrontend.SearchInput{Order: byPort})
+	res, err := e.store.SearchOfTarget(e.user, e.mine, ingressfrontend.SearchInput{Order: byPort()})
 	if err != nil || res.Total != 2 || len(res.Items) != 2 || res.Items[0].ID != e.pending || res.Items[1].ID != e.failed {
 		t.Fatalf("SearchOfTarget = %+v, %v; want the two frontends of the deployment", res, err)
 	}
@@ -233,7 +235,9 @@ func (e *env) sessionFrontend(project entity.ProjectID, session uuid.UUID) ingre
 	return e.frontend(frontendRow{backend: backend, group: e.public, subdomain: "d", port: 443, state: "pending"})
 }
 
-var bySubdomain = []query.Order[ingressfrontend.OrderField]{{Field: ingressfrontend.OrderSubdomain, Direction: query.Asc}}
+func bySubdomain() []query.Order[ingressfrontend.OrderField] {
+	return []query.Order[ingressfrontend.OrderField]{{Field: ingressfrontend.OrderSubdomain, Direction: query.Asc}}
+}
 
 // The session has the id of the readable deployment, so the type of a target decides as well.
 func TestSearchOfGroupDecidesSessionsBySessionRead(t *testing.T) {
@@ -246,7 +250,7 @@ func TestSearchOfGroupDecidesSessionsBySessionRead(t *testing.T) {
 		t.Fatalf("SearchOfGroup without the READ of the session = %v, %v; want the deployment alone", ids(res), err)
 	}
 	e.f.Grant(e.userID, e.project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
-	res, err = e.store.SearchOfGroup(e.user, e.public, ingressfrontend.SearchInput{Order: bySubdomain})
+	res, err = e.store.SearchOfGroup(e.user, e.public, ingressfrontend.SearchInput{Order: bySubdomain()})
 	if err != nil || res.Total != 2 || len(res.Items) != 2 || res.Items[0].ID != e.pending || res.Items[1].ID != session {
 		t.Fatalf("SearchOfGroup = %v, %v; want the deployment and the session", ids(res), err)
 	}
@@ -259,7 +263,7 @@ func TestMonitorReadsEveryFrontend(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	monitor := sessionstoretest.Actor(e.userID, rbac.Monitor)
-	res, err := e.store.SearchOfGroup(monitor, e.public, ingressfrontend.SearchInput{Order: bySubdomain})
+	res, err := e.store.SearchOfGroup(monitor, e.public, ingressfrontend.SearchInput{Order: bySubdomain()})
 	if err != nil || res.Total != 2 || len(res.Items) != 2 || res.Items[0].ID != e.pending || res.Items[1].ID != e.other {
 		t.Fatalf("SearchOfGroup as a monitor = %v, %v; want both deployments", ids(res), err)
 	}
@@ -295,7 +299,7 @@ func TestNestedFiltersKeepTheParent(t *testing.T) {
 		"or of the target":           {ctx: e.user, target: true, filter: or, want: []ingressfrontendid.FrontendID{e.pending, e.failed}},
 		"not of the target":          {ctx: e.user, target: true, filter: not, want: []ingressfrontendid.FrontendID{e.failed}},
 	} {
-		in := ingressfrontend.SearchInput{Filter: c.filter, Order: bySubdomain}
+		in := ingressfrontend.SearchInput{Filter: c.filter, Order: bySubdomain()}
 		var res query.Result[ingressfrontend.FrontendInfo]
 		var err error
 		if c.target {
