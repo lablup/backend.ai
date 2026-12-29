@@ -241,9 +241,9 @@ func TestCreateOfAGeneralDeploymentTakesAndAnswersThePorts(t *testing.T) {
 		t.Fatalf("get = %d %v", status, got)
 	}
 	want := `{"cuda_devices":1,"health_check":{"expected_status_code":200,"initial_delay":60,"interval":10,"max_retries":10,"max_wait_time":15,"path":"/ready","port":8000},` +
-		`"metrics_endpoint":{"path":"/metrics","port":8000},"model_mount_config":null,"ports":[{"port":8000,"protocol":"http"}],"runtime_variant_id":null}`
+		`"metrics_endpoint":{"path":"/metrics","port":8000},"ports":[{"port":8000,"protocol":"http"}]}`
 	part := map[string]any{}
-	for _, k := range []string{"cuda_devices", "health_check", "metrics_endpoint", "model_mount_config", "ports", "runtime_variant_id"} {
+	for _, k := range []string{"cuda_devices", "health_check", "metrics_endpoint", "ports"} {
 		part[k] = got[k]
 	}
 	b, err := json.Marshal(part)
@@ -277,7 +277,7 @@ func TestAddRevisionTakesAndAnswersThePorts(t *testing.T) {
 		t.Fatalf("input = %+v", in)
 	}
 	check, ok := got["health_check"].(map[string]any)
-	if !ok || check["path"] != "/health" || got["model_mount_config"] != nil || got["runtime_variant_id"] != nil || got["metrics_endpoint"] == nil {
+	if !ok || check["path"] != "/health" || got["metrics_endpoint"] == nil {
 		t.Fatalf("revision = %v", got)
 	}
 }

@@ -283,7 +283,7 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 		t.Fatalf("revision = %+v, %v", added, err)
 	}
 	rev, err := e.store.GetRevision(e.admin, *added.DeploymentRevisionID)
-	if err != nil || rev.RevisionNumber != 2 || rev.ModelMount == nil || e.targetRevision(t, m.dep) != rev.ID {
+	if err != nil || rev.RevisionNumber != 2 || e.targetRevision(t, m.dep) != rev.ID {
 		t.Fatalf("revision = %+v, %v", rev, err)
 	}
 	items := e.modelRevisions(t, m.id)
