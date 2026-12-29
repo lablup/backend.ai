@@ -87,7 +87,7 @@ The script:
 - Checks required dependencies (Docker, Python and others)
 - Downloads the Git LFS files with `git lfs pull --exclude=""`, because `.lfsconfig` excludes them from `git clone` and `git pull`
 - Sets up the Python virtual environment with Pants
-- Starts halfstack infrastructure (PostgreSQL, Valkey, etcd, Prometheus, Hive Gateway). Only required services start by default; observability and object storage are opt-in through Compose profiles (`--profile observability`, `--profile storage`)
+- Starts halfstack infrastructure (PostgreSQL, Valkey, etcd, Prometheus, Hive Gateway, OpenTelemetry Collector, Loki). `--disable-telemetry` leaves out OpenTelemetry Collector and Loki. `--enable-observability` adds Grafana, Tempo, Pyroscope and the exporters, and `--enable-storage` adds MinIO
 - Initializes database schemas
 - Creates default API keypairs and user accounts
 
@@ -249,6 +249,7 @@ as a reference implementation of API clients.
 * `*.lock`, `tools/*.lock`: The dependency lock files
 * `docker-compose.halfstack-main.yml`: The default halfstack container config
 * `docker-compose.halfstack-ha.yml`: The halfstack container config for `install-dev.sh --configure-ha`
+* `docker-compose.monorepo.yml`: A partial, legacy example that runs the Manager, Webserver and App Proxy in containers
 * `README.md`: This file
 * `MIGRATION.md`: The migration guide for updating between major releases
 * `VERSION`: The unified version declaration
