@@ -86,6 +86,28 @@ func TestAWaitingReplacementDoesNotHoldTheScaleCandidates(t *testing.T) {
 	}
 }
 
+// A group whose rolling settings cannot be read is a candidate, so that scaling it records its
+// failure, and it does not stop the scan of the other groups.
+func TestUnreadableSettingsDoNotStopTheScaleCandidates(t *testing.T) {
+	h := newHarness(t)
+	broken := h.newDeployed(deployment.StrategyRolling, `{"max_surge":{"count":3000000000}}`, 1)
+	h.migrated(`{"models":[{"service":{"port":8000}}]}`, broken.current)
+	h.fillRevisions()
+	later := h.newDeployed(deployment.StrategyRolling, `{}`, 1)
+	h.exec(`UPDATE replicas SET state = 'terminated', traffic = 'inactive' WHERE revision_id = $1`, later.current)
+	got, err := h.store.ScaleCandidates(h.ctx, deployment.GroupReady, deployment.Scan[deployment.ReplicaGroupKind]{
+		Backoff: deployment.Backoff{Base: time.Second, Max: time.Minute}, Limit: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].UUID() != broken.group || got[1].UUID() != later.group {
+		t.Fatalf("candidates = %v, want %s and %s", got, broken.group, later.group)
+	}
+	if _, err := h.store.ScaleGroups(h.ctx, deployment.GroupReady, got[:1]); err == nil {
+		t.Fatal("scaling the group with unreadable settings succeeded")
+	}
+}
+
 // A refused creation during a replacement leaves the replicas that serve at the floor, and the
 // replacement ends once the creation succeeds again.
 func TestARefusedReplacementKeepsTheFloor(t *testing.T) {

@@ -44,7 +44,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 
 ## After the run
 
-- `0116`: the worker replaces every running replica of a revision that has ports, in steps of the rolling settings (the default ones for another strategy), so it needs room for the surge replicas. A new replica that finds no room on an agent waits with its session `pending`, and the serving replicas stay at the replica count less `max_unavailable` or more.
+- `0116`: the worker replaces every running replica of a revision that has ports, in steps of the rolling settings (the default ones for another strategy), so it needs room for the surge replicas. A new replica that finds no room on an agent waits with its session `pending`, and the serving replicas stay at the replica count less `max_unavailable` or more. If both settings round to zero, `max_unavailable` counts as 1, so a deployment of one replica does not serve until its new replica runs.
 - `0097`: no GPU is placed on a node while a GPU kernel on it has no recorded device. The worker records the devices of running kernels from their claims; a kernel it cannot record holds its node until it ends.
 - `0046` moves `notification_channels.config` to `settings` and `secret`. `secret` is plaintext JSON until the secret re-encryption encrypts it.
 - `0069`: a `users.totp_key` stored as plain text stays readable until the re-encryption pass encrypts it. No registration is reset.

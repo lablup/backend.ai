@@ -55,13 +55,11 @@ func (s *Store) scalePage(ctx context.Context, from deployment.GroupState, sc sc
 	if err != nil {
 		return scalePage{}, err
 	}
-	plans, err := plansOf(facts)
-	if err != nil {
-		return scalePage{}, err
-	}
 	out := scalePage{read: len(ids), last: ids[len(ids)-1]}
-	for i, f := range facts {
-		if !plans[i].IsEmpty() {
+	for _, f := range facts {
+		// A group whose plan cannot be made is work too: scaling it records its failure, and it
+		// does not stop the scan of the others.
+		if plan, err := planOf(f); err != nil || !plan.IsEmpty() {
 			out.work = append(out.work, f.ID)
 		}
 	}
