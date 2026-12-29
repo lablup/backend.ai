@@ -55,7 +55,7 @@ func settingsOptions() groupOptions {
 		"handler_options":        values{"default": values{"timeout": 900}, "by_handler": values{}},
 	}
 	fairShare := values{
-		"half_life_days": 3, "lookback_days": 14, "decay_unit_days": 1, "default_weight": "2.5",
+		"half_life_days": 3, "lookback_days": 14, "decay_unit_days": 7, "default_weight": "2.5",
 		"resource_weights": values{"cpu": "2"},
 	}
 	return groupOptions{scheduler: opts, session: session, deployment: deployment, fairShare: fairShare}

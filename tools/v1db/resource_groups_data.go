@@ -40,7 +40,7 @@ func plainRow(name, table string, v values, w want) row {
 func mountedFolderID() string { return vfID(vfFolderKind, 1) }
 
 func sessionOwnerArea() area {
-	rows := []row{domainRow(seedDomain, values{"id": seedDomainID}, values{"state": "ready"})}
+	rows := []row{domainRow(seedDomain, values{"id": seedDomainID, "created_at": ago(1000 * 24 * time.Hour)}, values{"state": "ready"})}
 	rows = append(rows, entityRows(seedDomain, "domain", seedDomainID, globalID)...)
 	rows = append(rows, plainRow(seedProject, "groups", values{
 		"id": seedProjectID, "name": seedProject, "type": "general", "status": "active", "is_active": true,

@@ -183,6 +183,20 @@ END
 $$;
 -- +goose StatementEnd
 
+-- A day is the unit of a usage bucket: main writes daily buckets whatever decay_unit_days says.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    n bigint;
+BEGIN
+    SELECT count(*) INTO n FROM public.resource_groups g WHERE g.fair_share_spec ->> 'decay_unit_days' <> '1';
+    IF n > 0 THEN
+        RAISE NOTICE '% resource groups have a fair share decay_unit_days other than 1: it is not moved', n;
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+
 INSERT INTO public.scheduling_profiles (name, is_default, scheduler, handler_options)
 SELECT 'default', true, 'fifo', '{}'::jsonb
 WHERE NOT EXISTS (SELECT 1 FROM public.resource_groups WHERE name = 'default');

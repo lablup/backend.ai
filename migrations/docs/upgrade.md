@@ -64,6 +64,8 @@ The list is not complete. A migration that stops names what it found.
 |---|---|---|
 | `0015` | A session or a kernel that is not `TERMINATED`, `ERROR` or `CANCELLED` (the count and up to 20 ids) | End every session with the previous version |
 | `0018` | A shared memory size of a kernel that is not a number of bytes, a batch timeout below 0 or over 2147483647 | Correct the value and run it again |
+| `0017` | A network of a project that does not exist, two networks of one reference name, a session group of a domain other than the one of its project | |
+| `0021` | A session template with no spec, usable name or kernel image, an invalid session type, environment variable name or quantity, a cluster template with no node or a missing node template | Correct the template |
 | `0024` | A host that does not hold `proxy:volume`, a volume name that is empty or over 64 characters, one volume name on two proxies, a JSON value or a status with no counterpart | |
 | `0027` | A Reservoir revision that main stored with the id of the remote artifact | Delete the revision and scan the registry again |
 | `0028` | A vfolder of a user whose `group` is empty or not the personal project, a mount permission or a status with no counterpart | |
@@ -152,6 +154,10 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 
 | Migration | Change |
 |---|---|
+| `0018` | An environment variable name that is not valid, a mount of no folder or of a used destination and a persistent network that does not exist are left out (`NOTICE`) |
+| `0018` | `kernel_groups.requested_starts_at` and `batch_timeout_sec` are dropped. The session keeps its own |
+| `0021` | The document of a session template is dropped. An image, resource group, slot, folder or agent it names that does not exist, and git credentials, are left out (`NOTICE`) |
+| `0021` | A mount of a folder that is being purged or failed to be purged, or that the owner cannot reach, of a path that leaves its folder, or at a destination another mount took is left out (`NOTICE`) |
 | `0025` | `object_storage` and `vfs_storage` become `artifact_storage` in the graph, the permissions and the presets. The audit log keeps the old names |
 | `0027` | The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry |
 | `0028` | A `delete-complete` vfolder is deleted with its auto mounts, mount policies, shares and roles (`NOTICE`) |
@@ -167,8 +173,11 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0034` | A user takes the policy of the first keypair by `is_default DESC, is_active DESC, created_at, access_key` |
 | `0035` | The allowed hosts of a keypair policy go to the users that have an active or default keypair with it |
 | `0036` | Handler settings the scheduling profile does not hold, `default_failure_policy` and `default_kernel_execution_spec.starts_at` are not moved (`NOTICE`) |
+| `0036` | `fair_share_spec.decay_unit_days` is not moved (`NOTICE`). A usage bucket is one day, as `main` writes it whatever the value is |
 | `0038` | A preset of a deleted resource group goes with its node, edges, labels, shares and the roles scoped to it |
 | `0039` | The decayed usage of a slot that `resource_slot_types` does not have is dropped from a fair share |
+| `0039` | A fair share of a resource group, domain, project or user that does not exist is deleted (`NOTICE`). The `resource_weights`, `half_life_days`, `lookback_days` and `decay_unit_days` of a row are dropped |
+| `0040` | The domain name of a usage record or bucket is dropped. A deleted domain gets a new id, which a `NOTICE` gives with its name |
 | `0041` | The rows of an old policy that became no policy are dropped. A label of one key on one policy keeps the keypair policy value |
 | `0042` | `projects.dotfiles`, `association_groups_users` and `users.status_info` are dropped. Auto generated files and the permission graph hold the first two; a membership the graph does not have is lost (`NOTICE`) |
 | `0044` | The login sessions of main are deleted |

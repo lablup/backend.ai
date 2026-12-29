@@ -60,7 +60,7 @@ func checkStops(t *testing.T, cases map[string]stopCase) {
 					t.Errorf("the error does not say %q: %v", want, err)
 				}
 			}
-			for _, secret := range imageStopSecrets() {
+			for _, secret := range stopSecrets() {
 				if strings.Contains(err.Error(), secret) {
 					t.Error("the error holds a secret")
 				}
