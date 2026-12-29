@@ -12,7 +12,7 @@ func keypairArea() area {
 			"access_key": accessKey, "secret_key": "made-up-secret-" + accessKey, "user": testID(userKind, user),
 			"is_active": true, "is_admin": false, "is_default": true, "resource_policy": policy,
 		}
-		after := values{"user": testID(userKind, user), "is_active": true, "is_admin": false, "is_default": true, "rate_limit": 10000}
+		after := values{"secret_key": v["secret_key"], "user": testID(userKind, user), "is_active": true, "is_admin": false, "is_default": true, "rate_limit": 10000}
 		for k, x := range set {
 			v[k], after[k] = x, x
 		}
