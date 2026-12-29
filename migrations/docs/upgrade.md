@@ -171,6 +171,10 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0045`, `0046` | A fragment with no owner scope, a label with no entity node and a notification rule with no channel are deleted |
 | `0046` | `audit_logs.lookup_kind`, `lookup_key` and `error_logs.is_read` are dropped, and a `triggered_by` that is not a UUID becomes NULL |
 | `0047` to `0051` | A row the spec drops goes with its node, the roles scoped to it, its shares and its labels (`NOTICE`) |
+| `0051` | Every access token is deleted, and a `NOTICE` gives the number of them. Issue them again |
+| `0051` | A destroyed deployment whose owner is not a user is deleted with its revisions, replicas and auto scaling rules (`NOTICE`) |
+| `0051` | A finished replica without a replica group is deleted (`NOTICE`) |
+| `0051` | An auto scaling rule is moved when it is a `kernel` rule of `cpu_util`, `mem` or `cuda_util` or a `prometheus` rule with a preset. The others are deleted (`NOTICE`) |
 | `0053` | A filter label `agent_id` of an idle checker becomes `backendai_agent_id`, with the id of the agent as its value |
 | `0069` | The old `login_failures` rows are deleted. `failed_rejected_by_hook` in `login_history` becomes `failed_rejected_by_policy` |
 | `0079` | Every `admin` user becomes `user`. Only a `ready` one gets the `domain_admin` role of its domain |

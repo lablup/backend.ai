@@ -81,6 +81,7 @@ func areas() []area {
 		artifactArea(),
 		storageVolumeArea(),
 		vfolderArea(),
+		deploymentArea(),
 	}
 }
 
