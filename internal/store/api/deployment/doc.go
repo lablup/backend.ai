@@ -94,6 +94,10 @@
 //     one whose deployment revision was removed is a conflict.
 //   - UpdateModel, PartialBulkUpdateModel, TerminateModel and PartialBulkTerminateModel change
 //     the deployment the model deployment owns, with the permissions of the model deployment.
+//   - Purge deletes a terminated deployment of the deployment API as PurgeModel does, with the
+//     HARD_DELETE of the deployment, which the gate decides by the model deployment for an owned
+//     one. A model deployment that is not migrated is migrated first. A deployment of a group
+//     that is not terminated is a conflict.
 //   - PurgeModel deletes a terminated deployment with its model deployment, its session groups
 //     and both graph nodes. A deployment that is not terminated is a conflict. A terminated
 //     alert not sent yet at the purge goes out without the values of the deleted rows, such as
@@ -142,7 +146,7 @@
 //     foreign key of a dependency is checked at the commit, so a removal reads the dependents.
 //   - The lock order is the group row, then the project row.
 //   - While a group is not terminated, a termination of the deployment of a component and a
-//     purge of its model deployment are a conflict. A purge of an access token a group issued is
+//     purge of it or of its model deployment are a conflict. A purge of an access token a group issued is
 //     a conflict.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.

@@ -2888,6 +2888,9 @@ type ServerInterface interface {
 	// SearchDeploymentAutoScalingRules Search the auto scaling rules of one deployment. With no limit the page has 10 rules.
 	// (POST /v2/deployments/{deployment_id}/auto-scaling-rules/search)
 	SearchDeploymentAutoScalingRules(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
+	// PurgeDeployment Delete a terminated deployment at once. It needs the permission to purge the deployment, and that of the model deployment for one a model deployment owns, which goes with it.
+	// (POST /v2/deployments/{deployment_id}/purge)
+	PurgeDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
 	// SearchReplicaGroupsOfDeployment Search the replica groups of one deployment. With no limit the page has 10 replica groups.
 	// (POST /v2/deployments/{deployment_id}/replica-groups/search)
 	SearchReplicaGroupsOfDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
@@ -3500,6 +3503,32 @@ func (siw *ServerInterfaceWrapper) SearchDeploymentAutoScalingRules(w http.Respo
 	handler.ServeHTTP(w, r)
 }
 
+// PurgeDeployment operation middleware
+func (siw *ServerInterfaceWrapper) PurgeDeployment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "deployment_id" -------------
+	var deploymentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deployment_id", r.PathValue("deployment_id"), &deploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deployment_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeDeployment(w, r, deploymentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SearchReplicaGroupsOfDeployment operation middleware
 func (siw *ServerInterfaceWrapper) SearchReplicaGroupsOfDeployment(w http.ResponseWriter, r *http.Request) {
 
@@ -3861,6 +3890,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/agents/unlink", wrapper.UnlinkDeploymentAgent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/auto-scaling-rules", wrapper.CreateDeploymentAutoScalingRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/auto-scaling-rules/search", wrapper.SearchDeploymentAutoScalingRules)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/purge", wrapper.PurgeDeployment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/replica-groups/search", wrapper.SearchReplicaGroupsOfDeployment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/replicas/search", wrapper.SearchReplicasOfDeployment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/revisions", wrapper.AddDeploymentRevision)
@@ -5441,6 +5471,70 @@ func (response SearchDeploymentAutoScalingRules404ApplicationProblemPlusJSONResp
 	return err
 }
 
+type PurgeDeploymentRequestObject struct {
+	DeploymentId openapi_types.UUID `json:"deployment_id"`
+}
+
+type PurgeDeploymentResponseObject interface {
+	VisitPurgeDeploymentResponse(w http.ResponseWriter) error
+}
+
+type PurgeDeployment200JSONResponse Deployment
+
+func (response PurgeDeployment200JSONResponse) VisitPurgeDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeployment403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeployment403ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeployment404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeployment404ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeployment409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeployment409ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchReplicaGroupsOfDeploymentRequestObject struct {
 	DeploymentId openapi_types.UUID `json:"deployment_id"`
 	Body         *SearchReplicaGroupsOfDeploymentJSONRequestBody
@@ -6098,6 +6192,9 @@ type StrictServerInterface interface {
 	// SearchDeploymentAutoScalingRules Search the auto scaling rules of one deployment. With no limit the page has 10 rules.
 	// (POST /v2/deployments/{deployment_id}/auto-scaling-rules/search)
 	SearchDeploymentAutoScalingRules(ctx context.Context, request SearchDeploymentAutoScalingRulesRequestObject) (SearchDeploymentAutoScalingRulesResponseObject, error)
+	// PurgeDeployment Delete a terminated deployment at once. It needs the permission to purge the deployment, and that of the model deployment for one a model deployment owns, which goes with it.
+	// (POST /v2/deployments/{deployment_id}/purge)
+	PurgeDeployment(ctx context.Context, request PurgeDeploymentRequestObject) (PurgeDeploymentResponseObject, error)
 	// SearchReplicaGroupsOfDeployment Search the replica groups of one deployment. With no limit the page has 10 replica groups.
 	// (POST /v2/deployments/{deployment_id}/replica-groups/search)
 	SearchReplicaGroupsOfDeployment(ctx context.Context, request SearchReplicaGroupsOfDeploymentRequestObject) (SearchReplicaGroupsOfDeploymentResponseObject, error)
@@ -7054,6 +7151,32 @@ func (sh *strictHandler) SearchDeploymentAutoScalingRules(w http.ResponseWriter,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SearchDeploymentAutoScalingRulesResponseObject); ok {
 		if err := validResponse.VisitSearchDeploymentAutoScalingRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeDeployment operation middleware
+func (sh *strictHandler) PurgeDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID) {
+	var request PurgeDeploymentRequestObject
+
+	request.DeploymentId = deploymentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeDeployment(ctx, request.(PurgeDeploymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeDeployment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeDeploymentResponseObject); ok {
+		if err := validResponse.VisitPurgeDeploymentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

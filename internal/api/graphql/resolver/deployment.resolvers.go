@@ -240,6 +240,15 @@ func (r *mutationResolver) TerminateDeployment(ctx context.Context, id uuid.UUID
 	return deploymentNode(d), nil
 }
 
+// PurgeDeployment is the resolver for the purgeDeployment field.
+func (r *mutationResolver) PurgeDeployment(ctx context.Context, id uuid.UUID) (*gen.Deployment, error) {
+	d, err := r.Deployments.Purge(ctx, deploymentID(id))
+	if err != nil {
+		return nil, err
+	}
+	return deploymentNode(d), nil
+}
+
 // PartialBulkUpdateDeployment is the resolver for the partialBulkUpdateDeployment field.
 func (r *mutationResolver) PartialBulkUpdateDeployment(ctx context.Context, input gen.PartialBulkUpdateDeploymentInput) (*gen.PartialBulkDeploymentPayload, error) {
 	items := make([]deployment.UpdateItem, len(input.Items))

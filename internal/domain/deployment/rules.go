@@ -147,6 +147,14 @@ func CheckUpdatable(desired DesiredState) error {
 	return nil
 }
 
+// CheckPurgeable refuses the purge of a deployment that is not terminated.
+func CheckPurgeable(state State) error {
+	if state != StateTerminated {
+		return Conflict(errcode.Purge, "the deployment is not terminated")
+	}
+	return nil
+}
+
 // ChangesStrategy reports whether the input sets the strategy or its settings.
 func (in UpdateInput) ChangesStrategy() bool {
 	return !in.Strategy.IsOmitted() || !in.StrategySettings.IsOmitted()

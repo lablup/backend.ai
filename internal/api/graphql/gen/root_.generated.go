@@ -2376,6 +2376,7 @@ type ComplexityRoot struct {
 		PurgeContainerRegistryNamespace              func(childComplexity int, id uuid.UUID) int
 		PurgeCredential                              func(childComplexity int, id uuid.UUID) int
 		PurgeDataSource                              func(childComplexity int, id uuid.UUID) int
+		PurgeDeployment                              func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentAccessToken                   func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentAutoScalingRule               func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentRevisionPreset                func(childComplexity int, id uuid.UUID) int
@@ -16714,6 +16715,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeDataSource(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeDeployment":
+		if e.ComplexityRoot.Mutation.PurgeDeployment == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeDeployment_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeDeployment(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeDeploymentAccessToken":
 		if e.ComplexityRoot.Mutation.PurgeDeploymentAccessToken == nil {
 			break
@@ -41231,6 +41243,10 @@ extend type Mutation {
   Added in 27.01.0. Request the termination of a deployment. The request sets ` + "`" + `desiredState` + "`" + ` to ` + "`" + `TERMINATED` + "`" + ` and does not wait for the worker; with ` + "`" + `force` + "`" + ` the worker ends it without waiting for the resources to be released. Sending it again returns the same deployment.
   """
   terminateDeployment(id: UUID!, input: TerminateDeploymentInput = null): Deployment!
+  """
+  Added in 27.01.0. Delete a terminated deployment at once. A deployment that is not terminated and a component of a deployment group that is not terminated answer a conflict. The caller needs the permission to purge the deployment, and that of the model deployment for one a model deployment owns, which goes with it.
+  """
+  purgeDeployment(id: UUID!): Deployment!
   """
   Added in 27.01.0. Update several deployments. Each item is answered for separately. A deployment a model deployment owns answers a conflict to a change of its name, strategy, strategy settings, ` + "`" + `revisionHistoryLimit` + "`" + ` or ` + "`" + `deployingTimeoutSeconds` + "`" + `: change them with the model deployment API.
   """

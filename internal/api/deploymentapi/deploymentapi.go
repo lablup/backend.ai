@@ -25,6 +25,7 @@ type Ops interface {
 	capability.Updater[entity.DeploymentID, deployment.UpdateInput, deployment.UpdateItem, deployment.Deployment]
 	capability.GlobalOffsetSearcher[deployment.SearchInput, deployment.Deployment]
 	Terminator
+	Purger
 	Creator
 	Scoped
 	Agents
@@ -125,6 +126,11 @@ type Groups interface {
 	BulkGetGroup(ctx context.Context, ids []deployment.ReplicaGroupID) (query.Partial[deployment.ReplicaGroupID, deployment.Group], error)
 	BulkGetReplica(ctx context.Context, ids []deployment.ReplicaID) (query.Partial[deployment.ReplicaID, deployment.Replica], error)
 	ListSessions(ctx context.Context, id entity.DeploymentID, in session.SearchInput) (query.Result[session.Session], error)
+}
+
+// Purger deletes a terminated deployment.
+type Purger interface {
+	Purge(ctx context.Context, id entity.DeploymentID) (deployment.Deployment, error)
 }
 
 // Terminator is the termination request of deployments.
