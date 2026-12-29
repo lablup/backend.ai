@@ -30,6 +30,7 @@ CREATE TEMPORARY TABLE pg_temp.gone_keys (entity_type text NOT NULL, entity_id u
 
 WITH RECURSIVE keys (entity_type, entity_id) AS (
     SELECT 'deployment_preset', p.id FROM public.deployment_revision_presets p WHERE NOT EXISTS (SELECT 1 FROM public.runtime_variants v WHERE v.id = p.runtime_variant)
+        OR NOT EXISTS (SELECT 1 FROM public.images i WHERE i.id = p.image_id)
     UNION
     SELECT x.entity_type, x.entity_id
     FROM keys k
@@ -50,7 +51,8 @@ DELETE FROM public.virtual_entities n USING pg_temp.gone_keys g WHERE n.entity_t
 
 DROP TABLE pg_temp.gone_keys;
 
--- A preset of a runtime variant that does not exist cannot be used.
+-- A preset of a runtime variant or an image that does not exist cannot be used. main lets a request
+-- name another image, but a preset here has one. The revisions made from it name no preset.
 -- +goose StatementBegin
 DO $$
 DECLARE
@@ -60,14 +62,13 @@ BEGIN
     WHERE NOT EXISTS (SELECT 1 FROM public.runtime_variants v WHERE v.id = p.runtime_variant);
     GET DIAGNOSTICS removed = ROW_COUNT;
     RAISE NOTICE 'deleted % deployment revision presets of a runtime variant that does not exist', removed;
+    DELETE FROM public.deployment_revision_presets p
+    WHERE NOT EXISTS (SELECT 1 FROM public.images i WHERE i.id = p.image_id);
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RAISE NOTICE 'deleted % deployment revision presets of an image that does not exist', removed;
 END
 $$;
 -- +goose StatementEnd
-
-SELECT pg_temp.fail_on_rows('deployment revision presets of an image that does not exist', $q$
-    SELECT p.id, p.name FROM public.deployment_revision_presets p
-    WHERE NOT EXISTS (SELECT 1 FROM public.images i WHERE i.id = p.image_id)
-$q$);
 
 SELECT pg_temp.fail_on_rows('deployment revision presets whose cluster_mode is not single-node or multi-node', $q$
     SELECT id, name FROM public.deployment_revision_presets
@@ -94,9 +95,22 @@ SELECT pg_temp.fail_on_rows('deployment revision presets whose deployment_strate
     WHERE (pg_catalog.jsonb_typeof(deployment_strategy_spec) = 'object' AND pg_catalog.octet_length(deployment_strategy_spec::text) <= 8192) IS NOT TRUE
 $q$);
 
-SELECT pg_temp.fail_on_rows('preset resource slots with a quantity of 0 or less', $q$
-    SELECT s.id, p.name FROM public.preset_resource_slots s JOIN public.deployment_revision_presets p ON p.id = s.preset_id WHERE s.quantity <= 0
+SELECT pg_temp.fail_on_rows('preset resource slots with a negative quantity', $q$
+    SELECT s.id, p.name FROM public.preset_resource_slots s JOIN public.deployment_revision_presets p ON p.id = s.preset_id WHERE s.quantity < 0
 $q$);
+
+-- main accepts a quantity of 0; a preset here holds the slots it asks for.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    removed bigint;
+BEGIN
+    DELETE FROM public.preset_resource_slots WHERE quantity = 0;
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RAISE NOTICE 'deleted % preset resource slots with a quantity of 0', removed;
+END
+$$;
+-- +goose StatementEnd
 
 -- main does not clean up the revisions of a deployment with a limit of 0 or less: the limit means no
 -- limit, which is the largest value now.
@@ -104,7 +118,13 @@ $q$);
 DO $$
 DECLARE
     changed bigint;
+    repeated bigint;
 BEGIN
+    -- main takes the last resource option of a name, and so does the UPDATE below.
+    SELECT pg_catalog.count(*) INTO repeated FROM public.deployment_revision_presets p
+    WHERE pg_catalog.jsonb_array_length(p.resource_opts)
+        <> (SELECT pg_catalog.count(DISTINCT o.entry ->> 'name') FROM pg_catalog.jsonb_array_elements(p.resource_opts) AS o(entry));
+    RAISE NOTICE '% deployment revision presets repeated a resource option name, the last value stays', repeated;
     UPDATE public.deployment_revision_presets SET revision_history_limit = 2147483647 WHERE revision_history_limit <= 0;
     GET DIAGNOSTICS changed = ROW_COUNT;
     RAISE NOTICE '% deployment revision presets had a revision_history_limit of 0 or less, now 2147483647', changed;
@@ -184,8 +204,10 @@ ALTER TABLE public.deployment_revision_presets RENAME COLUMN runtime_variant TO 
 ALTER TABLE public.deployment_revision_presets RENAME COLUMN deployment_strategy TO strategy;
 ALTER TABLE public.deployment_revision_presets RENAME COLUMN deployment_strategy_spec TO strategy_settings;
 
+-- main stores a rolling amount with both count and percent, one of them null; v2 takes one key.
 UPDATE public.deployment_revision_presets SET
     strategy = pg_catalog.lower(strategy),
+    strategy_settings = pg_catalog.jsonb_strip_nulls(strategy_settings),
     cluster_mode = pg_catalog.replace(pg_catalog.lower(cluster_mode), '_', '-'),
     resource_opts = COALESCE((
         SELECT pg_catalog.jsonb_object_agg(o.entry ->> 'name', o.entry ->> 'value' ORDER BY o.n)

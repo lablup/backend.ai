@@ -12,8 +12,9 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/app"
 )
 
-// The Worker of v2 finishes the rollbacks v1 had begun: the deployment ends ready, and its primary
-// replica group serves the revision it served before with all the traffic.
+// The Worker of v2 finishes the rollouts and rollbacks v1 had begun: the deployment ends ready, and
+// its primary replica group serves all the traffic, the new revision after a rollout (blue-green or
+// the first rolling one) and the revision it served before after a rollback.
 func TestTheWorkerFinishesTheRolloutsOfAnUpgradedDatabase(t *testing.T) {
 	t.Parallel()
 	pool := migrated(t, upgradedSchema)

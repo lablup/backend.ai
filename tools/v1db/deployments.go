@@ -99,6 +99,7 @@ func (d v1Deployment) id() string { return dpID(dpDeploymentKind, d.n) }
 
 // The deployments other rows point at.
 const (
+	dpCreated              = 2
 	dpReady                = 4
 	dpBlueGreenDeploying   = 5
 	dpRollingBack          = 6
@@ -497,6 +498,10 @@ func (d v1Deployment) revisionRows(i int) []row {
 			"service": values{"start_command": []any{"serve"}, "port": 8000},
 		}}}
 	}
+	// One revision that does not roll out has no definition, which 0111 reads as not resolved.
+	if d.n == dpCreated && i == 1 {
+		definition = nil
+	}
 	var group any = dpResourceID
 	// A revision keeps the name of a resource group that is gone.
 	if d.n == dpDestroyed {
@@ -581,6 +586,10 @@ func (d v1Deployment) revisionRows(i int) []row {
 		r.want = append(r.want, dpMountWant(id, values{
 			"vfolder_id": after, "mount_destination": "/models", "mount_permission": permission, "subpath": subpath,
 		}))
+	}
+	// One revision is of a preset whose image was purged: 0049 deletes the preset.
+	if d.n == dpCreated {
+		r.late = values{"revision_preset_id": pvRevisionID(pvPurgedImgNo)}
 	}
 	rows := []row{r}
 	for j, v := range []struct {

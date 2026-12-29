@@ -2,7 +2,8 @@
 -- may use a group. A group of each purpose is the default, and one default public and one default
 -- authenticated group are made with no domain name, which the administrator sets later. The
 -- domains and projects that exist may use both: each gets the relation row and, as a relation made
--- through the API, the scope governing the group under READ.
+-- through the API, the scope governing the group under READ and the rows that share the group to
+-- the domain or project with READ.
 
 -- +goose Up
 

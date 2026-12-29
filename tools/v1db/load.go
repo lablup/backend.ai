@@ -88,6 +88,8 @@ func areas() []area {
 		storageVolumeArea(),
 		vfolderArea(),
 		deploymentArea(),
+		presetArea(),
+		modelCardArea(),
 		storedMountArea(),
 		sessionTemplateArea(),
 	}
@@ -202,7 +204,6 @@ func update(ctx context.Context, tx pgx.Tx, a added, now time.Time) error {
 	return nil
 }
 
-// at is v with every ago replaced by its time.
 // daysAgo is the date that many days before the run, in a date column or in JSON.
 type daysAgo int
 
@@ -215,6 +216,7 @@ func (d daysAgo) MarshalJSON() ([]byte, error) {
 	return nil, fmt.Errorf("daysAgo %d in a type that holds no date: use values, []values or []any", int(d))
 }
 
+// at is v with every ago replaced by its time.
 func at(v any, now time.Time) any {
 	if d, ok := v.(ago); ok {
 		return now.Add(-time.Duration(d))
