@@ -4132,7 +4132,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: 'The termination of the deployment is requested, the recipe is deleted, or a model deployment owns the deployment: add a model revision with the model deployment API.'
+          description: 'The termination of the deployment is requested, the recipe is deleted, or a model deployment owns the deployment: add a model revision with the model deployment API. A model deployment that is not moved yet answers a conflict too: add the model revision with the model deployment API after it is moved.'
       summary: Add a revision to a deployment.
       tags:
         - deployments
