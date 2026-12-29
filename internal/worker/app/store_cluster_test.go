@@ -204,7 +204,7 @@ func (e *storeGroupEnv) waitLocked(t *testing.T, n int, done <-chan error) {
 	}
 }
 
-// raced are the errors of the two transactions of race.
+// storeClusterRaced are the errors of the two transactions of race.
 type storeClusterRaced struct{ first, second error }
 
 // race runs first and then second while first holds its transaction open: a trigger on the

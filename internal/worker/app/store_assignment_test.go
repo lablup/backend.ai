@@ -49,7 +49,6 @@ type storeAgentEnv struct {
 	// reporter stores the reports of the agents.
 	reporter *workeragent.Store
 	admin    context.Context
-	user     context.Context
 	group    entity.ResourceGroupID
 }
 
@@ -61,13 +60,13 @@ func storeUserCtx(role rbac.SystemRole) context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
-// buildStoreAgentStore builds the store on the pool with the recorder.
-func buildStoreAgentStore(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singletons, recorder audit.Recorder) *agentstore.Store {
+// buildStoreAgentStore builds the store on the pool.
+func buildStoreAgentStore(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singletons) *agentstore.Store {
 	t.Helper()
 	store, err := agentstore.New(agentstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     recorder,
+		Audit:     storeDropAudit{},
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),
@@ -88,12 +87,12 @@ func newStoreAgentEnv(t *testing.T) *storeAgentEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := buildStoreAgentStore(t, pool, singletons, storeDropAudit{})
+	store := buildStoreAgentStore(t, pool, singletons)
 	reporter, err := workeragent.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &storeAgentEnv{pool: pool, store: store, reporter: reporter, admin: storeUserCtx(rbac.Superadmin), user: storeUserCtx(rbac.User)}
+	e := &storeAgentEnv{pool: pool, store: store, reporter: reporter, admin: storeUserCtx(rbac.Superadmin)}
 	for _, name := range []string{"cpu", "mem"} {
 		if _, err := pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') ON CONFLICT DO NOTHING`, name); err != nil {
 			t.Fatal(err)
@@ -173,7 +172,7 @@ func (e *storeAgentEnv) assigner(t *testing.T, ids ...uuid.UUID) func() error {
 
 // environmentReport registers the agent of a node of an execution environment of the default
 // group, and returns a later report of the node from the environment moved to group. The later
-// storeReport has no capacities, so it does not wait for the reservation of an assignment.
+// report has no capacities, so it does not wait for the reservation of an assignment.
 func (e *storeAgentEnv) environmentReport(t *testing.T, group entity.ResourceGroupID) (string, func() error) {
 	t.Helper()
 	var envID uuid.UUID
@@ -206,7 +205,7 @@ func (e *storeAgentEnv) environmentReport(t *testing.T, group entity.ResourceGro
 	return name, func() error { return send(later, group) }
 }
 
-// raced are the errors of the two transactions of race.
+// storeRaced are the errors of the two transactions of race.
 type storeRaced struct{ first, second error }
 
 // race runs first and then second while first holds its transaction open: a trigger on the
