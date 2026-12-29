@@ -171,12 +171,18 @@ DO $$
 DECLARE
     removed bigint;
     differing bigint;
+    uncreated bigint;
     row_ record;
 BEGIN
     DELETE FROM public.deployments d
     WHERE d.lifecycle_stage = 'destroyed' AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = d.session_owner);
     GET DIAGNOSTICS removed = ROW_COUNT;
     RAISE NOTICE 'deleted % destroyed deployments whose session_owner is not a user', removed;
+
+    -- The creator of these is cleared below.
+    SELECT pg_catalog.count(*) INTO uncreated FROM public.deployments d
+    WHERE d.created_user IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = d.created_user);
+    RAISE NOTICE '% deployments have a creator who is not a user, and keep no creator', uncreated;
 
     -- Only the timeout of the default handler moves. A deployment whose other handler options differ
     -- from the defaults of main (no retry limit on the default, 5 retries on each deploying handler) is counted.

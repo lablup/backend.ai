@@ -186,6 +186,8 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0046` | `audit_logs.lookup_kind`, `lookup_key` and `error_logs.is_read` are dropped, and a `triggered_by` that is not a UUID becomes NULL |
 | `0047` to `0051` | A row the spec drops goes with its node, the roles scoped to it, its shares and its labels (`NOTICE`) |
 | `0051` | Every access token is deleted, and a `NOTICE` gives the number of them. Issue them again |
+| `0049` | A null `count` or `percent` of a rolling preset is cleared. A repeated resource option name keeps its last value, a `revision_history_limit` of 0 or less becomes 2147483647, and a `preset_values` entry with no runtime variant preset or repeating one is left out (`NOTICE`) |
+| `0051` | A deployment whose creator is not a user keeps no creator (`NOTICE`) |
 | `0051` | A destroyed deployment whose owner is not a user is deleted with its revisions, replicas and auto scaling rules (`NOTICE`) |
 | `0051` | A finished replica without a replica group is deleted (`NOTICE`) |
 | `0051` | An auto scaling rule is moved when it is a `kernel` rule of `cpu_util`, `mem` or `cuda_util` or a `prometheus` rule with a preset. The others are deleted (`NOTICE`) |

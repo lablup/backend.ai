@@ -104,7 +104,13 @@ $q$);
 DO $$
 DECLARE
     changed bigint;
+    repeated bigint;
 BEGIN
+    -- main takes the last resource option of a name, and so does the UPDATE below.
+    SELECT pg_catalog.count(*) INTO repeated FROM public.deployment_revision_presets p
+    WHERE pg_catalog.jsonb_array_length(p.resource_opts)
+        <> (SELECT pg_catalog.count(DISTINCT o.entry ->> 'name') FROM pg_catalog.jsonb_array_elements(p.resource_opts) AS o(entry));
+    RAISE NOTICE '% deployment revision presets repeated a resource option name, the last value stays', repeated;
     UPDATE public.deployment_revision_presets SET revision_history_limit = 2147483647 WHERE revision_history_limit <= 0;
     GET DIAGNOSTICS changed = ROW_COUNT;
     RAISE NOTICE '% deployment revision presets had a revision_history_limit of 0 or less, now 2147483647', changed;
@@ -184,8 +190,10 @@ ALTER TABLE public.deployment_revision_presets RENAME COLUMN runtime_variant TO 
 ALTER TABLE public.deployment_revision_presets RENAME COLUMN deployment_strategy TO strategy;
 ALTER TABLE public.deployment_revision_presets RENAME COLUMN deployment_strategy_spec TO strategy_settings;
 
+-- main stores a rolling amount with both count and percent, one of them null; v2 takes one key.
 UPDATE public.deployment_revision_presets SET
     strategy = pg_catalog.lower(strategy),
+    strategy_settings = pg_catalog.jsonb_strip_nulls(strategy_settings),
     cluster_mode = pg_catalog.replace(pg_catalog.lower(cluster_mode), '_', '-'),
     resource_opts = COALESCE((
         SELECT pg_catalog.jsonb_object_agg(o.entry ->> 'name', o.entry ->> 'value' ORDER BY o.n)
