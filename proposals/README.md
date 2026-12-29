@@ -176,6 +176,7 @@ BEP numbers start from 1000.
 | [1104](BEP-1104-v2-deployment-layers.md) | v2 Deployment Layers | HyeokJin Kim | Draft |
 | [1105](BEP-1105-v2-device-information.md) | v2 Device Information | HyeokJin Kim | Draft |
 | [1106](BEP-1106-v2-recipes.md) | v2 Recipes | HyeokJin Kim | Draft |
+| [1107](BEP-1107-v2-code-layers.md) | v2 Code Layers | HyeokJin Kim | Draft |
 | _next_ | _(reserve your number here)_ | | |
 
 ## File Structure
