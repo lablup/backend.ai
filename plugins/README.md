@@ -1,9 +1,10 @@
 # Plugin Development Flow
 
-Run `./scripts/install-plugin.sh <github-owner>/<repo-name>`.
+1. Run `./scripts/install-plugin.sh <github-owner>/<repo-name>`, which clones the plugin repository into
+   `./plugins/<repo-name>`.
+2. Run `./py -m pip install -e ./plugins/<repo-name>`, which installs the plugin into the exported virtualenv. The
+   components load a plugin only when it is installed.
 
-The script clones the plugin repository into `./plugins/<repo-name>`. Installing it into the virtualenv is not
-necessary: `ai.backend.plugin.entrypoint` finds the plugin by scanning the `setup.cfg` and `BUILD` files under
-`./plugins`.
+Repeat step 2 when `pants export` recreates the virtualenv.
 
 The mock accelerator plugin is in this repository, at `src/ai/backend/accelerator/mock`.

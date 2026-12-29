@@ -1,7 +1,8 @@
 # Build System and Development Commands
 
 This project uses **Pants** (version 2) for packaging, lockfiles, the exported virtualenvs, BUILD file
-checks and tests. ruff, flake8, import-linter and ty run outside Pants.
+checks and tests. ruff, flake8 and import-linter run outside Pants. ty runs outside Pants with `./ty`,
+or through Pants with `pants check`, which is slower.
 
 ## BUILD Files Policy
 
