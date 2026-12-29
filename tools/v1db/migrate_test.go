@@ -2,16 +2,14 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,7 +31,8 @@ func TestMigrate(t *testing.T) {
 			ctx := t.Context()
 			url := dbtest.URL(t, pool)
 			args := []string{"-schema", string(kind), "-database-url", url, "-schema-dir", "schema"}
-			if err := run(ctx, args, io.Discard); err != nil {
+			now := time.Now()
+			if err := run(ctx, args, io.Discard, now); err != nil {
 				t.Fatal(err)
 			}
 
@@ -49,7 +48,7 @@ WHERE conname IN ('sharer_user_id', 'ck_permission_fields_ck_permission_fields_p
 			if err := pool.QueryRow(ctx, countDomains).Scan(&domains); err != nil {
 				t.Fatal(err)
 			}
-			if err := run(ctx, args, io.Discard); err == nil || !strings.Contains(err.Error(), "give an empty database") {
+			if err := run(ctx, args, io.Discard, now); err == nil || !strings.Contains(err.Error(), "give an empty database") {
 				t.Fatalf("run on a database with tables: %v, want a rejection", err)
 			}
 			checkLines(t, describe(t, pool), before)
@@ -63,7 +62,9 @@ WHERE conname IN ('sharer_user_id', 'ck_permission_fields_ck_permission_fields_p
 			for _, a := range areas() {
 				for _, r := range a.rows {
 					if r.only == "" || r.only == kind {
-						checkRow(t, pool, a.name+": "+r.name, r)
+						if err := checkRow(ctx, pool, r, now); err != nil {
+							t.Errorf("%s: %s: %v", a.name, r.name, err)
+						}
 					}
 				}
 			}
@@ -81,7 +82,7 @@ func TestLoadAddsTheRowsOfTheSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close(context.Background()) })
-	ddl, err := readSchema(os.DirFS("schema"), upgradedSchema)
+	ddl, err := readSchema(schemaDir(), upgradedSchema)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +111,7 @@ func TestLoadRollsBackOnAFailedRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close(context.Background()) })
-	ddl, err := readSchema(os.DirFS("schema"), freshSchema)
+	ddl, err := readSchema(schemaDir(), freshSchema)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func TestRunChecksTheFlags(t *testing.T) {
 		"no url":         {"-schema", "fresh"},
 		"unknown schema": {"-schema", "old", "-database-url", "postgres://unused"},
 	} {
-		if err := run(t.Context(), args, io.Discard); err == nil {
+		if err := run(t.Context(), args, io.Discard, time.Now()); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
@@ -155,6 +156,9 @@ func after0001(t *testing.T) fs.FS {
 	return files
 }
 
+// schemaDir is the directory of the schema files of this package.
+func schemaDir() fs.FS { return os.DirFS("schema") }
+
 func checkQuery(t *testing.T, pool *pgxpool.Pool, want, query string) {
 	t.Helper()
 	var got string
@@ -166,57 +170,19 @@ func checkQuery(t *testing.T, pool *pgxpool.Pool, want, query string) {
 	}
 }
 
-func checkRow(t *testing.T, pool *pgxpool.Pool, name string, r row) {
-	t.Helper()
-	for _, w := range r.want {
-		keys := slices.Sorted(maps.Keys(w.key))
-		conds := make([]string, len(keys))
-		args := make([]any, len(keys))
-		for i, c := range keys {
-			conds[i] = fmt.Sprintf("%s = $%d", pgx.Identifier{c}.Sanitize(), i+1)
-			args[i] = w.key[c]
-		}
-		from := fmt.Sprintf("FROM %s WHERE %s", pgx.Identifier{"public", w.table}.Sanitize(), strings.Join(conds, " AND "))
-		var n int
-		if err := pool.QueryRow(t.Context(), "SELECT count(*) "+from, args...).Scan(&n); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		wantN := 1
-		if w.gone != "" {
-			wantN = 0
-		}
-		if n != wantN {
-			t.Errorf("%s: %d rows of %s with %v, want %d", name, n, w.table, w.key, wantN)
-			continue
-		}
-		for _, c := range slices.Sorted(maps.Keys(w.values)) {
-			value, err := json.Marshal(w.values[c])
-			if err != nil {
-				t.Fatalf("%s: %v", name, err)
-			}
-			column := fmt.Sprintf("coalesce(to_jsonb(%s), 'null')", pgx.Identifier{c}.Sanitize())
-			query := fmt.Sprintf("SELECT %[1]s::text, %[1]s = $%d::jsonb %s", column, len(args)+1, from)
-			var got string
-			var same bool
-			if err := pool.QueryRow(t.Context(), query, append(slices.Clone(args), string(value))...).Scan(&got, &same); err != nil {
-				t.Fatalf("%s: %v", name, err)
-			}
-			if !same {
-				t.Errorf("%s: %s.%s = %s, want %s", name, w.table, c, got, value)
-			}
-		}
-	}
-}
-
 // describe is one line per column, constraint, index, enum and function of the public schema,
 // without the alembic_version table. The order of the columns is left out: it differs between a new
 // install of v1 and an upgraded one.
 func describe(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `
-SELECT format('column %s.%s %s(%s) null=%s default=%s', table_name, column_name, udt_name,
-    character_maximum_length, is_nullable, column_default)
-FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> 'alembic_version'
+SELECT format('column %s.%s %s notnull=%s default=%s', c.relname, a.attname,
+    format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_get_expr(d.adbin, d.adrelid))
+FROM pg_catalog.pg_attribute a
+JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND a.attnum > 0
+    AND NOT a.attisdropped AND c.relname <> 'alembic_version'
 UNION ALL
 SELECT format('constraint %s %s %s', conrelid::regclass, conname, pg_get_constraintdef(oid))
 FROM pg_catalog.pg_constraint WHERE connamespace = 'public'::regnamespace

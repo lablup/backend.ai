@@ -25,14 +25,18 @@ func resourcePolicyArea() area {
 				"allowed_vfolder_hosts": values{},
 			},
 			// With no user, the default keypair policy and the user policy named default make one policy.
-			want: []want{{
-				table: "resource_policies", key: values{"name": "default"},
-				values: values{
-					"is_user_default": true, "is_project_default": false, "default_for_unspecified": "UNLIMITED",
-					"max_concurrent_sessions": 5, "max_containers_per_session": 1,
-					"max_session_count_per_model_session": 10, "max_customized_image_count": 3,
+			want: []want{
+				{
+					table: "resource_policies", key: values{"name": "default"},
+					values: values{
+						"is_user_default": true, "is_project_default": false, "default_for_unspecified": "UNLIMITED",
+						"has_pending_resource_limit": false, "max_concurrent_sessions": 5, "max_containers_per_session": 1,
+						"max_session_count_per_model_session": 10, "max_customized_image_count": 3,
+					},
 				},
-			}},
+				totalSlot(defaultPolicy(), "cpu", 4),
+				totalSlot(defaultPolicy(), "mem", 8<<30),
+			},
 		},
 		{
 			name: "default user policy", table: "user_resource_policies",
@@ -63,4 +67,22 @@ func resourcePolicyArea() area {
 			},
 		},
 	}}
+}
+
+// defaultPolicy is the id of the resource policy the default keypair policy becomes.
+func defaultPolicy() ref {
+	return ref{table: "resource_policies", column: "id", key: values{"name": "default"}}
+}
+
+// totalSlot is the total quantity of a slot of the resource policy policy.
+func totalSlot(policy ref, slot string, quantity int) want {
+	return want{
+		table: "resource_policy_slots",
+		key: values{
+			"resource_policy_id":    policy,
+			"resource_slot_type_id": ref{table: "resource_slot_types", column: "id", key: values{"slot_name": slot}},
+			"limit_type":            "total",
+		},
+		values: values{"quantity": quantity},
+	}
 }

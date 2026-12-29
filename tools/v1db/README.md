@@ -22,8 +22,40 @@ It checks the rows against what they want, and the schema against the one of an 
 2. Cite in the comment of the function where the values and their ranges come from in v1.
 3. Add the function to `areas()` in `load.go`, after the areas whose rows it refers to.
 
-- A `want` with `gone` says why no row matches its `key`.
-- A `row` with `only` is added to that schema only.
+| Field or value | Meaning |
+|---|---|
+| `row.only` | The row is added to that schema only |
+| `row.late` | Columns set after every row is added, for two rows that refer to each other |
+| `want.key` | Finds the rows of `want.table`. Exactly one row must match it |
+| `want.gone` | Says why no row matches `want.key` |
+| `ref` | In `want.key` or `want.values`: the column of the one row that `ref.key` finds. A `ref` in `ref.key` follows the next link |
+| `ago` | A time that long before the run |
+
+- Every `row` has a `want`.
+- Do not find a row by a name a migration makes from an order (`domain-1`). Follow the link to its id with `ref`.
+- A want value is compared as the row values are sent; `values` and `[]any` are compared as JSON.
+
+A route and its session refer to each other, so one of them sets the column late:
+
+```go
+row{name: "session", table: "sessions", values: values{"id": sessionID /* ... */}, late: values{"replica_id": routeID}}
+row{name: "route", table: "routings", values: values{"id": routeID, "session": sessionID /* ... */}}
+```
+
+The quantity of a slot of a domain, two links from its name:
+
+```go
+policy := ref{table: "domains", column: "resource_policy_id", key: values{"name": "with-slots"}}
+want{
+	table: "resource_policy_slots",
+	key: values{
+		"resource_policy_id":    policy,
+		"resource_slot_type_id": ref{table: "resource_slot_types", column: "id", key: values{"slot_name": "cpu"}},
+		"limit_type":            "total",
+	},
+	values: values{"quantity": 8},
+}
+```
 
 ## Make the schema files again
 

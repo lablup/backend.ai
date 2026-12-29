@@ -9,18 +9,19 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
 func main() {
-	if err := run(context.Background(), os.Args[1:], os.Stdout); err != nil {
+	if err := run(context.Background(), os.Args[1:], os.Stdout, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "v1db:", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, args []string, out io.Writer) error {
+func run(ctx context.Context, args []string, out io.Writer, now time.Time) error {
 	flags := flag.NewFlagSet("v1db", flag.ContinueOnError)
 	kind := flags.String("schema", "", "schema to make: fresh (new install) or upgraded (from 26.4)")
 	url := flags.String("database-url", "", "URL of an empty database")
@@ -44,7 +45,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return fmt.Errorf("connect: %w", err)
 	}
 	defer func() { _ = conn.Close(ctx) }()
-	n, err := load(ctx, conn, target{schema: schema, ddl: ddl, areas: areas()})
+	n, err := load(ctx, conn, target{schema: schema, ddl: ddl, areas: areas(), now: now})
 	if err != nil {
 		return err
 	}

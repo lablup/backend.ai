@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -22,6 +23,8 @@ type row struct {
 	name   string
 	table  string
 	values values
+	// late is the columns set after every row is added, for two rows that refer to each other.
+	late values
 	// only is the schema the row is added to, or empty for both.
 	only schemaKind
 	want []want
@@ -29,6 +32,17 @@ type row struct {
 
 // values is column name → value.
 type values map[string]any
+
+// ago is a time that long before the run. A row and a want of one run take the same time.
+type ago time.Duration
+
+// ref is, in the key or the values of a want, the column of the one row of table that key finds. It
+// follows a link to an id that a migration makes; a ref in key follows the next link.
+type ref struct {
+	table  string
+	column string
+	key    values
+}
 
 // want is what one row of a v2 table is after the migrations. key finds the row; exactly one row
 // must match it, or none when gone says why the row does not exist.
@@ -51,12 +65,15 @@ type target struct {
 	schema schemaKind
 	ddl    string
 	areas  []area
+	// now is the time of the run that ago counts from.
+	now time.Time
 }
 
 // load makes the schema of t and adds the rows of its areas in one transaction, and returns the
 // number of rows. A database that has a table is left as it is and rejected.
 func load(ctx context.Context, conn *pgx.Conn, t target) (int, error) {
 	var n int
+	var later []added
 	err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		if err := checkEmpty(ctx, tx); err != nil {
 			return err
@@ -69,10 +86,19 @@ func load(ctx context.Context, conn *pgx.Conn, t target) (int, error) {
 				if r.only != "" && r.only != t.schema {
 					continue
 				}
-				if err := insert(ctx, tx, r); err != nil {
+				ctid, err := insert(ctx, tx, r, t.now)
+				if err != nil {
 					return fmt.Errorf("add the row %q of the area %s: %w", r.name, a.name, err)
 				}
+				if len(r.late) > 0 {
+					later = append(later, added{area: a.name, row: r, ctid: ctid})
+				}
 				n++
+			}
+		}
+		for _, l := range later {
+			if err := update(ctx, tx, l, t.now); err != nil {
+				return fmt.Errorf("set the late columns of the row %q of the area %s: %w", l.row.name, l.area, err)
 			}
 		}
 		return nil
@@ -98,8 +124,16 @@ WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname NOT IN ('pg_catalog',
 	return nil
 }
 
-// insert adds r. The table is in the public schema: the schema file empties search_path.
-func insert(ctx context.Context, tx pgx.Tx, r row) error {
+// added is a row in the database that has late columns.
+type added struct {
+	area string
+	row  row
+	ctid string
+}
+
+// insert adds r and returns its ctid. The table is in the public schema: the schema file empties
+// search_path.
+func insert(ctx context.Context, tx pgx.Tx, r row, now time.Time) (string, error) {
 	columns := slices.Sorted(maps.Keys(r.values))
 	names := make([]string, len(columns))
 	params := make([]string, len(columns))
@@ -107,10 +141,39 @@ func insert(ctx context.Context, tx pgx.Tx, r row) error {
 	for i, c := range columns {
 		names[i] = pgx.Identifier{c}.Sanitize()
 		params[i] = fmt.Sprintf("$%d", i+1)
-		args[i] = r.values[c]
+		args[i] = at(r.values[c], now)
 	}
-	query := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", pgx.Identifier{"public", r.table}.Sanitize(),
-		strings.Join(names, ", "), strings.Join(params, ", "))
-	_, err := tx.Exec(ctx, query, args...)
-	return err
+	query := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) RETURNING ctid::text",
+		pgx.Identifier{"public", r.table}.Sanitize(), strings.Join(names, ", "), strings.Join(params, ", "))
+	var ctid string
+	err := tx.QueryRow(ctx, query, args...).Scan(&ctid)
+	return ctid, err
+}
+
+func update(ctx context.Context, tx pgx.Tx, a added, now time.Time) error {
+	columns := slices.Sorted(maps.Keys(a.row.late))
+	sets := make([]string, len(columns))
+	args := []any{a.ctid}
+	for i, c := range columns {
+		args = append(args, at(a.row.late[c], now))
+		sets[i] = fmt.Sprintf("%s = $%d", pgx.Identifier{c}.Sanitize(), len(args))
+	}
+	query := fmt.Sprintf("UPDATE %s SET %s WHERE ctid = $1::text::tid",
+		pgx.Identifier{"public", a.row.table}.Sanitize(), strings.Join(sets, ", "))
+	tag, err := tx.Exec(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	if n := tag.RowsAffected(); n != 1 {
+		return fmt.Errorf("%d rows updated, want 1", n)
+	}
+	return nil
+}
+
+// at is v, or the time of an ago.
+func at(v any, now time.Time) any {
+	if d, ok := v.(ago); ok {
+		return now.Add(-time.Duration(d))
+	}
+	return v
 }
