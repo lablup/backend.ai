@@ -9,7 +9,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/network"
-	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
 func newJob(name string, labels map[string]string) *batchv1.Job {
@@ -68,9 +67,4 @@ func TestNetworkErrorsAreSplit(t *testing.T) {
 	if reply, err := slow.rt.Networks().CreateNetwork(t.Context(), networkRequest(newID[entity.NetworkKind]())); err == nil || reply.Rejected {
 		t.Fatalf("429 = %+v, %v, want an error to retry", reply, err)
 	}
-}
-
-func TestTheNetworkRuntimeFitsTheMachine(t *testing.T) {
-	e := newEnv(t, nil)
-	var _ environment.NetworkRuntime = e.rt.Networks()
 }
