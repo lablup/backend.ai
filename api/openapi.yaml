@@ -51459,7 +51459,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or the execution environment does not exist or does not take the ingress.
+          description: A field broke an input rule, the ingress group or the execution environment does not exist, or the execution environment does not take the ingress.
         "403":
           content:
             application/problem+json:
