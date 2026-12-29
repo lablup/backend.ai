@@ -1,0 +1,39 @@
+package ingressfrontend
+
+import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+)
+
+// The operations of the reads of the frontends. A frontend is a field of the session or the
+// deployment of its backend, so the READ of that target decides.
+
+// GetOperation is the get of one frontend by id. The type of the target is not known before the
+// row is read, so the operation names the deployment; the gate decides the READ of the target
+// whatever its type is.
+func GetOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.DeploymentKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "get_ingress_frontend", CodeOperation: errcode.Read,
+	}}
+}
+
+// SearchOfTargetOperation is the search of the frontends of one session or deployment of the
+// type target.
+func SearchOfTargetOperation(target entity.Type) rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: target, Permission: rbac.PermissionRead,
+		ActionName: "search_ingress_frontends", CodeOperation: errcode.Search,
+	}}
+}
+
+// SearchOfGroupOperation is the search of the frontends of one ingress group: the READ of the
+// group, then of each target.
+func SearchOfGroupOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: ingressgroup.Kind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "search_ingress_frontends", CodeOperation: errcode.Search,
+	}}
+}
