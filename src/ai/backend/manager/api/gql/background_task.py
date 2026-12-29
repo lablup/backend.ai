@@ -65,71 +65,6 @@ class BackgroundTaskEventPayloadGQL:
     current_progress: float | None = None
     total_progress: float | None = None
 
-    @classmethod
-    def from_updated_event(cls, event: BgtaskUpdatedEvent) -> BackgroundTaskEventPayloadGQL:
-        """Create payload from BgtaskUpdatedEvent."""
-        dto = BackgroundTaskEventPayloadNode(
-            task_id=str(event.task_id),
-            event_type=BgtaskEventTypeDTO.UPDATED,
-            message=event.message or "",
-            current_progress=event.current_progress,
-            total_progress=event.total_progress,
-        )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
-
-    @classmethod
-    def from_done_event(cls, event: BgtaskDoneEvent) -> BackgroundTaskEventPayloadGQL:
-        """Create payload from BgtaskDoneEvent."""
-        dto = BackgroundTaskEventPayloadNode(
-            task_id=str(event.task_id),
-            event_type=BgtaskEventTypeDTO.DONE,
-            message=event.message or "",
-        )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
-
-    @classmethod
-    def from_cancelled_event(cls, event: BgtaskCancelledEvent) -> BackgroundTaskEventPayloadGQL:
-        """Create payload from BgtaskCancelledEvent."""
-        dto = BackgroundTaskEventPayloadNode(
-            task_id=str(event.task_id),
-            event_type=BgtaskEventTypeDTO.CANCELLED,
-            message=event.message or "",
-        )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
-
-    @classmethod
-    def from_failed_event(cls, event: BgtaskFailedEvent) -> BackgroundTaskEventPayloadGQL:
-        """Create payload from BgtaskFailedEvent."""
-        dto = BackgroundTaskEventPayloadNode(
-            task_id=str(event.task_id),
-            event_type=BgtaskEventTypeDTO.FAILED,
-            message=event.message or "",
-        )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
-
-    @classmethod
-    def from_already_done_event(
-        cls, event: BgtaskAlreadyDoneEvent
-    ) -> BackgroundTaskEventPayloadGQL:
-        """Create payload from BgtaskAlreadyDoneEvent based on its status."""
-        match event.task_status:
-            case BgtaskStatus.DONE | BgtaskStatus.PARTIAL_SUCCESS:
-                event_type_dto = BgtaskEventTypeDTO.DONE
-            case BgtaskStatus.CANCELLED:
-                event_type_dto = BgtaskEventTypeDTO.CANCELLED
-            case BgtaskStatus.FAILED:
-                event_type_dto = BgtaskEventTypeDTO.FAILED
-            case _:
-                log.warning("Unknown task status in BgtaskAlreadyDoneEvent: {}", event.task_status)
-                event_type_dto = BgtaskEventTypeDTO.FAILED
-
-        dto = BackgroundTaskEventPayloadNode(
-            task_id=str(event.task_id),
-            event_type=event_type_dto,
-            message=event.message or "",
-        )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
-
 
 @gql_subscription(
     BackendAIGQLMeta(
@@ -182,22 +117,56 @@ async def background_task_events(
         # Stream events from propagator
         async for event in propagator.receive(cache_id):
             # Convert event to payload
-            payload: BackgroundTaskEventPayloadGQL | None = None
+            dto: BackgroundTaskEventPayloadNode | None = None
             is_close_event = False
 
             if isinstance(event, BgtaskUpdatedEvent):
-                payload = BackgroundTaskEventPayloadGQL.from_updated_event(event)
+                dto = BackgroundTaskEventPayloadNode(
+                    task_id=str(event.task_id),
+                    event_type=BgtaskEventTypeDTO.UPDATED,
+                    message=event.message or "",
+                    current_progress=event.current_progress,
+                    total_progress=event.total_progress,
+                )
             elif isinstance(event, BgtaskDoneEvent):
-                payload = BackgroundTaskEventPayloadGQL.from_done_event(event)
+                dto = BackgroundTaskEventPayloadNode(
+                    task_id=str(event.task_id),
+                    event_type=BgtaskEventTypeDTO.DONE,
+                    message=event.message or "",
+                )
                 is_close_event = True
             elif isinstance(event, BgtaskCancelledEvent):
-                payload = BackgroundTaskEventPayloadGQL.from_cancelled_event(event)
+                dto = BackgroundTaskEventPayloadNode(
+                    task_id=str(event.task_id),
+                    event_type=BgtaskEventTypeDTO.CANCELLED,
+                    message=event.message or "",
+                )
                 is_close_event = True
             elif isinstance(event, BgtaskFailedEvent):
-                payload = BackgroundTaskEventPayloadGQL.from_failed_event(event)
+                dto = BackgroundTaskEventPayloadNode(
+                    task_id=str(event.task_id),
+                    event_type=BgtaskEventTypeDTO.FAILED,
+                    message=event.message or "",
+                )
                 is_close_event = True
             elif isinstance(event, BgtaskAlreadyDoneEvent):
-                payload = BackgroundTaskEventPayloadGQL.from_already_done_event(event)
+                match event.task_status:
+                    case BgtaskStatus.DONE | BgtaskStatus.PARTIAL_SUCCESS:
+                        event_type_dto = BgtaskEventTypeDTO.DONE
+                    case BgtaskStatus.CANCELLED:
+                        event_type_dto = BgtaskEventTypeDTO.CANCELLED
+                    case BgtaskStatus.FAILED:
+                        event_type_dto = BgtaskEventTypeDTO.FAILED
+                    case _:
+                        log.warning(
+                            "Unknown task status in BgtaskAlreadyDoneEvent: {}", event.task_status
+                        )
+                        event_type_dto = BgtaskEventTypeDTO.FAILED
+                dto = BackgroundTaskEventPayloadNode(
+                    task_id=str(event.task_id),
+                    event_type=event_type_dto,
+                    message=event.message or "",
+                )
                 is_close_event = True
             else:
                 log.warning(
@@ -206,8 +175,8 @@ async def background_task_events(
                 )
                 continue
 
-            if payload is not None:
-                yield payload
+            if dto is not None:
+                yield BackgroundTaskEventPayloadGQL.from_pydantic(dto)  # type: ignore[attr-defined]
 
             # End subscription on close events
             if is_close_event:
