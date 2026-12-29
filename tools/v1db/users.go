@@ -9,10 +9,9 @@ import "strings"
 // status into state, is_active and email_verified, and 0079 turns the role admin into user.
 
 const (
-	defaultDomainID = "0192a1b2-0000-7000-8001-000000000001"
-	otherDomainID   = "0192a1b2-0000-7000-8001-000000000002"
-
-	userKind = 2
+	defaultDomainID   = "0192a1b2-0000-7000-8001-000000000001"
+	otherDomainID     = "0192a1b2-0000-7000-8001-000000000002"
+	templatedDomainID = "0192a1b2-0000-7000-8001-000000000003"
 )
 
 // Made-up hashes of the password of the login test, one for each algorithm of v1, with the salt
@@ -67,6 +66,7 @@ func testUsers() []testUser {
 		{n: 22, name: "Plain", email: "Plain@example.com"},
 		{n: 23, name: "multi-keypair", policy: "negative"},
 		{n: 24, name: "zero-limits", policy: "zero"},
+		{n: 25, name: "templated-admin", role: "admin", domain: templatedDomainID},
 	}
 	for i := range users {
 		u := &users[i]
@@ -89,9 +89,9 @@ func testUsers() []testUser {
 	return users
 }
 
-// lifecycle is what 0042 makes of a status of v1: a user that waits for its email verification is
+// userLifecycle is what 0042 makes of a status of v1: a user that waits for its email verification is
 // not verified, an inactive one is not active, and a purge that was asked for or failed goes on.
-func lifecycle(status string) values {
+func userLifecycle(status string) values {
 	v := values{"state": "ready", "desired_state": nil, "is_active": true, "email_verified": true}
 	switch status {
 	case "inactive":
@@ -107,7 +107,7 @@ func lifecycle(status string) values {
 }
 
 func userArea() area {
-	domains := map[string]string{defaultDomainID: "default", otherDomainID: "other-domain"}
+	domains := map[string]string{defaultDomainID: "default", otherDomainID: "other-domain", templatedDomainID: "templated"}
 	rows := []row{}
 	for _, u := range testUsers() {
 		v := values{
@@ -118,7 +118,7 @@ func userArea() area {
 		for k, x := range u.set {
 			v[k] = x
 		}
-		after := lifecycle(u.status)
+		after := userLifecycle(u.status)
 		after["username"], after["email"], after["domain_id"] = u.name, u.email, u.domain
 		after["role"] = u.role
 		if u.role == "admin" {
@@ -133,15 +133,14 @@ func userArea() area {
 			}
 		}
 		rows = append(rows, row{
-			name: u.name, table: "users", values: v,
+			name: u.name, table: "users", values: v, secrets: []string{"password", "totp_key"},
 			want: []want{{table: "users", key: values{"id": u.id()}, values: after}},
 		})
-		// The node of the user, which its domain owns.
-		for _, r := range nodeRows("user", u.id()) {
-			r.name = u.name + " " + r.name
-			rows = append(rows, r)
-		}
-		rows = append(rows, edgeRow(u.name+" in domain", nodeID(u.domain), nodeID(u.id())))
+		// The node of the user, which its domain and the global node own and govern.
+		rows = append(rows, entityRows(u.name, "user", u.id(), u.domain, globalID)...)
 	}
+	// 0041 lends a user the READ of its resource policy.
+	policy := ref{table: "resource_policies", column: "id", key: values{"name": "default"}}
+	rows[0].want = append(rows[0].want, readEdge(nodeID(testID(userKind, 1)), "resource_policy", policy))
 	return area{name: "users", rows: rows}
 }

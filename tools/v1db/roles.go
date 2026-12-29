@@ -9,18 +9,23 @@ import "strings"
 // 0087 change the permission types, 0043 the states and the tables, 0079 gives the admin users
 // the role of the preset domain_admin.
 
-const (
-	roleKind   = 4
-	presetKind = 5
-)
-
 func roleArea() area {
 	adminPreset := testID(presetKind, 1)
 	rows := []row{
 		{
 			name: "preset domain_admin", table: "role_presets",
-			values: values{"id": adminPreset, "name": "domain_admin", "scope_type": "domain", "role_name_template": "{{ scope.name }}-admin"},
+			// As the preset of a new install, with no name template.
+			values: values{"id": adminPreset, "name": "domain_admin", "scope_type": "domain"},
 			want:   []want{{table: "role_presets", key: values{"id": adminPreset}, values: values{"state": "ready"}}},
+		},
+		{
+			// The preset of one domain, which names its role with a template.
+			name: "preset domain_admin of a domain", table: "role_presets",
+			values: values{
+				"id": testID(presetKind, 3), "name": "domain_admin", "scope_type": "domain", "scope_id": templatedDomainID,
+				"role_name_template": "{{ scope.name }}-admin",
+			},
+			want: []want{{table: "roles", key: values{"role_preset_id": testID(presetKind, 3)}, values: values{"name": "templated-admin"}}},
 		},
 		{
 			name: "deleted preset", table: "role_presets",
@@ -48,6 +53,7 @@ func roleArea() area {
 			name: name, table: "roles", values: v,
 			want: []want{{table: "roles", key: values{"id": testID(roleKind, n)}, values: after}},
 		})
+		rows = append(rows, entityRows(name, "role", testID(roleKind, n), defaultDomainID)...)
 	}
 	role(1, "custom", values{"description": "made up"}, values{"name": "custom", "description": "made up", "state": "ready", "source": "custom"})
 	role(2, "Custom", values{"description": nil, "source": "system"}, values{"description": nil, "source": "system", "state": "ready"})
@@ -98,16 +104,44 @@ func roleArea() area {
 	assign("assigned", 3, 1)
 	assign("assigned to an inactive role", 3, 3)
 
+	// 0078 gives the roles of the preset the type scope_admin.
+	rows = append(rows, row{
+		name: "admin role permission", table: "permissions",
+		values: values{"role_id": testID(roleKind, 5), "entity_type": "user", "permission": 1},
+		want:   []want{{table: "permissions", key: values{"role_id": testID(roleKind, 5), "entity_type": "scope_admin", "permission": 2}}},
+	})
+
 	// What 0079 makes of the admin users: the ready ones get the role of their domain, which is
 	// made for a domain that has none.
 	rows[0].want = append(rows[0].want, adminRole("domain-admin", 4, ref{table: "roles", column: "id", key: values{"id": testID(roleKind, 5)}}, false))
 	otherRole := ref{table: "roles", column: "id", key: values{"role_preset_id": adminPreset, "scope_id": otherDomainID}}
 	rows[0].want = append(rows[0].want,
-		want{table: "roles", key: values{"role_preset_id": adminPreset, "scope_id": otherDomainID}, values: values{"name": "other-domain-admin", "state": "ready"}},
+		want{table: "roles", key: values{"role_preset_id": adminPreset, "scope_id": otherDomainID}, values: values{
+			// A preset with no template names the role with its name and the start of the domain id.
+			"name": "domain_admin-" + otherDomainID[:8], "state": "ready", "source": "system",
+		}},
 		adminRole("other-admin", 5, otherRole, false),
 		adminRole("inactive-admin", 6, ref{table: "roles", column: "id", key: values{"id": testID(roleKind, 5)}}, false),
 		adminRole("deleted-admin", 7, ref{table: "roles", column: "id", key: values{"id": testID(roleKind, 5)}}, true),
 	)
+	// The role 0079 makes has the permissions of the preset and is created in its domain.
+	for _, p := range []struct {
+		entityType string
+		bit        int
+	}{{"vfolder", 1}, {"vfolder", 2}, {"vfolder", 4}, {"scope_admin", 2}} {
+		rows[0].want = append(rows[0].want, want{table: "permissions", key: values{"role_id": otherRole, "entity_type": p.entityType, "permission": p.bit}})
+	}
+	node := ref{table: "virtual_entities", column: "id", key: values{"entity_type": "role", "entity_id": otherRole}}
+	rows[0].want = append(rows[0].want,
+		want{table: "entity_memberships", key: values{"virtual_entity_id": node, "member_entity_id": node}},
+		want{table: "scope_bindings", key: values{"virtual_entity_id": node, "scope_entity_id": node}},
+		want{table: "entity_memberships", key: values{"virtual_entity_id": nodeID(otherDomainID), "member_entity_id": node}},
+		want{table: "scope_bindings", key: values{"virtual_entity_id": node, "scope_entity_id": nodeID(otherDomainID)}},
+	)
+	for _, n := range []int{1, 3} {
+		rows = append(rows, entityRows("preset", "role_preset", testID(presetKind, n), globalID)...)
+	}
+	rows = append(rows, entityRows("deleted preset", "role_preset", testID(presetKind, 2), globalID)...)
 	return area{name: "roles", rows: rows}
 }
 

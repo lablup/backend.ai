@@ -9,8 +9,6 @@ import "strings"
 // 0042 refers to the domain by id, turns status and is_active into state and drops the table of
 // memberships.
 
-const projectKind = 3
-
 type testProject struct {
 	n                  int
 	name, kind, status string
@@ -33,13 +31,15 @@ func testProjects() []testProject {
 		{n: 4, name: "models", kind: "model-store", after: ready},
 		{n: 5, name: "personal", kind: "personal", after: ready},
 		{n: 6, name: "inactive", active: false, after: deleted},
-		{n: 7, name: "active-unset", active: nil, after: ready},
+		// main lists a project as active only with is_active true.
+		{n: 7, name: "active-unset", active: nil, after: deleted},
 		{n: 8, name: "deleted", status: "deleted", active: false, after: deleted},
 		{n: 9, name: "purging", status: "purging", after: purging},
 		{n: 10, name: "purge-error", status: "purge-error", after: purging},
 		{n: 11, name: strings.Repeat("프", 64), set: values{"description": long}, after: ready},
 		{n: 12, name: "no-description", set: values{"description": nil}, after: ready},
 		{n: 13, name: "bounded", policy: "bounded", set: values{"total_resource_slots": values{"cpu": "2"}}, after: ready},
+		{n: 14, name: "unbounded-network", policy: "unbounded-network", after: ready},
 	}
 }
 
@@ -92,22 +92,41 @@ func projectArea() area {
 			name: label, table: "groups", values: v,
 			want: []want{{table: "projects", key: values{"id": p.id()}, values: after}},
 		})
-		for _, r := range nodeRows("project", p.id()) {
-			r.name = label + " " + r.name
-			rows = append(rows, r)
+		rows = append(rows, entityRows(label, "project", p.id(), p.domain, globalID)...)
+	}
+	// A member of a project is a user the project owns under the cap READ, and does not govern.
+	membership := func(name string, n, project, user int) []row {
+		owner, member := nodeID(testID(projectKind, project)), nodeID(testID(userKind, user))
+		id := testID(membershipKind, n)
+		key := values{"virtual_entity_id": owner, "member_entity_id": member}
+		return []row{
+			{
+				name: name, table: "association_groups_users",
+				values: values{"user_id": testID(userKind, user), "group_id": testID(projectKind, project)},
+				want: []want{
+					{table: "entity_memberships", key: key, values: values{"capped": true}},
+					{table: "scope_bindings", key: values{"virtual_entity_id": member, "scope_entity_id": owner}, gone: "a project governs no user"},
+				},
+			},
+			{
+				name: name + " edge", table: "entity_memberships",
+				values: values{"id": id, "virtual_entity_id": owner, "member_entity_id": member, "capped": true},
+				want:   []want{{table: "entity_memberships", key: values{"id": id}}},
+			},
+			{
+				name: name + " cap", table: "entity_membership_caps",
+				values: values{"membership_id": id, "permission": 1, "all_fields": true},
+				want:   []want{{table: "entity_membership_caps", key: values{"membership_id": id, "permission": 1}}},
+			},
 		}
 	}
-	team := testID(projectKind, 1)
-	membership := func(name string, user int) row {
-		key := values{"virtual_entity_id": nodeID(team), "member_entity_id": nodeID(testID(userKind, user))}
-		return row{
-			name: name, table: "association_groups_users",
-			values: values{"user_id": testID(userKind, user), "group_id": team},
-			want:   []want{{table: "entity_memberships", key: key}},
-		}
-	}
-	lost := membership("membership with no edge", 2)
-	lost.want[0].gone = "0042 drops association_groups_users; the graph has no edge of this pair, and a NOTICE names it"
-	rows = append(rows, membership("membership", 3), edgeRow("membership edge", nodeID(team), nodeID(testID(userKind, 3))), lost)
-	return area{name: "projects", rows: rows}
+	rows = append(rows, membership("membership", 1, 1, 3)...)
+	rows = append(rows, membership("personal membership", 2, 5, 3)...)
+	lost := membership("membership with no edge", 3, 1, 2)[0]
+	lost.want = []want{{
+		table: "entity_memberships",
+		key:   values{"virtual_entity_id": nodeID(testID(projectKind, 1)), "member_entity_id": nodeID(testID(userKind, 2))},
+		gone:  "0042 drops association_groups_users; the graph has no edge of this pair, and a NOTICE names it",
+	}}
+	return area{name: "projects", rows: append(rows, lost)}
 }

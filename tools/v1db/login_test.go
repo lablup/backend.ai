@@ -99,9 +99,13 @@ func TestLoginOnAnUpgradedDatabase(t *testing.T) {
 			if code, step := login(t, url, "totp@example.com"); code != http.StatusOK || step != "second_factor_required" {
 				t.Errorf("totp: status = %d, step = %q, want second_factor_required", code, step)
 			}
-			for _, name := range []string{"inactive", "deleted", "before-verification", "purging", "plain"} {
-				if code, step := login(t, url, name+"@example.com"); code != http.StatusUnauthorized && code != http.StatusForbidden {
-					t.Errorf("%s: status = %d, step = %q, want a refusal", name, code, step)
+			// The state of a user refuses it with 403, and a user with no password with 401.
+			for name, want := range map[string]int{
+				"inactive": http.StatusForbidden, "deleted": http.StatusForbidden, "before-verification": http.StatusForbidden,
+				"purging": http.StatusForbidden, "plain": http.StatusUnauthorized,
+			} {
+				if code, step := login(t, url, name+"@example.com"); code != want {
+					t.Errorf("%s: status = %d, step = %q, want %d", name, code, step, want)
 				}
 			}
 		})

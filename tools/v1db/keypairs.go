@@ -11,13 +11,14 @@ func keypairArea() area {
 		v := values{
 			"access_key": accessKey, "secret_key": "made-up-secret-" + accessKey, "user": testID(userKind, user),
 			"is_active": true, "is_admin": false, "is_default": true, "resource_policy": policy,
+			"ssh_private_key": "made-up-private-key-" + accessKey,
 		}
-		after := values{"secret_key": v["secret_key"], "user": testID(userKind, user), "is_active": true, "is_admin": false, "is_default": true, "rate_limit": 10000}
+		after := values{"secret_key": v["secret_key"], "ssh_private_key": v["ssh_private_key"], "user": testID(userKind, user), "is_active": true, "is_admin": false, "is_default": true, "rate_limit": 10000}
 		for k, x := range set {
 			v[k], after[k] = x, x
 		}
 		rows = append(rows, row{
-			name: accessKey, table: "keypairs", values: v,
+			name: accessKey, table: "keypairs", values: v, secrets: []string{"secret_key", "ssh_private_key"},
 			want: []want{{table: "keypairs", key: values{"access_key": accessKey}, values: after}},
 		})
 	}

@@ -115,6 +115,11 @@ func TestFormat(t *testing.T) {
 		t.Error("a ref inside a JSON value is written as JSON")
 	}
 
+	secret := row{secrets: []string{"note"}, want: []want{{table: "sessions", key: values{"name": "train"}, values: values{"note": "made-up-secret"}}}}
+	if err := checkRow(t.Context(), pool, secret, now); err == nil || strings.Contains(err.Error(), "made-up-secret") {
+		t.Errorf("a wrong secret: %v, want an error without the value", err)
+	}
+
 	wants := func(w want) row { return row{want: []want{w}} }
 	session := values{"name": "train"}
 	for name, c := range map[string]struct {

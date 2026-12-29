@@ -16,8 +16,9 @@ import (
 
 // checker compares the wants of a row with the database. now is the time of the run that added it.
 type checker struct {
-	pool *pgxpool.Pool
-	now  time.Time
+	pool    *pgxpool.Pool
+	now     time.Time
+	secrets []string
 }
 
 // checkRow reports every want of r that the database does not meet, and a row with no want.
@@ -25,7 +26,7 @@ func checkRow(ctx context.Context, pool *pgxpool.Pool, r row, now time.Time) err
 	if len(r.want) == 0 {
 		return errors.New("the row has no want")
 	}
-	c := checker{pool: pool, now: now}
+	c := checker{pool: pool, now: now, secrets: r.secrets}
 	errs := make([]error, len(r.want))
 	for i, w := range r.want {
 		errs[i] = c.check(ctx, w)
@@ -71,8 +72,8 @@ func (c checker) check(ctx context.Context, w want) error {
 			return fmt.Errorf("%s.%s: %w", w.table, column, err)
 		}
 		if !same {
-			// A stored hash or key is not written to a log, not even one of a test.
-			if column == "password" || column == "secret_key" {
+			// A secret is not written to a log, not even one of a test.
+			if slices.Contains(c.secrets, column) {
 				got, value = "<hidden>", "<hidden>"
 			}
 			errs = append(errs, fmt.Errorf("%s.%s = %s, want %v", w.table, column, got, value))

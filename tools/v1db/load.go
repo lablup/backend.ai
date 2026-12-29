@@ -27,7 +27,9 @@ type row struct {
 	late values
 	// only is the schema the row is added to, or empty for both.
 	only schemaKind
-	want []want
+	// secrets is the columns whose values a failed want does not print.
+	secrets []string
+	want    []want
 }
 
 // values is column name → value.
