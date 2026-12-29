@@ -85,6 +85,22 @@ INSERT INTO public.entity_shares (id, recipient_entity_type, recipient_entity_id
 	('0192b000-0000-7000-8000-0000000000f2', 'project', '{missing}', 'deployment', '{e1}', 4, 'pending', '2026-01-01', '2026-01-01'),
 	('0192b000-0000-7000-8000-0000000000f3', 'user', '{ghost}', 'deployment', '{e1}', 4, 'rejected', '2026-01-01', '2026-01-01'),
 	('0192b000-0000-7000-8000-0000000000f4', 'user', '{ghost}', 'deployment', '{e1}', 4, 'revoked', '2026-01-01', '2026-01-01');
+-- A value in each column the migration copies that the rows above leave empty or at its default.
+INSERT INTO public.device_models (id, display_name, memory) VALUES ('0192b000-0000-7000-8000-0000000000c1', 'gpu', 1024);
+INSERT INTO public.recipes (id, name, kind, scope_type) VALUES ('0192b000-0000-7000-8000-0000000000c2', 'recipe', 'model_deployment', 'public');
+INSERT INTO public.recipe_revisions (id, recipe_id, number) VALUES ('0192b000-0000-7000-8000-0000000000c3', '0192b000-0000-7000-8000-0000000000c2', 1);
+INSERT INTO public.recipe_configurations (id, revision_id, name, rank, device_condition)
+	VALUES ('0192b000-0000-7000-8000-0000000000c4', '0192b000-0000-7000-8000-0000000000c3', 'cpu', 1, 'cpu');
+UPDATE public.deployment_revisions SET cuda_devices = 2, device_model_id = '0192b000-0000-7000-8000-0000000000c1',
+	recipe_revision_id = '0192b000-0000-7000-8000-0000000000c3', recipe_configuration_id = '0192b000-0000-7000-8000-0000000000c4',
+	recipe_changed_fields = '{environ}' WHERE id = '{r1}';
+INSERT INTO public.auth_providers (id, slug, kind, name) VALUES ('0192b000-0000-7000-8000-0000000000c5', 'idp', 'oidc', 'idp');
+UPDATE public.entity_memberships m SET source_auth_provider_id = '0192b000-0000-7000-8000-0000000000c5'
+	FROM public.virtual_entities s, public.virtual_entities d
+	WHERE m.virtual_entity_id = s.id AND m.member_entity_id = d.id AND s.entity_id = '{project}' AND d.entity_id = '{e1}';
+UPDATE public.scope_bindings b SET permission_cap = 4
+	FROM public.virtual_entities s, public.virtual_entities d
+	WHERE b.scope_entity_id = s.id AND b.virtual_entity_id = d.id AND s.entity_id = '{project}' AND d.entity_id = '{e1}';
 -- The accepted share lends e1 with a field limit.
 INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
 SELECT s.id, d.id, true FROM public.virtual_entities s, public.virtual_entities d
