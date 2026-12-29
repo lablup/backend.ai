@@ -49,9 +49,10 @@ const networkNamePrefix = "session-"
 // converted, a profile of the owner gives the account), the slots, the image, the folders and the
 // agents are checked, and the session, its kernel groups, kernels and requested allocations are
 // written with the node of the permission graph (owned and governed by the project and the
-// owner) and the first history rows. It checks no permission and no resource policy: the
-// deployment was made under the permission of its creator. A request a rule refuses is answered
-// as a refusal and writes nothing.
+// owner) and the first history rows. Unlike the session create, it takes every environment
+// variable name a kernel takes (`session.CreateInput.ValidateReplica`). It checks no permission
+// and no resource policy: the deployment was made under the permission of its creator. A request
+// a rule refuses is answered as a refusal and writes nothing.
 //
 // A session of more than one kernel on a network of its own owns a network of the
 // `network_driver` of its resource group (none: no network, the kernels of the session do not
@@ -258,14 +259,14 @@ func (r *ReplicaSessions) plan(input session.CreateInput, rg sqlgen.GetReplicaRe
 		defaults.Tier, defaults.Priority, defaults.IsPreemptible = rg.DefaultTier.Int32, rg.DefaultPriority.Int32, rg.DefaultIsPreemptible.Bool
 		defaults.CudaShareUnitMemory = rg.CudaShareUnitMemory.Int64
 	}
-	if err := input.Validate(); err != nil {
+	if err := input.ValidateReplica(); err != nil {
 		return session.Plan{}, err
 	}
 	p, err := input.Resolve(defaults, profiles, *input.Name)
 	if err != nil {
 		return session.Plan{}, err
 	}
-	// Validate allows only interactive and batch sessions, so the kind is set after Resolve.
+	// ValidateReplica allows only interactive and batch sessions, so the kind is set after Resolve.
 	p.Kind = session.KindInference
 	for i := range p.Groups {
 		p.Groups[i].StartupCommand = in.StartupCommand

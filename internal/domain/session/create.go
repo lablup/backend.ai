@@ -121,11 +121,29 @@ func isEnvironKey(s string) bool {
 	return regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`).MatchString(s)
 }
 
+// environRefusal is why a session request may not name an environment variable name, and "" for
+// a name it takes.
+func environRefusal(name string) string {
+	if len(name) < 1 || len(name) > MaxEnvironKeyLength || !isEnvironKey(name) {
+		return fmt.Sprintf("%q is not an environment variable name", name)
+	}
+	return ""
+}
+
 func isRole(s string) bool { return regexp.MustCompile(`^[a-z][a-z0-9_-]*$`).MatchString(s) }
 
 // Validate checks what the input alone shows: the lengths, the ranges and the shape of the
 // kernel groups. What needs the database (the references, the policies) is checked by the store.
-func (in CreateInput) Validate() error {
+func (in CreateInput) Validate() error { return in.validate(environRefusal) }
+
+// ValidateReplica is Validate for the session of a replica, which takes every environment
+// variable name a kernel takes (resourceopts.EnvironNameRefusal).
+func (in CreateInput) ValidateReplica() error {
+	return in.validate(resourceopts.EnvironNameRefusal)
+}
+
+// validate is Validate with the rule of the environment variable names.
+func (in CreateInput) validate(refusal func(name string) string) error {
 	op := errcode.Create
 	if in.Name != nil {
 		if err := checkName(op, *in.Name); err != nil {
@@ -163,7 +181,7 @@ func (in CreateInput) Validate() error {
 		return err
 	}
 	for _, g := range groups {
-		if err := g.validate(); err != nil {
+		if err := g.validate(refusal); err != nil {
 			return err
 		}
 	}
@@ -232,7 +250,7 @@ func (g KernelGroupInput) replicas() int32 {
 	return *g.ReplicaCount
 }
 
-func (g KernelGroupInput) validate() error {
+func (g KernelGroupInput) validate(refusal func(name string) string) error {
 	op := errcode.Create
 	if g.replicas() < 1 {
 		return invalid(op, "replicaCount is at least 1")
@@ -262,8 +280,8 @@ func (g KernelGroupInput) validate() error {
 	}
 	keys := make(map[string]struct{}, len(g.Environ))
 	for _, e := range g.Environ {
-		if len(e.Key) < 1 || len(e.Key) > MaxEnvironKeyLength || !isEnvironKey(e.Key) {
-			return invalid(op, fmt.Sprintf("%q is not an environment variable name", e.Key))
+		if why := refusal(e.Key); why != "" {
+			return invalid(op, why)
 		}
 		if _, dup := keys[e.Key]; dup {
 			return invalid(op, fmt.Sprintf("environment variable %s is given twice", e.Key))
