@@ -16,7 +16,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/modelmigration"
-	workermodelmigration "github.com/lablup/backend.ai/internal/store/worker/modelmigration"
 )
 
 // unmigratedDeployment inserts a model deployment that is not migrated in the project of the
@@ -74,13 +73,19 @@ func (f *fixture) holds(t *testing.T, id entity.RuntimeID, p rbac.Permission) bo
 	return err == nil
 }
 
+// migrateInTx migrates the deployment in a transaction of its own.
+func (f *fixture) migrateInTx(t *testing.T, dep entity.RuntimeID) (done bool, err error) {
+	model := entity.NewID[modeldeployment.Kind](dep.UUID).Runtime()
+	err = pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		done, err = modelmigration.New(graph.New()).Migrate(t.Context(), tx, model)
+		return err
+	})
+	return done, err
+}
+
 func (f *fixture) migrate(t *testing.T, dep entity.RuntimeID) entity.RuntimeID {
 	t.Helper()
-	store, err := workermodelmigration.New(f.pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if done, err := store.Migrate(t.Context(), entity.NewID[entity.DeploymentKind](dep.UUID)); err != nil || !done {
+	if done, err := f.migrateInTx(t, dep); err != nil || !done {
 		t.Fatalf("Migrate = %v, %v", done, err)
 	}
 	return entity.NewID[modeldeployment.Kind](dep.UUID).Runtime()
@@ -263,10 +268,6 @@ func TestAShareActionUnderWayIsMigratedAsCommitted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
 			dep, share := f.prepare(t, o)
-			store, err := workermodelmigration.New(f.pool)
-			if err != nil {
-				t.Fatal(err)
-			}
 			var wg sync.WaitGroup
 			var actErr, migrateErr error
 			func() {
@@ -282,7 +283,7 @@ func TestAShareActionUnderWayIsMigratedAsCommitted(t *testing.T) {
 				}
 				wg.Go(func() { actErr = o.act(f, dep, share) })
 				f.waitForLocks(t, 1)
-				wg.Go(func() { _, migrateErr = store.Migrate(t.Context(), entity.NewID[entity.DeploymentKind](dep.UUID)) })
+				wg.Go(func() { _, migrateErr = f.migrateInTx(t, dep) })
 				f.waitForLocks(t, 2)
 			}()
 			if actErr != nil || migrateErr != nil {

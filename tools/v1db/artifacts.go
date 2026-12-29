@@ -13,7 +13,8 @@ import (
 // object_storage,vfs_storage,storage_namespace,association_artifacts_storages}/row.py and the create
 // requests of common/dto/manager/v2/{object_storage,huggingface_registry,reservoir_registry}.
 // The graph node of a registry is keyed by the id of its row of its kind
-// (models/virtual_entity/fixture.py). 0025 to 0027 and 0031 convert them. The keys are made-up.
+// (models/virtual_entity/fixture.py), and every node owns and governs itself (alembic
+// dafe06a6c763). 0025 to 0027 and 0031 convert them. The keys are made-up.
 func artifactArea() area {
 	rows := []row{
 		artifactObjectStorage{1, "s3-main", "AKIAEXAMPLEOBJ", "test-object-secret", "ap-northeast-2"}.row(),
@@ -32,7 +33,14 @@ func artifactArea() area {
 		artifactNamespaceRow(2, artifactStorageID(4), "packages/python"),
 	}
 	// 0025 makes a node of the new type.
-	rows = append(rows, artifactNode{"object storage", "object_storage", artifactStorageID(1), registryFixedID(7, 1), "artifact_storage", artifactStorageID(1)}.moved()...)
+	for n, before := range []string{"object_storage", "object_storage", "object_storage", "vfs_storage"} {
+		id := artifactStorageID(n + 1)
+		after := values{"entity_type": "artifact_storage", "entity_id": id}
+		rows = append(rows, artifactMovedRows(fmt.Sprintf("storage %d", n+1), before, id, after)...)
+	}
+	for n := 1; n <= 2; n++ {
+		rows = append(rows, entityRows(fmt.Sprintf("namespace %d", n), "storage_namespace", artifactNamespaceID(n))...)
+	}
 	rows = append(rows, artifactRegistries()...)
 
 	artifacts := []artifact{
@@ -44,6 +52,7 @@ func artifactArea() area {
 	}
 	for _, a := range artifacts {
 		rows = append(rows, a.row())
+		rows = append(rows, entityRows("artifact "+a.name, "artifact", artifactID(a.n))...)
 	}
 	// Every status, and every remote status of a Reservoir revision.
 	revisions := []artifactRevision{
@@ -96,7 +105,7 @@ func (o artifactObjectStorage) row() row {
 		}})
 	}
 	return row{
-		name: name, table: "object_storages",
+		name: name, table: "object_storages", secrets: []string{"secret"},
 		values: values{
 			"id": artifactStorageID(n), "name": name, "host": "proxy1", "access_key": access, "secret_key": secret,
 			"endpoint": "https://s3.example.com", "region": v1Region,
@@ -168,6 +177,7 @@ func (r artifactRegistry) rows() []row {
 		wants = append(wants, want{table: "credentials", key: cred, values: r.login})
 	}
 	kindRow.want = wants
+	kindRow.secrets = []string{"secret"}
 	rows := []row{
 		kindRow,
 		{
@@ -177,36 +187,22 @@ func (r artifactRegistry) rows() []row {
 		},
 	}
 	// 0027 keys the node by the id of the artifact registry.
-	return append(rows, artifactNode{r.name, "artifact_registry", artifactKindRegistryID(r.n), registryFixedID(14, r.n), "artifact_registry", id}.moved()...)
+	after = values{"entity_type": "artifact_registry", "entity_id": id}
+	return append(rows, artifactMovedRows(r.name, "artifact_registry", artifactKindRegistryID(r.n), after)...)
 }
 
-// artifactNode is the graph node of an entity that owns itself, which a migration replaces with the
-// node of afterType and afterID, moving its edges.
-type artifactNode struct {
-	name, before, entityID, nodeID, afterType, afterID string
-}
-
-func (n artifactNode) moved() []row {
-	name, before, entityID, nodeID := n.name, n.before, n.entityID, n.nodeID
-	after := values{"entity_type": n.afterType, "entity_id": n.afterID}
+// artifactMovedRows is the graph node of an entity, which a migration replaces with the node after
+// names, moving its edges.
+func artifactMovedRows(label, entityType, entityID string, after values) []row {
 	node := ref{table: "virtual_entities", column: "id", key: after}
-	return []row{
-		{
-			name: name + " node", table: "virtual_entities",
-			values: values{"id": nodeID, "entity_type": before, "entity_id": entityID},
-			want: []want{
-				{table: "virtual_entities", key: values{"id": nodeID}, gone: "a migration moves the node and its edges to a new one"},
-				{table: "virtual_entities", key: after},
-			},
-		},
-		{
-			name: name + " owns itself", table: "entity_memberships",
-			values: values{"virtual_entity_id": nodeID, "member_entity_id": nodeID, "capped": false},
-			want: []want{{table: "entity_memberships", key: values{
-				"virtual_entity_id": node, "member_entity_id": node,
-			}, values: values{"capped": false}}},
-		},
+	rows := entityRows(label, entityType, entityID)
+	rows[0].want = []want{
+		{table: "virtual_entities", key: values{"id": nodeID(entityID)}, gone: "a migration moves the node and its edges to a new one"},
+		{table: "virtual_entities", key: after},
 	}
+	rows[1].want = []want{{table: "entity_memberships", key: values{"virtual_entity_id": node, "member_entity_id": node}, values: values{"capped": false}}}
+	rows[2].want = []want{{table: "scope_bindings", key: values{"virtual_entity_id": node, "scope_entity_id": node}}}
+	return rows
 }
 
 type artifact struct {

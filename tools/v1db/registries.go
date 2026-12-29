@@ -9,9 +9,10 @@ import (
 // are from 26.10.3: src/ai/backend/common/container_registry.py (ContainerRegistryType, the create
 // request), src/ai/backend/manager/models/container_registry/row.py (columns, lengths),
 // src/ai/backend/manager/container_registry/*.py (the extra keys each type reads). The graph rows
-// are the ones of src/ai/backend/manager/repositories/ops/v2/graph_write.py and the alembic
-// revision 6645c32eb3c9 (a project governs a linked registry under READ). The rows of the global
-// scopes are left out. 0029 splits the registries, 0106 links the global ones to public.
+// are the ones of graph.go and of the alembic revisions dafe06a6c763 and a4160b12bb53 (a project
+// and a domain govern a linked registry under READ). Left out are the edges from the global and the
+// public scope to the registries, images, artifacts, artifact storages and namespaces.
+// 0029 splits the registries, 0106 links the global ones to public.
 // The logins are made-up values.
 func registryArea() area {
 	rows := []row{
@@ -28,8 +29,11 @@ func registryArea() area {
 			want: []want{{table: "users", key: values{"id": registryReaderID}, values: values{"state": "ready"}}},
 		},
 	}
-	rows = append(rows, registryEntityNode{"linked project", "project", "project", registryLinkedProjectID, registryLinkedProjectNode}.rows()...)
-	rows = append(rows, registryEntityNode{"other project", "project", "project", registryOtherProjectID, registryOtherProjectNode}.rows()...)
+	rows = append(rows, entityRows("registry domain", "domain", registryDomainID, globalID)...)
+	rows = append(rows, entityRows("linked project", "project", registryLinkedProjectID, registryDomainID, globalID)...)
+	rows = append(rows, entityRows("other project", "project", registryOtherProjectID, registryDomainID, globalID)...)
+	rows = append(rows, entityRows("registry reader", "user", registryReaderID, registryDomainID, globalID)...)
+	rows = append(rows, entityRows("reader role", "role", registryReaderRoleID, registryOtherProjectID)...)
 	for _, r := range containerRegistries() {
 		rows = append(rows, r.rows()...)
 	}
@@ -46,20 +50,19 @@ func registryArea() area {
 			}},
 		},
 	)
-	for _, n := range []int{1, 2, 3} {
-		rows = append(rows, registryProjectLinkGraph(n)...)
-	}
+	rows = append(rows, registryReadEdges("project link 1", 1, registryLinkedProjectID, registryFixedID(3, 1))...)
+	rows = append(rows, registryReadEdges("project link 2", 2, registryOtherProjectID, registryFixedID(3, 2))...)
+	rows = append(rows, registryReadEdges("project link 3", 3, registryLinkedProjectID, registryFixedID(3, 3))...)
+	rows = append(rows, registryReadEdges("domain link", 1, registryDomainID, registryFixedID(3, 20))...)
 	return area{name: "registries", rows: append(rows, registryReaderRole()...)}
 }
 
 const (
-	registryDomainID          = "33490000-0000-4000-8000-000000000001"
-	registryLinkedProjectID   = "33490000-0000-4000-8000-000000000002"
-	registryOtherProjectID    = "33490000-0000-4000-8000-000000000003"
-	registryReaderID          = "33490000-0000-4000-8000-000000000004"
-	registryReaderRoleID      = "33490000-0000-4000-8000-000000000005"
-	registryLinkedProjectNode = "33490000-0000-4000-8000-000000000006"
-	registryOtherProjectNode  = "33490000-0000-4000-8000-000000000007"
+	registryDomainID        = "33490000-0000-4000-8000-000000000001"
+	registryLinkedProjectID = "33490000-0000-4000-8000-000000000002"
+	registryOtherProjectID  = "33490000-0000-4000-8000-000000000003"
+	registryReaderID        = "33490000-0000-4000-8000-000000000004"
+	registryReaderRoleID    = "33490000-0000-4000-8000-000000000005"
 
 	registryHarborHost = "harbor.example.com"
 )
@@ -69,45 +72,7 @@ func registryFixedID(group, n int) string {
 	return fmt.Sprintf("33490000-%04d-4000-8000-%012d", group, n)
 }
 
-func registryID(n int) string   { return registryFixedID(1, n) }
-func registryNode(n int) string { return registryFixedID(2, n) }
-
-// registryEntityNode is the graph node v1 makes for an entity, which owns and governs itself. after is its
-// entity type after the migrations.
-type registryEntityNode struct {
-	name, before, after, entityID, nodeID string
-}
-
-func (n registryEntityNode) rows() []row {
-	name, before, after, entityID, nodeID := n.name, n.before, n.after, n.entityID, n.nodeID
-	return []row{
-		{
-			name: name + " node", table: "virtual_entities",
-			values: values{"id": nodeID, "entity_type": before, "entity_id": entityID},
-			want:   []want{{table: "virtual_entities", key: values{"id": nodeID}, values: values{"entity_type": after, "entity_id": entityID}}},
-		},
-		registryOwnRow(name+" owns itself", nodeID, nodeID),
-		registryGovernRow(name+" governs itself", nodeID, nodeID),
-	}
-}
-
-func registryOwnRow(name, owner, member string) row {
-	key := values{"virtual_entity_id": owner, "member_entity_id": member}
-	return row{
-		name: name, table: "entity_memberships",
-		values: values{"virtual_entity_id": owner, "member_entity_id": member, "capped": false},
-		want:   []want{{table: "entity_memberships", key: key, values: values{"capped": false}}},
-	}
-}
-
-func registryGovernRow(name, node, scope string) row {
-	key := values{"virtual_entity_id": node, "scope_entity_id": scope}
-	return row{
-		name: name, table: "scope_bindings",
-		values: key,
-		want:   []want{{table: "scope_bindings", key: key, values: values{"permission_cap": nil}}},
-	}
-}
+func registryID(n int) string { return registryFixedID(1, n) }
 
 func registryProjectRow(name, id string, defaultRegistry values) row {
 	v := values{
@@ -163,14 +128,14 @@ func containerRegistries() []containerRegistry {
 		// The second project of one address, with the same login.
 		{n: 2, host: registryHarborHost, kind: "harbor2", project: "team", username: "robot$ci", password: "test-harbor-pass", verify: true, logins: harbor},
 		{
-			n: 3, host: "legacy.example.com", kind: "harbor", project: "old", username: "admin", password: "test-legacy-pass", verify: false,
+			n: 3, host: "legacy.example.com", kind: "harbor", project: "old", username: "admin", password: "test-legacy-pass", verify: false, extra: values{"webhook_auth_header": "test-legacy-webhook"},
 			logins: []registryLogin{{id: "admin", kind: "basic", settings: values{"username": "admin"}, secret: `{"password": "test-legacy-pass"}`}},
 		},
 		// ssl_verify of NULL and no login.
 		{n: 4, host: "index.docker.io", kind: "docker", project: "library", global: true},
 		{
 			n: 5, host: "ghcr.io", kind: "github", project: "example-org", password: "test-github-token", verify: true,
-			extra: values{"entity_type": "org"}, namespace: values{"owner_kind": "org"},
+			extra: values{"entity_type": "orgs"}, namespace: values{"owner_kind": "orgs"},
 			logins: []registryLogin{{id: "token", kind: "token", settings: values{}, secret: `{"token": "test-github-token"}`}},
 		},
 		{
@@ -207,7 +172,8 @@ func (r containerRegistry) rows() []row {
 	verify := r.verify != false
 	url := "https://" + r.host
 	var webhook any
-	if header, ok := r.extra["webhook_auth_header"].(string); ok {
+	// 0029 drops the secret of another type, whose webhooks v2 does not take.
+	if header, ok := r.extra["webhook_auth_header"].(string); ok && r.kind == "harbor2" {
 		sum := sha256.Sum256([]byte(header))
 		webhook = sum[:]
 	}
@@ -241,8 +207,13 @@ func (r containerRegistry) rows() []row {
 	if len(r.logins) == 0 {
 		wants = append(wants, want{table: "container_registry_credential_namespaces", key: values{"namespace_id": id}, gone: "0029 makes no credential of this login"})
 	}
-	rows := []row{{name: name, table: "container_registries", values: v, want: wants}}
-	return append(rows, registryEntityNode{name, "container_registry", "container_registry_namespace", id, registryNode(r.n)}.rows()...)
+	rows := []row{{name: name, table: "container_registries", values: v, secrets: []string{"secret", "webhook_secret_hash"}, want: wants}}
+	graph := entityRows(name, "container_registry", id)
+	// 0029 keeps the node, as the node of the namespace.
+	graph[0].want = []want{{table: "virtual_entities", key: values{"id": nodeID(id)}, values: values{
+		"entity_type": "container_registry_namespace", "entity_id": id,
+	}}}
+	return append(rows, graph...)
 }
 
 func registryOrEmpty(v values) values {
@@ -266,28 +237,25 @@ func registryProjectLink(name, project string, n int, isDefault bool) row {
 	}
 }
 
-// registryProjectLinkGraph is the graph rows of the link of the registry n: the project governs the
-// registry under READ, and the registry holds READ on the project.
-func registryProjectLinkGraph(n int) []row {
-	project := registryLinkedProjectNode
-	if n == 2 {
-		project = registryOtherProjectNode
-	}
-	node, held := registryNode(n), registryFixedID(3, n)
-	govern := values{"virtual_entity_id": node, "scope_entity_id": project}
+// registryReadEdges is the graph rows of the link of the registry n to a project or a domain: the
+// scope governs the registry under READ, and the registry holds READ on the scope. held is the id
+// of the membership.
+func registryReadEdges(label string, n int, scopeID, held string) []row {
+	node, scope := nodeID(registryID(n)), nodeID(scopeID)
+	govern := values{"virtual_entity_id": node, "scope_entity_id": scope}
 	return []row{
 		{
-			name: fmt.Sprintf("project governs registry %d", n), table: "scope_bindings",
-			values: values{"virtual_entity_id": node, "scope_entity_id": project, "permission_cap": 1},
+			name: label + " governs", table: "scope_bindings",
+			values: values{"virtual_entity_id": node, "scope_entity_id": scope, "permission_cap": 1},
 			want:   []want{{table: "scope_bindings", key: govern, values: values{"permission_cap": 1}}},
 		},
 		{
-			name: fmt.Sprintf("registry %d holds the project", n), table: "entity_memberships",
-			values: values{"id": held, "virtual_entity_id": node, "member_entity_id": project, "capped": true},
+			name: label + " held", table: "entity_memberships",
+			values: values{"id": held, "virtual_entity_id": node, "member_entity_id": scope, "capped": true},
 			want:   []want{{table: "entity_memberships", key: values{"id": held}, values: values{"capped": true}}},
 		},
 		{
-			name: fmt.Sprintf("registry %d read cap", n), table: "entity_membership_caps",
+			name: label + " read cap", table: "entity_membership_caps",
 			values: values{"membership_id": held, "permission": 1, "all_fields": true},
 			want:   []want{{table: "entity_membership_caps", key: values{"membership_id": held}, values: values{"permission": 1}}},
 		},

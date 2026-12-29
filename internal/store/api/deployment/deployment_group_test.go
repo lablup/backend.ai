@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
+	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -30,33 +31,19 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
-// plainComponent is a deployment component with the ports given.
 func (e *env) plainComponent(t *testing.T, name string, ports []int32, dependsOn ...string) deployment.DeploymentGroupComponentInput {
 	t.Helper()
-	image := e.image(t)
-	rev := deployment.RevisionInput{ImageID: &image}
-	for _, p := range ports {
-		rev.Ports = append(rev.Ports, deployment.Port{Port: p, Protocol: deployment.PortHTTP})
-	}
-	return deployment.DeploymentGroupComponentInput{
-		Name: name, Kind: deployment.ComponentDeployment, DependsOn: dependsOn,
-		Create: deployment.CreateInput{
-			ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
-			Name: name, Revision: rev,
-		},
-	}
+	return e.world().PlainComponent(t, name, ports, dependsOn...)
 }
 
 func (e *env) modelComponent(t *testing.T, name string, dependsOn ...string) deployment.DeploymentGroupComponentInput {
 	t.Helper()
-	in := e.modelInput(t)
-	in.Name = name
-	return deployment.DeploymentGroupComponentInput{Name: name, Kind: deployment.ComponentModelDeployment, Create: in, DependsOn: dependsOn}
+	return e.world().ModelComponent(t, name, dependsOn...)
 }
 
 func (e *env) groupOf(t *testing.T, name string, components ...deployment.DeploymentGroupComponentInput) deployment.CreateDeploymentGroupInput {
 	t.Helper()
-	return deployment.CreateDeploymentGroupInput{ProjectID: entity.NewID[entity.ProjectKind](e.project), Name: name, Components: components}
+	return e.world().GroupOf(t, name, components...)
 }
 
 func modelFiles(names ...string) map[string]deployment.ModelFile {
@@ -339,62 +326,21 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 	same(t, "ports", ports, e.wholeRows(t, rowsOf{table: "deployment_revision_ports", owner: "deployment_revision_id", id: revision}))
 
 	if m := spec.ModelRevision; m != nil {
+		// model_definition_resolved marks a definition moved from main; a creation writes false.
 		same(t, "model revision", []columns{revisionColumns(*m)},
 			e.wholeRows(t, rowsOf{table: "model_revisions", owner: "model_deployment_id", id: id,
-				ignored: []string{"revision_number", "deployment_revision_id"}}))
+				ignored: []string{"revision_number", "deployment_revision_id", "model_definition_resolved"}}))
 		model := e.scan(t, `SELECT id FROM model_revisions WHERE model_deployment_id = $1`, id)
 		e.sameChildren(t, *m, revisionTables{prefix: "model_revision", owner: "model_revision_id", values: "model_revision_preset_values", id: model})
 	}
 }
 
-// specInputs are a model component and a deployment component of which every value differs from
-// its default.
 func (e *env) specInputs(t *testing.T) (deployment.DeploymentGroupComponentInput, deployment.DeploymentGroupComponentInput) {
 	t.Helper()
-	count, limit, port, strategy := int32(3), int32(4), int32(8000), deployment.StrategyBlueGreen
-	callback, startup, bootstrap, destination, subpath := "https://example.com/done", "sleep 1", "echo ready", "/data", "sub"
-	slot := "test.slot" + suffix()
-	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count')`, slot)
-	agent := entity.NewID[entity.AgentKind](e.scan(t, `INSERT INTO agents (name, resource_group_id, version, architecture)
-		VALUES ($1, $2, '1', 'x86_64') RETURNING id`, "a"+suffix(), e.group))
-	slots := []deployment.SlotInput{{SlotName: slot, Quantity: "1.5"}, e.gpuSlot(t)}
-	device := e.deviceModel(t, agent.UUID())
-
-	model := e.modelComponent(t, "model")
-	open, permission, definition, modelSubpath := true, "ro", "conf/model.yaml", "weights"
-	mount := model.Create.Revision.ModelMount
-	mount.Permission, mount.DefinitionPath, mount.Subpath = &permission, &definition, &modelSubpath
-	model.Create.OpenToPublic = &open
-	preset := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts, environ)
-		VALUES ($1, 'spec', 1, $2, '{"shmem":"1g"}', '{"FROM_PRESET":"yes"}') RETURNING id`, e.variant, model.Create.Revision.ImageID.UUID())
-	presetID := entity.NewID[entity.DeploymentPresetKind](preset)
-	extra := []deployment.MountInput{{VFolderID: e.modelFolder(t), Destination: &destination, Subpath: &subpath}}
-	in := &model.Create
-	in.ReplicaCount, in.RevisionHistoryLimit, in.RoutePort, in.Strategy = &count, &limit, &port, &strategy
-	in.StrategySettings = json.RawMessage(`{"auto_promote":true,"promote_delay_seconds":30}`)
-	in.Tags, in.AgentIDs = []string{"a", "b"}, []entity.AgentID{agent}
-	in.Revision.PresetID, in.Revision.Slots, in.Revision.Mounts = &presetID, slots, extra
-	in.Revision.Environ = json.RawMessage(`{"KEY":"value"}`)
-	in.Revision.CallbackURL, in.Revision.DeviceModelID = &callback, &device
-	in.Revision.PresetValues = []deployment.PresetValueInput{{RuntimeVariantPresetID: e.preset(t, "env", "TUNE"), Value: "1x"}}
-
-	plain := e.plainComponent(t, "web", []int32{8000, 8001})
-	chosen := int32(8001)
-	in = &plain.Create
-	in.OpenToPublic = &open
-	in.ReplicaCount, in.RevisionHistoryLimit, in.RoutePort, in.Strategy = &count, &limit, &chosen, &strategy
-	in.StrategySettings, in.AgentIDs = json.RawMessage(`{"auto_promote":true}`), []entity.AgentID{agent}
-	in.Revision.Slots, in.Revision.Mounts, in.Revision.DeviceModelID = slots, extra, &device
-	in.Revision.HealthCheck = &deployment.HealthCheckInput{Port: 8001}
-	in.Revision.StartupCommand, in.Revision.BootstrapScript = &startup, &bootstrap
-
-	return model, plain
+	return e.world().SpecInputs(t)
 }
 
-// definitionFile is the model definition file the model component of specInputs names.
-func definitionFile() map[string]deployment.ModelFile {
-	return map[string]deployment.ModelFile{"model": {Asked: true, Definition: json.RawMessage(`{"models":[{"service":{"port":8000,"start_command":"serve"}}]}`)}}
-}
+func definitionFile() map[string]deployment.ModelFile { return deploymentstoretest.DefinitionFile() }
 
 // The stored values of a component are the ones the rows of the standalone creation of the same
 // input hold. Every value of the input differs from its default.

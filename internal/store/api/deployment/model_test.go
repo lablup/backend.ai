@@ -18,24 +18,14 @@ import (
 // noFile is a model folder that was looked at and holds no definition file.
 func noFile() deployment.ModelFile { return deployment.ModelFile{Asked: true} }
 
-// modelInput is the input of a model deployment of the variant of the env, whose default
-// definition gives a port, a health check, a command and a pre-start action.
 func (e *env) modelInput(t *testing.T) deployment.CreateInput {
 	t.Helper()
-	e.exec(t, `UPDATE runtime_variants SET metrics_port = 9100, metrics_path = '/metrics', default_model_definition = $2 WHERE id = $1`, e.variant,
-		`{"models":[{"name":"m","model_path":"/models","service":{"port":8000,"start_command":"serve {model_path}",
-		  "health_check":{"enable":true},"pre_start_actions":[{"action":"mkdir","args":{"path":"/tmp/x"}}]}}]}`)
-	return deployment.CreateInput{
-		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "model",
-		Revision: e.revisionInput(t, e.image(t), e.modelFolder(t)),
-	}
+	return e.world().ModelInput(t)
 }
 
 func (e *env) preset(t *testing.T, target, key string) entity.RuntimeVariantPresetID {
 	t.Helper()
-	id := e.scan(t, `INSERT INTO runtime_variant_presets (runtime_variant_id, name, rank, preset_target, value_type, key)
-		VALUES ($1, $2, 100, $3, 'str', $4) RETURNING id`, e.variant, "p"+suffix(), target, key)
-	return entity.NewID[entity.RuntimeVariantPresetKind](id)
+	return e.world().Preset(t, target, key)
 }
 
 func TestCreateModelWritesTheModelRevisionAndTheDeploymentRevision(t *testing.T) {

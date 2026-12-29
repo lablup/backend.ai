@@ -24,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
+	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -54,6 +55,11 @@ type env struct {
 	project uuid.UUID
 	group   uuid.UUID
 	variant uuid.UUID
+}
+
+// world is the rows of the env the components of its deployments refer to.
+func (e *env) world() *deploymentstoretest.World {
+	return &deploymentstoretest.World{Pool: e.pool, Project: e.project, Group: e.group, Variant: e.variant}
 }
 
 func suffix() string {

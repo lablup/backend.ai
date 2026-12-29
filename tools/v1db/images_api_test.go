@@ -8,11 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
@@ -22,7 +19,6 @@ import (
 	"github.com/lablup/backend.ai/internal/manager/app"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
 // imageAPIAuth is the superadmin for the request with the header X-Admin and the reader otherwise.
@@ -35,26 +31,10 @@ func (a imageAPIAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error
 	return requestctx.ActorUser{ID: a.reader, Role: rbac.User}, nil
 }
 
-// imageAPIDatabase is the imageAPIDatabase v1 database after the migrations.
-func imageAPIDatabase(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	pool := dbtest.NewEmpty(t)
-	args := []string{"-schema", string(upgradedSchema), "-database-url", dbtest.URL(t, pool), "-schema-dir", "schema"}
-	if err := run(t.Context(), args, io.Discard, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	sqlDB := stdlib.OpenDBFromPool(pool)
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := migrate.UpFS(t.Context(), sqlDB, after0001(t)); err != nil {
-		t.Fatal(err)
-	}
-	return pool
-}
-
 // The images of the upgraded database are read over the API of the assembled server.
 func TestImageAPIReadsTheUpgradedImages(t *testing.T) {
 	t.Parallel()
-	pool := imageAPIDatabase(t)
+	pool := migrated(t, upgradedSchema)
 	reader := entity.NewID[entity.UserKind](uuid.MustParse(registryReaderID))
 	// v1 reads a global registry with no link. The role of the public scope is one of accounts
 	// and permissions, so the test makes it.

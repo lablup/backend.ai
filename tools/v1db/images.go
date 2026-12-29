@@ -130,13 +130,8 @@ func (i imageSeed) rows() []row {
 		})
 	}
 	label := fmt.Sprintf("image %d %s", i.n, i.arch)
-	node := registryFixedID(5, i.n)
 	rows := []row{{name: label, table: "images", values: v, want: wants}}
-	rows = append(rows, registryEntityNode{label, "image", "image", id, node}.rows()...)
-	return append(rows,
-		registryOwnRow(label+" in its registry", registryNode(i.registry), node),
-		registryGovernRow(label+" governed by its registry", node, registryNode(i.registry)),
-	)
+	return append(rows, entityRows(label, "image", id, registryID(i.registry))...)
 }
 
 func imageAliasRow(n int, alias, image string) row {

@@ -19,7 +19,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -36,6 +36,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 - `0107`: stop the manager and the worker. An old worker does not read `deployment_revisions.cuda_devices`, so it makes a replica with no GPU for a revision of devices. Start only the new ones after the run.
 - `0108` locks `model_revisions` until it commits: it adds a column and a check.
 - `0108`: stop the manager and the worker. An old one does not read the device count of a stored deployment group component, so it makes, or rewrites in a device model merge, a component with no GPU. Start only the new ones after the run.
+- `0111`: stop the manager and the worker. An old one does not write `model_revisions.model_definition_resolved`. Start only the new ones after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run
@@ -80,6 +81,7 @@ The list is not complete. A migration that stops names what it found.
 | `0094` | A resource group with more than one execution environment (`fake` included) | Split the group, see below |
 | `0096` | An execution environment whose resource group or node pool label differs from the cluster of the resource group | See below |
 | `0110` | A vfolder of main whose `quota_scope_id` is not `user:<uuid>` or `project:<uuid>`, the uuid lowercase and with hyphens (the ids) | Correct the value and run it again |
+| `0111` | A model deployment with no node in the permission graph | Add its `deployment` node, self own and govern rows, and the own and govern rows of its project and owner. With the node alone it passes, but both lose their permissions |
 
 For `0079`, do one of these and run it again:
 
@@ -148,6 +150,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0025` | `object_storage` and `vfs_storage` become `artifact_storage` in the graph, the permissions and the presets. The audit log keeps the old names |
 | `0027` | The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry |
 | `0029` | READ permission rows on registries of the roles and presets of the public scope are deleted |
+| `0029` | The webhook secret of a registry of a type other than `harbor2` is dropped, and a `NOTICE` gives the number of them |
 | `0034` | `max_concurrent_sessions`, `max_concurrent_sftp_sessions`, `max_containers_per_session` and `max_pending_session_count` of 0 or less become no limit (NULL) |
 | `0034` | `max_network_count` below 0 becomes no limit (NULL) |
 | `0035` | `max_vfolder_count` and `max_quota_scope_size` of 0 or less become no limit (NULL) |
@@ -169,3 +172,4 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0079` | Every `admin` user becomes `user`. Only a `ready` one gets the `domain_admin` role of its domain |
 | `0096` | `execution_environments.resource_group_id` and `node_pool_label` are dropped |
 | `0103` | `agent_resources.device_count`, `device_memory` and `device_shareable` are dropped. `agent_devices` holds the devices |
+| `0111` | The entity shares of a model deployment move to `model_deployment` |
