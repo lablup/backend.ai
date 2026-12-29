@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1584" height="2994" viewBox="0 0 1584 2994" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif">
+<rect width="1584" height="2994" fill="#ffffff"/>
+<text x="24" y="46" font-size="22" fill="#0f172a" font-weight="700">구조 계층(1 depth). worker(cmd/manager-worker)</text>
+<rect x="24" y="60" width="28" height="18" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="60" y="74" font-size="14" fill="#334155">실선은 허용하는 import</text>
+<rect x="233.5" y="60" width="28" height="18" rx="4" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="269.5" y="74" font-size="14" fill="#334155">새로 만들거나 옮기는 패키지</text>
+<rect x="471" y="60" width="28" height="18" rx="4" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 5"/>
+<text x="507" y="74" font-size="14" fill="#334155">점선 상자는 패키지 묶음, 점선은 포트 호출(import 아님)</text>
+<rect x="24" y="106" width="1536" height="200" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="792" y="133" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">조립 층: 구현을 만들어 포트에 넣음. 모든 층을 import</text>
+<rect x="24" y="394" width="1536" height="200" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="792" y="421" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">진입 층: lease, wake-up 을 받아 동작을 호출</text>
+<rect x="24" y="682" width="1536" height="272" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="792" y="709" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">동작 층: 동작을 정하고 필요한 포트를 정의</text>
+<rect x="24" y="1042" width="1536" height="776" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="792" y="1069" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">구현 층: 저장, 종류마다 구현을 고름</text>
+<rect x="24" y="1906" width="1536" height="776" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="792" y="1933" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">구현 층: 외부 요청</text>
+<rect x="24" y="2770" width="1536" height="200" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="792" y="2797" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">공용 층: 선 생략. import 범위는 계층 표</text>
+<rect x="36" y="178" width="1512" height="116" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="48" y="206" font-size="16" fill="#0f172a" font-weight="700">worker/app</text>
+<rect x="36" y="466" width="1512" height="116" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="48" y="494" font-size="16" fill="#0f172a" font-weight="700">reconcile.Worker</text>
+<text x="48" y="516" font-size="14" fill="#0f172a">Machine 과 periodic 실행</text>
+<rect x="36" y="754" width="1512" height="188" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 5"/>
+<text x="792" y="781" font-size="16" fill="#64748b" text-anchor="middle" font-weight="700">동작</text>
+<rect x="36" y="1114" width="336" height="692" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 5"/>
+<text x="204" y="1141" font-size="16" fill="#64748b" text-anchor="middle" font-weight="700">store</text>
+<rect x="552" y="1114" width="996" height="692" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 5"/>
+<text x="1050" y="1141" font-size="16" fill="#64748b" text-anchor="middle" font-weight="700">providers</text>
+<rect x="36" y="1978" width="1512" height="692" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 5"/>
+<text x="792" y="2005" font-size="16" fill="#64748b" text-anchor="middle" font-weight="700">clients</text>
+<rect x="36" y="2842" width="600" height="116" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="48" y="2870" font-size="16" fill="#7c2d12" font-weight="700">specbuilder</text>
+<text x="48" y="2892" font-size="14" fill="#7c2d12">modeldefinition. 데이터 build 층</text>
+<rect x="816" y="2842" width="732" height="116" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="828" y="2870" font-size="16" fill="#0f172a" font-weight="700">domain, 공용 계약과 도구</text>
+<rect x="48" y="826" width="324" height="104" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="60" y="854" font-size="16" fill="#0f172a" font-weight="700">worker/machines</text>
+<text x="60" y="876" font-size="14" fill="#0f172a">Machine 18개</text>
+<rect x="552" y="826" width="984" height="104" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="564" y="854" font-size="16" fill="#7c2d12" font-weight="700">worker/periodic</text>
+<text x="564" y="876" font-size="14" fill="#7c2d12">주기 실행 9개</text>
+<rect x="48" y="1186" width="312" height="128" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="60" y="1214" font-size="16" fill="#0f172a" font-weight="700">store/worker</text>
+<text x="60" y="1236" font-size="14" fill="#0f172a">Store 구현</text>
+<rect x="48" y="1402" width="312" height="128" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="60" y="1430" font-size="16" fill="#0f172a" font-weight="700">store/common</text>
+<rect x="564" y="1186" width="468" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="576" y="1214" font-size="16" fill="#7c2d12" font-weight="700">providers/runtime</text>
+<text x="576" y="1236" font-size="14" fill="#7c2d12">kubernetes, fake. worker 만</text>
+<rect x="1080" y="1186" width="456" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="1092" y="1214" font-size="16" fill="#7c2d12" font-weight="700">providers/metric</text>
+<text x="1092" y="1236" font-size="14" fill="#7c2d12">prometheus. 자동 확장</text>
+<rect x="564" y="1402" width="468" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="576" y="1430" font-size="16" fill="#7c2d12" font-weight="700">providers/auth</text>
+<text x="576" y="1452" font-size="14" fill="#7c2d12">identity 재확인</text>
+<rect x="1080" y="1402" width="456" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="1092" y="1430" font-size="16" fill="#7c2d12" font-weight="700">providers/notification</text>
+<text x="1092" y="1452" font-size="14" fill="#7c2d12">webhook, email. 알림 전송</text>
+<rect x="564" y="1618" width="468" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="576" y="1646" font-size="16" fill="#7c2d12" font-weight="700">providers/containerregistry</text>
+<text x="576" y="1668" font-size="14" fill="#7c2d12">namespace 스캔</text>
+<rect x="48" y="2050" width="456" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="60" y="2078" font-size="16" fill="#7c2d12" font-weight="700">clients/kubernetes</text>
+<text x="60" y="2100" font-size="14" fill="#7c2d12">worker 만</text>
+<rect x="552" y="2050" width="480" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="564" y="2078" font-size="16" fill="#7c2d12" font-weight="700">clients/storageproxy</text>
+<text x="564" y="2100" font-size="14" fill="#7c2d12">vfolder 동작, 사용량</text>
+<rect x="1080" y="2050" width="456" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="1092" y="2078" font-size="16" fill="#7c2d12" font-weight="700">clients/prometheus</text>
+<text x="1092" y="2100" font-size="14" fill="#7c2d12">HTTP</text>
+<rect x="48" y="2266" width="456" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="60" y="2294" font-size="16" fill="#7c2d12" font-weight="700">clients/containerregistry</text>
+<text x="60" y="2316" font-size="14" fill="#7c2d12">HTTP, SigV4</text>
+<rect x="552" y="2266" width="480" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="564" y="2294" font-size="16" fill="#7c2d12" font-weight="700">clients/ldap</text>
+<text x="564" y="2316" font-size="14" fill="#7c2d12">LDAP</text>
+<rect x="1080" y="2266" width="456" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="1092" y="2294" font-size="16" fill="#7c2d12" font-weight="700">clients/webhook</text>
+<text x="1092" y="2316" font-size="14" fill="#7c2d12">HTTP</text>
+<rect x="48" y="2482" width="456" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="60" y="2510" font-size="16" fill="#7c2d12" font-weight="700">clients/email</text>
+<text x="60" y="2532" font-size="14" fill="#7c2d12">SMTP</text>
+<path d="M182 582 L182 746" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 5"/>
+<polygon points="182,754 177,745 187,745" fill="#94a3b8"/>
+<path d="M1050 942 L1050 1106" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 5"/>
+<polygon points="1050,1114 1045,1105 1055,1105" fill="#94a3b8"/>
+<path d="M204 942 L204 1106" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 5"/>
+<polygon points="204,1114 199,1105 209,1105" fill="#94a3b8"/>
+<path d="M1548 894 L1572 894 L1572 2015 L1556 2015" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="2 5"/>
+<polygon points="1548,2015 1557,2010 1557,2020" fill="#94a3b8"/>
+<path d="M558 294 L558 458" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<polygon points="558,466 553,457 563,457" fill="#64748b"/>
+<path d="M1050 1806 L1050 1970" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<polygon points="1050,1978 1045,1969 1055,1969" fill="#64748b"/>
+<path d="M204 1314 L204 1394" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<polygon points="204,1402 199,1393 209,1393" fill="#64748b"/>
+<path d="M46 754 L46 590" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<polygon points="46,582 51,591 41,591" fill="#64748b"/>
+<path d="M564 1226 L384 1226 L384 1030 L12 1030 L12 548 L28 548" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<polygon points="36,548 27,553 27,543" fill="#64748b"/>
+<rect x="188" y="659" width="138" height="18" rx="3" fill="#ffffff"/>
+<text x="257" y="673" font-size="14" fill="#64748b" text-anchor="middle">Machine, periodic</text>
+<rect x="1056" y="1019" width="101" height="18" rx="3" fill="#ffffff"/>
+<text x="1106.5" y="1033" font-size="14" fill="#64748b" text-anchor="middle">provider 계약</text>
+<rect x="1056" y="1883" width="100" height="18" rx="3" fill="#ffffff"/>
+<text x="1106" y="1897" font-size="14" fill="#0f172a" text-anchor="middle">client import</text>
+<rect x="210" y="976" width="79" height="18" rx="3" fill="#ffffff"/>
+<text x="249.5" y="990" font-size="14" fill="#64748b" text-anchor="middle">store 포트</text>
+<rect x="1484" y="997" width="82" height="18" rx="3" fill="#ffffff"/>
+<text x="1525" y="1011" font-size="14" fill="#64748b" text-anchor="middle">client 포트</text>
+<rect x="52" y="659" width="126" height="18" rx="3" fill="#ffffff"/>
+<text x="115" y="673" font-size="14" fill="#0f172a" text-anchor="middle">reconcile import</text>
+<rect x="18" y="973" width="126" height="18" rx="3" fill="#ffffff"/>
+<text x="81" y="987" font-size="14" fill="#0f172a" text-anchor="middle">reconcile import</text>
+</svg>
