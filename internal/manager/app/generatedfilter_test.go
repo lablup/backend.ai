@@ -17,7 +17,7 @@ import (
 
 func errInvalid(msg string) error { return errors.New(msg) }
 
-// The generated filter types of different tags convert to the inputs of the package.
+// The generated filter types of different tags convert to the inputs of restfilter.
 func TestGeneratedTypesConvertToTheInputs(t *testing.T) {
 	eq, list := "a", []string{"x"}
 	id := uuid.Must(uuid.NewV7())
