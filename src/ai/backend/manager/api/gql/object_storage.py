@@ -99,12 +99,12 @@ class ObjectStorage(PydanticNodeMixin[ObjectStorageNode]):
     async def namespaces(
         self,
         info: Info[StrawberryGQLContext],
-        before: str | None,
-        after: str | None,
-        first: int | None,
-        last: int | None,
-        limit: int | None,
-        offset: int | None,
+        before: str | None = None,
+        after: str | None = None,
+        first: int | None = None,
+        last: int | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
     ) -> StorageNamespaceConnection | None:
         # TODO: Support pagination
         items = await info.context.adapters.storage_namespace.get_namespaces(UUID(self.id))
