@@ -90,7 +90,9 @@ func TestDeploymentGroupBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
 		if !ok {
 			t.Fatalf("the seed preset %s does not name deployment_group", preset.Name)
 		}
-		if !slices.Equal(operations, preset.Permissions["deployment"]) {
+		// `use` is no operation of a deployment group.
+		deploymentOps := slices.DeleteFunc(slices.Clone(preset.Permissions["deployment"]), func(op string) bool { return op == "use" })
+		if !slices.Equal(operations, deploymentOps) {
 			t.Errorf("%s: deployment_group = %v, want the operations of deployment", preset.Name, operations)
 		}
 		if bits := permissionBits(t, operations); bits != 0 {

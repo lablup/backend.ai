@@ -743,6 +743,20 @@ func (response GetIngressFrontend400ApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type GetIngressFrontend404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIngressFrontend404ApplicationProblemPlusJSONResponse) VisitGetIngressFrontendResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchIngressFrontendsOfIngressGroupRequestObject struct {
 	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
 	Body           *SearchIngressFrontendsOfIngressGroupJSONRequestBody

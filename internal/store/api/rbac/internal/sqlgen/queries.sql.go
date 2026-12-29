@@ -19,12 +19,12 @@ WITH keys AS (
     FROM unnest($2::text[]) WITH ORDINALITY AS t(entity_type, ord)
     JOIN unnest($3::uuid[]) WITH ORDINALITY AS i(entity_id, ord) ON i.ord = t.ord
 )
-SELECT k.entity_type::text AS entity_type, k.entity_id::uuid AS entity_id, 31::smallint AS granted
+SELECT k.entity_type::text AS entity_type, k.entity_id::uuid AS entity_id, 63::smallint AS granted
 FROM keys AS k
 JOIN virtual_entities AS n ON n.entity_type = k.entity_type AND n.entity_id = k.entity_id
 WHERE $4::boolean
 UNION ALL
-SELECT k.entity_type::text AS entity_type, k.entity_id::uuid AS entity_id, bit_or(p.permission & COALESCE(sb.permission_cap, 31::smallint))::smallint AS granted
+SELECT k.entity_type::text AS entity_type, k.entity_id::uuid AS entity_id, bit_or(p.permission & COALESCE(sb.permission_cap, 63::smallint))::smallint AS granted
 FROM keys AS k
 JOIN virtual_entities AS n ON n.entity_type = k.entity_type AND n.entity_id = k.entity_id
 JOIN entity_memberships AS em ON em.member_entity_id = n.id

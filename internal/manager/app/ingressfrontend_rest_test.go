@@ -189,6 +189,7 @@ func TestServerServesIngressFrontendsOverREST(t *testing.T) {
 	wantStatus(t, "get of an unreadable one", refused, http.StatusBadRequest)
 	require.Equal(t, "ingress-frontend_read_bad-request", refused.body["error_code"])
 	require.Equal(t, refused, missing)
+	wantStatus(t, "get of a missing id as superadmin", f.get("admin", uuid.Must(uuid.NewV7()).String()), http.StatusNotFound)
 	refused, missing = f.searchDeployment("user", f.theirs.UUID, byPort), f.searchDeployment("user", uuid.Must(uuid.NewV7()), byPort)
 	wantStatus(t, "search of an unreadable deployment", refused, http.StatusForbidden)
 	require.Equal(t, refused, missing)

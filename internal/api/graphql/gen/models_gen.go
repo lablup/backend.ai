@@ -4455,6 +4455,20 @@ type CreateIngressGroupInput struct {
 	IsDefault bool `json:"isDefault"`
 }
 
+// Added in 27.01.0. Input for creating an ingress. An ingress group has one ingress in a cluster; a second one answers a conflict.
+type CreateIngressInput struct {
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
+	// UUID of the execution environment, the cluster of the ingress.
+	ExecutionEnvironmentID uuid.UUID `json:"executionEnvironmentId" validate:"required"`
+	// Name of the entity extension that runs the ingress: `kubernetes`.
+	Kind string `json:"kind" validate:"min=1,max=64"`
+	// The settings of the kind, a JSON object. `kubernetes` has none. Left out, `{}`.
+	Settings any `json:"settings,omitempty"`
+	// The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime.
+	Gateway *IngressGatewayInput `json:"gateway,omitempty"`
+}
+
 // Added in 27.01.0. Input for creating a login client type.
 type CreateLoginClientTypeInput struct {
 	// Name, 1 to 64 characters, unique. A taken name answers a conflict.
@@ -7653,6 +7667,37 @@ type IncludeSessionIdleChecksPayload struct {
 	Failed []*SessionIdleCheckTargetFailure `json:"failed"`
 }
 
+// Added in 27.01.0. The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
+type Ingress struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the ingress.
+	EntityID uuid.UUID `json:"entityId"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId"`
+	// UUID of the execution environment, the cluster of the ingress.
+	ExecutionEnvironmentID uuid.UUID `json:"executionEnvironmentId"`
+	// Name of the entity extension that runs the ingress.
+	Kind string `json:"kind"`
+	// The settings of the kind, a JSON object.
+	Settings any `json:"settings"`
+	// The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
+	Gateway *IngressGateway `json:"gateway,omitempty"`
+	// Time the ingress was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the ingress was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// The ingress group of the ingress. `null` where the caller may not read it.
+	IngressGroup *IngressGroup `json:"ingressGroup,omitempty"`
+	// The execution environment of the ingress. `null` where the caller may not read it.
+	ExecutionEnvironment *ExecutionEnvironment `json:"executionEnvironment,omitempty"`
+}
+
+func (Ingress) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this Ingress) GetID() string { return this.ID }
+
 // Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
 type IngressFrontend struct {
 	// UUID of the ingress frontend.
@@ -7725,6 +7770,22 @@ type IngressFrontendStateEnumFilter struct {
 	NotEquals *IngressFrontendState  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []IngressFrontendState `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
+type IngressGateway struct {
+	// Namespace of the Gateway.
+	Namespace string `json:"namespace"`
+	// Name of the Gateway.
+	Name string `json:"name"`
+}
+
+// Added in 27.01.0. The Gateway the installation prepared for an ingress of the kind `kubernetes`.
+type IngressGatewayInput struct {
+	// Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+	Namespace string `json:"namespace" validate:"min=1,max=63"`
+	// Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
+	Name string `json:"name" validate:"min=1,max=253"`
 }
 
 // Added in 27.01.0. The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
@@ -23124,6 +23185,8 @@ const (
 	PermissionBitCreate     PermissionBit = "CREATE"
 	PermissionBitSoftDelete PermissionBit = "SOFT_DELETE"
 	PermissionBitHardDelete PermissionBit = "HARD_DELETE"
+	// Added in 27.01.0. The use of the apps of a session or a deployment. Other entity types do not have it.
+	PermissionBitUse PermissionBit = "USE"
 )
 
 var AllPermissionBit = []PermissionBit{
@@ -23132,11 +23195,12 @@ var AllPermissionBit = []PermissionBit{
 	PermissionBitCreate,
 	PermissionBitSoftDelete,
 	PermissionBitHardDelete,
+	PermissionBitUse,
 }
 
 func (e PermissionBit) IsValid() bool {
 	switch e {
-	case PermissionBitRead, PermissionBitUpdate, PermissionBitCreate, PermissionBitSoftDelete, PermissionBitHardDelete:
+	case PermissionBitRead, PermissionBitUpdate, PermissionBitCreate, PermissionBitSoftDelete, PermissionBitHardDelete, PermissionBitUse:
 		return true
 	}
 	return false

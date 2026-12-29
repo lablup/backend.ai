@@ -793,6 +793,8 @@ func bitName(b rbac.Permission) string {
 		return "soft_delete"
 	case rbac.PermissionHardDelete:
 		return "hard_delete"
+	case rbac.PermissionUse:
+		return "use"
 	case rbac.PermissionNone:
 		return ""
 	}

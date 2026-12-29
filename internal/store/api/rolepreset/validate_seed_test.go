@@ -31,7 +31,7 @@ func TestValidateSeed(t *testing.T) {
 	in.ScopeType = "domain"
 	in.Permissions = nil
 	for _, typ := range permission.EntityTypes()[:30] {
-		for _, bit := range permission.Bits() {
+		for _, bit := range permission.BitsOf(typ) {
 			in.Permissions = append(in.Permissions, rolepreset.PermissionItem{EntityType: typ, Bit: bit})
 		}
 	}

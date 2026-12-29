@@ -68,6 +68,7 @@ const (
 	Read       PermissionBit = "read"
 	SoftDelete PermissionBit = "soft_delete"
 	Update     PermissionBit = "update"
+	Use        PermissionBit = "use"
 )
 
 // Valid indicates whether the value is a known member of the PermissionBit enum.
@@ -82,6 +83,8 @@ func (e PermissionBit) Valid() bool {
 	case SoftDelete:
 		return true
 	case Update:
+		return true
+	case Use:
 		return true
 	default:
 		return false

@@ -124,12 +124,13 @@ The figures have every entity and field of the API. The parts of an entity that 
 An operation is linked to an entity and an action by its name, and one outside the naming rules is written in `api/operations.yaml`. An operation in neither is listed in `unclassified`.
 An aggregate is a `search`, and enable and disable are an `update`.
 
-Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit for `superadmin` and READ for `monitor`.
+Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit of the type for `superadmin` and READ for `monitor`.
 A model deployment has no permission type: the bits of `deployment` decide it.
+The bit USE, the use of an app, is on `session` and `deployment` only. `domain_admin` and `project_admin` have no USE on `session`.
 A pair without a bit is left out. A type of a seed that is no permission type is listed in `unclassified`.
 `domain_admin` and `project_admin` hold UPDATE on `scope_admin`, which says that the role is the administrator of its scope ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)).
 
-The `permissions` of an operation in `operations` are what every request is checked for, as `<entity type>:<bit name>`. The bit names are `read`, `update`, `create`, `soft_delete` and `hard_delete`.
+The `permissions` of an operation in `operations` are what every request is checked for, as `<entity type>:<bit name>`. The bit names are `read`, `update`, `create`, `soft_delete`, `hard_delete` and `use`.
 They are read from the `Requirement()` of the store method that the resolver and the REST handler call. A `References()` that depends on the input is left out.
 A `ReadPublic` of a store method that also has a gated call reads what that call needs and is left out; a method with no gated call keeps it as "no permission bit is required".
 A call through a type that embeds a store, or through a service, is followed to the store methods called there; when their checks differ, or a `References()` cannot be read, the operation is `unknown`.
@@ -171,7 +172,7 @@ GraphQL and REST create a recipe, read one by id, search them by scope, rename, 
 
 ![Resources and access](resource.svg)
 
-A session can use a volume or an ingress only when it is connected to the cluster of the resource group. A BEP decides where this connection is recorded.
+A session can use a volume or an ingress only when it is connected to the cluster of the resource group. An ingress belongs to one cluster (`executionEnvironmentId`) and one ingress group (`ingressGroupId`), as an agent belongs to a resource group. A BEP decides where the connection of a volume is recorded.
 
 ### Records and settings
 
@@ -195,7 +196,7 @@ Agree in a BEP before a PR breaks one of these.
 
 ## Connections in are points, connections out are policies
 
-Creating and getting an ingress group and reading ingress frontends are in the API. No API makes an ingress frontend yet. The rest of this structure is planned. BEPs decide the details.
+Creating and getting an ingress group and an ingress and reading ingress frontends are in the API. No API makes an ingress frontend yet. The rest of this structure is planned. BEPs decide the details.
 
 | Name | Group | Decides |
 |---|---|---|

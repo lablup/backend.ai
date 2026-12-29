@@ -26,7 +26,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <rect class="band" x="8" y="255" width="370" height="672" rx="8"/>
 <text class="t" x="18" y="274">연산</text>
 <text class="s" x="18" y="291">어디서 실행하는가</text>
-<text class="s" x="18" y="308">의존: 스토리지, 외부 접속 정보</text>
+<text class="s" x="18" y="308">의존: 네트워크, 스토리지, 외부 접속 정보</text>
 <path class="zone" d="M8 655h370v264a8 8 0 0 1 -8 8h-354a8 8 0 0 1 -8 -8z"/>
 <text class="t" x="18" y="672">외부</text>
 <g id="resource_group"><rect class="box exists" x="16" y="318" width="342" height="57" rx="7"/><text class="t" x="26" y="339">자원 그룹</text><rect class="exists" x="26" y="346" width="80" height="20" rx="0"/><text x="34" y="360">fair share</text><rect class="exists" x="112" y="346" width="84" height="20" rx="0"/><rect class="bar" x="112" y="346" width="4" height="20"/><text x="120" y="360">기간별 사용량</text></g>
@@ -45,13 +45,14 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M25 738V779H34"/>
 <path class="ln" d="M25 738V845H34"/>
 <path class="ln" d="M358 614H369V845H364"/><path class="ah" d="M358 845l6 -4v8z"/>
+<path class="ln" d="M378 591H396"/><path class="ah" d="M402 591l-6 -4v8z"/>
 <rect class="band" x="402" y="255" width="173" height="672" rx="8"/>
 <text class="t" x="412" y="274">네트워크</text>
 <text class="s" x="412" y="291">어디와 통신하는가</text>
 <path class="zone" d="M402 655h173v264a8 8 0 0 1 -8 8h-157a8 8 0 0 1 -8 -8z"/>
 <text class="t" x="412" y="672">외부</text>
 <g id="ingress_group"><rect class="box exists" x="410" y="301" width="145" height="84" rx="7"/><text class="t" x="420" y="322">ingress group</text><text class="s" x="420" y="339">같은 용도의 ingress 를</text><text class="s" x="420" y="356">묶음. 클러스터마다</text><text class="s" x="420" y="373">하나까지</text></g>
-<g id="ingress"><rect class="box planned" x="410" y="681" width="145" height="101" rx="7"/><text class="t" x="420" y="702">ingress (예정)</text><text class="s" x="420" y="719">외부의 앱 요청이</text><text class="s" x="420" y="736">클러스터로 들어오는</text><text class="s" x="420" y="753">지점. App Proxy 를</text><text class="s" x="420" y="770">대체</text></g>
+<g id="ingress"><rect class="box exists" x="410" y="681" width="145" height="101" rx="7"/><text class="t" x="420" y="702">ingress</text><text class="s" x="420" y="719">외부의 앱 요청이</text><text class="s" x="420" y="736">클러스터로 들어오는</text><text class="s" x="420" y="753">지점. App Proxy 를</text><text class="s" x="420" y="770">대체</text></g>
 <path class="ln" d="M482 385V675"/><path class="ah" d="M482 681l-4 -6h8z"/>
 <rect class="zone" x="599" y="255" width="173" height="672" rx="8"/>
 <text class="t" x="609" y="274">이미지</text>
