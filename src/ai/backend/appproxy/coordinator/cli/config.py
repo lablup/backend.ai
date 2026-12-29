@@ -78,6 +78,7 @@ def generate_sample(
     (local or prod), proper secret masking, and comprehensive documentation from
     BackendAIConfigMeta annotations.
 
+    \b
     Features:
     - Environment-specific examples (--env local|prod)
     - Secret field masking (use --unmask-secrets to show actual values)
