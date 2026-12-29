@@ -120,6 +120,15 @@ def deployment() -> None:
     """Deployment commands."""
 
 
+@v2.group(
+    cls=LazyGroup,
+    import_name="ai.backend.client.cli.v2.model_deployment:model_deployment",
+    name="model-deployment",
+)
+def model_deployment() -> None:
+    """Model deployment commands."""
+
+
 # ------------------------------------------------------------------ Artifact & registries
 
 

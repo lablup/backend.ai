@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from .domains_v2.login_history import V2LoginHistoryClient
     from .domains_v2.login_session import V2LoginSessionClient
     from .domains_v2.model_card import V2ModelCardClient
+    from .domains_v2.model_deployment import V2ModelDeploymentClient
     from .domains_v2.notification import V2NotificationClient
     from .domains_v2.object_storage import V2ObjectStorageClient
     from .domains_v2.project import V2ProjectClient
@@ -275,6 +276,12 @@ class V2ClientRegistry:
         from .domains_v2.model_card import V2ModelCardClient
 
         return V2ModelCardClient(self._client)
+
+    @cached_property
+    def model_deployment(self) -> V2ModelDeploymentClient:
+        from .domains_v2.model_deployment import V2ModelDeploymentClient
+
+        return V2ModelDeploymentClient(self._client)
 
     @cached_property
     def notification(self) -> V2NotificationClient:

@@ -51,6 +51,7 @@ Check options with `--help`.
 ### Compute and Serving
 
 - **deployment**: user(create, get, update, delete, project-search, chat) | admin(search) | my(search)
+- **model-deployment**: user(create, get, update, terminate, purge)
   - user sub: access-token(create, get, search, delete, bulk-delete), auto-scaling-rule(create, get, search, update, delete, bulk-delete), replica(search), revision(add, get, current, activate, search), revision-preset(get, search), options(get, replace), chat-cache(show, clear), chat-config(set, show, clear), chat-history(show, clear), policy(empty group)
   - admin sub: policy(search), replica(search), revision(search, refresh), revision-preset(create, get, search, update, delete)
 - **model-card**: user(project-search, get, deploy, available-presets) | admin(search, get, create, update, delete, bulk-delete, scan)
