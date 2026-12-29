@@ -94,9 +94,22 @@ SELECT pg_temp.fail_on_rows('deployment revision presets whose deployment_strate
     WHERE (pg_catalog.jsonb_typeof(deployment_strategy_spec) = 'object' AND pg_catalog.octet_length(deployment_strategy_spec::text) <= 8192) IS NOT TRUE
 $q$);
 
-SELECT pg_temp.fail_on_rows('preset resource slots with a quantity of 0 or less', $q$
-    SELECT s.id, p.name FROM public.preset_resource_slots s JOIN public.deployment_revision_presets p ON p.id = s.preset_id WHERE s.quantity <= 0
+SELECT pg_temp.fail_on_rows('preset resource slots with a negative quantity', $q$
+    SELECT s.id, p.name FROM public.preset_resource_slots s JOIN public.deployment_revision_presets p ON p.id = s.preset_id WHERE s.quantity < 0
 $q$);
+
+-- main accepts a quantity of 0; a preset here holds the slots it asks for.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    removed bigint;
+BEGIN
+    DELETE FROM public.preset_resource_slots WHERE quantity = 0;
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RAISE NOTICE 'deleted % preset resource slots with a quantity of 0', removed;
+END
+$$;
+-- +goose StatementEnd
 
 -- main does not clean up the revisions of a deployment with a limit of 0 or less: the limit means no
 -- limit, which is the largest value now.

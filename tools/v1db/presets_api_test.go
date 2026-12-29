@@ -1,21 +1,83 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
-	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
+
+// The upgrade tells how many rows and values of these cases it changes.
+func TestTheNoticesOfThePresetUpgrade(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewEmpty(t)
+	ddl, err := readSchema(schemaDir(), upgradedSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loadRows(t, pool, target{schema: upgradedSchema, ddl: ddl, areas: areas(), now: time.Now()})
+	var mu sync.Mutex
+	var notices []string
+	cfg := pool.Config().ConnConfig.Copy()
+	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) {
+		mu.Lock()
+		defer mu.Unlock()
+		notices = append(notices, n.Message)
+	}
+	sqlDB := stdlib.OpenDB(*cfg)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := migrate.UpFS(t.Context(), sqlDB, after0001(t)); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, want := range []string{
+		"deleted 2 preset resource slots with a quantity of 0",
+		"1 deployment revision presets repeated a resource option name, the last value stays",
+		"1 model cards had a domain other than the one of their project, and take the one of the project",
+		"1 deployments have a creator who is not a user, and keep no creator",
+	} {
+		if !slices.Contains(notices, want) {
+			t.Errorf("no notice %q", want)
+		}
+	}
+}
+
+// startFrom posts body to url and returns the status and the answer.
+func startFrom(t *testing.T, url string, body []byte) (int, []byte) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	answer, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, answer
+}
 
 // A model deployment of v2 starts from each revision preset of an upgraded database and takes its
 // strategy and settings.
@@ -41,7 +103,7 @@ func TestModelDeploymentsFromUpgradedRevisionPresets(t *testing.T) {
 	url := "http://" + s.Addr().String() + "/api/v2/model-deployments"
 	for _, p := range v1RevisionPresets() {
 		// A preset of a deleted image starts nothing, and only pvVariant has a definition with a port.
-		if p.gone() || p.variant != pvVariant || p.n == pvDeletedImgNo {
+		if p.gone() || p.variant != pvVariant || p.n == pvDeletedImgNo || p.otherOption {
 			continue
 		}
 		name := "from-preset-" + strconv.Itoa(p.n)
@@ -52,24 +114,9 @@ func TestModelDeploymentsFromUpgradedRevisionPresets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(string(body)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		answer, err := io.ReadAll(resp.Body)
-		if cerr := resp.Body.Close(); cerr != nil {
-			t.Fatal(cerr)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if resp.StatusCode != http.StatusCreated {
-			t.Errorf("preset %d %s: status = %d: %s", p.n, p.name, resp.StatusCode, answer)
+		status, answer := startFrom(t, url, body)
+		if status != http.StatusCreated {
+			t.Errorf("preset %d %s: status = %d: %s", p.n, p.name, status, answer)
 			continue
 		}
 		strategy, settings := p.strategy()

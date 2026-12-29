@@ -47,6 +47,8 @@ func testModelCards() []testModelCard {
 		// The same name in a project of another domain.
 		{n: 5, name: "card", project: 3, domain: "other-domain", folder: data, creator: vfOwner, access: "internal"},
 		{n: 6, name: "of-a-trashed-folder", project: 4, domain: "default", folder: trashed, creator: vfOwner, access: "internal"},
+		// A superadmin of another domain who names none gives the card their own.
+		{n: 7, name: "of-another-domain", project: 4, domain: "vf-domain", folder: data, creator: vfAdmin, access: "internal"},
 	}
 }
 

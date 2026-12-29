@@ -24,11 +24,20 @@ END
 $$;
 -- +goose StatementEnd
 
-SELECT pg_temp.fail_on_rows('model cards whose domain is not the domain of their project', $q$
-    SELECT c.id, c.name FROM public.model_cards c JOIN public.projects p ON p.id = c.project
+-- main gives a card the domain of its creator unless one is named, which may not be the domain of
+-- its project. The domain column goes, so the card has the domain of its project.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    differing bigint;
+BEGIN
+    SELECT pg_catalog.count(*) INTO differing FROM public.model_cards c JOIN public.projects p ON p.id = c.project
     JOIN public.domains d ON d.id = p.domain_id
-    WHERE c.domain <> d.name
-$q$);
+    WHERE c.domain <> d.name;
+    RAISE NOTICE '% model cards had a domain other than the one of their project, and take the one of the project', differing;
+END
+$$;
+-- +goose StatementEnd
 
 SELECT pg_temp.fail_on_rows('model cards that share the name in one project', $q$
     SELECT id, name FROM public.model_cards c

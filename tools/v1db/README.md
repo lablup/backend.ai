@@ -31,7 +31,7 @@ It checks the rows against what they want, and the schema against the one of an 
 | `want.gone` | Says why no row matches `want.key` |
 | `ref` | In `want.key` or `want.values`: the column of the one row that `ref.key` finds. A `ref` in `ref.key` follows the next link. A `ref` inside a JSON value fails |
 | `ago` | A time that long before the run, also inside `values`, `[]values` and `[]any`. In another type the load fails |
-| `daysAgo` | The date that many days before the run, for a date column or JSON, inside `values`, `[]values` and `[]any`. As the value of a column itself the load fails |
+| `daysAgo` | The date that many days before the run, as a column value and inside `values`, `[]values` and `[]any`. In another type the load fails |
 
 - Every `row` has a `want`.
 - Do not find a row by a name a migration makes from an order (`domain-1`). Follow the link to its id with `ref`.

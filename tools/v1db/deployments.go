@@ -482,6 +482,8 @@ func (d v1Deployment) revisionRows(i int) []row {
 	if d.deploying() {
 		size, clusterMode, clusterAfter, subpath = 1, "SINGLE_NODE", "single-node", nil
 		environ = values{"MADE_UP": "value"}
+		// The worker makes no replica of a revision until it has a port from the definition.
+		definition = values{"models": []any{values{"name": "made-up", "model_path": "/models", "service": values{"port": 8000}}}}
 	}
 	var group any = dpResourceID
 	// A revision keeps the name of a resource group that is gone.
@@ -552,13 +554,6 @@ func (d v1Deployment) revisionRows(i int) []row {
 		}},
 	}
 	r.want = append(r.want, mountWants...)
-	// 0112 makes the model folder a mount of the revision.
-	if after != nil {
-		r.want = append(r.want, want{
-			table: "deployment_revision_mounts", key: values{"deployment_revision_id": id, "vfolder_id": after},
-			values: values{"mount_permission": permission, "subpath": subpath},
-		})
-	}
 	model := ref{table: "model_revisions", column: "id", key: values{"deployment_revision_id": id}}
 	// 0111 copies the mounts and the preset values of the revision to its model revision.
 	for _, w := range mountWants {
@@ -568,6 +563,12 @@ func (d v1Deployment) revisionRows(i int) []row {
 			table = "model_revision_preset_values"
 		}
 		r.want = append(r.want, want{table: table, key: values{"model_revision_id": model}, values: copied})
+	}
+	// 0112 adds the model folder to the mounts of the revision, with the destination main mounts it at.
+	if after != nil {
+		r.want = append(r.want, dpMountWant(id, values{
+			"vfolder_id": after, "mount_destination": "/models", "mount_permission": permission, "subpath": subpath,
+		}))
 	}
 	rows := []row{r}
 	for j, v := range []struct {
@@ -590,7 +591,8 @@ func (d v1Deployment) revisionRows(i int) []row {
 }
 
 func dpMountWant(revision string, v values) want {
-	return want{table: "deployment_revision_mounts", key: values{"deployment_revision_id": revision, "vfolder_id": v["vfolder_id"]}, values: v}
+	key := values{"deployment_revision_id": revision, "mount_destination": v["mount_destination"]}
+	return want{table: "deployment_revision_mounts", key: key, values: v}
 }
 
 // dpRouteRows are the routes of v1. They point at ended sessions of the sessions area: the operator

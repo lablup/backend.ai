@@ -29,9 +29,11 @@ func TestPresetMigrateStops(t *testing.T) {
 		"cluster size of 0":      stop(49, revision("cluster_size = 0"), preset),
 		"negative replicas":      stop(49, revision("replica_count = -1"), preset),
 		"strategy spec":          stop(49, revision("deployment_strategy_spec = '[]'"), preset),
-		"slot quantity of 0":     stop(49, "UPDATE public.preset_resource_slots SET quantity = 0 WHERE preset_id = '"+preset+"'", "defaults"),
-		"card of another domain": stop(50, cards("domain = 'other-domain'"), card),
-		"access level":           stop(50, cards("access_level = 'made-up'"), card),
+		"negative slot quantity": stop(49, "UPDATE public.preset_resource_slots SET quantity = -1 WHERE preset_id = '"+preset+"'", "defaults"),
+		// v1 keeps the name unique in a domain and a project, so two domains give one project two.
+		"two cards of one name": stop(50, `INSERT INTO public.model_cards (name, vfolder, domain, project, creator, access_level)
+SELECT name, vfolder, 'other-domain', project, creator, access_level FROM public.model_cards WHERE id = '`+card+`'`, card),
+		"access level": stop(50, cards("access_level = 'made-up'"), card),
 		"negative requirement": stop(50,
 			"UPDATE public.model_card_resource_requirements SET min_quantity = -1 WHERE model_card_id = '"+card+"'", "card"),
 	})

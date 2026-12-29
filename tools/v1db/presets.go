@@ -135,6 +135,8 @@ type v1RevisionPreset struct {
 	image         string
 	// set is the columns of v1 that are copied, convert the ones v2 reads differently.
 	set, after values
+	// otherOption says that the preset has a resource option v2 does not start a deployment with.
+	otherOption bool
 }
 
 func (p v1RevisionPreset) id() string { return pvRevisionID(p.n) }
@@ -158,7 +160,7 @@ func v1RevisionPresets() []v1RevisionPreset {
 	amount := func(count, percent any) values { return values{"count": count, "percent": percent} }
 	list := []v1RevisionPreset{
 		// Every column the API leaves out takes the default of v1.
-		{name: "defaults", after: values{"cluster_mode": "single-node", "resource_opts": values{}, "open_to_public": nil, "revision_history_limit": nil}},
+		{name: "defaults"},
 		{name: "rolling-counts",
 			set:   values{"deployment_strategy": "ROLLING", "deployment_strategy_spec": values{"max_surge": amount(2, nil), "max_unavailable": amount(0, nil)}},
 			after: values{"strategy_settings": values{"max_surge": values{"count": 2}, "max_unavailable": values{"count": 0}}}},
@@ -189,6 +191,9 @@ func v1RevisionPresets() []v1RevisionPreset {
 			}},
 			after: values{"resource_opts": values{"shmem": "1g"}},
 		},
+		// Only shmem starts a deployment of v2; the upgrade keeps the others as they are.
+		{name: "other-option", set: values{"resource_opts": []any{values{"name": "made", "value": ""}}},
+			after: values{"resource_opts": values{"made": ""}}, otherOption: true},
 		// The same name in another variant.
 		{name: "defaults", variant: pvMinimal},
 		{name: strings.Repeat("r", 256), variant: pvLongName},
@@ -222,6 +227,8 @@ func (p v1RevisionPreset) rows(rank int) []row {
 		"runtime_variant_id": p.variant, "name": p.name, "rank": rank, "image_id": p.image, "created_at": pvCreatedAt,
 		"strategy": strategy, "strategy_settings": settings, "model_definition": p.set["model_definition"],
 		"startup_command": p.set["startup_command"], "bootstrap_script": p.set["bootstrap_script"], "description": p.set["description"],
+		"cluster_mode": "single-node", "cluster_size": 1, "resource_opts": values{}, "environ": values{}, "replica_count": 1,
+		"open_to_public": nil, "revision_history_limit": nil,
 	}
 	for k, x := range p.set {
 		v[k] = x
@@ -240,6 +247,36 @@ func (p v1RevisionPreset) rows(rank int) []row {
 	label := "revision preset " + id
 	rows := []row{{name: label, table: "deployment_revision_presets", values: v, want: []want{found}}}
 	return append(rows, pvPublicRows(label, pvRevisionScope, id, gone)...)
+}
+
+// pvZeroSlot is a slot type a preset asks none of. v1 takes a quantity of 0.
+const pvZeroSlot = "pv.device"
+
+// pvZeroSlotRows are the slot type and the presets that ask 0 of it.
+func pvZeroSlotRows() []row {
+	rows := []row{{
+		name: "slot type " + pvZeroSlot, table: "resource_slot_types",
+		values: values{"slot_name": pvZeroSlot, "slot_type": "count"},
+		want:   []want{{table: "resource_slot_types", key: values{"slot_name": pvZeroSlot}, values: values{"slot_type": "count"}}},
+	}}
+	for _, p := range v1RevisionPresets() {
+		if p.name != "rolling-counts" && p.name != "full 프리셋 🚀" {
+			continue
+		}
+		rows = append(rows, row{
+			name: pvZeroSlot + " slot of preset " + p.id(), table: "preset_resource_slots",
+			values: values{"preset_id": p.id(), "slot_name": pvZeroSlot, "quantity": 0},
+			want: []want{{
+				table: "deployment_revision_preset_resource_slots",
+				key: values{
+					"deployment_revision_preset_id": p.id(),
+					"resource_slot_type_id":         ref{table: "resource_slot_types", column: "id", key: values{"slot_name": pvZeroSlot}},
+				},
+				gone: "0049 deletes a slot of quantity 0",
+			}},
+		})
+	}
+	return rows
 }
 
 // pvSlotAndValueRows are the slots and the variant preset values of the revision presets.
@@ -305,5 +342,6 @@ func presetArea() area {
 		}
 		rows = append(rows, r...)
 	}
-	return area{name: "presets", rows: append(rows, pvSlotAndValueRows()...)}
+	rows = append(rows, pvSlotAndValueRows()...)
+	return area{name: "presets", rows: append(rows, pvZeroSlotRows()...)}
 }
