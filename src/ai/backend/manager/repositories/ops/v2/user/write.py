@@ -26,7 +26,7 @@ from ai.backend.manager.data.keypair.types import KeyPairData, KeyPairSecrets
 from ai.backend.manager.data.permission.global_entity import global_entity_id
 from ai.backend.manager.data.project.types import ProjectData
 from ai.backend.manager.data.user.types import UserData
-from ai.backend.manager.errors.resource import DomainNotFound
+from ai.backend.manager.errors.resource import DomainNotFound, ProjectNotFound
 from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.keypair.creators import DefaultKeypairCreator
 from ai.backend.manager.models.project.creators import ProjectCreator
@@ -128,9 +128,10 @@ class V2UserWriteOps(V2RosterWriteOps, V2ResourcePolicyWriteOps):
         project_ids: Collection[ProjectID],
     ) -> None:
         """Put the user on each project's roster — the domain's model-store projects
-        joined on top, ``project_ids`` narrowed to projects that exist in the domain,
-        and personal projects left out."""
+        joined on top, personal projects left out, and a request naming a project the
+        domain does not hold refused."""
         domain_name = await self._domain_name(domain_id)
+        await self._refuse_projects_outside_domain(domain_name, project_ids)
         target = await self._member_project_ids(domain_name, project_ids)
         target |= await self._model_store_project_ids(domain_name)
         for project_id in sorted(target, key=str):
@@ -143,14 +144,16 @@ class V2UserWriteOps(V2RosterWriteOps, V2ResourcePolicyWriteOps):
         project_ids: Collection[ProjectID],
     ) -> None:
         """Set the user's projects to ``project_ids``, refusing a request that drops a
-        model-store project the user is on.
+        model-store project the user is on, or names a project the domain does not hold
+        and the user is not on.
 
         Only the projects entering or leaving the set are touched, so an unchanged
         membership keeps its rows. Personal projects stand outside: none is joined and
         the user's own is never left. Leaving takes the project's roles back.
         """
-        target = await self._member_project_ids(domain_name, project_ids)
         joined = await self._joined_project_ids(user_id)
+        await self._refuse_projects_outside_domain(domain_name, set(project_ids) - joined)
+        target = await self._member_project_ids(domain_name, project_ids)
         leaving = sorted(joined - target, key=str)
         await self._refuse_model_store_leaves(leaving)
         for project_id in leaving:
@@ -247,6 +250,25 @@ class V2UserWriteOps(V2RosterWriteOps, V2ResourcePolicyWriteOps):
             ProjectRow.type == ProjectType.MODEL_STORE,
         )
         return {ProjectID(row) for row in (await self._sess.scalars(stmt)).all()}
+
+    async def _refuse_projects_outside_domain(
+        self, domain_name: str, project_ids: Collection[ProjectID]
+    ) -> None:
+        """Refuse the write when any of the projects is not one the domain holds. A
+        personal project is left out of the memberships rather than refused."""
+        stmt = sa.select(ProjectRow.id).where(
+            ProjectRow.id.in_(project_ids),
+            sa.or_(
+                ProjectRow.domain_name == domain_name,
+                ProjectRow.type == ProjectType.PERSONAL,
+            ),
+        )
+        outside_domain = set(project_ids) - set((await self._sess.scalars(stmt)).all())
+        if outside_domain:
+            raise ProjectNotFound(
+                f"Projects not found in the domain '{domain_name}': "
+                f"{', '.join(sorted(map(str, outside_domain)))}"
+            )
 
     async def _refuse_model_store_leaves(self, project_ids: Collection[ProjectID]) -> None:
         """Refuse the write when any project being left is a model-store one. Answering
