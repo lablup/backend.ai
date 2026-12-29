@@ -14,12 +14,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.export.request import (
     AuditLogExportFilter,
-    OrderDirection,
     SessionExportFilter,
     SessionExportOrder,
     SessionExportOrderField,
     SessionExportUserNestedFilter,
 )
+from ai.backend.common.dto.manager.v2.export.types import OrderDirection
 from ai.backend.manager.api.rest.export.adapter import ExportAdapter
 from ai.backend.manager.models.base import GUID, Base
 from ai.backend.manager.repositories.base.export import (
