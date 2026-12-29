@@ -124,3 +124,61 @@ func CheckAllowedClientIPs(op errcode.Operation, prefixes []netip.Prefix) error 
 	}
 	return nil
 }
+
+// RemovedPorts is the ports cur names and next does not name for the same protocol. Port 443 is
+// not one of them: HTTP apps take it whether the pool names it or not.
+func RemovedPorts(cur, next PortPool) []int {
+	var out []int
+	for _, port := range cur.HTTPS {
+		if port != httpsDefaultPort && !slices.Contains(next.HTTPS, port) {
+			out = append(out, port)
+		}
+	}
+	for _, port := range cur.TCP {
+		if !slices.Contains(next.TCP, port) {
+			out = append(out, port)
+		}
+	}
+	return out
+}
+
+// SameClientNetworks reports whether a and b, neither of which repeats a network, hold the same
+// ones.
+func SameClientNetworks(a, b []netip.Prefix) bool {
+	return len(a) == len(b) && !slices.ContainsFunc(a, func(p netip.Prefix) bool { return !slices.Contains(b, p) })
+}
+
+// PortInUse is the conflict of an update that takes from the pool a port a frontend holds.
+func PortInUse() error {
+	return conflict(errcode.Update, "a frontend uses a port the update removes from the pool")
+}
+
+// ClientIPsRequired is the conflict of an update that empties the allowed client IPs while a
+// frontend uses a TCP port: the list is what restricts the access to a TCP app.
+func ClientIPsRequired() error {
+	return conflict(errcode.Update, "a frontend uses a TCP port, so the allowed client IPs cannot be empty")
+}
+
+// DefaultNotUnset is the conflict of an update that takes the default mark from the default.
+func DefaultNotUnset() error {
+	return conflict(errcode.Update, "the default ingress group of a purpose stays one until another is made the default")
+}
+
+// DefaultNotPurged is the conflict of a purge of a default group.
+func DefaultNotPurged() error {
+	return conflict(errcode.Purge, "a default ingress group cannot be deleted")
+}
+
+// FrontendsLeft is the conflict of a purge of a group a frontend holds an address of.
+func FrontendsLeft() error {
+	return conflict(errcode.Purge, "a frontend still has an address of the ingress group")
+}
+
+// IngressesLeft is the conflict of a purge of a group an ingress serves.
+func IngressesLeft() error {
+	return conflict(errcode.Purge, "an ingress of the ingress group remains")
+}
+
+func conflict(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg(msg)
+}

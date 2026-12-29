@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -37,6 +38,15 @@ func (w updateWrite[I, U, T]) Requirement() rbac.Requirement {
 
 func (w updateWrite[I, U, T]) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (T, error) {
 	return update(ctx, tx, w.rows, w.item)
+}
+
+// AuditTargets names, besides the row, the entities the update of an Edit changed, for an Edit
+// that implements pipeline.AuditTargeter.
+func (w updateWrite[I, U, T]) AuditTargets(v T) []entity.RuntimeID {
+	if t, ok := w.rows.(pipeline.AuditTargeter[T]); ok {
+		return t.AuditTargets(v)
+	}
+	return nil
 }
 
 func update[I pipeline.ID, U UpdateInput, T any](ctx context.Context, tx pgx.Tx, rows Edit[I, U, T], item updateItem[I, U]) (T, error) {

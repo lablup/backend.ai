@@ -7,7 +7,13 @@
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with groupRows.
 //     The gate is the READ of the group, which a domain or a project holds through its relation
 //     to the group.
-//   - At most one group of each purpose is the default. A create of a default takes the
-//     advisory lock of the purpose, clears the mark of the previous default and inserts in one
-//     transaction, so of two concurrent creates the later one stays the default.
+//   - At most one group of each purpose is the default. A create or an update of a default takes
+//     the advisory lock of the purpose before any row lock, clears the mark of the previous
+//     default and writes in one transaction, so of two concurrent writes the later one stays the
+//     default.
+//   - Update and Purge are one line each that calls internal/store/api/standard. The gate is the
+//     UPDATE and the HARD_DELETE of the group. Both lock the row of the group (FOR UPDATE), so a
+//     frontend or an ingress added meanwhile is seen or waits.
+//   - An update writes the state of the frontends it changes the address of, in the same
+//     transaction.
 package ingressgroupstore
