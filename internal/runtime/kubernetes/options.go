@@ -11,6 +11,7 @@ import (
 	resourcev1 "k8s.io/api/resource/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/metadata"
 
@@ -48,6 +49,9 @@ type Options struct {
 	// MetadataClient lists and watches the Secrets as metadata only. When it is nil, Address,
 	// CAData and Token build one; a Client given without a MetadataClient is an error.
 	MetadataClient metadata.Interface
+	// DynamicClient writes the Envoy Gateway objects. When Client is nil, Address, CAData and
+	// Token build one; with a Client and no DynamicClient the gateway requests fail.
+	DynamicClient dynamic.Interface
 	// Address is the URL of kube-apiserver.
 	Address string
 	// CAData is the PEM of the certificate authority of kube-apiserver. Empty uses the system roots.
