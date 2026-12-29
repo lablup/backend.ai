@@ -60,7 +60,8 @@ func FailureMessage(err error) string {
 	return body.Msg
 }
 
-// BitName is the name of an operation in the API: read, update, create, soft_delete or hard_delete.
+// BitName is the name of an operation in the API: read, update, create, soft_delete,
+// hard_delete or use.
 func BitName(b rbac.Permission) string {
 	switch b {
 	case rbac.PermissionUpdate:
@@ -71,6 +72,8 @@ func BitName(b rbac.Permission) string {
 		return "soft_delete"
 	case rbac.PermissionHardDelete:
 		return "hard_delete"
+	case rbac.PermissionUse:
+		return "use"
 	}
 	return "read"
 }

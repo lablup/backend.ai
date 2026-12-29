@@ -23,7 +23,9 @@ func addRoles(s *structure, presets []rolepreset.CreateInput) {
 	bits := make(map[role]rbac.Permission)
 	for _, e := range s.Entities {
 		if permission.Known(e.Name) {
-			bits[role{Role: string(user.RoleSuperadmin), Entity: e.Name}] = rbac.PermissionFull()
+			for _, b := range permission.BitsOf(e.Name) {
+				bits[role{Role: string(user.RoleSuperadmin), Entity: e.Name}] |= b
+			}
 			bits[role{Role: string(user.RoleMonitor), Entity: e.Name}] = rbac.PermissionRead
 		}
 	}

@@ -19,10 +19,10 @@ import (
 func seedItems(n int) []rolepreset.PermissionItem {
 	var out []rolepreset.PermissionItem
 	for _, typ := range permission.EntityTypes() {
-		for _, bit := range permission.Bits() {
+		for _, bit := range permission.BitsOf(typ) {
 			out = append(out, rolepreset.PermissionItem{EntityType: typ, Bit: bit})
 		}
-		if len(out) >= n*len(permission.Bits()) {
+		if len(out) >= n*len(permission.BitsOf(typ)) {
 			break
 		}
 	}
