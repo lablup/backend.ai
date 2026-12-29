@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
@@ -20,6 +22,10 @@ from ai.backend.common.dto.manager.v2.common import (
     ResourceSlotInfo,
 )
 from ai.backend.common.dto.manager.v2.kernel.response import ResourceAllocationGQLDTO
+from ai.backend.common.dto.manager.v2.resource_slot.types import (
+    ServicePortEntryInfoDTO,
+    ServicePortsInfoDTO,
+)
 from ai.backend.common.dto.manager.v2.session.request import (
     AdminSearchSessionsInput,
     BatchConfigInput,
@@ -333,6 +339,70 @@ def _create_kernel_info(kernel_id: KernelId) -> KernelInfo:
         metadata=Metadata(callback_url=None, internal_data=None),
         kernel_group_id=None,
     )
+
+
+@dataclass(frozen=True)
+class _KernelServicePortsCase:
+    stored_service_ports: list[dict[str, Any]] | None
+    expected: ServicePortsInfoDTO | None
+
+
+class TestKernelInfoToNode:
+    @pytest.fixture
+    def kernel_with_service_ports(self, case: _KernelServicePortsCase) -> KernelInfo:
+        kernel = _create_kernel_info(KernelId(uuid4()))
+        return replace(
+            kernel, network=replace(kernel.network, service_ports=case.stored_service_ports)
+        )
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _KernelServicePortsCase(
+                stored_service_ports=[
+                    {
+                        "name": "ttyd",
+                        "protocol": "http",
+                        "container_ports": [7681],
+                        "host_ports": [30000],
+                    },
+                    {
+                        "name": "vllm",
+                        "protocol": "http",
+                        "container_ports": [8000],
+                        "host_ports": [None],
+                        "is_inference": True,
+                    },
+                ],
+                expected=ServicePortsInfoDTO(
+                    entries=[
+                        ServicePortEntryInfoDTO(
+                            name="ttyd",
+                            protocol="http",
+                            container_ports=[7681],
+                            host_ports=[30000],
+                            is_inference=False,
+                        ),
+                        ServicePortEntryInfoDTO(
+                            name="vllm",
+                            protocol="http",
+                            container_ports=[8000],
+                            host_ports=[None],
+                            is_inference=True,
+                        ),
+                    ]
+                ),
+            ),
+            _KernelServicePortsCase(stored_service_ports=None, expected=None),
+        ],
+        ids=["stored-ports", "no-ports"],
+    )
+    def test_service_ports(
+        self, kernel_with_service_ports: KernelInfo, case: _KernelServicePortsCase
+    ) -> None:
+        node = SessionAdapter._kernel_info_to_node(kernel_with_service_ports, _create_allocation())
+
+        assert node.network.service_ports == case.expected
 
 
 class TestSearchUsage:
