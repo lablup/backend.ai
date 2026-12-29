@@ -49,7 +49,7 @@
 <text class="h" x="814" y="232">클러스터의 실제 입구</text>
 <text class="s" x="814" y="250">ingress_group_id</text>
 <text class="s" x="814" y="268">execution_environment_id</text>
-<text class="s" x="814" y="286">종류, 설정</text>
+<text class="s" x="814" y="286">종류, 설정, Gateway</text>
 <text class="s" x="814" y="304">(group, 클러스터) 고유</text>
 <path class="ac" d="M240 216 L200 216"/>
 <polygon class="ah" points="207,210 207,222 200,216"/>
