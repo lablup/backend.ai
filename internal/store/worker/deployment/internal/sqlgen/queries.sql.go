@@ -2177,6 +2177,44 @@ func (q *Queries) ReplicaHealthCandidates(ctx context.Context, db DBTX, arg Repl
 	return items, nil
 }
 
+const replicaHealthRecorded = `-- name: ReplicaHealthRecorded :many
+SELECT target_id, COALESCE(observed_state, '')::text AS observed_state
+FROM runtime_objects
+WHERE external_kind = $1::text AND target_type = 'replica' AND target_id = ANY($2::uuid[])
+`
+
+type ReplicaHealthRecordedParams struct {
+	HealthKind string
+	Ids        []uuid.UUID
+}
+
+type ReplicaHealthRecordedRow struct {
+	TargetID      uuid.UUID
+	ObservedState string
+}
+
+// The health state each replica of ids has, empty before the first report. A replica with no
+// health check object has no row.
+func (q *Queries) ReplicaHealthRecorded(ctx context.Context, db DBTX, arg ReplicaHealthRecordedParams) ([]ReplicaHealthRecordedRow, error) {
+	rows, err := db.Query(ctx, replicaHealthRecorded, arg.HealthKind, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReplicaHealthRecordedRow{}
+	for rows.Next() {
+		var i ReplicaHealthRecordedRow
+		if err := rows.Scan(&i.TargetID, &i.ObservedState); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const replicaHealthTargets = `-- name: ReplicaHealthTargets :many
 SELECT r.id, k.id AS kernel_id, a.execution_environment_id
 FROM replicas r

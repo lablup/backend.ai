@@ -41,20 +41,29 @@ func (s *Store) HealthTargets(ctx context.Context, ids []deployment.ReplicaID) (
 
 // RecordHealth records the health of the replicas of reports whose health state differs from
 // the one they have, and ends the failures of the read of the replicas of ids. A replica
-// whose health check object is gone is left out.
+// whose health check object is gone is left out. The states are read in one query, so reports
+// that change nothing write nothing.
 func (s *Store) RecordHealth(ctx context.Context, ids []deployment.ReplicaID, reports map[deployment.ReplicaID]session.KernelHealthReport) error {
 	changed := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		for _, id := range ids {
+		recorded, err := s.q.ReplicaHealthRecorded(ctx, tx, sqlgen.ReplicaHealthRecordedParams{
+			HealthKind: deployment.HealthCheckObjectKind, Ids: replicaUUIDs(ids)})
+		if err != nil {
+			return fmt.Errorf("read the health states of the replicas: %w", err)
+		}
+		for _, r := range recorded {
+			id := replicaIDs([]uuid.UUID{r.TargetID})[0]
 			report, ok := reports[id]
-			if !ok {
+			if !ok || r.ObservedState == string(report.Health) {
 				continue
 			}
-			recorded, err := s.recordHealth(ctx, tx, id, report)
+			// Record locks the object, so one a termination deleted meanwhile is not made again.
+			key := runtimeobject.ObjectKey{Kind: deployment.HealthCheckObjectKind, ID: id.String()}
+			res, err := s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: string(report.Health), At: report.At})
 			if err != nil {
 				return err
 			}
-			changed = changed || recorded
+			changed = changed || res.Changed
 		}
 		return s.recordCompletions(ctx, tx, replicaRuntimes(replicaUUIDs(ids)), phaseKey{string(deployment.ReplicaRunning), deployment.PhaseObserveHealth})
 	})
@@ -65,25 +74,6 @@ func (s *Store) RecordHealth(ctx context.Context, ids []deployment.ReplicaID, re
 		s.notify(deploymentGroupType())
 	}
 	return nil
-}
-
-func (s *Store) recordHealth(ctx context.Context, tx pgx.Tx, id deployment.ReplicaID, report session.KernelHealthReport) (bool, error) {
-	objects, err := s.objects.ByTarget(ctx, tx, id.Runtime())
-	if err != nil {
-		return false, err
-	}
-	key := runtimeobject.ObjectKey{Kind: deployment.HealthCheckObjectKind, ID: id.String()}
-	for _, o := range objects {
-		if o.Key != key || o.ObservedState == string(report.Health) {
-			continue
-		}
-		res, err := s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: string(report.Health), At: report.At})
-		if err != nil {
-			return false, err
-		}
-		return res.Changed, nil
-	}
-	return false, nil
 }
 
 // purgeHealthChecks deletes the health check objects of the replicas of ids, in the

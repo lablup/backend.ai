@@ -1026,6 +1026,13 @@ JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
 JOIN agents a ON a.id = k.agent_id
 WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'running';
 
+-- name: ReplicaHealthRecorded :many
+-- The health state each replica of ids has, empty before the first report. A replica with no
+-- health check object has no row.
+SELECT target_id, COALESCE(observed_state, '')::text AS observed_state
+FROM runtime_objects
+WHERE external_kind = @health_kind::text AND target_type = 'replica' AND target_id = ANY(@ids::uuid[]);
+
 -- name: LockReplicas :many
 SELECT r.id
 FROM replicas r

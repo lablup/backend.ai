@@ -1,12 +1,19 @@
 package app_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	replicamachine "github.com/lablup/backend.ai/internal/worker/machines/replica"
 )
@@ -112,6 +119,64 @@ func TestTheHealthOfARunningReplicaIsRecordedWhenItChanges(t *testing.T) {
 	}
 	if n := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state = 'running' AND traffic = 'active'`, d.id); n != 3 {
 		t.Errorf("replicas that serve = %d, want 3: the health changes no state and no traffic", n)
+	}
+}
+
+// queries counts the queries of a pool.
+type queries struct{ n int }
+
+func (q *queries) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	q.n++
+	return ctx
+}
+
+func (q *queries) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestReportsThatChangeNothingTakeTheSameQueriesForAnyNumberOfReplicas(t *testing.T) {
+	h := newHealth(t)
+	d, _ := h.deployWithCheck()
+	h.observe()
+
+	counted := &queries{}
+	config := h.pool.Config()
+	config.ConnConfig.Tracer = counted
+	pool, err := pgxpool.NewWithConfig(h.ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	wake, err := wakeup.New(pool, wakeup.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := workerdeployment.New(pool, wake, workerdeployment.Collaborators{Sessions: fakeSessions{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []deployment.ReplicaID
+	reports := map[deployment.ReplicaID]session.KernelHealthReport{}
+	rows, err := h.pool.Query(h.ctx, `SELECT id FROM replicas WHERE deployment_id = $1`, d.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range found {
+		id := entity.NewID[deployment.ReplicaKind](r)
+		ids = append(ids, id)
+		reports[id] = session.KernelHealthReport{Health: session.KernelUnhealthy, At: time.Now()}
+	}
+	record := func(n int) int {
+		counted.n = 0
+		if err := store.RecordHealth(h.ctx, ids[:n], reports); err != nil {
+			t.Fatal(err)
+		}
+		return counted.n
+	}
+	if one, three := record(1), record(3); one != three {
+		t.Errorf("queries for one replica = %d, for three = %d, want the same", one, three)
 	}
 }
 
