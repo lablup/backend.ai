@@ -61,15 +61,22 @@ func useOps(t *testing.T, res *resolver.Resolver) {
 	res.UseArtifactStorages(artifactStorages{registry: registry})
 }
 
-// artifactStorages refuses the create of an unknown storage type as the store does, with the
-// check of the registry.
+// artifactStorages refuses an invalid create and an unknown storage type with the checks of the
+// store, in its order.
 type artifactStorages struct {
 	artifactstorageapi.Ops
 	registry *artifactstorage.Registry
 }
 
 func (a artifactStorages) Create(_ context.Context, in artifactstorage.CreateInput) (artifactstorage.Storage, error) {
-	return artifactstorage.Storage{}, a.registry.CheckChange(nil, entityext.Name(in.Type), false)
+	if err := in.Validate(); err != nil {
+		return artifactstorage.Storage{}, err
+	}
+	name, err := entityext.ParseName(in.Type)
+	if err != nil {
+		return artifactstorage.Storage{}, err
+	}
+	return artifactstorage.Storage{}, a.registry.CheckChange(nil, name, false)
 }
 
 // post runs the query as the caller of ctx.
