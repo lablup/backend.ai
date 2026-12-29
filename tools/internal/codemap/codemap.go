@@ -16,6 +16,10 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// DocPackage is package internal itself, as a path under internal/. It only documents the tree, so
+// it is in no box.
+const DocPackage = "."
+
 // Text is one text in both languages.
 type Text struct {
 	EN string `yaml:"en"`

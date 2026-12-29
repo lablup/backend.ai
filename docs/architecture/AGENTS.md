@@ -24,6 +24,11 @@
 
 `code/<layer>.yaml` holds the boxes of one layer of BEP-1107 and `code/<server>.yaml` the figure of one server. `tools/internal/codemap` reads them.
 
+- `go tool lint run` (the `bai` analyzer `layerimport`) checks the code files of `internal/` against the boxes.
+  - A package in no box or in two fails. So does an import that neither stays in its box nor follows a solid line.
+  - A box of `test-tools.yaml` has no import limit.
+  - The golangci-lint cache does not see the data: after a change to `code/` alone, run `go tool lint cache clean` first.
+
 - Every package of `internal/` is in exactly one box. A test of `tools/internal/codemap` names the ones that are not.
 - Package `internal` itself is in no box. It holds `doc.go` only, and the test fails on another Go file there.
 - `packages` are paths under `internal/`: `*` stands for a part of one element, `**` for any number of elements.
