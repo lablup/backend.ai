@@ -424,6 +424,14 @@ SESSION_FIELDS: list[ExportFieldDef] = [
         field_type=ExportFieldType.STRING,
         column=SessionRow.scaling_group_name,
     ),
+    ExportFieldDef(
+        key="occupying_slots",
+        name="Occupying Slots",
+        description="Occupied resource slots",
+        field_type=ExportFieldType.JSON,
+        column=session_allocated_slots_expr(SessionRow.id),
+        formatter=lambda v: json.dumps(dict(v), default=str) if v else "",
+    ),
 ]
 
 
