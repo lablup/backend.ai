@@ -4435,6 +4435,26 @@ type CreateIdleCheckerInput struct {
 	InitialGracePeriodSeconds int `json:"initialGracePeriodSeconds" validate:"min=0"`
 }
 
+// Added in 27.01.0. Input for creating an ingress group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
+type CreateIngressGroupInput struct {
+	// Name, 1 to 64 characters, unique. A taken name answers a conflict.
+	Name string `json:"name" validate:"min=1,max=64"`
+	// How the requests of the apps of the group are admitted.
+	Purpose IngressGroupPurpose `json:"purpose"`
+	// The network the addresses of the group are reached from.
+	Network IngressGroupNetwork `json:"network"`
+	// The domain the addresses of the group are under, without `*.`: two or more DNS labels in lower case, at most 189 characters. The domain of another group answers a conflict.
+	WildcardDomain *string `json:"wildcardDomain,omitempty" validate:"omitnil,max=189"`
+	// The ports of the pool whose listener takes HTTPS. Left out, none.
+	HTTPSPorts []int `json:"httpsPorts,omitempty"`
+	// The ports of the pool whose listener takes TCP. Left out, none.
+	TCPPorts []int `json:"tcpPorts,omitempty"`
+	// The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. Left out, every address is admitted. The list is only saved here: it applies in port mode.
+	AllowedClientIps []string `json:"allowedClientIps,omitempty"`
+	// Whether the group becomes the default of its purpose. The previous default of the purpose stops being one.
+	IsDefault bool `json:"isDefault"`
+}
+
 // Added in 27.01.0. Input for creating a login client type.
 type CreateLoginClientTypeInput struct {
 	// Name, 1 to 64 characters, unique. A taken name answers a conflict.
@@ -7630,6 +7650,39 @@ type IncludeSessionIdleChecksPayload struct {
 	// The pairs not processed, each with the reason.
 	Failed []*SessionIdleCheckTargetFailure `json:"failed"`
 }
+
+// Added in 27.01.0. The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
+type IngressGroup struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the ingress group.
+	EntityID uuid.UUID `json:"entityId"`
+	// Name, 1 to 64 characters, unique.
+	Name string `json:"name"`
+	// How the requests of the apps of the group are admitted.
+	Purpose IngressGroupPurpose `json:"purpose"`
+	// The network the addresses of the group are reached from.
+	Network IngressGroupNetwork `json:"network"`
+	// The domain the addresses of the group are under, without `*.`. null until it is set, and no address is made while it is.
+	WildcardDomain *string `json:"wildcardDomain,omitempty"`
+	// The ports of the pool whose listener takes HTTPS.
+	HTTPSPorts []int `json:"httpsPorts"`
+	// The ports of the pool whose listener takes TCP.
+	TCPPorts []int `json:"tcpPorts"`
+	// The client networks the group admits, in CIDR notation. Empty admits every address. The list is only saved here: it applies in port mode.
+	AllowedClientIps []string `json:"allowedClientIps"`
+	// Whether the group is the default of its purpose.
+	IsDefault bool `json:"isDefault"`
+	// Time the ingress group was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the ingress group was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func (IngressGroup) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this IngressGroup) GetID() string { return this.ID }
 
 // Added in 27.01.0. The first revision of a deployment, made with it. It is always activated.
 type InitialDeploymentRevisionInput struct {
@@ -22085,6 +22138,118 @@ func (e *ImageType) UnmarshalJSON(b []byte) error {
 }
 
 func (e ImageType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The network the addresses of an ingress group are reached from.
+type IngressGroupNetwork string
+
+const (
+	IngressGroupNetworkExternal IngressGroupNetwork = "EXTERNAL"
+	IngressGroupNetworkInternal IngressGroupNetwork = "INTERNAL"
+)
+
+var AllIngressGroupNetwork = []IngressGroupNetwork{
+	IngressGroupNetworkExternal,
+	IngressGroupNetworkInternal,
+}
+
+func (e IngressGroupNetwork) IsValid() bool {
+	switch e {
+	case IngressGroupNetworkExternal, IngressGroupNetworkInternal:
+		return true
+	}
+	return false
+}
+
+func (e IngressGroupNetwork) String() string {
+	return string(e)
+}
+
+func (e *IngressGroupNetwork) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IngressGroupNetwork(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IngressGroupNetwork", str)
+	}
+	return nil
+}
+
+func (e IngressGroupNetwork) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IngressGroupNetwork) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IngressGroupNetwork) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. How the requests of the apps of an ingress group are admitted. It does not change after the create.
+type IngressGroupPurpose string
+
+const (
+	IngressGroupPurposePublic        IngressGroupPurpose = "PUBLIC"
+	IngressGroupPurposeAuthenticated IngressGroupPurpose = "AUTHENTICATED"
+)
+
+var AllIngressGroupPurpose = []IngressGroupPurpose{
+	IngressGroupPurposePublic,
+	IngressGroupPurposeAuthenticated,
+}
+
+func (e IngressGroupPurpose) IsValid() bool {
+	switch e {
+	case IngressGroupPurposePublic, IngressGroupPurposeAuthenticated:
+		return true
+	}
+	return false
+}
+
+func (e IngressGroupPurpose) String() string {
+	return string(e)
+}
+
+func (e *IngressGroupPurpose) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IngressGroupPurpose(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IngressGroupPurpose", str)
+	}
+	return nil
+}
+
+func (e IngressGroupPurpose) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IngressGroupPurpose) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IngressGroupPurpose) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
