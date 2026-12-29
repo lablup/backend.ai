@@ -50,7 +50,7 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 	if err != nil {
 		return err
 	}
-	replicas, err := replicamachine.New(store)
+	replicas, err := replicamachine.New(store, d.health)
 	if err != nil {
 		return err
 	}

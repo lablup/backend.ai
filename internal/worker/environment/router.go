@@ -88,6 +88,22 @@ func (s *SessionRouter) Observe(ctx context.Context, targets []session.KernelTar
 	return reports, err
 }
 
+// ObserveHealth asks the environments of the targets, as Observe does, for the health of their
+// kernels. A kernel with no report is not unhealthy: it has no health check, the runtime does not
+// know it or its environment cannot answer. It fails when a call failed and no environment
+// answered.
+func (s *SessionRouter) ObserveHealth(ctx context.Context, targets []session.KernelTarget) ([]session.KernelHealthReport, error) {
+	groups := make(map[string]*group[session.KernelHealthReport], len(targets))
+	var order []*group[session.KernelHealthReport]
+	for _, t := range targets {
+		g := groupFor(groups, &order, t.EnvironmentID)
+		g.names = append(g.names, t.Name)
+	}
+	return observeGroups(ctx, s.reg, order, func(e *entry, names []string) ([]session.KernelHealthReport, error) {
+		return e.env.Kernels().ObserveHealth(ctx, names)
+	})
+}
+
 // NetworkRouter is the network Runtime of the worker. A network is made in every execution
 // environment, so each call goes to every registered environment, and to the default runtime when
 // there is one. An environment with no runtime (unavailable, or failed to build) is not asked for

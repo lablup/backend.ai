@@ -171,6 +171,7 @@ const (
 	PhaseAlign            = "align"
 	PhaseScale            = "scale"
 	PhaseTerminateSession = "terminate_session"
+	PhaseObserveHealth    = "observe_health"
 )
 
 // SessionResult is what the session creation function returns for one replica: the id of the

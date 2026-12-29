@@ -6,5 +6,7 @@
 // begin_terminating from creating and running (the group ends, the revision is no longer
 // wanted, or the session ended) and finish_terminating (the session is gone).
 //
-// Action: terminate_session asks the session of a terminating replica to end.
+// Actions: terminate_session asks the session of a terminating replica to end; observe_health
+// reads the health of a running replica with a health check through Health and records it when
+// it changed. A replica with no report keeps the health state it has.
 package replicamachine

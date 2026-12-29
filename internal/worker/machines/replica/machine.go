@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
 )
@@ -23,6 +24,16 @@ type Store interface {
 
 	TerminateCandidates(ctx context.Context, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error)
 	TerminateSessions(ctx context.Context, ids []deployment.ReplicaID) ([]deployment.ReplicaID, error)
+
+	HealthCandidates(ctx context.Context, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error)
+	HealthTargets(ctx context.Context, ids []deployment.ReplicaID) (map[deployment.ReplicaID]session.KernelTarget, error)
+	RecordHealth(ctx context.Context, ids []deployment.ReplicaID, reports map[deployment.ReplicaID]session.KernelHealthReport) error
+}
+
+// Health reads the health of the kernels of replicas (`worker/environment`). A kernel with no
+// report is not unhealthy: its health is not known.
+type Health interface {
+	ObserveHealth(ctx context.Context, targets []session.KernelTarget) ([]session.KernelHealthReport, error)
 }
 
 type transition = worker.Transition[deployment.ReplicaState, lifecycle.DesiredState]
@@ -52,8 +63,9 @@ func transitions() []transition {
 	}
 }
 
-// New returns the Machine on store.
-func New(store Store) (*Machine, error) {
+// New returns the Machine on store. With a nil health, as in a worker with no execution
+// environment, the health of the replicas is not observed.
+func New(store Store, health Health) (*Machine, error) {
 	if store == nil {
 		return nil, errors.New("replica machine: store is required")
 	}
@@ -62,6 +74,9 @@ func New(store Store) (*Machine, error) {
 		m.steps = append(m.steps, move{store: store, t: t})
 	}
 	m.actions = []reconcile.Action[deployment.ReplicaState, lifecycle.DesiredState]{terminateSession{store: store}}
+	if health != nil {
+		m.actions = append(m.actions, observeHealth{store: store, health: health})
+	}
 	return m, nil
 }
 

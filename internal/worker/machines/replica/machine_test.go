@@ -53,13 +53,13 @@ func kinds(rs []reconcile.Result) []reconcile.ResultKind {
 }
 
 func TestNewRejectsANilStore(t *testing.T) {
-	if _, err := replicamachine.New(nil); err == nil {
+	if _, err := replicamachine.New(nil, nil); err == nil {
 		t.Fatal("New(nil) = nil error")
 	}
 }
 
 func TestACreatingReplicaRunsBeforeItFailsOrEnds(t *testing.T) {
-	m, err := replicamachine.New(&fakeStore{})
+	m, err := replicamachine.New(&fakeStore{}, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestACreatingReplicaRunsBeforeItFailsOrEnds(t *testing.T) {
 func TestAMoveIsDoneForAMovedReplicaAndStaleForTheOthers(t *testing.T) {
 	a, b := newID(), newID()
 	s := &fakeStore{moved: []deployment.ReplicaID{a}}
-	m, err := replicamachine.New(s)
+	m, err := replicamachine.New(s, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestAMoveIsDoneForAMovedReplicaAndStaleForTheOthers(t *testing.T) {
 
 func TestTheSessionEndIsDoneForAReplicaThatWasAsked(t *testing.T) {
 	a, b := newID(), newID()
-	m, err := replicamachine.New(&fakeStore{asked: []deployment.ReplicaID{a}})
+	m, err := replicamachine.New(&fakeStore{asked: []deployment.ReplicaID{a}}, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
