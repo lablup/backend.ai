@@ -1,4 +1,6 @@
-package workerscan_test
+// Package containerregistrynamespacescanstoretest inserts the rows the tests of the registry
+// scan store read.
+package containerregistrynamespacescanstoretest
 
 import (
 	"testing"
@@ -8,19 +10,39 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-func tail() string {
+// Secrets returns a secret pool that stores the values as they are.
+func Secrets(t *testing.T) *secret.Pool {
+	t.Helper()
+	pool, err := secret.NewPool(nil, secret.ProviderPlain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+// Tail returns a short suffix that makes a name unique.
+func Tail() string {
 	s := uuid.Must(uuid.NewV7()).String()
 	return s[len(s)-8:]
 }
 
-// fixture is a scan, its namespace and the target of its server.
-type fixture struct {
-	scan, namespace uuid.UUID
-	registryName    string
-	server          registryclient.Target
+// Exec runs a statement of a fixture.
+func Exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// Fixture is a scan, its namespace and the target of its server.
+type Fixture struct {
+	Scan, Namespace uuid.UUID
+	RegistryName    string
+	Server          registryclient.Target
 }
 
 // provisionNode makes the permission graph node of the namespace, as its creation does.
@@ -39,11 +61,11 @@ func provisionNode(t *testing.T, pool *pgxpool.Pool, id entity.ContainerRegistry
 	}
 }
 
-// newScan inserts a ready server whose registry_name differs from the host of its URL and namespace and a pending scan of the whole namespace.
-func newScan(t *testing.T, pool *pgxpool.Pool) fixture {
+// New inserts a ready server whose registry_name differs from the host of its URL and namespace and a pending scan of the whole namespace.
+func New(t *testing.T, pool *pgxpool.Pool) Fixture {
 	t.Helper()
-	host := "cr" + tail() + ".example.com"
-	name := "reg-" + tail()
+	host := "cr" + Tail() + ".example.com"
+	name := "reg-" + Tail()
 	var registry uuid.UUID
 	if err := pool.QueryRow(t.Context(),
 		`INSERT INTO container_registries (registry_name, url, type, settings, ssl_verify) VALUES ($1, $2, 'harbor2', '{}', true) RETURNING id`,
@@ -62,11 +84,5 @@ func newScan(t *testing.T, pool *pgxpool.Pool) fixture {
 		namespace).Scan(&scan); err != nil {
 		t.Fatal(err)
 	}
-	return fixture{scan: scan, namespace: namespace, registryName: name, server: registryclient.Target{Type: "harbor2", URL: "https://" + host, Namespace: "library"}}
-}
-func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
-	t.Helper()
-	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
-		t.Fatalf("%s: %v", sql, err)
-	}
+	return Fixture{Scan: scan, Namespace: namespace, RegistryName: name, Server: registryclient.Target{Type: "harbor2", URL: "https://" + host, Namespace: "library"}}
 }

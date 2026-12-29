@@ -47,6 +47,7 @@ func storeRoutingPlaced(e *sessiontest.Env, session, kernel uuid.UUID, on storeR
 		e.Exec(tx, `UPDATE kernels SET state = @state, agent_id = @a WHERE id = @k`, pgx.NamedArgs{"state": on.state, "a": agent, "k": kernel})
 	})
 }
+
 func newStoreRouting(t *testing.T, e *sessiontest.Env) *workersession.Store {
 	t.Helper()
 	wake, err := wakeup.New(e.Pool, wakeup.Options{})
@@ -63,6 +64,7 @@ func newStoreRouting(t *testing.T, e *sessiontest.Env) *workersession.Store {
 	}
 	return s
 }
+
 func storeRoutingSession(id uuid.UUID) entity.SessionID { return entity.NewID[entity.SessionKind](id) }
 
 // Two environments with an agent and a session each, a session on an agent no environment reported
